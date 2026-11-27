@@ -27,12 +27,12 @@ import org.weasis.core.ui.print.Paper;
 import org.weasis.core.ui.print.PrintDestination;
 import org.weasis.core.ui.util.PrintOptions;
 import org.weasis.core.util.StringUtil;
+import org.weasis.dicom.explorer.LocalPersistence;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode.Type;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode.UsageType;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
-import org.weasis.dicom.explorer.pref.node.DicomNodeDialog;
 import org.weasis.dicom.explorer.pref.node.DicomPrintNode;
 
 /**
@@ -47,7 +47,7 @@ public final class DicomPrintDestination implements PrintDestination {
   /** The unprintable edge of a film. */
   public static final double FILM_MARGIN_MM = 2.0;
 
-  private static final String LAST_CALLING_NODE = "lastCallingNode"; // NON-NLS
+  private static final String LAST_CALLING_NODE = "print.lastCallingNode"; // NON-NLS
 
   private final DicomPrintNode node;
   private final DicomPrintOptions options;
@@ -154,8 +154,25 @@ public final class DicomPrintDestination implements PrintDestination {
     return combo.getSelectedItem() instanceof DefaultDicomNode n ? n : null;
   }
 
+  /** The store of the explorer plugin, saved when Weasis closes: the choice survives a restart. */
   private static WProperties persistence() {
-    return GuiUtils.getUICore().getPluginPersistence(DicomNodeDialog.class.getPackageName());
+    return LocalPersistence.getProperties();
+  }
+
+  /** The calling node chosen the last time, for a print that never showed the options. */
+  private static DefaultDicomNode rememberedCallingNode() {
+    String last = persistence().getProperty(LAST_CALLING_NODE);
+    if (!StringUtil.hasText(last)) {
+      return null;
+    }
+    for (AbstractDicomNode n :
+        AbstractDicomNode.loadDicomNodes(Type.DICOM_CALLING, UsageType.STORAGE)) {
+      if (n instanceof DefaultDicomNode calling
+          && (last.equals(n.getId()) || last.equals(n.getDescription()))) {
+        return calling;
+      }
+    }
+    return null;
   }
 
   @Override
@@ -178,7 +195,8 @@ public final class DicomPrintDestination implements PrintDestination {
   public void print(PageSource pages, PageSpec spec, PrintOptions page, int copies)
       throws PrinterException {
     try {
-      new DicomPrint(node, options).print(pages, spec, page, copies, callingNode);
+      DefaultDicomNode calling = callingNode != null ? callingNode : rememberedCallingNode();
+      new DicomPrint(node, options).print(pages, spec, page, copies, calling);
     } catch (Exception e) {
       PrinterException failure = new PrinterException(e.getMessage());
       failure.initCause(e);
