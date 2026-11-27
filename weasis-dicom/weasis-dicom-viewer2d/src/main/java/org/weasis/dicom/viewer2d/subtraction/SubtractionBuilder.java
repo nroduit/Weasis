@@ -194,6 +194,17 @@ public final class SubtractionBuilder {
 
     @Override
     public Mat maskOf(SlicePair pair) {
+      Mat mask = valuesOf(pair);
+      Core.patchNaNs(mask, 0);
+      return mask;
+    }
+
+    /**
+     * The mask resliced on a slice, NaN where nothing is known of it: outside the mask volume, and,
+     * in a volume rebuilt from a tilted or uneven stack, where no slice of the stack reaches (those
+     * voxels hold the lowest value of the volume).
+     */
+    Mat valuesOf(SlicePair pair) {
       DicomImageElement image = pair.image();
       GeometryOfSlice plane = image.getSliceGeometry();
       Integer columns = TagD.getTagValue(image, Tag.Columns, Integer.class);
@@ -206,8 +217,12 @@ public final class SubtractionBuilder {
         throw new IllegalStateException("The mask volume cannot be resliced on the series");
       }
       Mat mask = values.toMat();
-      // Outside the mask volume nothing is known: the difference there is zero
-      Core.patchNaNs(mask, 0);
+      if (volume.isTransformed()) {
+        Mat unsampled = new Mat();
+        Core.compare(mask, Scalar.all(volume.getMinimumAsDouble()), unsampled, Core.CMP_LT);
+        mask.setTo(Scalar.all(Double.NaN), unsampled);
+        unsampled.release();
+      }
       return mask;
     }
 
@@ -369,13 +384,27 @@ public final class SubtractionBuilder {
       SubtractionSpec spec, SlicePair pair, double slope, Mat shared, MaskSource source) {
     PlanarImage image = pair.image().getUncachedModalityLutImage(null);
     Mat b = shared;
+    Mat unknown = null;
     Motion motion = Motion.NONE;
     try {
       if (image == null) {
         throw new IllegalStateException("A slice of an operand cannot be read");
       }
       if (b == null) {
-        b = source.maskOf(pair);
+        if (source instanceof MaskVolume volume) {
+          b = volume.valuesOf(pair);
+          // NaN is the only value that differs from itself
+          unknown = new Mat();
+          Core.compare(b, b, unknown, Core.CMP_NE);
+          if (Core.countNonZero(unknown) == 0) {
+            unknown.release();
+            unknown = null;
+          } else {
+            Core.patchNaNs(b, 0);
+          }
+        } else {
+          b = source.maskOf(pair);
+        }
       }
       if (image.width() != b.cols() || image.height() != b.rows()) {
         throw new IllegalStateException("A mask slice has not the size of its slice");
@@ -399,6 +428,10 @@ public final class SubtractionBuilder {
       if (spec.absolute()) {
         Core.absdiff(difference, Scalar.all(0), difference);
       }
+      if (unknown != null) {
+        // Where nothing is known of the mask the difference is zero, not the series itself
+        difference.setTo(Scalar.all(0), unknown);
+      }
       Percentiles percentiles = percentiles(difference);
       if (slope != 1.0) {
         Core.multiply(difference, Scalar.all(1.0 / slope), difference);
@@ -415,6 +448,9 @@ public final class SubtractionBuilder {
       release(image);
       if (b != null && b != shared) {
         b.release();
+      }
+      if (unknown != null) {
+        unknown.release();
       }
     }
   }

@@ -884,11 +884,20 @@ public class SubtractionCommands implements CommandExtension {
     return json.add("role", role); // NON-NLS
   }
 
+  /**
+   * The id of a series as {@code dicom:list} gives it: the id of the sub-series when the loader
+   * split a DICOM series (the phases of a dynamic acquisition), else its Series Instance UID. Two
+   * parts of one DICOM series are thus told apart in an answer and in a kept subtraction.
+   */
   static String uidOf(MediaSeries<?> series) {
-    String uid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
-    if (uid == null && series.getTagValue(TagW.SubseriesInstanceUID) instanceof String sub) {
+    var phase = PhaseGrouper.phaseOf(series);
+    if (phase.isPresent()) {
+      // a phase taken out of a series by this module is named by its parent and its index
+      return uidOf(phase.get().parent());
+    }
+    if (series.getTagValue(TagW.SubseriesInstanceUID) instanceof String sub && !sub.isBlank()) {
       return sub;
     }
-    return uid;
+    return TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
   }
 }
