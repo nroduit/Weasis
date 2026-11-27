@@ -520,6 +520,17 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
     if (previous == null) {
       return;
     }
+    // No earlier ECG: the other one is a later one, which the user must know before reading it
+    if (!WaveComparison.hasEarlier(candidates, currentKey, WaveContainer::acquisitionKey)
+        && JOptionPane.showConfirmDialog(
+                this,
+                Messages.getString("WaveContainer.no_earlier"),
+                WaveFactory.NAME,
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE)
+            != JOptionPane.YES_OPTION) {
+      return;
+    }
     // Already open in a tab: move that viewer beside this one
     WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
     List<ViewerPlugin<?>> plugins = GuiUtils.getUICore().getViewerPlugins();

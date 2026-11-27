@@ -10,7 +10,9 @@
 package org.weasis.dicom.wave;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -32,5 +34,12 @@ class WaveComparisonTest {
     List<String> others = List.of("20160916120000", "20161124093000");
     assertEquals("20161124093000", WaveComparison.previousOf(others, "20140101000000", s -> s));
     assertNull(WaveComparison.previousOf(List.<String>of(), "20140101000000", s -> s));
+  }
+
+  @Test
+  void a_later_ecg_alone_is_not_an_earlier_one() {
+    List<String> others = List.of("20160916120000", "20161124093000");
+    assertFalse(WaveComparison.hasEarlier(others, "20140101000000", s -> s));
+    assertTrue(WaveComparison.hasEarlier(others, "20161101000000", s -> s));
   }
 }

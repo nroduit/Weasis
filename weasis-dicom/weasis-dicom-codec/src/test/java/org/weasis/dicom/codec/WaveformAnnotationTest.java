@@ -29,4 +29,22 @@ class WaveformAnnotationTest {
     assertTrue(some.appliesToChannel(5));
     assertFalse(some.appliesToChannel(1));
   }
+
+  @Test
+  void a_reference_to_one_multiplex_group_does_not_apply_to_the_other() {
+    WaveformAnnotation rhythm =
+        new WaveformAnnotation("r", "POINT", new int[] {1}, null, null, new int[] {1, 2});
+    assertTrue(rhythm.appliesToChannel(1, 2));
+    assertFalse(rhythm.appliesToChannel(2, 2));
+
+    WaveformAnnotation everyGroup =
+        new WaveformAnnotation("g", "POINT", new int[] {1}, null, null, new int[] {0, 2});
+    assertTrue(everyGroup.appliesToChannel(2, 2));
+    assertFalse(everyGroup.appliesToChannel(2, 3));
+
+    WaveformAnnotation everyChannel =
+        new WaveformAnnotation("c", "POINT", new int[] {1}, null, null, new int[] {2, 0});
+    assertTrue(everyChannel.appliesToChannel(2, 7));
+    assertFalse(everyChannel.appliesToChannel(1, 7));
+  }
 }

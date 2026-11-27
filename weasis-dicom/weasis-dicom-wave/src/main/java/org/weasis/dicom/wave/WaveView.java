@@ -670,22 +670,6 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     }
   }
 
-  /** Whether an annotation applies to a 1-based channel of the displayed multiplex group. */
-  private boolean appliesTo(WaveformAnnotation annotation, int channelNumber) {
-    int[] refs = annotation.channels();
-    if (refs == null || refs.length < 2) {
-      return true;
-    }
-    for (int i = 0; i + 1 < refs.length; i += 2) {
-      boolean group = refs[i] == 0 || refs[i] == multiplexGroup + 1;
-      boolean channel = refs[i + 1] == 0 || refs[i + 1] == channelNumber;
-      if (group && channel) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   /**
    * Draws the temporal annotations of the object and of the patient's {@link
    * WaveformAnnotationSource} elements (SR TCOORD items) on the matching leads, and lists the
@@ -710,12 +694,12 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         int channelNumber = lead.getChannels().getPosition() + 1;
         List<LeadAnnotation> items = new ArrayList<>();
         for (WaveformAnnotation annotation : objectAnnotations) {
-          if (appliesTo(annotation, channelNumber)) {
+          if (annotation.appliesToChannel(multiplexGroup + 1, channelNumber)) {
             items.addAll(toLeadAnnotations(annotation, start, false));
           }
         }
         for (WaveformAnnotation annotation : external) {
-          if (annotation.appliesToChannel(channelNumber)) {
+          if (annotation.appliesToChannel(multiplexGroup + 1, channelNumber)) {
             items.addAll(toLeadAnnotations(annotation, start, true));
           }
         }

@@ -20,7 +20,8 @@ final class WaveComparison {
 
   /**
    * The candidate to compare with: the latest acquired before {@code currentKey}, or the latest of
-   * all when none precedes it. Keys are sortable date-times (DICOM DT, or DA followed by TM).
+   * all when none precedes it ({@link #hasEarlier} tells which). Keys are sortable date-times
+   * (DICOM DT, or DA followed by TM).
    */
   static <T> T previousOf(List<T> candidates, String currentKey, Function<T, String> key) {
     Comparator<T> byDate = Comparator.comparing(key);
@@ -28,5 +29,10 @@ final class WaveComparison {
         .filter(s -> key.apply(s).compareTo(currentKey) < 0)
         .max(byDate)
         .orElseGet(() -> candidates.stream().max(byDate).orElse(null));
+  }
+
+  /** Whether a candidate was acquired before {@code currentKey}. */
+  static <T> boolean hasEarlier(List<T> candidates, String currentKey, Function<T, String> key) {
+    return candidates.stream().anyMatch(s -> key.apply(s).compareTo(currentKey) < 0);
   }
 }

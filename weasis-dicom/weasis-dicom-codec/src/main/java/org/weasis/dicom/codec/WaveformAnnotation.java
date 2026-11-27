@@ -41,11 +41,21 @@ public record WaveformAnnotation(
 
   /** Whether the annotation applies to a 1-based channel number of the first multiplex group. */
   public boolean appliesToChannel(int channelNumber) {
+    return appliesToChannel(1, channelNumber);
+  }
+
+  /**
+   * Whether the annotation applies to a channel of a multiplex group, both 1-based. In a reference
+   * a group or a channel number of 0 stands for all of them.
+   */
+  public boolean appliesToChannel(int groupNumber, int channelNumber) {
     if (channels.length < 2) {
       return true;
     }
     for (int i = 0; i + 1 < channels.length; i += 2) {
-      if (channels[i + 1] == channelNumber) {
+      boolean group = channels[i] == 0 || channels[i] == groupNumber;
+      boolean channel = channels[i + 1] == 0 || channels[i + 1] == channelNumber;
+      if (group && channel) {
         return true;
       }
     }
