@@ -397,6 +397,17 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
     }
   }
 
+  /** The waveform series shown: this viewer has no image pane to read it from. */
+  @Override
+  @SuppressWarnings("unchecked")
+  public List<MediaSeries<DicomImageElement>> getOpenSeries() {
+    Series<?> series = ecgView == null ? null : ecgView.getSeries();
+    if (series == null) {
+      return List.of();
+    }
+    return List.of((MediaSeries<DicomImageElement>) (MediaSeries<?>) series);
+  }
+
   @Override
   public void addSeriesList(
       List<MediaSeries<DicomImageElement>> seriesList, boolean removeOldSeries) {
