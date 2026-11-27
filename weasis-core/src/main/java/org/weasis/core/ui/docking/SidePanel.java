@@ -972,7 +972,7 @@ public class SidePanel extends JPanel {
   public void setContentWidth(int width) {
     if (width > 0) {
       forgetFit();
-      contentWidth = Math.max(width, minContentWidth());
+      contentWidth = Math.max(Math.min(width, maxContentWidth()), minContentWidth());
       Settings.set(widthSetting(), contentWidth);
       applyWidth();
     }
@@ -1025,6 +1025,17 @@ public class SidePanel extends JPanel {
       return 0;
     }
     return Math.max(minContentWidth(), Math.min(needed, maxFitWidth()));
+  }
+
+  /**
+   * The widest the side is set: its split less the room of the smallest side, so a width from a
+   * command or from a larger screen never pushes the workspace out; unbounded before the split has
+   * a size.
+   */
+  private int maxContentWidth() {
+    return split != null && split.getWidth() > 2 * MIN_CONTENT_WIDTH
+        ? split.getWidth() - MIN_CONTENT_WIDTH
+        : Integer.MAX_VALUE;
   }
 
   /** The widest a fit makes the side: a share of its split, unbounded before it has a size. */

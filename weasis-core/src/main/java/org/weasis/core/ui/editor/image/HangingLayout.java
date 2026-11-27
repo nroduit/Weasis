@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.weasis.core.api.gui.layout.CustomLayouts;
 
 /**
  * What a viewer hangs: a grid, the synchronization, the selected slot and, per cell of the grid,
@@ -52,6 +53,8 @@ public record HangingLayout(
 
   /** Side of a tiled viewport. */
   public record Tiling(int cols, int rows) {
+    private static final int MAX_SIDE = CustomLayouts.MAX_TILES;
+
     public Tiling {
       cols = Math.max(1, cols);
       rows = Math.max(1, rows);
@@ -59,14 +62,24 @@ public record HangingLayout(
 
     /**
      * Reads {@code <rows>x<cols>}, the order of the grid ids of a viewer ({@code 1x2} is one row of
-     * two).
+     * two); each side goes from 1 to {@link CustomLayouts#MAX_TILES}, as in the tile grids of the
+     * user.
      */
     public static Tiling parse(String text) {
       String[] parts = text == null ? new String[0] : text.trim().split("[xX]"); // NON-NLS
-      if (parts.length != 2) {
-        throw new IllegalArgumentException("Expected <rows>x<cols>, got: " + text);
+      try {
+        if (parts.length == 2) {
+          int rows = Integer.parseInt(parts[0].trim());
+          int cols = Integer.parseInt(parts[1].trim());
+          if (rows >= 1 && cols >= 1 && rows <= MAX_SIDE && cols <= MAX_SIDE) {
+            return new Tiling(cols, rows);
+          }
+        }
+      } catch (NumberFormatException e) {
+        // reported below
       }
-      return new Tiling(Integer.parseInt(parts[1].trim()), Integer.parseInt(parts[0].trim()));
+      throw new IllegalArgumentException(
+          "Expected <rows>x<cols>, each from 1 to " + MAX_SIDE + ", got: " + text);
     }
 
     @Override

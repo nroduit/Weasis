@@ -449,7 +449,8 @@ public final class ActiveHanging {
         HpCommands.planOf(context.candidates(), ranking, series, priors, protocolId)
             .orElseThrow(() -> new IllegalArgumentException("Unknown protocol " + protocolId));
     if (plan.steps().isEmpty()) {
-      throw new IllegalArgumentException("The protocol " + protocolId + " has no display set");
+      throw new IllegalArgumentException(
+          "The protocol " + protocolId + " shows none of the series of this study");
     }
     Context next =
         new Context(model, context.patient(), context.study(), context.candidates(), ranking);

@@ -61,4 +61,20 @@ $role = @fails hp:feature --series ${ct} --set role=nope
 $by = @fails hp:feature --series ${ct} --set orientation=axial --by robot
 @expect ${by.message} matches user or agent
 
+# a tile grid outside 1 to 10 a side is refused instead of clamped or applied
+$tiles = @fails view2d:viewport --view ${open.target.view} --tiled 11x11
+@expect ${tiles.message} matches from 1 to 10
+$zero = @fails view2d:viewport --view ${open.target.view} --tiled 0x1
+@expect ${zero.code} == invalid-value
+
+# a wrong print grid is told even when the page is the layout
+$grid = @fails print:page --view ${open.target.view} --grid abc
+@expect ${grid.message} matches rows
+
+# a side is never set wider than its window leaves room for
+$panel = workspace:panel
+$wide = workspace:panel --side tools --width 99999
+@expect ${wide.tools.width} matches ^\d{3,4}$
+workspace:panel --side tools --width ${panel.tools.width}
+
 workspace:close --view ${open.target.view}

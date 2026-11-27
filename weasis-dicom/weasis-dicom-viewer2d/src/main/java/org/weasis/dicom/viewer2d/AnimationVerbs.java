@@ -108,7 +108,7 @@ public final class AnimationVerbs {
   /** Milliseconds per frame at a rate in frames per second. */
   public static int frameDurationMs(double rate) {
     if (!(rate > 0) || rate > 120) {
-      throw new IllegalArgumentException("--rate is between 0 and 120 frames per second");
+      throw new IllegalArgumentException("--rate is above 0 and at most 120 frames per second");
     }
     return Math.max(1, (int) Math.round(1000.0 / rate));
   }

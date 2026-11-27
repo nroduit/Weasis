@@ -516,7 +516,7 @@ public class WeasisCommands implements CommandExtension {
         throw invalid("--out is required to start a recording");
       }
       if (!(rate > 0) || rate > 60) {
-        throw invalid("--rate is between 0 and 60 samples per second");
+        throw invalid("--rate is above 0 and at most 60 samples per second");
       }
       if (maxSeconds < 1 || maxSeconds > 600) {
         throw invalid("--max-seconds is between 1 and 600");

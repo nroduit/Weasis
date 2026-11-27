@@ -641,7 +641,9 @@ public class HpCommands implements CommandExtension {
                                       "No protocol applies to this study; give --protocol"));
                   if (plan.steps().isEmpty()) {
                     throw new IllegalArgumentException(
-                        "The protocol " + plan.protocolId() + " has no display set");
+                        "The protocol "
+                            + plan.protocolId()
+                            + " shows none of the series of this study");
                   }
                   MediaSeriesGroup patient = model.getParent(study, DicomModel.patient);
                   HangingPlanApplier.Context context =

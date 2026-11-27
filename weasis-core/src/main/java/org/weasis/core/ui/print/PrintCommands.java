@@ -467,6 +467,8 @@ public class PrintCommands implements CommandExtension {
               ? background.color
               : destination != null ? destination.defaultBackground() : Color.WHITE);
 
+      // a wrong grid is told even when the page is the layout, which does not use it
+      gridSize(grid);
       PageSource pages =
           GuiExecutor.invokeAndRethrow(() -> IdentityMask.callForCommand(this::pageSource));
       ExportLayout<? extends ImageElement> first =
@@ -564,7 +566,8 @@ public class PrintCommands implements CommandExtension {
       } catch (NumberFormatException e) {
         // reported below
       }
-      throw new IllegalArgumentException("--grid must be <rows>x<cols>, such as 3x4: " + text);
+      throw new IllegalArgumentException(
+          "--grid must be <rows>x<cols> of at most 64 cells, such as 3x4: " + text);
     }
 
     /** {@code <first>-<last>} counting from 1; {@code null} or empty means every frame. */

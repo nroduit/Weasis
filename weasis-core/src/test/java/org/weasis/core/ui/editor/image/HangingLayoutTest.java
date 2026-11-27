@@ -67,13 +67,17 @@ class HangingLayoutTest {
   }
 
   @Test
-  void aTilingIsReadFromColsByRowsAndNeverBelowOne() {
+  void aTilingIsReadFromRowsByColsWithinTheTileLimits() {
     assertAll(
         () -> assertEquals(new Tiling(3, 2), Tiling.parse("2x3")), // NON-NLS
-        () -> assertEquals(new Tiling(1, 1), Tiling.parse("0X0")), // NON-NLS
+        () -> assertEquals(new Tiling(10, 10), Tiling.parse("10X10")), // NON-NLS
+        () -> assertEquals(new Tiling(1, 1), new Tiling(0, 0)),
         () -> assertEquals("2x3", new Tiling(3, 2).toString()), // NON-NLS
         () -> assertThrows(IllegalArgumentException.class, () -> Tiling.parse("2")), // NON-NLS
-        () -> assertThrows(NumberFormatException.class, () -> Tiling.parse("axb"))); // NON-NLS
+        () -> assertThrows(IllegalArgumentException.class, () -> Tiling.parse("0x1")), // NON-NLS
+        () -> assertThrows(IllegalArgumentException.class, () -> Tiling.parse("-1x2")), // NON-NLS
+        () -> assertThrows(IllegalArgumentException.class, () -> Tiling.parse("11x1")), // NON-NLS
+        () -> assertThrows(IllegalArgumentException.class, () -> Tiling.parse("axb"))); // NON-NLS
   }
 
   @Test
