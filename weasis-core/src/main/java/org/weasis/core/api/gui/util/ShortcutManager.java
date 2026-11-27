@@ -405,7 +405,6 @@ public final class ShortcutManager {
   public static final String ID_DOCKING_NORMALIZE = "docking.normalize";
   public static final String ID_DOCKING_FULLSCREEN = "docking.fullscreen";
   public static final String ID_DOCKING_CLOSE = "docking.close";
-  public static final String ID_DOCKING_PANEL_LIST = "docking.panelList";
   public static final String ID_DOCKING_NEXT_TAB = "docking.nextTab";
   public static final String ID_DOCKING_PREV_TAB = "docking.prevTab";
   public static final String ID_DOCKING_FOCUS_EXPLORER = "docking.focusExplorer";
@@ -928,12 +927,6 @@ public final class ShortcutManager {
         CATEGORY_DOCKING,
         KeyEvent.VK_W,
         InputEvent.CTRL_DOWN_MASK);
-    register(
-        ID_DOCKING_PANEL_LIST,
-        Messages.getString("ShortcutManager.dock_panel_list"),
-        CATEGORY_DOCKING,
-        KeyEvent.VK_E,
-        InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
     register(
         ID_DOCKING_NEXT_TAB,
         Messages.getString("ShortcutManager.dock_next_tab"),

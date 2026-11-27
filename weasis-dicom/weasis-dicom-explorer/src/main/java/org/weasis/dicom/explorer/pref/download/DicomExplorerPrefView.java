@@ -115,7 +115,7 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, downloadImmediatelyCheckbox));
 
-    panel2.setBorder(GuiUtils.getTitledBorder(Messages.getString("DicomExplorer.open_win")));
+    panel2.setBorder(GuiUtils.getTitledBorder(Messages.getString("DicomExplorerPrefView.download")));
     add(panel2);
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
 

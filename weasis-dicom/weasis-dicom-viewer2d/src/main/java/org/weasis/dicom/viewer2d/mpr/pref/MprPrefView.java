@@ -81,7 +81,7 @@ public class MprPrefView extends AbstractItemDialogPage {
     add(panel1);
     add(GuiUtils.boxVerticalStrut(ITEM_SEPARATOR));
 
-    JLabel labelGapSize = new JLabel("Crosshair gap at the center" + StringUtil.COLON); // NON-NLS
+    JLabel labelGapSize = new JLabel(Messages.getString("MprPrefView.cross_gap") + StringUtil.COLON);
     int gapSize = eventManager.getOptions().getIntProperty(View2d.P_CROSSHAIR_CENTER_GAP, 40);
     spinnerCrossGapSize.setValue(gapSize);
     add(

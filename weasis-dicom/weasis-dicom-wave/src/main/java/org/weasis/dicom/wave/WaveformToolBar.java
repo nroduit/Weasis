@@ -23,6 +23,7 @@ public class WaveformToolBar extends WtoolBar {
     super(Messages.getString("main.bar"), index);
 
     final JButton printButton = new JButton(ResourceUtil.getToolBarIcon(ActionIcon.PRINT));
+    printButton.setToolTipText(Messages.getString("WaveContainer.print_layout"));
     printButton.addActionListener(
         e -> {
           ImageViewerPlugin<?> container =
