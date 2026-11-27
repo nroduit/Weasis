@@ -36,7 +36,9 @@ Every extension point is an interface that extends `org.pf4j.ExtensionPoint`; an
 | `org.weasis.core.ui.editor.DerivedSeriesProvider` | derives series from loaded ones and rebuilds them from a small spec when a session is restored |
 | `org.weasis.core.ui.editor.VolumePrefetcher` | builds the volume of a series ahead of its use |
 | `org.weasis.core.ui.model.graphic.GraphicToolProvider` | adds graphic (measurement and annotation) tools to the registry |
+| `org.weasis.core.ui.model.graphic.GraphicsExporter` | adds a format that `measure:export` writes the graphics of a pane to (the core gives `xml` and `csv`, the DICOM plugins `sr` and `pr`) |
 | `org.weasis.core.ui.print.PrintDestinationProvider` | adds print destinations |
+| `org.weasis.core.ui.editor.SeriesViewerFactory` | adds a viewer type: it says which media it opens and creates the viewer for a series |
 | `org.weasis.core.api.explorer.DataExplorerViewFactory` | adds an explorer (a data source with its own view) |
 | `org.weasis.core.api.media.data.Codec` | reads a media format into the series model |
 | `org.weasis.dicom.codec.DicomSpecialElementFactory` | handles a DICOM object class that is not an image (a report, a structure set) |
@@ -49,6 +51,10 @@ A preference page is declared through the settings catalog (`weasis-core/docs/Se
 A **component of a layout** is not an extension point but a registration: a Swing component that implements `org.weasis.core.ui.editor.image.LayoutComponent` takes a cell of a viewer layout next to the viewports and follows the selected view (`changingViewContentEvent`).
 Declare its kind from `start()` with `LayoutComponents.register(new LayoutComponents.Kind(id, className, title, icon, factory, accepts))`: the user then chooses it as the content of a cell in *Custom layouts…*, and the viewer creates it through the factory.
 The histogram (`histogram`) and the DICOM attributes (`dicom-information`) are declared this way; the id is what the user's `layouts.json` stores, so keep it stable.
+
+An **explorer family** is not an extension point either: on the explorer side, an explorer heads a family made of the tools that serve it.
+A tool joins the family of an explorer with `PluginTool.setFamily(explorerToolId)`; the stripe then shows it only while that explorer is the one shown, and the bottom slot gives it back when the user returns to the family ([Workspace-Docking.md](../weasis-core/docs/Workspace-Docking.md#explorer-families)).
+A tool adds its own entries to the menu of the slot that shows it by overriding `DockableTool.populateSlotMenu`.
 
 The interface mirrors for the languages written right to left, and a plugin's windows and dialogs follow by themselves.
 A component that shows an image or a chart with a time or value axis is marked with `GuiUtils.fixOrientation` so that it stays left to right; its custom painting is the plugin's own.

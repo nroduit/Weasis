@@ -186,6 +186,20 @@ and the snapshot tree carries the tool view, which the restorer asks the side fo
 --tool <id> --as-view` opens one, `--tool <id> --slot <slot>` brings it back; `workspace:list`
 names the tool of such a view under `tool`.
 
+### Explorer families
+
+On the explorer side of the shell, an explorer heads a *family*: the tools and actions that serve
+it (`DockableTool.getFamily()`). A `DataExplorerView` heads its own family, and a tool joins one
+with `PluginTool.setFamily(explorerToolId)`; the DICOM explorer does it for its import, retrieve,
+export and send tools and for the study content. The stripe of the side shows the explorers
+first, then the companions of the family shown, then the tools of no family. The top slot holds
+the explorer of that family; the bottom slot holds one of its companions, a tool of no family or
+another explorer opened under it. Switching family (`SidePanel.selectFamily`) gives the bottom
+slot back what the family held when it was left. A side whose tools declare no family keeps a
+single group. The setting `weasis.explorer.default` names the explorer shown at startup, and
+`workspace:explorer` lists the families, shows one (`--companion` also opens one of its tools at
+the bottom) or opens an explorer under the one shown (`--below`).
+
 ### Window states: maximized, fullscreen, immersive
 
 `maximize(view)` shows a view alone in its window (a card swap in the `Workspace`).
