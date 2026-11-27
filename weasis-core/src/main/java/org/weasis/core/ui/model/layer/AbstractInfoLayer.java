@@ -15,9 +15,12 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.font.TextLayout;
 import java.awt.geom.Line2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.text.Bidi;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -441,8 +444,41 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
     FontMetrics fm = g2.getFontMetrics();
     int end = Math.clamp(valueEnd, 0, text.length());
     int start = Math.clamp(valueStart, 0, end);
+    if (requiresBidi(text)) {
+      // The value is not where the characters before it end: the whole line is painted again in
+      // the tint, clipped to the place the value takes on screen.
+      float[] span = valueSpan(g2, text, start, end);
+      Shape oldClip = g2.getClip();
+      g2.clip(
+          new Rectangle2D.Float(
+              x + span[0], y - fm.getAscent(), span[1], fm.getAscent() + fm.getDescent()));
+      FontTools.paintColorFontOutline(g2, text, x, y, EDITABLE_TINT);
+      g2.setClip(oldClip);
+      return;
+    }
     float vx = x + fm.stringWidth(text.substring(0, start));
     FontTools.paintColorFontOutline(g2, text.substring(start, end), vx, y, EDITABLE_TINT);
+  }
+
+  private static boolean requiresBidi(String text) {
+    return Bidi.requiresBidi(text.toCharArray(), 0, text.length());
+  }
+
+  /**
+   * Where the characters from {@code start} to {@code end} of a line are drawn: the offset from the
+   * start of the line and the width. In a text read left to right it is the width of what comes
+   * before; in a line holding right-to-left text the value sits where the layout puts it.
+   */
+  private static float[] valueSpan(Graphics2D g2, String text, int start, int end) {
+    FontMetrics fm = g2.getFontMetrics();
+    if (start >= end || !requiresBidi(text)) {
+      return new float[] {
+        fm.stringWidth(text.substring(0, start)), fm.stringWidth(text.substring(start, end))
+      };
+    }
+    TextLayout layout = new TextLayout(text, g2.getFont(), g2.getFontRenderContext());
+    Rectangle2D bounds = layout.getLogicalHighlightShape(start, end).getBounds2D();
+    return new float[] {(float) bounds.getX(), (float) bounds.getWidth()};
   }
 
   /**
@@ -465,11 +501,12 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
     int end = Math.clamp(valueEnd, 0, text.length());
     int start = Math.clamp(valueStart, 0, end);
     int pad = GuiUtils.getScaleLength(2);
+    float[] span = valueSpan(g2, text, start, end);
     Rectangle area =
         new Rectangle(
-            Math.round(x + fm.stringWidth(text.substring(0, start))) - pad,
+            Math.round(x + span[0]) - pad,
             Math.round(y) - fm.getAscent() - pad,
-            fm.stringWidth(text.substring(start, end)) + 2 * pad,
+            Math.round(span[1]) + 2 * pad,
             fm.getAscent() + fm.getDescent() + 2 * pad);
     if (editor != null) {
       InfoValue value = infoValues.computeIfAbsent(id, InfoValue::new);

@@ -84,6 +84,8 @@ public class StudyStripPane extends JPanel {
   public StudyStripPane(DicomExplorer explorer) {
     super(new MigLayout("fill, ins 0", "[grow,fill]", "[]")); // NON-NLS
     this.explorer = Objects.requireNonNull(explorer);
+    // A time axis reads left to right in every language, the oldest study first
+    GuiUtils.fixOrientation(this);
     scroll.setBorder(BorderFactory.createEmptyBorder());
     // The year pinned at the start of the view is painted for the visible part: no blitting
     scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
