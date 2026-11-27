@@ -148,6 +148,9 @@ public class UpsCommands implements CommandExtension {
         description = "With --url: requester AE title of this user agent (default: WEASIS).")
     String aet;
 
+    /** False for a verb without --url, so that its errors do not suggest the option. */
+    boolean takesUrl = true;
+
     /** The desk of a loaded study, for the verbs that work without --url. */
     Desk desk(String studyUid, List<String> series) {
       DicomModel model = parent.modelSupplier.get();
@@ -175,7 +178,9 @@ public class UpsCommands implements CommandExtension {
                           CommandError.NOT_APPLICABLE,
                           "The study has no DICOMweb origin enabled in " // NON-NLS
                               + UpsNodes.DOCUMENT
-                              + " (see ups:nodes); give --url"))); // NON-NLS
+                              + (takesUrl // NON-NLS
+                                  ? " (see ups:nodes); give --url" // NON-NLS
+                                  : " (see ups:nodes)")))); // NON-NLS
     }
 
     private static String seriesUid(DicomSeries series) {
@@ -185,6 +190,7 @@ public class UpsCommands implements CommandExtension {
     /** The service of --url, or of the server the loaded study came from. */
     UpsService service(String studyUid) {
       if (url != null) {
+        requireHttpUrl(url);
         String requester = aet == null ? "WEASIS" : aet; // NON-NLS
         UpsConfig.Builder builder = UpsConfig.builder().baseUrl(url).requesterAet(requester);
         if (auth != null) {
@@ -196,6 +202,21 @@ public class UpsCommands implements CommandExtension {
         throw invalid("--url is required when no --study names a loaded study"); // NON-NLS
       }
       return desk(studyUid, null).service();
+    }
+
+    /** A --url that is not an http or https address is told before any request is built. */
+    private void requireHttpUrl(String url) {
+      try {
+        java.net.URI uri = new java.net.URI(url.trim());
+        String scheme = uri.getScheme();
+        if (uri.getHost() != null
+            && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) { // NON-NLS
+          return;
+        }
+      } catch (java.net.URISyntaxException e) {
+        // reported below
+      }
+      throw invalid("--url is the http or https address of a DICOMweb root: " + url); // NON-NLS
     }
 
     /** Runs a transaction, an origin failure becoming the error of the verb. */
@@ -341,6 +362,9 @@ public class UpsCommands implements CommandExtension {
 
     @Override
     protected void run() {
+      if (code.isBlank() || scheme.isBlank()) {
+        throw invalid("--code and --scheme cannot be empty"); // NON-NLS
+      }
       Code task = new Code(code, scheme, null, meaning == null ? code : meaning);
       List<UpsParameters.Parameter> parameters = guarded(this::parameters);
       String uid;
@@ -705,6 +729,7 @@ public class UpsCommands implements CommandExtension {
             }
           };
       resolver.parent = parent;
+      resolver.takesUrl = false;
       Desk desk = resolver.desk(study, null);
       Task task =
           resolver.call(
