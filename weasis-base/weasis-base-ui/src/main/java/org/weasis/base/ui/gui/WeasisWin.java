@@ -198,6 +198,9 @@ import org.weasis.launcher.UiOrientation;
 public class WeasisWin {
   private static final Logger LOGGER = LoggerFactory.getLogger(WeasisWin.class);
 
+  /** The main window, for a close asked by a command. */
+  private static volatile WeasisWin current;
+
   public static final List<String> functions = List.of("info", "ui"); // NON-NLS
 
   private final JMenu menuFile = new JMenu(Messages.common("file"));
@@ -290,6 +293,7 @@ public class WeasisWin {
           }
         });
     rootPaneContainer = jFrame;
+    current = this;
     configureMaskingModel();
     SiteDocuments.onReload(MaskingModelRegistry.SITE_FILE, WeasisWin::configureMaskingModel);
 
@@ -387,6 +391,19 @@ public class WeasisWin {
       return option == JOptionPane.YES_OPTION;
     } else {
       return true;
+    }
+  }
+
+  /**
+   * Closes the application as the window does, without the confirmation: the closing hooks run and
+   * the preferences are saved before the exit. Without a main window the application just exits.
+   */
+  static void closeWithoutAsking() {
+    WeasisWin win = current;
+    if (win == null) {
+      System.exit(0);
+    } else {
+      SwingUtilities.invokeLater(win::closeAllRunnable);
     }
   }
 

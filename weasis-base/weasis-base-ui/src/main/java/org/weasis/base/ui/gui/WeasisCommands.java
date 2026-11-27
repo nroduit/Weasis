@@ -283,6 +283,7 @@ public class WeasisCommands implements CommandExtension {
   /** Shared body of the window verbs: apply, then answer with the state of the main window. */
   abstract static class WindowVerb extends AbstractVerb {
     private static final Duration QUIT_GRACE = Duration.ofMillis(300);
+    private static final Duration QUIT_LIMIT = Duration.ofSeconds(10);
 
     @Override
     protected void run() {
@@ -299,8 +300,13 @@ public class WeasisCommands implements CommandExtension {
       Thread.ofVirtual()
           .start(
               () -> {
+                // The application closes as from its window: the closing hooks run (a display kept
+                // on close) and the preferences are saved. A hook that hangs does not keep the
+                // instance alive.
                 try {
                   Thread.sleep(QUIT_GRACE.toMillis());
+                  WeasisWin.closeWithoutAsking();
+                  Thread.sleep(QUIT_LIMIT.toMillis());
                 } catch (InterruptedException e) {
                   Thread.currentThread().interrupt();
                 }
