@@ -1504,7 +1504,8 @@ public class WeasisWin {
     toolMenu.addPopupMenuListener();
     menuView.add(toolMenu);
 
-    DynamicMenu explorerMenu = new DynamicMenu(Messages.getString("WeasisWin.explorer")) {
+    DynamicMenu explorerMenu =
+        new DynamicMenu(Messages.getString("WeasisWin.explorer")) {
 
           @Override
           protected void fill(JMenu menu) {
