@@ -74,10 +74,22 @@ final class Stage2 {
    */
   static Outcome run(List<String> command, boolean watchReady, Runnable onReady)
       throws IOException, InterruptedException {
+    return run(command, watchReady, onReady, null);
+  }
+
+  /**
+   * As {@link #run(List, boolean, Runnable)}, with the error stream of the child written to a file
+   * when one is given: a launcher without a console has nowhere else to show what the JVM says.
+   */
+  static Outcome run(List<String> command, boolean watchReady, Runnable onReady, Path errors)
+      throws IOException, InterruptedException {
     ProcessBuilder pb = new ProcessBuilder(command);
     // The jpackage launcher exports this to detect a self-execve; a java child must not inherit it.
     pb.environment().remove("_JPACKAGE_LAUNCHER"); // NON-NLS
-    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+    pb.redirectError(
+        errors == null
+            ? ProcessBuilder.Redirect.INHERIT
+            : ProcessBuilder.Redirect.to(errors.toFile()));
     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
     pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
     Process process = pb.start();

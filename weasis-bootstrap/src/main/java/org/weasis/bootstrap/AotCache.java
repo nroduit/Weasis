@@ -25,6 +25,9 @@ import java.util.stream.Stream;
  */
 final class AotCache {
 
+  /** Training runs that may end without a cache before the cache is given up for its key. */
+  static final int MAX_FAILED_TRAININGS = 3;
+
   private final Path file;
 
   private AotCache(Path file) {
@@ -81,10 +84,12 @@ final class AotCache {
         if ((name.endsWith(".aot")
                 || name.endsWith(".disabled")
                 || name.endsWith(".training")
+                || name.endsWith(".failed")
                 || name.endsWith(".pending")) // NON-NLS
             && !p.equals(file)
             && !p.equals(disabledMarker())
             && !p.equals(trainingMarker())
+            && !p.equals(failedMarker())
             && !p.equals(pendingMarker())) {
           Files.deleteIfExists(p);
         }
@@ -137,6 +142,37 @@ final class AotCache {
       return Boolean.parseBoolean(override);
     }
     return runtimeFeature >= 27;
+  }
+
+  /** Counts the training runs of this key that ended normally and left no cache. */
+  Path failedMarker() {
+    return file.resolveSibling(file.getFileName() + ".failed"); // NON-NLS
+  }
+
+  /**
+   * A training run ended normally and the JVM wrote no cache. The run is counted, and after {@link
+   * #MAX_FAILED_TRAININGS} of them the cache is disabled for this key, so that a system where the
+   * assembly cannot work stops paying for a training at every start.
+   *
+   * @return true when the cache is disabled now
+   */
+  boolean recordFailedTraining() {
+    int failures = 1;
+    try {
+      Path marker = failedMarker();
+      if (Files.exists(marker)) {
+        failures = Integer.parseInt(Files.readString(marker).strip()) + 1;
+      }
+      if (failures >= MAX_FAILED_TRAININGS) {
+        Files.deleteIfExists(marker);
+        Files.writeString(disabledMarker(), ""); // NON-NLS
+        return true;
+      }
+      Files.writeString(marker, String.valueOf(failures));
+    } catch (IOException | NumberFormatException e) {
+      BootLog.note("cannot count the failed AOT training: " + e); // NON-NLS
+    }
+    return false;
   }
 
   /** A cache that crashed the JVM: deleted, and disabled for this key. */

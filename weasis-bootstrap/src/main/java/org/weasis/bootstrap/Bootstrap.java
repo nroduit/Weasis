@@ -250,6 +250,7 @@ public final class Bootstrap {
 
     closeSplash();
 
+    Path trainingErrors = trainingErrors(plan);
     Stage2.Outcome outcome =
         Stage2.run(
             Stage2.command(javaHome, plan),
@@ -257,8 +258,10 @@ public final class Bootstrap {
             () -> {
               single.close();
               sets.markCurrent(choice.set());
-            });
+            },
+            trainingErrors);
     decision.put("ready", String.valueOf(outcome.ready())); // NON-NLS
+    noteTraining(plan, aot, outcome, trainingErrors);
     if (outcome.exitCode() == Contract.EXIT_REFUSED) {
       showError(
           "Weasis refused to start in this environment; see bootstrap.log and boot.log in "
@@ -556,6 +559,48 @@ public final class Bootstrap {
     }
     decision.put("aot", aotMode); // NON-NLS
     decision.put("restart", "0"); // NON-NLS
+  }
+
+  private static boolean trainsAotCache(Stage2.Plan plan) {
+    return plan.aotFlags().stream().anyMatch(f -> f.startsWith("-XX:AOTCacheOutput=")); // NON-NLS
+  }
+
+  /**
+   * Where a training run on Windows writes its error stream: the launcher has no console there, so
+   * what the JVM says when it cannot assemble the cache would be lost. Null for any other launch.
+   */
+  private Path trainingErrors(Stage2.Plan plan) {
+    if (!PlatformDirs.isWindows() || !trainsAotCache(plan)) {
+      return null;
+    }
+    try {
+      Path dir = Files.createDirectories(stateDir.resolve("log")); // NON-NLS
+      return dir.resolve("aot-train.log"); // NON-NLS
+    } catch (IOException | RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
+   * Says in the decision line whether a training run left its cache, and counts those that did not.
+   */
+  private void noteTraining(
+      Stage2.Plan plan, AotCache aot, Stage2.Outcome outcome, Path trainingErrors) {
+    if (aot == null || !trainsAotCache(plan) || !outcome.ready()) {
+      return;
+    }
+    boolean trained = aot.exists();
+    decision.put("aotTrained", String.valueOf(trained)); // NON-NLS
+    if (trained) {
+      return;
+    }
+    boolean disabled = outcome.exitCode() == 0 && aot.recordFailedTraining();
+    BootLog.note(
+        "the AOT training left no cache (exit " // NON-NLS
+            + outcome.exitCode()
+            + ")" // NON-NLS
+            + (disabled ? ", cache disabled for this set" : "") // NON-NLS
+            + (trainingErrors == null ? "" : ", see " + trainingErrors.getFileName())); // NON-NLS
   }
 
   private static boolean usesAotCache(Stage2.Plan plan) {

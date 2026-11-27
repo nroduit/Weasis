@@ -89,6 +89,17 @@ class Stage2Test {
   }
 
   @Test
+  void theErrorStreamGoesToTheFileGiven(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+      throws Exception {
+    java.nio.file.Path errors = dir.resolve("errors.log");
+    List<String> command = withTestClasspath(Stage2.command(javaHome(), plan("READY", 0)));
+    command.add(1, "-XshowSettings:properties"); // the JVM prints them on its error stream
+    Stage2.Outcome outcome = Stage2.run(command, true, () -> {}, errors);
+    assertTrue(outcome.ready());
+    assertTrue(java.nio.file.Files.readString(errors).contains("java.version"));
+  }
+
+  @Test
   void exitBeforeReadyIsAnEarlyFailureExceptWhenRefused() throws Exception {
     Stage2.Outcome crash =
         Stage2.run(

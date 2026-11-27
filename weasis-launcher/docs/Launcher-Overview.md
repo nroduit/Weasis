@@ -151,7 +151,10 @@ How code reaches the JVM differs between development and the packaged applicatio
   the cache flags as plain arguments of stage 2: `-XX:AOTCache` when the per-user cache exists,
   `-XX:AOTCacheOutput` to train it on the first launch with a given launcher set and runtime
   image (`<cache>/aot/<entry>-<set>-<runtime>.aot`). Nothing is persisted in the launcher
-  `.cfg`. A cache that crashes stage 2 before `READY` is deleted and disabled for its key. The
+  `.cfg`. A cache that crashes stage 2 before `READY` is deleted and disabled for its key. A
+  training run that ends normally without a cache is counted (`aotTrained=false` in the decision
+  line), and after three of them the cache is disabled for its key; on Windows the error stream
+  of a training run goes to `aot-train.log` next to `bootstrap.log`. The
   client trains its own cache in a detached process after a call. Disable with
   `-Dweasis.aot.cache=false` (the Dicomizer launcher does). On macOS, which runs in one
   process, the bootstrap re-executes itself once with the same flags in `JAVA_TOOL_OPTIONS`; a

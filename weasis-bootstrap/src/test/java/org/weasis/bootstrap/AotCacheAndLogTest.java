@@ -55,6 +55,25 @@ class AotCacheAndLogTest {
   }
 
   @Test
+  void trainingsThatLeaveNoCacheDisableItAfterAFew() throws Exception {
+    AotCache cache = AotCache.of(temp, "weasis", "", "5.0.0-abc");
+    if (cache == null) {
+      return; // macOS: no AOT relaunch
+    }
+    cache.prepare();
+    for (int i = 1; i < AotCache.MAX_FAILED_TRAININGS; i++) {
+      assertFalse(cache.recordFailedTraining(), "run " + i + " still trains");
+      assertFalse(cache.disabled());
+      assertFalse(cache.flags(true).isEmpty());
+    }
+    cache.prepare();
+    assertTrue(Files.exists(cache.failedMarker()), "the count survives the cleaning of the folder");
+    assertTrue(cache.recordFailedTraining());
+    assertTrue(cache.disabled());
+    assertTrue(cache.flags(true).isEmpty(), "no training any more for this key");
+  }
+
+  @Test
   void decisionLineIsAppendedAndRotated() throws Exception {
     BootLog.write(temp, "set=embedded reason=test");
     Path log = temp.resolve("log").resolve("bootstrap.log");
