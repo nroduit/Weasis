@@ -9,8 +9,6 @@
  */
 package org.weasis.dicom.wave;
 
-import static org.weasis.core.api.image.util.Unit.PIXEL;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Objects;
@@ -99,7 +97,8 @@ public class ChannelDefinition {
     this.calibrated = chSensisvity != null;
     if (chSensisvity == null) {
       this.baseline = 0.0;
-      this.amplitudeUnit = new Unit(PIXEL.getFullName(), PIXEL.getAbbreviation(), 1.0);
+      // No sensitivity: the stored values have no unit, they are displayed as they are
+      this.amplitudeUnit = new Unit("", "", 1.0);
       this.voltage = true;
     } else {
       this.baseline = DicomUtils.getDoubleFromDicomElement(dcm, Tag.ChannelBaseline, 0.0);
@@ -459,11 +458,11 @@ public class ChannelDefinition {
   }
 
   /**
-   * The displayed value of a physical value: millivolts for a voltage (microvolts when asked),
-   * unchanged otherwise.
+   * The displayed value of a physical value: millivolts for a voltage whose sensitivity is known
+   * (microvolts when asked), unchanged otherwise.
    */
   public double toDisplay(double physical) {
-    return voltage && !microvolts ? physical / 1000 : physical;
+    return voltage && calibrated && !microvolts ? physical / 1000 : physical;
   }
 
   public int getPosition() {

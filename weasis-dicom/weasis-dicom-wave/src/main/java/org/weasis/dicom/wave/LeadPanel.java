@@ -55,10 +55,6 @@ import org.weasis.core.ui.print.PrintFonts;
  */
 public class LeadPanel extends JPanel {
 
-  private static final Color GRID_COLOR = new Color(227, 69, 56, 175);
-  private static final Color TRACE_GRID_COLOR = new Color(205, 212, 222);
-  private static final Color TRACE_GRID_STRONG = new Color(160, 170, 185);
-  private static final Color TRACE_ZERO_COLOR = new Color(228, 232, 238);
   private static final Color STEP_COLOR = new Color(0, 90, 200);
 
   /** Seconds between the vertical lines of the traces: the first at least 12 pixels wide. */
@@ -124,6 +120,7 @@ public class LeadPanel extends JPanel {
   private static final int HANDLE_RADIUS = 5;
 
   private static final Color CALIPER_GHOST = new Color(90, 90, 90, 140);
+  private static final Color LINKED_CURSOR_COLOR = new Color(200, 110, 0);
   private static final Color AMPLITUDE_COLOR = new Color(0, 95, 210);
   private static final Color AMPLITUDE_FILL = new Color(0, 95, 210, 40);
 
@@ -225,9 +222,11 @@ public class LeadPanel extends JPanel {
 
   private Color traceColor() {
     if (overlayIndex < 0) {
-      return channels.getColor() == null ? Color.BLACK : channels.getColor();
+      return view.palette()
+          .onPaper(channels.getColor() == null ? Color.BLACK : channels.getColor());
     }
-    return OVERLAY_COLORS[Math.floorMod(overlayIndex, OVERLAY_COLORS.length)];
+    return view.palette()
+        .onPaper(OVERLAY_COLORS[Math.floorMod(overlayIndex, OVERLAY_COLORS.length)]);
   }
 
   /** The lead name as displayed, "-" prefixed when inverted. */
@@ -249,7 +248,7 @@ public class LeadPanel extends JPanel {
           .append(channels.getDisplayUnit())
           .append(']');
     }
-    if (!channels.isVoltage() || channels.getCellValue() != 1.0) {
+    if (!channels.isCalibratedVoltage() || channels.getCellValue() != 1.0) {
       title
           .append(" [")
           .append(WaveFormats.value(channels.getCellValue(), channels.getDisplayUnit()))
@@ -269,7 +268,8 @@ public class LeadPanel extends JPanel {
 
   public void setTime(double start, double length) {
     if (start + length > view.getSeconds()) {
-      length = view.getSeconds() - start;
+      // The last page of a recording may end before its last column
+      length = Math.max(0, view.getSeconds() - start);
     }
 
     this.secondCellCount = (int) (length * 10);
@@ -396,6 +396,7 @@ public class LeadPanel extends JPanel {
         || selectedPosition >= data.getNbSamplesPerChannel()) {
       this.selectedPosition = -1;
       view.getInfoPanel().setCurrentValues(-1, -1, null);
+      view.setCursorSample(-1);
     } else {
       double sec = selectedPosition / (double) view.getSamplesPerSecond();
       view.setCursorSample(selectedPosition);
@@ -414,7 +415,7 @@ public class LeadPanel extends JPanel {
   }
 
   /** Repaints the strip around the vertical line of an absolute sample position. */
-  private void repaintLine(int position) {
+  void repaintLine(int position) {
     if (position < 0) {
       return;
     }
@@ -872,7 +873,8 @@ public class LeadPanel extends JPanel {
     boolean paper = isPaper();
     boolean trace = view.isTraceLayout();
     if (!overlay && !paper) {
-      g2d.setBackground(trace ? Color.WHITE : this.getBackground());
+      WavePalette palette = view.palette();
+      g2d.setBackground(trace ? palette.traceBackground() : palette.paper());
       g2d.clearRect(clip.x, clip.y, clip.width, clip.height);
     }
 
@@ -938,7 +940,7 @@ public class LeadPanel extends JPanel {
     if (pixelPerMm <= 0) {
       return;
     }
-    g2.setColor(forDevice(GRID_COLOR));
+    g2.setColor(forDevice(view.palette().grid()));
 
     Path2D thin = new Path2D.Float();
     Path2D thick = new Path2D.Float();
@@ -978,7 +980,7 @@ public class LeadPanel extends JPanel {
   private void drawTimeGrid(Graphics2D g2, Dimension dim, Rectangle clip) {
     g2.setStroke(MARKER_STROKE);
     if (!channels.isEnumerated()) {
-      g2.setColor(TRACE_ZERO_COLOR);
+      g2.setColor(view.palette().traceZero());
       double y = dim.height / 2.0;
       g2.draw(new Line2D.Double(clip.x, y, clip.x + clip.width, y));
     }
@@ -1001,7 +1003,7 @@ public class LeadPanel extends JPanel {
     long last = (long) Math.floor((start + (clip.x + clip.width - gutter) / pps) / step);
     for (long i = Math.max(0, first); i <= last; i++) {
       double x = gutter + (i * step - start) * pps;
-      g2.setColor(i % every == 0 ? TRACE_GRID_STRONG : TRACE_GRID_COLOR);
+      g2.setColor(i % every == 0 ? view.palette().traceGridStrong() : view.palette().traceGrid());
       g2.draw(new Line2D.Double(x, 0, x, dim.height));
     }
   }
@@ -1069,13 +1071,13 @@ public class LeadPanel extends JPanel {
         open = true;
         String label = stepLabel(value);
         if (x1 - x0 >= metrics.stringWidth(label) + 8) {
-          g2.setColor(Color.DARK_GRAY);
+          g2.setColor(view.palette().text());
           g2.drawString(label, (float) (x0 + 4), (float) (y - 3));
         }
       }
       runStart = i;
     }
-    g2.setColor(STEP_COLOR);
+    g2.setColor(view.palette().onPaper(STEP_COLOR));
     g2.setStroke(SIGNAL_STROKE);
     g2.draw(path);
   }
@@ -1272,9 +1274,15 @@ public class LeadPanel extends JPanel {
       }
       double startX = xOf(c.getStart() - sampleOffset);
       double stopX = xOf(c.getStop() - sampleOffset);
+      // On dark paper the band stays translucent, so that the light trace reads over it
+      boolean dark = view.palette().dark();
       g2.setColor(
-          c == pending
-              ? new Color(background.getRed(), background.getGreen(), background.getBlue(), 90)
+          c == pending || dark
+              ? new Color(
+                  background.getRed(),
+                  background.getGreen(),
+                  background.getBlue(),
+                  c == pending ? (dark ? 45 : 90) : 80)
               : background);
       g2.fill(new Rectangle2D.Double(startX, 0, stopX - startX, dim.height));
     }
@@ -1295,7 +1303,9 @@ public class LeadPanel extends JPanel {
       if (end < 0 || start >= sampleNumber) {
         continue;
       }
-      Color color = annotation.external() ? EXTERNAL_ANNOTATION_COLOR : ANNOTATION_COLOR;
+      Color color =
+          view.palette()
+              .onPaper(annotation.external() ? EXTERNAL_ANNOTATION_COLOR : ANNOTATION_COLOR);
       g2.setColor(color);
       g2.setStroke(ANNOTATION_STROKE);
       double x0 = xOf(Math.max(0, start));
@@ -1328,9 +1338,17 @@ public class LeadPanel extends JPanel {
     g2.setColor(color);
     g2.setStroke(MARKER_STROKE);
     drawMarker(g2, selectedPosition - sampleOffset, dim);
+    int linked = view.getLinkedCursorSample();
+    if (linked >= 0) {
+      // The time under the pointer of the compared ECG
+      g2.setColor(LINKED_CURSOR_COLOR);
+      g2.setStroke(GHOST_STROKE);
+      drawMarker(g2, linked - sampleOffset, dim);
+      g2.setStroke(MARKER_STROKE);
+    }
 
     if (view.isCalipersOnAllLeads()) {
-      g2.setColor(forDevice(CALIPER_GHOST));
+      g2.setColor(forDevice(view.palette().onPaper(CALIPER_GHOST)));
       g2.setStroke(GHOST_STROKE);
       for (Caliper c : view.getTimeCalipersOfOtherLeads(this)) {
         drawMarker(g2, c.getStart() - sampleOffset, dim);
@@ -1523,12 +1541,12 @@ public class LeadPanel extends JPanel {
     }
     placed.add(box);
 
-    g2.setColor(forDevice(new Color(255, 255, 255, 215)));
+    g2.setColor(forDevice(view.palette().readoutFill()));
     g2.fillRoundRect(box.x, box.y, box.width, box.height, 6, 6);
     g2.setColor(border);
     g2.setStroke(MARKER_STROKE);
     g2.drawRoundRect(box.x, box.y, box.width, box.height, 6, 6);
-    g2.setColor(Color.DARK_GRAY);
+    g2.setColor(view.palette().text());
     int baseline = box.y + metrics.getAscent() + 2;
     for (String line : lines) {
       g2.drawString(line, box.x + 4, baseline);

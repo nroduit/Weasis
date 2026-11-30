@@ -118,7 +118,34 @@ public class Lead {
         return lead;
       }
     }
+    // Another coding scheme: a meaning that names a lead of the 12-lead ECG still places it
+    Lead named = ofMeaning(title);
+    if (named != null) {
+      return named;
+    }
     return new Lead(title == null ? codeValue : title);
+  }
+
+  private static final java.util.regex.Pattern LEAD_MEANING =
+      java.util.regex.Pattern.compile(
+          "(?:lead\\s+)?(I|II|III|aVR|aVL|aVF|V[1-6])", // NON-NLS
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /** The lead a code meaning names ("Lead II", "aVR"), or null when it names none. */
+  static Lead ofMeaning(String meaning) {
+    if (meaning == null) {
+      return null;
+    }
+    java.util.regex.Matcher m = LEAD_MEANING.matcher(meaning.trim());
+    if (!m.matches()) {
+      return null;
+    }
+    for (Lead lead : DEFAULT_12LEAD) {
+      if (lead.getName().equalsIgnoreCase(m.group(1))) {
+        return lead;
+      }
+    }
+    return null;
   }
 
   private static Lead mdc2Lead(String codeValue) {

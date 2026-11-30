@@ -151,7 +151,8 @@ class TraceLabels extends JComponent {
   /** Paints the column from the origin of the graphics, {@code height} pixels high. */
   void paintLabels(Graphics2D g2, int height) {
     int width = getPreferredSize().width;
-    g2.setColor(Color.WHITE);
+    WavePalette palette = view.palette();
+    g2.setColor(palette.traceBackground());
     g2.fillRect(0, 0, width, height);
     FontMetrics title = g2.getFontMetrics(fontTitle);
     FontMetrics scale = g2.getFontMetrics(fontScale);
@@ -165,15 +166,15 @@ class TraceLabels extends JComponent {
       int y = c.getY() + (c.getHeight() - block) / 2 + title.getAscent();
       g2.setFont(fontTitle);
       Color color = lead.getChannels().getColor();
-      g2.setColor(color == null ? Color.BLACK : color);
+      g2.setColor(palette.onPaper(color == null ? Color.BLACK : color));
       g2.drawString(lead.getDisplayTitle(), MARGIN, y);
       if (twoLines) {
         g2.setFont(fontScale);
-        g2.setColor(SCALE_COLOR);
+        g2.setColor(palette.onPaper(SCALE_COLOR));
         g2.drawString(text, MARGIN, y + title.getDescent() + scale.getAscent());
       }
     }
-    g2.setColor(Color.LIGHT_GRAY);
+    g2.setColor(palette.traceGridStrong());
     g2.drawLine(width - 1, 0, width - 1, height);
   }
 }

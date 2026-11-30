@@ -23,7 +23,10 @@ public final class WaveFormats {
 
   /** A value followed by its unit, e.g. "0.95 mV"; empty for null. */
   public static String value(Double value, String unit) {
-    return value == null ? "" : VALUE.format(value) + " " + unit;
+    if (value == null) {
+      return "";
+    }
+    return unit == null || unit.isEmpty() ? VALUE.format(value) : VALUE.format(value) + " " + unit;
   }
 
   /** A duration in seconds as milliseconds, e.g. "312 ms"; empty for null. */

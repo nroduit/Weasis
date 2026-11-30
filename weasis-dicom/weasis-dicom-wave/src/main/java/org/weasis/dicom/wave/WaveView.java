@@ -56,6 +56,7 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.BundlePreferences;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
 import org.weasis.core.ui.editor.SeriesViewerListener;
@@ -91,6 +92,21 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   private static final String P_TRACE_MONTAGE = "trace.montage"; // NON-NLS
   private static final String P_TRACE_MAP = "trace.map"; // NON-NLS
   private static final String P_ELECTRODES = "electrodes.file"; // NON-NLS
+  private static final String P_SPEED = "speed"; // NON-NLS
+  private static final String P_AMPLITUDE = "amplitude"; // NON-NLS
+
+  /** Seconds of signal a page of the paper formats holds (2 x 5 s, 4 x 2.5 s). */
+  static final double PAPER_PAGE_SECONDS = 10;
+
+  /**
+   * The calipers of the objects displayed during the session, by SOP Instance UID then multiplex
+   * group and lead: coming back to an ECG shows its measurements again.
+   */
+  private static final Map<String, Map<Integer, Map<Lead, List<Caliper>>>> SESSION_CALIPERS =
+      new HashMap<>();
+
+  /** The series compared side by side: each one maps to the other. */
+  private static final Map<Series<?>, Series<?>> LINKS = new HashMap<>();
 
   /** Signal scanned for the amplitude range when the object has no Channel Minimum / Maximum. */
   private static final int MAX_SCAN_SECONDS = 600;
@@ -146,6 +162,28 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   private double zoomRatio = 1.0;
   private Double heartRate;
   private WaveProfile profile = WaveProfile.ECG;
+
+  /** The QT correction listed first and carried by a report. */
+  private QtcFormula qtcFormula = QtcFormula.BAZETT;
+
+  /** The paper of the screen: light, dark, or as the theme. */
+  private WavePalette.Tone paperTone = WavePalette.Tone.THEME;
+
+  /** True while a page is painted for a file or a printer: always on light paper. */
+  private boolean lightRendering;
+
+  /** First second of the page shown by a paper format of 10 s on a longer recording. */
+  private double pageStart;
+
+  /** True while a change comes from the compared view: it is not sent back. */
+  private boolean syncing;
+
+  /** The time under the pointer of the compared view, in seconds, NaN when it is outside. */
+  private double linkedCursorSeconds = Double.NaN;
+
+  private JPanel toolsWrap;
+  private ToolPanel toolPanel;
+  private boolean toolsRefreshPending;
 
   /** Microvolts per millimeter of the voltage traces, or {@link #AUTO_SENSITIVITY}. */
   private double traceSensitivity = AUTO_SENSITIVITY;
@@ -273,6 +311,8 @@ public class WaveView extends JPanel implements SeriesViewerListener {
               p.getDouble(P_FILTER_LOWPASS, 0),
               p.getDouble(P_FILTER_NOTCH, 0));
     }
+    this.qtcFormula = QtcFormula.of(Settings.get(WaveSettings.QTC_FORMULA));
+    this.paperTone = WavePalette.Tone.of(Settings.get(WaveSettings.PAPER_TONE));
     this.currentFormat = Format.getValue(formatName);
     this.addComponentListener(
         new ComponentAdapter() {
@@ -323,13 +363,18 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       }
       if (summary.qt() != null) {
         intervalRows.add(new Object[] {"QT", WaveFormats.millis(summary.qt())}); // NON-NLS
-        if (summary.qtcBazett() != null) {
-          intervalRows.add(
-              new Object[] {"QTc (Bazett)", WaveFormats.millis(summary.qtcBazett())}); // NON-NLS
-          intervalRows.add(
-              new Object[] {
-                "QTc (Fridericia)", WaveFormats.millis(summary.qtcFridericia()) // NON-NLS
-              });
+        // The reference formula first, then the others, each named
+        List<QtcFormula> formulas = new ArrayList<>(List.of(QtcFormula.values()));
+        formulas.remove(qtcFormula);
+        formulas.addFirst(qtcFormula);
+        for (QtcFormula formula : formulas) {
+          if (summary.qtc(formula) != null) {
+            intervalRows.add(
+                new Object[] {
+                  "QTc (" + formula.getLabel() + ")", // NON-NLS
+                  WaveFormats.millis(summary.qtc(formula))
+                });
+          }
         }
       }
 
@@ -435,6 +480,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       return;
     }
 
+    keepSessionCalipers();
     closingSeries(oldSequence);
 
     if (series != null) {
@@ -450,8 +496,10 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         badChannels.clear();
         groupChosen = false;
         electrodes = null;
+        pageStart = 0;
         displayECG(s);
         restoreElectrodes();
+        restoreSessionCalipers();
       } catch (Exception e) {
         LOGGER.error("Cannot display Waveform", e);
       }
@@ -494,12 +542,15 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       p.putBoolean(P_CABRERA, cabrera);
       p.putBoolean(P_CALIBRATION, calibrationPulse);
       if (waveLayoutManager != null) {
+        storeScale(profile);
         storeFilter(profile, filter);
         storeTypeFilters(profile);
         storePaging(profile);
       }
     }
+    keepSessionCalipers();
     if (series != null) {
+      unlink(series);
       closingSeries(series);
       series = null;
     }
@@ -579,6 +630,18 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     }
   }
 
+  /** Keeps the paper speed and amplitude of the cardiac profiles, once the layout chose them. */
+  private void storeScale(WaveProfile profile) {
+    Preferences p = preferences();
+    if (p != null
+        && waveLayoutManager != null
+        && profile.hasEcgTools()
+        && !waveLayoutManager.isPaperDefaultPending()) {
+      p.putDouble(P_SPEED, waveLayoutManager.getSpeed());
+      p.putInt(P_AMPLITUDE, waveLayoutManager.getAmplitude());
+    }
+  }
+
   /** Keeps the page length (or speed), the visible rows and the time step of a trace profile. */
   private void storePaging(WaveProfile profile) {
     Preferences p = preferences();
@@ -595,6 +658,9 @@ public class WaveView extends JPanel implements SeriesViewerListener {
 
   void setAnnotationTool(MeasureAnnotationTool tool) {
     this.annotationTool = tool;
+    if (tool != null) {
+      tool.setDisplayedGroup(multiplexGroup);
+    }
   }
 
   @Override
@@ -688,6 +754,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       int amplitude = keep ? waveLayoutManager.getAmplitude() : WaveLayoutManager.AUTO_AMPLITUDE;
       double page = keep ? waveLayoutManager.getPageSeconds() : 0;
       int rows = keep ? waveLayoutManager.getVisibleRows() : 0;
+      boolean paperDefault = keep && waveLayoutManager.isPaperDefaultPending();
       if (!keep) {
         this.traceSensitivity = AUTO_SENSITIVITY;
         // Each kind of recording has its filters: the last ones chosen for it, or its defaults
@@ -699,8 +766,18 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         loadTypeFilters();
         if (previous != null) {
           storePaging(previous);
+          storeScale(previous);
         }
         Preferences p = preferences();
+        if (profile.hasEcgTools()) {
+          // The scale last chosen, or the one of the printout when the page fits the view
+          if (p != null && p.get(P_SPEED, null) != null) {
+            speed = p.getDouble(P_SPEED, WaveLayoutManager.AUTO_SPEED);
+            amplitude = p.getInt(P_AMPLITUDE, WaveLayoutManager.AUTO_AMPLITUDE);
+          } else {
+            paperDefault = true;
+          }
+        }
         String suffix = filterKeySuffix(profile);
         page = profile.getDefaultPageSeconds();
         this.timeStep = 1;
@@ -722,7 +799,19 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         this.caliperLabel = null; // the interval labels belong to the ECG
       }
 
+      // Beside the ECG it is compared with: the same scale, format and filters
+      WaveView compared = peer();
+      if (compared != null && compared.waveLayoutManager != null && compared.profile == profile) {
+        speed = compared.getSpeed();
+        amplitude = compared.getAmplitude();
+        paperDefault = compared.waveLayoutManager.isPaperDefaultPending();
+        this.cabrera = compared.cabrera;
+        this.filter = compared.filter;
+        this.calibrationPulse = compared.calibrationPulse;
+        this.currentFormat = compared.currentFormat;
+      }
       this.waveLayoutManager = new WaveLayoutManager(this, speed, amplitude);
+      waveLayoutManager.setPaperDefaultPending(paperDefault && !isTraceLayout());
       waveLayoutManager.setPageSeconds(isTraceLayout() ? page : 0);
       waveLayoutManager.setVisibleRows(isTraceLayout() ? rows : 0);
       this.pane = new JPanel(waveLayoutManager);
@@ -742,16 +831,23 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       } else if (!hasTwelveLeadFormats() && currentFormat != Format.SUPERIMPOSED) {
         this.currentFormat = Format.DEFAULT;
       }
+      if (!isTraceLayout()) {
+        bindNavigation("PAGE_UP", () -> scrollPages(-1)); // NON-NLS
+        bindNavigation("PAGE_DOWN", () -> scrollPages(1)); // NON-NLS
+      }
+      scrollPane.getViewport().addChangeListener(e -> viewportMoved());
       setFormat(currentFormat);
 
       // Panel which includes the Buttons for zooming
       ToolPanel tools = new ToolPanel(this);
+      this.toolPanel = tools;
       // Panel with information about the channel the mouse cursor is over
       this.infoPanel = new InfoPanel(zoomRatio);
       infoPanel.setHeartRate(heartRate);
       updatePageInfo();
 
       JPanel wrap = new JPanel(new BorderLayout());
+      this.toolsWrap = wrap;
       wrap.add(tools, BorderLayout.NORTH);
       wrap.add(infoPanel, BorderLayout.SOUTH);
 
@@ -779,7 +875,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     this.currentAttributes = attributes;
     readObjectAnnotations(attributes);
     if (annotationTool != null) {
-      annotationTool.readAnnotations(attributes);
+      annotationTool.readAnnotations(attributes, multiplexGroup);
     }
     applyAnnotations();
   }
@@ -941,6 +1037,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     }
     keepCalipers(multiplexGroup);
     this.multiplexGroup = index;
+    this.pageStart = 0;
     try {
       displayECG(currentElement);
     } catch (Exception e) {
@@ -1408,6 +1505,11 @@ public class WaveView extends JPanel implements SeriesViewerListener {
 
   /** Tells the sample under the cursor (negative: none), which the map follows. */
   public void setCursorSample(int sample) {
+    double time = sample < 0 ? Double.NaN : sample / Math.max(1e-9, samplingFrequency);
+    WaveView other = peer();
+    if (other != null) {
+      other.setLinkedCursor(time);
+    }
     if (voltageMap != null && sample >= 0 && sample < sampleNumber) {
       voltageMap.setValues(
           mapValues(sample), WaveEvent.clock(sample / (double) Math.max(1, samplesPerSecond)));
@@ -1772,7 +1874,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       c.setDisplayOffset(offset);
       c.setMinValue(c.toDisplay(min));
       c.setMaxValue(c.toDisplay(max));
-      if (c.isVoltage()) {
+      if (c.isCalibratedVoltage()) {
         anyVoltage = true;
         maxVoltage =
             Math.max(maxVoltage, Math.max(Math.abs(c.toDisplay(min)), Math.abs(c.toDisplay(max))));
@@ -1785,7 +1887,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     this.mvCells = anyVoltage && !trace ? Math.max(2, (int) Math.ceil(maxVoltage) * 2) : 4;
     for (int i = 0; i < channelNumber; i++) {
       ChannelDefinition c = channels.get(i);
-      if (c.isVoltage() && (!trace || c.isCalibratedVoltage())) {
+      if (c.isCalibratedVoltage()) {
         c.setCellValue(1.0);
       } else {
         double extent = Math.max(Math.abs(c.getMinValue()), Math.abs(c.getMaxValue()));
@@ -1796,8 +1898,10 @@ public class WaveView extends JPanel implements SeriesViewerListener {
 
   public void setSpeed(double mmPerSecond) {
     holdTime();
+    this.waveLayoutManager.setPaperDefaultPending(false);
     this.waveLayoutManager.setSpeed(mmPerSecond);
     this.pane.revalidate();
+    toPeer(p -> p.setSpeed(mmPerSecond));
   }
 
   /** The seconds of signal across the view, 0 when the time scale follows the speed. */
@@ -1848,6 +1952,9 @@ public class WaveView extends JPanel implements SeriesViewerListener {
 
   /** The time in seconds at the left edge of the view. */
   public double getVisibleStartSeconds() {
+    if (isPaperPaged()) {
+      return pageStart;
+    }
     double pps = getPixelsPerSecond();
     if (scrollPane == null || pps <= 0) {
       return 0;
@@ -1858,6 +1965,9 @@ public class WaveView extends JPanel implements SeriesViewerListener {
 
   /** The seconds of signal the view shows at the current time scale. */
   public double getVisibleSeconds() {
+    if (isPaperPaged()) {
+      return Math.min(PAPER_PAGE_SECONDS, seconds - pageStart);
+    }
     double pps = getPixelsPerSecond();
     return scrollPane == null || pps <= 0 ? 0 : scrollPane.getViewport().getWidth() / pps;
   }
@@ -1942,7 +2052,24 @@ public class WaveView extends JPanel implements SeriesViewerListener {
    * the page for the other traces when a page length is set, with the span of time displayed.
    */
   private void updatePageInfo() {
-    if (infoPanel == null || !isTraceLayout() || scrollPane == null) {
+    if (infoPanel == null || scrollPane == null) {
+      return;
+    }
+    if (!isTraceLayout()) {
+      if (isPaperPaged()) {
+        int[] page = pageOf(pageStart, PAPER_PAGE_SECONDS, seconds);
+        infoPanel.setPage(
+            Messages.getString("WaveView.page"),
+            page[0]
+                + " / "
+                + page[1]
+                + "   "
+                + WaveEvent.clock(pageStart)
+                + " \u2013 "
+                + WaveEvent.clock(Math.min(seconds, pageStart + PAPER_PAGE_SECONDS)));
+      } else {
+        infoPanel.setPage(null, null);
+      }
       return;
     }
     double start = getVisibleStartSeconds();
@@ -2012,8 +2139,10 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   }
 
   public void setAmplitude(int mmPerMilliVolt) {
+    this.waveLayoutManager.setPaperDefaultPending(false);
     this.waveLayoutManager.setAmplitude(mmPerMilliVolt);
     this.pane.revalidate();
+    toPeer(p -> p.setAmplitude(mmPerMilliVolt));
   }
 
   public boolean isCabrera() {
@@ -2027,6 +2156,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       if (pane != null) {
         setFormat(currentFormat);
       }
+      toPeer(p -> p.setCabrera(cabrera));
     }
   }
 
@@ -2042,6 +2172,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         pane.revalidate();
         pane.repaint();
       }
+      toPeer(p -> p.setCalibrationPulse(calibrationPulse));
     }
   }
 
@@ -2089,6 +2220,8 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   public void setFilter(SignalFilter filter) {
     this.filter = filter == null ? SignalFilter.NONE : filter;
     filtersChanged();
+    SignalFilter applied = this.filter;
+    toPeer(p -> p.setFilter(applied));
   }
 
   private void filtersChanged() {
@@ -2289,16 +2422,18 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       }
     }
     double column = currentFormat.getColumnSeconds();
+    // A paper format shows 10 s: the page of a longer recording starts at pageStart
+    double origin = isPaperPaged() ? pageStart : 0;
     List<LeadPanel> ordered = waveLayoutManager.getSortedComponents();
     int i = 0;
     for (LeadPanel lead : ordered) {
       if (lead.getChannels().getLead().isRhythm()) {
-        lead.setTime(0, column < 0 ? Integer.MAX_VALUE : 10);
+        lead.setTime(column < 0 ? 0 : origin, column < 0 ? Integer.MAX_VALUE : PAPER_PAGE_SECONDS);
       } else if (column < 0) {
         lead.setTime(0, Integer.MAX_VALUE);
       } else {
         int columns = currentFormat.getXlayoutSize();
-        lead.setTime((i % columns) * column, column);
+        lead.setTime(origin + (i % columns) * column, column);
         i++;
       }
     }
@@ -2307,6 +2442,292 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     if (overviewPanel != null) {
       overviewPanel.repaint();
     }
+    updatePageInfo();
+    Format applied = currentFormat;
+    toPeer(
+        p -> {
+          if (applied == Format.DEFAULT
+              || applied == Format.SUPERIMPOSED
+              || p.hasTwelveLeadFormats()) {
+            p.setFormat(applied);
+          }
+        });
+  }
+
+  /**
+   * Whether the format shows the recording 10 s at a time: a paper format in columns on a recording
+   * longer than its page.
+   */
+  public boolean isPaperPaged() {
+    return !isTraceLayout()
+        && currentFormat != null
+        && currentFormat.getColumnSeconds() > 0
+        && seconds > PAPER_PAGE_SECONDS + 0.5;
+  }
+
+  /** The first second of the page a paged paper format shows. */
+  public double getPageStart() {
+    return isPaperPaged() ? pageStart : 0;
+  }
+
+  /** Shows the page of a paged paper format holding a time; the pages start every 10 s. */
+  public void setPageStart(double time) {
+    if (!isPaperPaged() || pane == null) {
+      return;
+    }
+    double start = pageStartOf(time, seconds);
+    if (start != pageStart) {
+      this.pageStart = start;
+      setFormat(currentFormat);
+      toPeer(p -> p.setPageStart(start));
+    }
+  }
+
+  /** The start of the 10 s page holding a time, within a recording of {@code total} seconds. */
+  static double pageStartOf(double time, double total) {
+    double last = Math.floor(Math.max(0, total - 1e-6) / PAPER_PAGE_SECONDS) * PAPER_PAGE_SECONDS;
+    double start = Math.floor(Math.max(0, time) / PAPER_PAGE_SECONDS + 1e-9) * PAPER_PAGE_SECONDS;
+    return Math.min(start, last);
+  }
+
+  // ---- comparison ---------------------------------------------------------------------------
+
+  /** Links two series shown side by side: their views share scale, format, filters and time. */
+  static void link(Series<?> a, Series<?> b) {
+    if (a != null && b != null && a != b) {
+      unlink(a);
+      unlink(b);
+      LINKS.put(a, b);
+      LINKS.put(b, a);
+    }
+  }
+
+  private static void unlink(Series<?> series) {
+    Series<?> other = LINKS.remove(series);
+    if (other != null) {
+      LINKS.remove(other);
+    }
+  }
+
+  /** The view of the series this one is compared with, or null. */
+  WaveView peer() {
+    Series<?> other = series == null ? null : LINKS.get(series);
+    if (other == null) {
+      return null;
+    }
+    List<ViewerPlugin<?>> plugins = GuiUtils.getUICore().getViewerPlugins();
+    synchronized (plugins) {
+      for (ViewerPlugin<?> plugin : plugins) {
+        if (plugin instanceof WaveContainer container
+            && container.ecgView != null
+            && container.ecgView != this
+            && container.ecgView.series == other) {
+          return container.ecgView;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Applies a change made here to the compared view, which does not send it back. */
+  private void toPeer(java.util.function.Consumer<WaveView> change) {
+    if (syncing) {
+      return;
+    }
+    WaveView other = peer();
+    if (other == null || other.pane == null || other.isTraceLayout() != isTraceLayout()) {
+      return;
+    }
+    other.syncing = true;
+    try {
+      change.accept(other);
+      other.refreshTools();
+    } catch (RuntimeException e) {
+      LOGGER.warn("Synchronizing the compared waveform", e);
+    } finally {
+      other.syncing = false;
+    }
+  }
+
+  /** Takes the scale, the format and the filters of the view this one is compared with. */
+  public void matchCompared() {
+    WaveView other = peer();
+    if (other == null || other.waveLayoutManager == null || waveLayoutManager == null) {
+      return;
+    }
+    if (other.profile != profile) {
+      return;
+    }
+    syncing = true;
+    try {
+      if (!isTraceLayout()) {
+        setCabrera(other.cabrera);
+        setCalibrationPulse(other.calibrationPulse);
+        setFilter(other.filter);
+        if (!other.waveLayoutManager.isPaperDefaultPending()) {
+          setSpeed(other.getSpeed());
+          setAmplitude(other.getAmplitude());
+        }
+        if (other.currentFormat == Format.DEFAULT
+            || other.currentFormat == Format.SUPERIMPOSED
+            || hasTwelveLeadFormats()) {
+          setFormat(other.currentFormat);
+        }
+      }
+    } finally {
+      syncing = false;
+    }
+    refreshTools();
+  }
+
+  /** The viewport moved: the page indicator follows, and the compared view shows the same time. */
+  private void viewportMoved() {
+    if (syncing || pane == null || isPaperPaged()) {
+      return;
+    }
+    double start = getVisibleStartSeconds();
+    toPeer(
+        p -> {
+          if (!p.isPaperPaged() && Math.abs(p.getVisibleStartSeconds() - start) > 1e-3) {
+            p.scrollToSeconds(start);
+          }
+        });
+  }
+
+  /** The sample of this recording at the time under the pointer of the compared view, or -1. */
+  int getLinkedCursorSample() {
+    if (Double.isNaN(linkedCursorSeconds)) {
+      return -1;
+    }
+    long sample = Math.round(linkedCursorSeconds * samplingFrequency);
+    return sample < 0 || sample >= sampleNumber ? -1 : (int) sample;
+  }
+
+  private void setLinkedCursor(double time) {
+    int before = getLinkedCursorSample();
+    this.linkedCursorSeconds = time;
+    int after = getLinkedCursorSample();
+    if (before != after && pane != null) {
+      for (Component c : pane.getComponents()) {
+        if (c instanceof LeadPanel lead && lead.isVisible()) {
+          lead.repaintLine(before);
+          lead.repaintLine(after);
+        }
+      }
+    }
+  }
+
+  // ---- tools --------------------------------------------------------------------------------
+
+  /** Rebuilds the controls above the leads after a change they did not make themselves. */
+  public void refreshTools() {
+    if (toolsWrap == null || toolsRefreshPending) {
+      return;
+    }
+    toolsRefreshPending = true;
+    javax.swing.SwingUtilities.invokeLater(
+        () -> {
+          toolsRefreshPending = false;
+          if (toolsWrap != null && toolPanel != null && toolPanel.getParent() == toolsWrap) {
+            toolsWrap.remove(toolPanel);
+            this.toolPanel = new ToolPanel(this);
+            toolsWrap.add(toolPanel, BorderLayout.NORTH);
+            toolsWrap.revalidate();
+            toolsWrap.repaint();
+          }
+        });
+  }
+
+  /** The layout chose the scale a new ECG opens with: the controls show it. */
+  void scaleResolved() {
+    refreshTools();
+  }
+
+  /** The QT correction listed first with the intervals and carried by a report. */
+  public QtcFormula getQtcFormula() {
+    return qtcFormula;
+  }
+
+  public void setQtcFormula(QtcFormula formula) {
+    this.qtcFormula = formula == null ? QtcFormula.BAZETT : formula;
+    Settings.set(WaveSettings.QTC_FORMULA, qtcFormula.name().toLowerCase(java.util.Locale.ROOT));
+    updateMarkersTable();
+  }
+
+  /** The paper of the screen: light, dark, or as the theme. */
+  public WavePalette.Tone getPaperTone() {
+    return paperTone;
+  }
+
+  public void setPaperTone(WavePalette.Tone tone) {
+    this.paperTone = tone == null ? WavePalette.Tone.THEME : tone;
+    Settings.set(WaveSettings.PAPER_TONE, paperTone.name().toLowerCase(java.util.Locale.ROOT));
+    repaint();
+  }
+
+  /** The colors of the leads: those of the screen, the light paper for a file or a printer. */
+  WavePalette palette() {
+    if (lightRendering || paperRendering) {
+      return WavePalette.LIGHT;
+    }
+    return WavePalette.of(paperTone, com.formdev.flatlaf.FlatLaf.isLafDark());
+  }
+
+  // ---- calipers of the session ----------------------------------------------------------------
+
+  private String sessionKey() {
+    return currentAttributes == null ? null : currentAttributes.getString(Tag.SOPInstanceUID);
+  }
+
+  /** Keeps the calipers of the displayed object for the session. */
+  private void keepSessionCalipers() {
+    String key = sessionKey();
+    if (key == null || pane == null) {
+      return;
+    }
+    keepCalipers(multiplexGroup);
+    if (groupCalipers.isEmpty()) {
+      SESSION_CALIPERS.remove(key);
+    } else {
+      SESSION_CALIPERS.put(key, new HashMap<>(groupCalipers));
+    }
+  }
+
+  /** Shows again the calipers drawn on the object earlier in the session. */
+  private void restoreSessionCalipers() {
+    String key = sessionKey();
+    Map<Integer, Map<Lead, List<Caliper>>> kept = key == null ? null : SESSION_CALIPERS.get(key);
+    if (kept != null) {
+      groupCalipers.putAll(kept);
+      restoreCalipers(multiplexGroup);
+    }
+  }
+
+  /** The interval summary of the calipers drawn on the displayed leads. */
+  public IntervalSummary getIntervalSummary() {
+    if (waveLayoutManager == null || !profile.hasEcgTools()) {
+      return IntervalSummary.EMPTY;
+    }
+    List<Caliper> all = new ArrayList<>();
+    for (LeadPanel lead : waveLayoutManager.getSortedComponents()) {
+      all.addAll(lead.getCalipers());
+    }
+    return IntervalSummary.of(all, heartRate);
+  }
+
+  /** The lead panels in reading order, empty before a series is displayed. */
+  public List<LeadPanel> getLeadPanels() {
+    return waveLayoutManager == null ? List.of() : waveLayoutManager.getSortedComponents();
+  }
+
+  /** The exact sampling frequency of the displayed samples, in Hz. */
+  public double getSamplingFrequency() {
+    return samplingFrequency;
+  }
+
+  /** The attributes of the displayed object, or null. */
+  public Attributes getDicomObject() {
+    return currentAttributes;
   }
 
   public int getChannelNumber() {
@@ -2367,6 +2788,10 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     if (scrollPane == null || pane == null || seconds <= 0) {
       return;
     }
+    if (isPaperPaged()) {
+      setPageStart(time);
+      return;
+    }
     int gutter = getGutterWidth();
     int x = gutter + (int) Math.round(time * getPixelsPerSecond());
     int max = Math.max(0, pane.getWidth() - scrollPane.getViewport().getWidth());
@@ -2380,6 +2805,10 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   /** Scrolls by a share of the viewport width (1 = one page forward, -1 = one page back). */
   public void scrollPages(double pages) {
     if (scrollPane == null || pane == null) {
+      return;
+    }
+    if (isPaperPaged()) {
+      setPageStart(pageStart + Math.signum(pages) * PAPER_PAGE_SECONDS);
       return;
     }
     java.awt.Point position = scrollPane.getViewport().getViewPosition();
@@ -2412,18 +2841,32 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       return;
     }
     AffineTransform transform = g2d.getTransform();
-    g2d.setColor(Color.WHITE);
-    g2d.fillRect(0, 0, getPageWidth(), HEADER_HEIGHT);
-    printHeader(g2d, getPageWidth() / 2);
-    g2d.translate(0, HEADER_HEIGHT);
-    if (traceLabels != null) {
-      traceLabels.paintLabels(g2d, pane.getHeight());
-      g2d.translate(labelsWidth(), 0);
+    // A file or a printed page is on light paper, whatever the screen shows
+    boolean wasLight = lightRendering;
+    lightRendering = true;
+    try {
+      g2d.setColor(Color.WHITE);
+      g2d.fillRect(0, 0, getPageWidth(), HEADER_HEIGHT);
+      printHeader(g2d, getPageWidth() / 2);
+      g2d.translate(0, HEADER_HEIGHT);
+      if (traceLabels != null) {
+        traceLabels.paintLabels(g2d, pane.getHeight());
+        g2d.translate(labelsWidth(), 0);
+      }
+      boolean wasBuffered = ExportImage.disableDoubleBuffering(pane);
+      // The page is white where no lead is drawn, not the color of the theme
+      boolean opaque = pane.isOpaque();
+      pane.setOpaque(false);
+      try {
+        pane.paint(g2d);
+      } finally {
+        pane.setOpaque(opaque);
+        ExportImage.restoreDoubleBuffering(pane, wasBuffered);
+      }
+    } finally {
+      lightRendering = wasLight;
+      g2d.setTransform(transform);
     }
-    boolean wasBuffered = ExportImage.disableDoubleBuffering(pane);
-    pane.paint(g2d);
-    ExportImage.restoreDoubleBuffering(pane, wasBuffered);
-    g2d.setTransform(transform);
   }
 
   /**

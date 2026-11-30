@@ -66,6 +66,39 @@ public class WaveLayoutManager implements LayoutManager {
   /** Trace rows sharing the height of the viewport, 0 for all of them within the row limits. */
   private int visibleRows;
 
+  /**
+   * True until the first layout of a new ECG with nothing saved: the scale of the printout (25 mm/s
+   * and 10 mm/mV) is taken when the page fits the viewport, the automatic one otherwise.
+   */
+  private boolean paperDefaultPending;
+
+  public boolean isPaperDefaultPending() {
+    return paperDefaultPending;
+  }
+
+  public void setPaperDefaultPending(boolean pending) {
+    this.paperDefaultPending = pending;
+  }
+
+  /**
+   * Whether a page of {@code seconds} in {@code columns} columns and {@code rows} rows of {@code
+   * cells} cells fits a viewport at the scale of the printout: {@code [speed fits, amplitude
+   * fits]}.
+   */
+  static boolean[] paperScaleFits(
+      double viewportWidth,
+      double viewportHeight,
+      double seconds,
+      int columns,
+      int gutter,
+      int rows,
+      int cells,
+      double pixelPerMm) {
+    double width = columns * gutter + seconds * DEFAULT_SPEED * pixelPerMm + 4;
+    double height = rows * cells * DEFAULT_AMPLITUDE * pixelPerMm + 4;
+    return new boolean[] {width <= viewportWidth, height <= viewportHeight};
+  }
+
   public WaveLayoutManager(WaveView view, double speed, int amplitude) {
     this.view = view;
     this.components = new LinkedHashMap<>();
@@ -216,6 +249,30 @@ public class WaveLayoutManager implements LayoutManager {
       return preferredTraceSize(parent, viewport, ordered.size(), ratio);
     }
     this.traceRowHeight = 0;
+    if (paperDefaultPending && viewport.width > 0 && viewport.height > 0) {
+      paperDefaultPending = false;
+      if (!format.isSuperimposed()) {
+        boolean[] fits =
+            paperScaleFits(
+                viewport.width * view.getZoomRatio(),
+                viewport.height * view.getZoomRatio(),
+                seconds,
+                columns,
+                gutter,
+                rowCount,
+                view.getMvCells(),
+                ratio);
+        if (fits[0]) {
+          speed = DEFAULT_SPEED;
+        }
+        if (fits[1]) {
+          amplitude = DEFAULT_AMPLITUDE;
+        }
+        if (fits[0] || fits[1]) {
+          view.scaleResolved();
+        }
+      }
+    }
 
     int maxAmplitude = format.isSuperimposed() ? SUPERIMPOSED_AMPLITUDE : DEFAULT_AMPLITUDE;
     int maxSpeed = maxAutoSpeed(format);

@@ -41,7 +41,6 @@ public class OverviewPanel extends JPanel {
 
   private static final int STRIP_HEIGHT = 46;
   private static final int AXIS_HEIGHT = 14;
-  private static final Color TRACE = new Color(60, 60, 60);
   private static final Color WINDOW = new Color(30, 110, 220, 60);
   private static final Color WINDOW_BORDER = new Color(30, 110, 220);
   private static final double[] TICK_STEPS = {
@@ -102,6 +101,10 @@ public class OverviewPanel extends JPanel {
         return;
       }
       double time = x / (double) getWidth() * seconds;
+      if (view.isPaperPaged()) {
+        view.setPageStart(time); // the page holding the time
+        return;
+      }
       double visibleSeconds =
           view.getPixelsPerSecond() <= 0 ? 0 : viewport.getWidth() / view.getPixelsPerSecond();
       view.scrollToSeconds(time - visibleSeconds / 2);
@@ -125,7 +128,7 @@ public class OverviewPanel extends JPanel {
       Graphics2D g2 = (Graphics2D) g;
       Object[] hints = GuiUtils.setRenderingHints(g, true, true, true);
       int width = getWidth();
-      g2.setColor(new Color(235, 235, 235));
+      g2.setColor(view.palette().overviewFill());
       g2.fillRect(0, 0, width, STRIP_HEIGHT);
       g2.setColor(getBackground());
       g2.fillRect(0, STRIP_HEIGHT, width, AXIS_HEIGHT);
@@ -188,7 +191,7 @@ public class OverviewPanel extends JPanel {
         path.lineTo(i + 0.5, bottom[i]);
       }
       path.closePath();
-      g2.setColor(TRACE);
+      g2.setColor(view.palette().overviewTrace());
       g2.fill(path);
     }
 
@@ -223,6 +226,11 @@ public class OverviewPanel extends JPanel {
       int gutter = view.getGutterWidth();
       double start = Math.max(0, (visible.x - gutter) / pps);
       double end = Math.min(seconds, (visible.x + visible.width - gutter) / pps);
+      if (view.isPaperPaged()) {
+        // A paper format shows one page of 10 s, whatever the viewport holds of it
+        start = view.getVisibleStartSeconds();
+        end = start + view.getVisibleSeconds();
+      }
       int x0 = (int) Math.round(start / seconds * width);
       int x1 = (int) Math.round(end / seconds * width);
       g2.setColor(WINDOW);

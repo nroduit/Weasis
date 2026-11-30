@@ -83,6 +83,7 @@ public final class HangingPlanApplier {
 
   static final String TYPE_MPR = "mpr"; // NON-NLS
   static final String TYPE_3D = "3d"; // NON-NLS
+  static final String TYPE_WAVEFORM = "waveform"; // NON-NLS
 
   private static final Map<ViewerPlugin<?>, Applied> ACTIVE =
       Collections.synchronizedMap(new WeakHashMap<>());
@@ -543,7 +544,7 @@ public final class HangingPlanApplier {
       String screen = screens.getOrDefault(cell.displaySet(), "");
       switch (type) {
         case VIEWER_2D -> flatByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
-        case MPR, VOLUME_3D ->
+        case MPR, VOLUME_3D, WAVEFORM ->
             ownByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
         default -> {
           warnings.add(
@@ -780,7 +781,12 @@ public final class HangingPlanApplier {
       ViewerPlacement placement,
       SeriesResolver resolver,
       List<String> warnings) {
-    String type = cell.viewer() == ViewerType.MPR ? TYPE_MPR : TYPE_3D;
+    String type =
+        switch (cell.viewer()) {
+          case MPR -> TYPE_MPR;
+          case WAVEFORM -> TYPE_WAVEFORM;
+          default -> TYPE_3D;
+        };
     String where = "cell " + (cell.cell() + 1) + " (" + type + ")"; // NON-NLS
     if (cell.series() == null) {
       warnings.add(where + ": no series to show"); // NON-NLS

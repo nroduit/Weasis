@@ -157,16 +157,22 @@ class ToolPanel extends JPanel {
       addElectrodesComponent(panel);
       return;
     }
+    // The automatic scales are named for what they do: fit the page to the view
+    String fit = Messages.getString("ToolPanel.fit");
     JComboBox<Speed> speed = new JComboBox<>(Speed.values(false));
-    speed.addActionListener(e -> view.setSpeed(((Speed) speed.getSelectedItem()).getValue()));
+    speed.setRenderer(fitRenderer(Speed.AUTO, fit + " (mm/s)")); // NON-NLS
     speed.setSelectedItem(Speed.fromValue(view.getSpeed()));
+    speed.addActionListener(e -> view.setSpeed(((Speed) speed.getSelectedItem()).getValue()));
+    speed.setToolTipText(Messages.getString("ToolPanel.fit_tooltip"));
     speed.setFocusable(false);
     panel.add(speed);
 
     JComboBox<Amplitude> amplitude = new JComboBox<>(Amplitude.values());
+    amplitude.setRenderer(fitRenderer(Amplitude.AUTO, fit + " (mm/mV)")); // NON-NLS
+    amplitude.setSelectedItem(Amplitude.fromValue(view.getAmplitude()));
     amplitude.addActionListener(
         e -> view.setAmplitude(((Amplitude) amplitude.getSelectedItem()).getValue()));
-    amplitude.setSelectedItem(Amplitude.fromValue(view.getAmplitude()));
+    amplitude.setToolTipText(Messages.getString("ToolPanel.fit_tooltip"));
     amplitude.setFocusable(false);
     panel.add(amplitude);
 
@@ -180,6 +186,41 @@ class ToolPanel extends JPanel {
     panel.add(calibration);
 
     addMultiplexGroupComponent(panel);
+  }
+
+  /** Shows the automatic entry of a scale combo under the name of what it does. */
+  private static DefaultListCellRenderer fitRenderer(Object auto, String label) {
+    return new DefaultListCellRenderer() {
+      @Override
+      public Component getListCellRendererComponent(
+          JList<?> list, Object value, int index, boolean selected, boolean focus) {
+        super.getListCellRendererComponent(list, value, index, selected, focus);
+        if (value == auto) {
+          setText(label);
+        }
+        return this;
+      }
+    };
+  }
+
+  /**
+   * How a format reads as rows and columns of leads, the way a printout is named ("3x4" for three
+   * rows of four leads), with its rhythm strips.
+   */
+  static String reading(Format format) {
+    if (format == null || format.isSuperimposed()) {
+      return null;
+    }
+    int strips = format.getRhythmCount();
+    int columns = Math.max(1, format.getXlayoutSize());
+    int rows = (format.getLeads().length - strips) / columns;
+    String text = Messages.format("Format.reading", rows, columns);
+    if (strips == 1) {
+      text += ", " + Messages.getString("Format.one_strip");
+    } else if (strips > 1) {
+      text += ", " + Messages.format("Format.strips", strips);
+    }
+    return text;
   }
 
   /** Page lengths offered for the traces, in seconds. */
@@ -337,8 +378,7 @@ class ToolPanel extends JPanel {
               int answer =
                   javax.swing.JOptionPane.showConfirmDialog(
                       this,
-                      String.format(
-                          Messages.getString("ToolPanel.electrodes_system"), other.getMessage()),
+                      Messages.format("ToolPanel.electrodes_system", other.getMessage()),
                       Messages.getString("ToolPanel.electrodes"),
                       javax.swing.JOptionPane.YES_NO_OPTION);
               if (answer != javax.swing.JOptionPane.YES_OPTION) {
@@ -635,11 +675,24 @@ class ToolPanel extends JPanel {
                       + WaveFormats.SECONDS.format(view.getSeconds())
                       + ")");
             }
+            if (twelveLeads && value instanceof Format format) {
+              setToolTipText(reading(format));
+            }
             return this;
           }
         });
     formatCombo.setSelectedItem(view.getCurrentFormat());
-    formatCombo.addActionListener(e -> view.setFormat((Format) formatCombo.getSelectedItem()));
+    if (twelveLeads) {
+      formatCombo.setToolTipText(reading(view.getCurrentFormat()));
+    }
+    formatCombo.addActionListener(
+        e -> {
+          Format format = (Format) formatCombo.getSelectedItem();
+          view.setFormat(format);
+          if (twelveLeads) {
+            formatCombo.setToolTipText(reading(format));
+          }
+        });
     panel.add(formatCombo);
 
     if (twelveLeads) {

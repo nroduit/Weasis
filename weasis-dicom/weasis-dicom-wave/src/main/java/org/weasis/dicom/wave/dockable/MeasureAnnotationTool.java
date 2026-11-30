@@ -77,6 +77,7 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
   private List<Object[]> externalAnnotations = List.of();
 
   private Attributes lastAttributes;
+  private int displayedGroup;
 
   public MeasureAnnotationTool() {
     super("wave-measure", BUTTON_NAME, Insertable.Type.TOOL, 30); // NON-NLS
@@ -315,6 +316,12 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     repaint();
   }
 
+  /** The annotations of the object and its text, the filters being those of a multiplex group. */
+  public void readAnnotations(Attributes attributes, int group) {
+    setDisplayedGroup(group);
+    readAnnotations(attributes);
+  }
+
   /** The annotations of the object (acquisition context, filters, measurements) and its text. */
   public void readAnnotations(Attributes attributes) {
     this.lastAttributes = attributes;
@@ -382,9 +389,14 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     }
   }
 
-  private void readFiltersFrequency(Attributes attributes, List<Object[]> list) {
+  /** Sets the multiplex group the viewer displays: its channels give the filter frequencies. */
+  public void setDisplayedGroup(int group) {
+    this.displayedGroup = Math.max(0, group);
+  }
 
-    Attributes dcm = Optional.of(attributes.getNestedDataset(Tag.WaveformSequence)).get();
+  private void readFiltersFrequency(Attributes attributes, List<Object[]> list) {
+    Sequence groups = Optional.of(attributes.getSequence(Tag.WaveformSequence)).get();
+    Attributes dcm = groups.get(Math.min(displayedGroup, groups.size() - 1));
     Sequence chDefSeq = Optional.of(dcm.getSequence(Tag.ChannelDefinitionSequence)).get();
 
     if (!chDefSeq.isEmpty()) {

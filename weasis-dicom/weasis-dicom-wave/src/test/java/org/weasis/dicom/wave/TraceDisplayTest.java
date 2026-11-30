@@ -101,6 +101,8 @@ class TraceDisplayTest {
     Mockito.when(view.getSamplesPerSecond()).thenReturn(FS);
     Mockito.when(view.getZoomRatio()).thenReturn(1.0);
     Mockito.when(view.getFilter()).thenReturn(SignalFilter.NONE);
+    Mockito.when(view.palette()).thenReturn(WavePalette.LIGHT);
+    Mockito.when(view.getLinkedCursorSample()).thenReturn(-1);
     Mockito.when(view.getFilter(Mockito.any(ChannelDefinition.class)))
         .thenReturn(SignalFilter.NONE);
     Mockito.when(view.getPixelPerMm()).thenReturn(PX_PER_MM);
