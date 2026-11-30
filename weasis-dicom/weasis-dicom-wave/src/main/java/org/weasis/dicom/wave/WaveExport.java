@@ -64,16 +64,15 @@ public final class WaveExport {
   }
 
   static void writePdf(WaveView view, File file) throws IOException {
-    // Drawing units are points; the page size of VectorGraphics2D is in millimetres
-    double pointsPerPixel = 72.0 / 25.4 / view.getPixelPerMm();
-    double width = view.getPageWidth() * pointsPerPixel;
-    double height = view.getPageHeight() * pointsPerPixel;
-    double widthMm = view.getPageWidth() / view.getPixelPerMm();
-    double heightMm = view.getPageHeight() / view.getPixelPerMm();
+    // The PDF document of VectorGraphics2D draws in millimeters, like its page size: the page is
+    // painted in pixels at one screen millimeter for one millimeter of paper
+    double mmPerPixel = 1 / view.getPixelPerMm();
+    double widthMm = view.getPageWidth() * mmPerPixel;
+    double heightMm = view.getPageHeight() * mmPerPixel;
     VectorGraphics2D g2 = new VectorGraphics2D();
+    g2.scale(mmPerPixel, mmPerPixel);
     g2.setColor(Color.WHITE);
-    g2.fillRect(0, 0, (int) Math.ceil(width) + 1, (int) Math.ceil(height) + 1);
-    g2.scale(pointsPerPixel, pointsPerPixel);
+    g2.fillRect(0, 0, view.getPageWidth() + 1, view.getPageHeight() + 1);
     view.paintPage(g2);
     CommandSequence commands = g2.getCommands();
     PDFProcessor processor = new PDFProcessor(true);

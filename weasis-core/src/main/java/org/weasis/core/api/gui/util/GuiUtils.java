@@ -1134,9 +1134,19 @@ public class GuiUtils {
   public static void resetRenderingHints(Graphics g, Object[] oldRenderingHints) {
     if (oldRenderingHints.length == 3) {
       Graphics2D g2 = (Graphics2D) g;
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldRenderingHints[0]);
-      g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, oldRenderingHints[1]);
-      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, oldRenderingHints[2]);
+      resetRenderingHint(g2, RenderingHints.KEY_ANTIALIASING, oldRenderingHints[0]);
+      resetRenderingHint(g2, RenderingHints.KEY_STROKE_CONTROL, oldRenderingHints[1]);
+      resetRenderingHint(g2, RenderingHints.KEY_TEXT_ANTIALIASING, oldRenderingHints[2]);
+    }
+  }
+
+  /**
+   * Restores a hint unless the graphics had none: a vector graphics (PDF export) starts without
+   * hints, and a null value is refused by the key.
+   */
+  private static void resetRenderingHint(Graphics2D g2, RenderingHints.Key key, Object value) {
+    if (value != null) {
+      g2.setRenderingHint(key, value);
     }
   }
 
