@@ -1,5 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+<!-- WiX 4 syntax: jpackage passes this file to WiX as it is, without its WiX 3 conversion
+     (an element of the Util extension is not accepted by the converter). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <?ifdef JpIsSystemWide ?>
@@ -25,20 +26,21 @@
     <?define JpUpgradeVersionOnlyDetectDowngrade="yes"?>
   <?endif?>
 
-  <Product
-    Id="$(var.JpProductCode)"
+  <!-- The architecture comes from the -arch option of wix.exe -->
+  <Package
+    ProductCode="$(var.JpProductCode)"
     Name="$(var.JpAppName)"
     Language="$(var.JpProductLanguage)"
     Version="$(var.JpAppVersion)"
     Manufacturer="$(var.JpAppVendor)"
-    UpgradeCode="$(var.JpProductUpgradeCode)">
+    UpgradeCode="$(var.JpProductUpgradeCode)"
+    InstallerVersion="$(var.JpInstallerVersion)"
+    Compressed="$(var.JpCompressedMsi)"
+    Scope="$(var.JpInstallScope)">
 
-    <Package
+    <SummaryInformation
       Description="$(var.JpAppDescription)"
       Manufacturer="$(var.JpAppVendor)"
-      InstallerVersion="$(var.JpInstallerVersion)"
-      Compressed="$(var.JpCompressedMsi)"
-      InstallScope="$(var.JpInstallScope)" Platform="x64"
     />
 
     <Media Id="1" Cabinet="Data.cab" EmbedCab="yes" CompressionLevel="high" />
@@ -71,10 +73,9 @@
 
     <Binary Id="JpCaDll" SourceFile="msica.dll"/>
 
-    <CustomAction Id="JpFindRelatedProducts" BinaryKey="JpCaDll" DllEntry="FindRelatedProductsEx" />
+    <CustomAction Id="JpFindRelatedProducts" BinaryRef="JpCaDll" DllEntry="FindRelatedProductsEx" />
 
     <!-- Standard required root -->
-    <Directory Id="TARGETDIR" Name="SourceDir"/>
 
     <DirectoryRef Id="INSTALLDIR">
         <Component Id="URIHandlerRegistry" Guid="D99D1C53-7173-414B-81F8-AFC94641B3C0">
@@ -155,25 +156,25 @@
     <UIRef Id="JpUI"/>
 
     <InstallExecuteSequence>
-      <Custom Action="JpSetARPINSTALLLOCATION" After="CostFinalize">Not Installed</Custom>
-      <Custom Action="JpSetARPCOMMENTS" After="CostFinalize">Not Installed</Custom>
-      <Custom Action="JpSetARPCONTACT" After="CostFinalize">Not Installed</Custom>
-      <Custom Action="JpSetARPSIZE" After="CostFinalize">Not Installed</Custom>
+      <Custom Action="JpSetARPINSTALLLOCATION" After="CostFinalize" Condition="Not Installed"/>
+      <Custom Action="JpSetARPCOMMENTS" After="CostFinalize" Condition="Not Installed"/>
+      <Custom Action="JpSetARPCONTACT" After="CostFinalize" Condition="Not Installed"/>
+      <Custom Action="JpSetARPSIZE" After="CostFinalize" Condition="Not Installed"/>
       <?ifdef JpHelpURL ?>
-        <Custom Action="JpSetARPHELPLINK" After="CostFinalize">Not Installed</Custom>
+        <Custom Action="JpSetARPHELPLINK" After="CostFinalize" Condition="Not Installed"/>
       <?endif?>
       <?ifdef JpAboutURL ?>
-        <Custom Action="JpSetARPURLINFOABOUT" After="CostFinalize">Not Installed</Custom>
+        <Custom Action="JpSetARPURLINFOABOUT" After="CostFinalize" Condition="Not Installed"/>
       <?endif?>
       <?ifdef JpUpdateURL ?>
-        <Custom Action="JpSetARPURLUPDATEINFO" After="CostFinalize">Not Installed</Custom>
+        <Custom Action="JpSetARPURLUPDATEINFO" After="CostFinalize" Condition="Not Installed"/>
       <?endif?>
 
       <?ifndef JpAllowUpgrades ?>
-      <Custom Action="JpDisallowUpgrade" After="JpFindRelatedProducts">JP_UPGRADABLE_FOUND</Custom>
+      <Custom Action="JpDisallowUpgrade" After="JpFindRelatedProducts" Condition="JP_UPGRADABLE_FOUND"/>
       <?endif?>
       <?ifndef JpAllowDowngrades ?>
-      <Custom Action="JpDisallowDowngrade" After="JpFindRelatedProducts">JP_DOWNGRADABLE_FOUND</Custom>
+      <Custom Action="JpDisallowDowngrade" After="JpFindRelatedProducts" Condition="JP_DOWNGRADABLE_FOUND"/>
       <?endif?>
       <LaunchConditions Before="AppSearch"/>
       <RemoveExistingProducts Before="CostInitialize"/>
@@ -184,5 +185,5 @@
       <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
     </InstallUISequence>
 
-  </Product>
+  </Package>
 </Wix>
