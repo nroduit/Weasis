@@ -139,6 +139,13 @@ public class WeasisLauncher {
     } else if (Utils.hasText(fallback)) {
       askToContinueLocal(
           mainFrame, Messages.format("WeasisLauncher.bootstrap_fallback", appName, fallback));
+    } else if (Utils.hasText(configData.getProperty(ConfigData.P_WEASIS_PACKAGE_REFUSED))) {
+      askToContinueLocal(
+          mainFrame,
+          Messages.format(
+              "WeasisLauncher.package_refused",
+              appName,
+              configData.getProperty(ConfigData.P_WEASIS_PACKAGE_REFUSED)));
     }
 
     Runtime.getRuntime().addShutdownHook(new Thread(this::shutdownHook));

@@ -108,6 +108,7 @@ public final class Integrity {
   private static String keyId;
   private static String source;
   private static boolean lowered;
+  private static volatile Level requiredByDefault = Level.SIGNED;
   private static int verifiedCount;
 
   private Integrity() {}
@@ -150,11 +151,20 @@ public final class Integrity {
     }
   }
 
+  /**
+   * The level a remote configuration must reach when {@value #P_LEVEL} is not set: signed for a
+   * release; a preview installation accepts an unsigned one, since the servers that rewrite the
+   * configuration of a package do not sign it yet.
+   */
+  public static void setRequiredByDefault(Level level) {
+    requiredByDefault = level == null ? Level.SIGNED : level;
+  }
+
   private static void refuseIfRemote(boolean remote, String why) throws Refused {
     if (!remote) {
       return;
     }
-    String allowed = System.getProperty(P_LEVEL, Level.SIGNED.key()).toLowerCase(Locale.ROOT);
+    String allowed = System.getProperty(P_LEVEL, requiredByDefault.key()).toLowerCase(Locale.ROOT);
     Level reached = EXPECTED.isEmpty() ? Level.NONE : Level.DIGEST;
     boolean accepted =
         switch (allowed) {

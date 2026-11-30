@@ -51,4 +51,13 @@ class BootstrapContractTest {
         "weasis-core-5.0.0.jar", BootstrapContract.jarName("weasis-core-5.0.0.jar.embedded"));
     assertEquals("weasis-core-5.0.0.jar", BootstrapContract.jarName("weasis-core-5.0.0.jar"));
   }
+
+  /** The launcher reports its runtime modules the way a package server reads them. */
+  @Test
+  void theModulesHeaderIsReadableByThePackageServer() {
+    List<String> modules =
+        VersionFacts.parseModules(BootstrapContract.modulesHeader()).orElseThrow();
+    assertTrue(modules.contains("java.base"));
+    assertEquals(String.join(",", modules), BootstrapContract.modulesHeader());
+  }
 }

@@ -55,6 +55,7 @@ class LauncherOwnedKeysTest {
             "org.apache.sling.commons.log.file.pattern",
             "weasis.pref.dir",
             "weasis.pref.url",
+            "weasis.package.refused",
             "weasis.resources.path",
             "weasis.resources.url",
             "weasis.codebase.url",

@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.weasis.pref.AppPreferences;
 
 /**
@@ -155,6 +156,17 @@ public final class BootstrapContract {
       }
     }
     return reasons;
+  }
+
+  /** The header a package server reads the runtime modules of the client from. */
+  public static final String MODULES_HEADER = "Weasis-Runtime-Modules"; // NON-NLS
+
+  /**
+   * The value of {@value #MODULES_HEADER}: the launcher asks the configuration service like stage 1
+   * does, and must report the same facts to get the same package.
+   */
+  public static String modulesHeader() {
+    return String.join(",", new TreeSet<>(bootModules()));
   }
 
   /** The modules of the runtime image, not only those resolved for this launch. */

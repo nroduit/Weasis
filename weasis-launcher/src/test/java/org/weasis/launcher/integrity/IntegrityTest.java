@@ -36,6 +36,7 @@ class IntegrityTest {
   @AfterEach
   void reset() {
     Integrity.reset();
+    Integrity.setRequiredByDefault(Integrity.Level.SIGNED);
     System.clearProperty(Integrity.P_LEVEL);
     System.clearProperty(Integrity.P_KEYS_DIR);
   }
@@ -120,6 +121,25 @@ class IntegrityTest {
                 Integrity.sha256(bundle.resolve("weasis-dicom-codec-5.0.0.jar")),
                 parsed.get("weasis-dicom-codec-5.0.0.jar").sha256(),
                 "a jar without .xz is digested as it is"));
+  }
+
+  /** A preview installation accepts the unsigned configuration a package server rewrites. */
+  @Test
+  void anUnsignedRemoteConfigurationIsAcceptedWhenTheInstallationDoesNotRequireASignature(
+      @TempDir Path dir) throws Exception {
+    Path base = setup(dir);
+    Files.writeString(base, BASE);
+
+    assertThrows(Integrity.Refused.class, () -> Integrity.load(base.toUri(), true));
+    Integrity.setRequiredByDefault(Integrity.Level.NONE);
+    Integrity.load(base.toUri(), true);
+    Integrity.Report accepted = Integrity.report();
+    // The property still decides when it is set
+    System.setProperty(Integrity.P_LEVEL, "signed"); // NON-NLS
+    assertAll(
+        () -> assertEquals(Integrity.Level.NONE, accepted.level()),
+        () -> assertTrue(accepted.lowered()),
+        () -> assertThrows(Integrity.Refused.class, () -> Integrity.load(base.toUri(), true)));
   }
 
   @Test

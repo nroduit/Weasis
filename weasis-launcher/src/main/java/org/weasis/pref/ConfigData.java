@@ -31,13 +31,13 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
-import org.semver4j.Semver;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.launcher.BootstrapContract;
 import org.weasis.launcher.FileUtil;
 import org.weasis.launcher.Prerelease;
 import org.weasis.launcher.Utils;
+import org.weasis.launcher.VersionFacts;
 import org.weasis.launcher.WeasisLauncher.Type;
 import org.weasis.launcher.integrity.Integrity;
 import org.weasis.plugin.WeasisPluginManager;
@@ -78,6 +78,13 @@ public class ConfigData {
   public static final String P_HTTP_AUTHORIZATION = "http.authorization";
   public static final String P_NATIVE_LIB_SPEC = "native.library.spec";
   public static final String P_WEASIS_MIN_NATIVE_VERSION = "weasis.min.native.version";
+
+  /**
+   * Set by a package server that has no package this installation can run: the reason, in place of
+   * a codebase. The launcher then runs the installed package.
+   */
+  public static final String P_WEASIS_PACKAGE_REFUSED = "weasis.package.refused";
+
   public static final String P_WEASIS_RESOURCES_URL = "weasis.resources.url";
   public static final String F_RESOURCES = "resources"; // NON-NLS
   public static final String F_ROOT_PLUGIN_FOLDER = "cache-plugins";
@@ -114,6 +121,8 @@ public class ConfigData {
    */
   private static final Set<String> LINK_PROTECTED_PROPERTIES =
       Set.of(
+          // Only a configuration service refuses a package
+          P_WEASIS_PACKAGE_REFUSED,
           "http.proxyHost", // NON-NLS
           "http.proxyPort", // NON-NLS
           "https.proxyHost", // NON-NLS
@@ -492,7 +501,18 @@ public class ConfigData {
     applyConfigParams(getConfigParamsFromServicePath(), false, true);
 
     String codeBaseUrl = properties.getProperty(P_WEASIS_CODEBASE_URL, "");
-    if (!Utils.hasText(codeBaseUrl)) {
+    String refused = properties.getProperty(P_WEASIS_PACKAGE_REFUSED);
+    if (Utils.hasText(refused)) {
+      // A refusal is a normal answer: the installed package runs, whatever codebase came with it
+      LOGGER.warn("The package server has no package for this installation: {}", refused);
+      properties.remove(CONFIG_PROPERTIES_PROP);
+      String extended = properties.getProperty(EXTENDED_PROPERTIES_PROP, "");
+      if (!extended.startsWith("file:")) { // NON-NLS
+        properties.remove(EXTENDED_PROPERTIES_PROP);
+      }
+      applyLocalCodebase(true);
+      codeBaseUrl = properties.getProperty(P_WEASIS_CODEBASE_URL, "");
+    } else if (!Utils.hasText(codeBaseUrl)) {
       applyLocalCodebase();
     }
 
@@ -673,6 +693,7 @@ public class ConfigData {
         || key.equals("weasis.tmp.dir") // NON-NLS
         || key.equals("weasis.stat.url") // NON-NLS
         || key.equals("weasis.settings.locked") // NON-NLS
+        || key.equals(P_WEASIS_PACKAGE_REFUSED)
         || key.equals("http.proxyAuth"); // NON-NLS
   }
 
@@ -995,6 +1016,9 @@ public class ConfigData {
             FileUtil.getAdaptedConnection(adaptedConfigServiceUri.toURL(), false);
 
         urlConnection.setRequestProperty("Accept", "application/xml"); // NON-NLS
+        // The same facts as stage 1 reports, so that the service chooses the same package
+        urlConnection.setRequestProperty(
+            BootstrapContract.MODULES_HEADER, BootstrapContract.modulesHeader());
         urlConnection.setConnectTimeout(
             Integer.parseInt(System.getProperty("UrlConnectionTimeout", "3000"))); // NON-NLS
         urlConnection.setReadTimeout(
@@ -1155,6 +1179,11 @@ public class ConfigData {
    * installed one.
    */
   private boolean checkIntegrity(URI propURI, boolean remote) {
+    if (remote) {
+      // The signature of a remote configuration is not mandatory for a preview installation
+      Integrity.setRequiredByDefault(
+          installedBuild().isPreview() ? Integrity.Level.NONE : Integrity.Level.SIGNED);
+    }
     try {
       Integrity.load(propURI, remote);
       Integrity.Report report = Integrity.report();
@@ -1171,6 +1200,19 @@ public class ConfigData {
       LOGGER.warn("Cannot check the integrity of {}", propURI, e);
       return true;
     }
+  }
+
+  /** The build of this installation, from its own configuration and never from a remote one. */
+  private Prerelease installedBuild() {
+    try {
+      AppPreferences localPrefs = new AppPreferences();
+      if (localPrefs.readJson(getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE))) {
+        return Prerelease.of(localPrefs.getValue(P_WEASIS_VERSION));
+      }
+    } catch (Exception e) {
+      LOGGER.warn("Cannot read the version of the installed package", e);
+    }
+    return Prerelease.of("0.0.0");
   }
 
   /**
@@ -1198,13 +1240,19 @@ public class ConfigData {
         URI propURI = getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE);
         AppPreferences localPrefs = new AppPreferences();
         localPrefs.readJson(propURI);
-        Semver loc = new Semver(localPrefs.getValue(P_WEASIS_VERSION));
-        Semver min = new Semver(val);
-        if (loc.compareTo(min) < 0) {
+        // Numeric parts only: 5.0.0-SNAPSHOT and 5.0.0.1 both satisfy a minimum of 5.0.0
+        String loc = localPrefs.getValue(P_WEASIS_VERSION);
+        Optional<Boolean> below = VersionFacts.isBelow(loc, val);
+        if (below.isEmpty()) {
+          LOGGER.warn(
+              "Cannot compare the local version ({}) with the minimal version ({}) required remotely: check skipped",
+              loc,
+              val);
+        } else if (below.get()) {
           LOGGER.warn(
               "Start only with the native plug-ins because the version ({}) is lower the minimal version ({}) required remotely",
               loc,
-              min);
+              val);
           preferences.clear();
           preferences.putAll(localPrefs);
           loadedConfigFiles.clear();

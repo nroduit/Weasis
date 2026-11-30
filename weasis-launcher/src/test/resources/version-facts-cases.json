@@ -1,0 +1,144 @@
+{
+  "about": "Golden cases of the grammar a package server and the Weasis launcher share (org.weasis.launcher.VersionFacts). The file lives in weasis-launcher/src/test/resources of the Weasis repository; a server copies it verbatim into its own tests and records the source commit beside it. Both test suites must pass every case.",
+  "rules": [
+    "A version is a numeric part of two to four integer components separated by dots, each below 2^31, followed by an optional qualifier whose first character is neither a digit nor a dot. Surrounding white space is ignored. Anything else is not a version.",
+    "Two versions compare by their numeric parts only, component by component as integers, a missing component read as 0. The qualifier names a channel and never takes part.",
+    "An agent string is 'Weasis/R (token; token; ...)', the product name in any case. A token 'key:value' with a lowercase alphabetic key is a fact; other tokens (system name, system version, architecture) are skipped; unknown keys are ignored; the order is irrelevant.",
+    "Known keys: pf (profile), rv (full version of the package in use), jv (JDK major of the installed runtime), bp (bootstrap protocol, one number or a range 'min-max').",
+    "A key given twice, a jv or bp value that does not parse, or an unreadable R make the string an error. A string without 'Weasis/' is foreign.",
+    "A client that reports neither jv nor bp has no bootstrap (Weasis 4): preSplit.",
+    "A module header is a comma-separated list of names in [A-Za-z0-9._]; it is read sorted and without duplicates; one bad name makes the whole header unreadable.",
+    "Selection: among the packages with the major of R, newest numeric version first, the first one whose requirements all hold is served: requires.jdk <= jv, every module of requires.modules in the header, requires.bootstrap within bp. A requirement against a fact the client did not send fails."
+  ],
+  "limits": { "version": 64, "agent": 1024, "modules": 4096 },
+  "versions": [
+    { "in": "5.0.0", "numeric": [5, 0, 0], "qualifier": "" },
+    { "in": "5.0.0-SNAPSHOT", "numeric": [5, 0, 0], "qualifier": "-SNAPSHOT" },
+    { "in": "5.0.0-beta.1", "numeric": [5, 0, 0], "qualifier": "-beta.1" },
+    { "in": "5.0.0-RC1-SNAPSHOT", "numeric": [5, 0, 0], "qualifier": "-RC1-SNAPSHOT" },
+    { "in": "5.0.0-SITE", "numeric": [5, 0, 0], "qualifier": "-SITE" },
+    { "in": "5.0.0.1", "numeric": [5, 0, 0, 1], "qualifier": "" },
+    { "in": "5.0.0.1-SITE", "numeric": [5, 0, 0, 1], "qualifier": "-SITE" },
+    { "in": "05.0.0", "numeric": [5, 0, 0], "qualifier": "" },
+    { "in": "5.0", "numeric": [5, 0], "qualifier": "" },
+    { "in": " 5.1.0 ", "numeric": [5, 1, 0], "qualifier": "" },
+    { "in": "5.0.2147483647", "numeric": [5, 0, 2147483647], "qualifier": "" },
+    { "in": "5.0.2147483648", "numeric": null },
+    { "in": "5.0.99999999999", "numeric": null },
+    { "in": "5.0.0.0.1", "numeric": null },
+    { "in": "5", "numeric": null },
+    { "in": "", "numeric": null },
+    { "in": "5.0.0.", "numeric": null },
+    { "in": ".5.0", "numeric": null },
+    { "in": "5.0.x", "numeric": null },
+    { "in": "v5.0.0", "numeric": null },
+    { "in": "٥.٠.٠", "numeric": null },
+    { "in": "5.0.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "numeric": null }
+  ],
+  "order": [
+    { "a": "5.10.0", "b": "5.9.0", "compare": 1 },
+    { "a": "5.0.0.1", "b": "5.0.0", "compare": 1 },
+    { "a": "5.0.0.1", "b": "5.0.1", "compare": -1 },
+    { "a": "5.0.0-SNAPSHOT", "b": "5.0.0", "compare": 0 },
+    { "a": "5.0.0-RC1", "b": "5.0.0-beta.1", "compare": 0 },
+    { "a": "5.0", "b": "5.0.0", "compare": 0 },
+    { "a": "05.0.0", "b": "5.0.0", "compare": 0 },
+    { "a": "4.8.1", "b": "5.0.0", "compare": -1 }
+  ],
+  "agents": [
+    {
+      "in": "Weasis/5.0.0 (Linux; 7.0.0-44-generic; amd64; jv:25; bp:1) Java/25.0.1",
+      "status": "ok", "client": "5.0.0", "jdk": 25, "bootstrap": [1, 1], "preSplit": false
+    },
+    {
+      "in": "Weasis/5.0.0 (Windows 11; 10.0; amd64; pf:default; rv:5.0.0-beta.1; jv:25; bp:1) Java/25.0.1",
+      "status": "ok", "client": "5.0.0", "profile": "default", "revision": "5.0.0-beta.1",
+      "jdk": 25, "bootstrap": [1, 1], "preSplit": false
+    },
+    {
+      "in": "Weasis/5.1.0 (bp:1-2; xx:ignored; jv:27; Linux)",
+      "status": "ok", "client": "5.1.0", "jdk": 27, "bootstrap": [1, 2], "preSplit": false
+    },
+    {
+      "in": "weasis/5.0.0 (jv:25;bp:1)",
+      "status": "ok", "client": "5.0.0", "jdk": 25, "bootstrap": [1, 1], "preSplit": false
+    },
+    {
+      "in": "Weasis/4.8.0 (Mac OS X; 15.1; aarch64; pf:default; rv:4.8.0) Java/24.0.2",
+      "status": "ok", "client": "4.8.0", "profile": "default", "revision": "4.8.0", "preSplit": true
+    },
+    {
+      "in": "Weasis/4.6.5 (Linux; 6.8.0; amd64; pf:; rv:) Java/23",
+      "status": "ok", "client": "4.6.5", "profile": "", "revision": "", "preSplit": true
+    },
+    { "in": "Weasis/4.0.3", "status": "ok", "client": "4.0.3", "preSplit": true },
+    { "in": "Weasis/5.0.0 (Linux; jv:25; jv:27; bp:1)", "status": "error" },
+    { "in": "Weasis/5.0.0 (Linux; jv:abc; bp:1)", "status": "error" },
+    { "in": "Weasis/5.0.0 (Linux; jv:25-27; bp:1)", "status": "error" },
+    { "in": "Weasis/5.0.0 (Linux; jv:25; bp:2-1)", "status": "error" },
+    { "in": "Weasis/5.0.0 (Linux; jv:25; bp:)", "status": "error" },
+    { "in": "Weasis/ (Linux; 7.0.0; amd64; jv:25; bp:1) Java/25", "status": "error" },
+    { "in": "Weasis/5.0.0.0.1 (jv:25; bp:1)", "status": "error" },
+    { "in": "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101", "status": "foreign" },
+    { "in": "", "status": "foreign" }
+  ],
+  "modules": [
+    { "in": "java.base,java.desktop", "out": ["java.base", "java.desktop"] },
+    { "in": "java.desktop, java.base ,java.base", "out": ["java.base", "java.desktop"] },
+    { "in": "java.base,,java.xml", "out": ["java.base", "java.xml"] },
+    { "in": "java.base,jdk.any_name", "out": ["java.base", "jdk.any_name"] },
+    { "in": "java.base,jdk-bad", "out": null },
+    { "in": "java.base,bad name!", "out": null },
+    { "in": "", "out": null }
+  ],
+  "canonical": [
+    {
+      "same": true,
+      "a": { "agent": "Weasis/5.0.0 (Linux; 7.0; amd64; jv:25; bp:1) Java/25", "modules": "java.base,java.desktop" },
+      "b": { "agent": "weasis/5.0.0 (bp:1; pf:default; jv:25)", "modules": "java.desktop,java.base,java.base" }
+    },
+    {
+      "same": false,
+      "a": { "agent": "Weasis/5.0.0 (jv:25; bp:1)", "modules": "java.base" },
+      "b": { "agent": "Weasis/5.0.0 (jv:27; bp:1)", "modules": "java.base" }
+    }
+  ],
+  "selection": {
+    "packages": [
+      { "version": "5.0.2", "jdk": "25", "modules": "java.base,java.desktop", "bootstrap": "1" },
+      { "version": "5.1.0", "jdk": "25", "modules": "java.base,java.desktop", "bootstrap": "1" },
+      { "version": "5.2.0", "jdk": "27", "modules": "java.base,java.desktop", "bootstrap": "1" },
+      { "version": "5.4.0-SNAPSHOT", "jdk": "27", "modules": "java.base,java.desktop,jdk.incubator.vector", "bootstrap": "2" }
+    ],
+    "clients": [
+      {
+        "about": "installed base: the plugin-only release is served, newer ones need another installer",
+        "agent": "Weasis/5.0.1 (jv:25; bp:1)", "modules": "java.base,java.desktop,java.xml", "served": "5.1.0"
+      },
+      {
+        "about": "newer runtime, old bootstrap",
+        "agent": "Weasis/5.2.0 (jv:27; bp:1)", "modules": "java.base,java.desktop", "served": "5.2.0"
+      },
+      {
+        "about": "installer newer than any package of the server",
+        "agent": "Weasis/5.5.0 (jv:27; bp:1-2)", "modules": "java.base,java.desktop,jdk.incubator.vector", "served": "5.4.0-SNAPSHOT"
+      },
+      {
+        "about": "the bootstrap speaks protocol 2 but the image lacks a module",
+        "agent": "Weasis/5.5.0 (jv:27; bp:1-2)", "modules": "java.base,java.desktop", "served": "5.2.0"
+      },
+      {
+        "about": "a runtime older than every package: refused",
+        "agent": "Weasis/5.0.0 (jv:21; bp:1)", "modules": "java.base,java.desktop", "served": null
+      },
+      {
+        "about": "no module header: the requirement fails for want of the fact",
+        "agent": "Weasis/5.0.0 (jv:25; bp:1)", "modules": null, "served": null
+      },
+      {
+        "about": "another major is never a candidate",
+        "agent": "Weasis/4.8.1 (pf:default; rv:4.8.1)", "modules": null, "served": null
+      }
+    ]
+  }
+}

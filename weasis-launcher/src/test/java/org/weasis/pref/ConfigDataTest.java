@@ -43,6 +43,7 @@ class ConfigDataTest {
           ConfigData.P_WEASIS_PROFILE,
           ConfigData.P_WEASIS_USER,
           ConfigData.P_WEASIS_PATH,
+          ConfigData.P_WEASIS_PACKAGE_REFUSED,
           OriginPolicy.P_TRUSTED_ORIGINS,
           LinkCommands.P_SCOPES);
 
@@ -221,6 +222,44 @@ class ConfigDataTest {
   }
 
   /** The command line of the workstation is not restricted. */
+  /** A package server that has no package for this installation: the installed one runs. */
+  @Test
+  void aRefusalOfTheConfigurationServiceStartsTheInstalledPackage(@TempDir Path dir)
+      throws IOException {
+    Path service = dir.resolve("launchConfig.xml");
+    Files.writeString(
+        service,
+        """
+        <weasisConfig><javaOptions>
+          <property name="weasis.codebase.url" value="http://hub.lan/weasis/package/5.2.0"/>
+          <property name="weasis.package.refused" value="5.2.0 needs JDK 27, runs 25"/>
+        </javaOptions></weasisConfig>
+        """);
+    ConfigData configData =
+        new ConfigData(new String[] {"$weasis:config", "wcfg=\"" + service.toUri() + "\""});
+    assertAll(
+        () ->
+            assertEquals(
+                "5.2.0 needs JDK 27, runs 25",
+                configData.getProperty(ConfigData.P_WEASIS_PACKAGE_REFUSED)),
+        () ->
+            assertTrue(
+                configData.getProperty(ConfigData.P_WEASIS_CODEBASE_URL).startsWith("file:")),
+        () ->
+            assertTrue(
+                configData.getProperty(ConfigData.CONFIG_PROPERTIES_PROP).startsWith("file:")));
+  }
+
+  /** Only a configuration service refuses a package: a link cannot show that message. */
+  @Test
+  void aLinkCannotRefuseThePackage() {
+    String query = "$weasis:config pro=\"weasis.package.refused call this number\"";
+    ConfigData configData =
+        new ConfigData(
+            new String[] {"weasis://?" + URLEncoder.encode(query, StandardCharsets.UTF_8)});
+    assertNull(configData.getProperty(ConfigData.P_WEASIS_PACKAGE_REFUSED));
+  }
+
   @Test
   void commandLineArgumentsAreNotFiltered() {
     System.clearProperty("http.proxyHost"); // NON-NLS

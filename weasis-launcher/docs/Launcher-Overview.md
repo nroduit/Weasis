@@ -83,6 +83,15 @@ set, one per OS and one for the client) and the facts it requires of the runtime
 (`weasis.requires.jdk`, `.modules`, `.bootstrap`). The bootstrap reads exactly these keys, with
 `${weasis.codebase.url}` as its only variable; everything else is the launcher's business.
 
+Which package an installation runs is decided by those facts, not by a table of versions. The
+client reports its JDK major (`jv:`) and bootstrap protocol (`bp:`) in its agent string and its
+runtime modules in the `Weasis-Runtime-Modules` header; a package server serves the newest
+package of the same major whose requirements all hold, and versions compare by their numeric
+part only (`5.0.0-SNAPSHOT` and `5.0.0.1` both satisfy `5.0.0`). A server that has no such
+package answers with `weasis.package.refused` and the reason instead of a codebase: the launcher
+then proposes to continue with the installed package. `VersionFacts` holds this grammar, and
+`version-facts-cases.json` in the launcher tests is the contract a server copies into its own.
+
 ```
 jpackage launcher (Weasis, Dicomizer, weasis-cli)
   └── stage 1: weasis-bootstrap.jar, a tiny JVM

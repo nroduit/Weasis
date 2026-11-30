@@ -322,6 +322,13 @@
       "category": "LOCK"
     },
     {
+      "code": "weasis.i18n.version",
+      "value": "${i18n.version}",
+      "description": "Version of the translation package this package was built with; a package server serves the translations of that version",
+      "type": "A",
+      "category": "LOCK"
+    },
+    {
       "code": "weasis.clean.previous.version",
       "value": "true",
       "description": "If true, the plugin cache is cleared when the weasis version has changed from the previous launch",

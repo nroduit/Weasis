@@ -322,6 +322,13 @@
       "category": "LOCK"
     },
     {
+      "code": "weasis.i18n.version",
+      "value": "${i18n.version}",
+      "description": "Version of the translation package this package was built with; a package server serves the translations of that version",
+      "type": "A",
+      "category": "LOCK"
+    },
+    {
       "code": "maven.local.repo",
       "value": "${settings.localRepository}",
       "description": "Use local Maven repository (only for development in local)",
