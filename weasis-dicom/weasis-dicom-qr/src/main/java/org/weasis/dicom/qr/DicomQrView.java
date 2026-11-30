@@ -533,7 +533,14 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
     JButton clearBtn = new JButton(Messages.getString("DicomQrView.clear"));
     clearBtn.setToolTipText(Messages.getString("DicomQrView.clear_search"));
-    clearBtn.addActionListener(e -> templateComboBox.setSelectedIndex(0));
+    clearBtn.addActionListener(
+        e -> {
+          if (templateComboBox.getSelectedIndex() == 0) {
+            clearItems();
+          } else {
+            templateComboBox.setSelectedIndex(0);
+          }
+        });
 
     JButton addButton = new JButton(Messages.getString("save"));
     JButton deleteButton = new JButton(Messages.getString("delete"));
