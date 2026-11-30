@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
-     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <?ifdef JpIsSystemWide ?>
     <?define JpInstallScope="perMachine"?>
@@ -100,9 +100,9 @@
          Without the property, an existing file is left as it is. Only Administrators and SYSTEM can
          change the folder: the launcher ignores a file that another account could change. -->
     <Property Id="WEASIS_TRUSTED_ORIGINS" Secure="yes"/>
-    <PropertyRef Id="WIX_ACCOUNT_ADMINISTRATORS"/>
-    <PropertyRef Id="WIX_ACCOUNT_LOCALSYSTEM"/>
-    <PropertyRef Id="WIX_ACCOUNT_USERS"/>
+    <!-- Sets WIX_ACCOUNT_ADMINISTRATORS, WIX_ACCOUNT_LOCALSYSTEM and WIX_ACCOUNT_USERS (WiX 4 and later:
+         the element of the Util extension replaces the PropertyRef of WiX 3) -->
+    <util:QueryWindowsWellKnownSIDs/>
     <SetDirectory Id="WEASISSITEDIR" Value="[CommonAppDataFolder]Weasis\" Sequence="both"/>
     <DirectoryRef Id="TARGETDIR">
       <Directory Id="WEASISSITEDIR" Name="WeasisSite">
