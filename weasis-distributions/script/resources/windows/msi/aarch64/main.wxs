@@ -106,8 +106,8 @@
     <SetDirectory Id="WEASISSITEDIR" Value="[CommonAppDataFolder]Weasis\" Sequence="both"/>
     <DirectoryRef Id="TARGETDIR">
       <Directory Id="WEASISSITEDIR" Name="WeasisSite">
-        <Component Id="WeasisSiteSettings" Guid="8DEA8333-E6EB-468A-915A-3A605F4B8BD5" Permanent="yes">
-          <Condition>WEASIS_TRUSTED_ORIGINS</Condition>
+        <Component Id="WeasisSiteSettings" Guid="8DEA8333-E6EB-468A-915A-3A605F4B8BD5" Permanent="yes"
+                   Condition="WEASIS_TRUSTED_ORIGINS">
           <CreateFolder>
             <Permission User="[WIX_ACCOUNT_ADMINISTRATORS]" GenericAll="yes"/>
             <Permission User="[WIX_ACCOUNT_LOCALSYSTEM]" GenericAll="yes"/>
