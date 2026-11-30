@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.wave;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
 import java.awt.Component;
 import java.util.List;
 import javax.swing.BoxLayout;
@@ -19,7 +20,9 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.DecFormatter;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
+import org.weasis.core.api.service.WProperties;
 import org.weasis.core.util.StringUtil;
 
 /** The display settings of the waveform view: paper, layout, lead sequence, filters, group. */
@@ -125,6 +128,8 @@ class ToolPanel extends JPanel {
 
   /** Mains frequencies offered for the notch, in Hz (0 = none). */
   static final double[] NOTCH_HZ = {0, 50, 60};
+
+  private static final String P_ELECTRODES_DIR = "weasis.wave.electrodes.dir"; // NON-NLS
 
   private final WaveView view;
   private JComboBox<Format> formatCombo;
@@ -365,10 +370,19 @@ class ToolPanel extends JPanel {
     tooltip.run();
     button.addActionListener(
         e -> {
-          javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
-          if (chooser.showOpenDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+          // The file dialog of the system, opened on the folder of the last table
+          WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
+          SystemFileChooser chooser =
+              new SystemFileChooser(persistence.getProperty(P_ELECTRODES_DIR, ""));
+          chooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
+          chooser.addChoosableFileFilter(
+              new SystemFileChooser.FileNameExtensionFilter(
+                  "BIDS electrodes (*.tsv)", "tsv")); // NON-NLS
+          if (chooser.showOpenDialog(this) != SystemFileChooser.APPROVE_OPTION
+              || chooser.getSelectedFile() == null) {
             return;
           }
+          persistence.setProperty(P_ELECTRODES_DIR, chooser.getSelectedFile().getParent());
           java.nio.file.Path file = chooser.getSelectedFile().toPath();
           try {
             try {

@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.wave;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -27,7 +28,6 @@ import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -37,6 +37,7 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -306,13 +307,34 @@ final class MontageEditor extends JDialog {
     }
   }
 
+  private static final String P_MONTAGE_DIR = "weasis.wave.montage.dir"; // NON-NLS
+
+  /** The file dialog of the system for montage files, opened on the folder used last. */
+  private static SystemFileChooser montageChooser() {
+    SystemFileChooser chooser =
+        new SystemFileChooser(
+            GuiUtils.getUICore().getLocalPersistence().getProperty(P_MONTAGE_DIR, ""));
+    chooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
+    chooser.addChoosableFileFilter(
+        new SystemFileChooser.FileNameExtensionFilter("Montage (*.mtg)", "mtg")); // NON-NLS
+    return chooser;
+  }
+
+  private static void rememberFolder(File file) {
+    if (file.getParent() != null) {
+      GuiUtils.getUICore().getLocalPersistence().setProperty(P_MONTAGE_DIR, file.getParent());
+    }
+  }
+
   /** Reads an AnyWave or a Cartool montage file into the table. */
   private void importFile() {
-    JFileChooser chooser = new JFileChooser();
-    if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+    SystemFileChooser chooser = montageChooser();
+    if (chooser.showOpenDialog(this) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
     File file = chooser.getSelectedFile();
+    rememberFolder(file);
     try {
       String title = file.getName().replaceFirst("\\.[^.]*$", "");
       Montage montage =
@@ -343,16 +365,22 @@ final class MontageEditor extends JDialog {
 
   /** Writes the table as an AnyWave or a Cartool montage file. */
   private void exportFile(boolean anyWave) {
-    JFileChooser chooser = new JFileChooser();
+    SystemFileChooser chooser = montageChooser();
     String base = name.getText().isBlank() ? "montage" : name.getText().trim(); // NON-NLS
-    chooser.setSelectedFile(new File(base + ".mtg")); // NON-NLS
-    if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+    chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), base + ".mtg")); // NON-NLS
+    if (chooser.showSaveDialog(this) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
+    File file = chooser.getSelectedFile();
+    if (!file.getName().contains(".")) {
+      file = new File(file.getPath() + ".mtg"); // NON-NLS
+    }
+    rememberFolder(file);
     try {
       Montage montage = toMontage();
       Files.writeString(
-          chooser.getSelectedFile().toPath(),
+          file.toPath(),
           anyWave ? montage.toAnyWave(this::filterOf) : montage.toCartool(),
           StandardCharsets.UTF_8);
     } catch (IOException e) {
