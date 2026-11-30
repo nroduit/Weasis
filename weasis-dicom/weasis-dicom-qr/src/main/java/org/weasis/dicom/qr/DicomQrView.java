@@ -294,8 +294,8 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private final DateSelectionListener dateChangeListener = a -> groupDate.setSelected(null);
   private final ActionListener destNodeListener = evt -> applySelectedArchive();
   private final ChangeListener queryListener = e -> dicomQuery();
-  private final DatePicker startDatePicker = buildDatePicker();
-  private final DatePicker endDatePicker = buildDatePicker();
+  private final DatePicker startDatePicker = buildStudyDatePicker();
+  private final DatePicker endDatePicker = buildStudyDatePicker();
   private final JComboBox<RetrieveType> comboDicomRetrieveType =
       new JComboBox<>(RetrieveType.values());
   private final JComboBox<AbstractDicomNode> comboCallingNode = new JComboBox<>();
@@ -692,6 +692,12 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     }
   }
 
+  private DatePicker buildStudyDatePicker() {
+    DatePicker picker = buildDatePicker();
+    picker.addDateSelectionListener(dateChangeListener);
+    return picker;
+  }
+
   private DatePicker buildDatePicker() {
 
     DatePicker picker = new DatePicker();
@@ -701,7 +707,6 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
     JTextField textField = picker.getEditor();
     GuiUtils.setPreferredWidth(textField, 145);
-    picker.addDateSelectionListener(dateChangeListener);
     return picker;
   }
 
