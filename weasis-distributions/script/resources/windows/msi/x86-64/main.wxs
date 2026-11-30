@@ -94,6 +94,32 @@
         </Component>
   </DirectoryRef>
 
+    <!-- Site settings of the administrator, read by the launcher and kept by the upgrades and the
+         uninstallation (permanent component): %ProgramData%\Weasis\weasis-site.properties.
+           msiexec /i Weasis-x.y.z.msi WEASIS_TRUSTED_ORIGINS="https://pacs.intranet,http://hub.intranet:8080"
+         Without the property, an existing file is left as it is. Only Administrators and SYSTEM can
+         change the folder: the launcher ignores a file that another account could change. -->
+    <Property Id="WEASIS_TRUSTED_ORIGINS" Secure="yes"/>
+    <PropertyRef Id="WIX_ACCOUNT_ADMINISTRATORS"/>
+    <PropertyRef Id="WIX_ACCOUNT_LOCALSYSTEM"/>
+    <PropertyRef Id="WIX_ACCOUNT_USERS"/>
+    <SetDirectory Id="WEASISSITEDIR" Value="[CommonAppDataFolder]Weasis\" Sequence="both"/>
+    <DirectoryRef Id="TARGETDIR">
+      <Directory Id="WEASISSITEDIR" Name="WeasisSite">
+        <Component Id="WeasisSiteSettings" Guid="E2D9CBAD-2E02-4276-91D0-324AAC703375" Permanent="yes">
+          <Condition>WEASIS_TRUSTED_ORIGINS</Condition>
+          <CreateFolder>
+            <Permission User="[WIX_ACCOUNT_ADMINISTRATORS]" GenericAll="yes"/>
+            <Permission User="[WIX_ACCOUNT_LOCALSYSTEM]" GenericAll="yes"/>
+            <Permission User="[WIX_ACCOUNT_USERS]" GenericRead="yes" GenericExecute="yes"/>
+          </CreateFolder>
+          <IniFile Id="WeasisTrustedOrigins" Action="addLine" Directory="WEASISSITEDIR"
+                   Name="weasis-site.properties" Section="site" Key="weasis.trusted.origins"
+                   Value="[WEASIS_TRUSTED_ORIGINS]"/>
+        </Component>
+      </Directory>
+    </DirectoryRef>
+
     <Feature Id="DefaultFeature" Title="!(loc.MainFeatureTitle)" Level="1">
       <ComponentGroupRef Id="Shortcuts"/>
       <ComponentGroupRef Id="Files"/>
@@ -101,6 +127,7 @@
       <ComponentGroupRef Id="FragmentOsCondition"/>
       <ComponentRef Id="URIHandlerRegistry" />
       <ComponentRef Id="CliPathEnvironment" />
+      <ComponentRef Id="WeasisSiteSettings" />
     </Feature>
 
     <CustomAction Id="JpSetARPINSTALLLOCATION" Property="ARPINSTALLLOCATION" Value="[INSTALLDIR]" />

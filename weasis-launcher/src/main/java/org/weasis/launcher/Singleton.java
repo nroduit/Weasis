@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandManager;
+import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.core.api.command.CommandResult;
 import org.weasis.core.api.event.EventFilter;
 import org.weasis.pref.ConfigData;
@@ -74,11 +75,19 @@ public class Singleton {
   private static volatile boolean serverStarted = false;
   private static int randomNumber;
 
+  /** The origin of the commands an activation sends. */
+  static final String P_ORIGIN = "weasis.launch.origin"; // NON-NLS
+
   public interface SingletonApp {
 
     boolean canStartNewActivation(Properties prop);
 
-    void newActivation(List<String> arguments);
+    /**
+     * Runs the commands of another launch.
+     *
+     * @param origin {@link CommandOrigin#URI} when they come from a {@code weasis://} link
+     */
+    void newActivation(List<String> arguments, CommandOrigin origin);
 
     /**
      * Whether an activation offered by the bootstrap, which knows the command line but not the
@@ -218,6 +227,8 @@ public class Singleton {
       Properties p = configData.getProperties();
       printProperty(out, ConfigData.P_WEASIS_USER, p);
       printProperty(out, ConfigData.P_WEASIS_CONFIG_HASH, p);
+      // The commands of a link keep the rules of a link in the running instance
+      out.println(P_ORIGIN + "=" + configData.commandOrigin().name());
 
       // indicate end of file transmission
       out.println(SI_EOF);
@@ -475,12 +486,20 @@ public class Singleton {
           System.exit(0);
         }
         // the raw command line (a weasis:// URI, $-commands or files) as the commands a launch runs
-        siApp.newActivation(ConfigData.commandsOf(args));
+        CommandOrigin origin =
+            Utils.getWeasisProtocolIndex(args.toArray(new String[0])) >= 0
+                ? CommandOrigin.URI
+                : CommandOrigin.LAUNCH_ARGS;
+        siApp.newActivation(ConfigData.commandsOf(args), origin);
         sendResponse(s, isr, SI_ACK);
         return;
       }
       if (siApp.canStartNewActivation(props)) {
-        siApp.newActivation(args);
+        siApp.newActivation(
+            args,
+            CommandOrigin.URI.name().equals(props.getProperty(P_ORIGIN))
+                ? CommandOrigin.URI
+                : CommandOrigin.LAUNCH_ARGS);
         LOGGER.debug("Sending ACK for loading args");
         sendResponse(s, isr, SI_ACK);
       } else {

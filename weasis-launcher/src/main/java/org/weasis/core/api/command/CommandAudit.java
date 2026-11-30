@@ -24,8 +24,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Append-only JSON Lines log of remote command calls: names and statuses only, never argument
- * values, so identifiers cannot land in the log.
+ * Append-only JSON Lines log of the command calls of a remote caller and of a {@code weasis://}
+ * link or a configuration service: names and statuses only, never argument values, so identifiers
+ * cannot land in the log.
  */
 public final class CommandAudit {
   private static final Logger LOGGER = LoggerFactory.getLogger(CommandAudit.class);

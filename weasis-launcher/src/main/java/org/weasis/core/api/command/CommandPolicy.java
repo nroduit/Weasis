@@ -35,8 +35,9 @@ import org.slf4j.LoggerFactory;
 /**
  * What a remote caller is allowed to do, decided by the instance and never by the caller: where a
  * verb may write, whether it may reach the network, and whether it may open a page that shows
- * unmasked identity. Only the {@link CommandOrigin#REMOTE} origin is policed; a launch argument and
- * a {@code weasis://} link are the integration path of the site and stay as they were.
+ * unmasked identity. The {@link CommandOrigin#REMOTE} origin is policed by these settings; a {@code
+ * weasis://} link ({@link CommandOrigin#URI}) never writes, sends, stops the application, vouches
+ * for pixels or opens the events, and the command line of the workstation stays open.
  *
  * <p>The defaults are closed: files go to the session directory and the user's home, and the
  * network is refused in both directions.
@@ -536,6 +537,9 @@ public record CommandPolicy(
    * passes.
    */
   public Optional<Refusal> check(CommandOrigin origin, Request request) {
+    if (origin == CommandOrigin.URI) {
+      return checkLink(request);
+    }
     if (origin != CommandOrigin.REMOTE) {
       return Optional.empty();
     }
@@ -561,6 +565,31 @@ public record CommandPolicy(
       return network;
     }
     return checkFiles(request);
+  }
+
+  /**
+   * A {@code weasis://} link or a configuration service names what to open: whoever writes the link
+   * must not write files, send data, stop the application or vouch for pixels on the machine that
+   * opens it, whatever the namespace the administrator allowed.
+   */
+  private static Optional<Refusal> checkLink(Request request) {
+    if (request.needs(Capability.FILE_WRITE)) {
+      return refuse("link.files.write", "a weasis:// link does not write files"); // NON-NLS
+    }
+    if (request.needs(Capability.NETWORK_WRITE) || request.needs(Capability.SEND_DICOM)) {
+      return refuse("link.network.write", "a weasis:// link does not send data"); // NON-NLS
+    }
+    if (request.needs(Capability.SHUTDOWN)) {
+      return refuse("link.shutdown", "a weasis:// link does not stop the application"); // NON-NLS
+    }
+    if (request.needs(Capability.PIXEL_ATTEST)) {
+      return refuse(
+          "link.pixels.attest", "a weasis:// link does not vouch for the pixels"); // NON-NLS
+    }
+    if (request.needs(Capability.EVENTS)) {
+      return refuse("link.events", "a weasis:// link does not open the events"); // NON-NLS
+    }
+    return Optional.empty();
   }
 
   /**

@@ -439,6 +439,28 @@ public class CommandManager {
           namespace + ":" + target.verb());
     }
 
+    if (origin == CommandOrigin.URI && !org.weasis.pref.LinkCommands.isAllowed(namespace)) {
+      LOGGER.warn("Refuse the command {}:{} from a link", namespace, target.verb());
+      CommandResult refused =
+          failed(
+              origin,
+              CommandResult.FORBIDDEN,
+              new CommandError(
+                  CommandError.REFUSED_BY_POLICY,
+                  "Namespace '"
+                      + target.namespace()
+                      + "' is not available from a weasis:// link or a configuration service",
+                  null,
+                  null,
+                  null,
+                  org.weasis.pref.LinkCommands.P_SCOPES,
+                  List.of()),
+              namespace + ":" + target.verb());
+      // whoever wrote the link is not at the workstation: the site reads what it tried here
+      audit.record(origin, namespace, target.verb(), target.args(), refused, 0);
+      return refused;
+    }
+
     if (origin == CommandOrigin.REMOTE && !CommandContext.isNested()) {
       // the steps of a script share the script's transaction
       remoteBatchBoundary(namespace, target.verb());
@@ -478,6 +500,10 @@ public class CommandManager {
               .put("command", namespace + ":" + target.verb()) // NON-NLS
               .put("status", result.status()) // NON-NLS
               .put("durationMs", millis)); // NON-NLS
+    } else if (origin == CommandOrigin.URI) {
+      // a link is written by someone else: what it ran and what it was refused leave a line
+      long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+      audit.record(origin, namespace, target.verb(), target.args(), result, millis);
     }
     return result;
   }

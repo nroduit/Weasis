@@ -119,6 +119,18 @@ record ConfigSource(
    * The commands of the command line, from a {@code weasis://} URI or from {@code $}-prefixed
    * words.
    */
+  /** True when the command line holds a {@code weasis://} link. */
+  static boolean isLink(String[] args) {
+    if (args != null) {
+      for (String arg : args) {
+        if (arg != null && WEASIS_URI.matcher(arg).matches()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   static List<String> commands(String[] args) {
     List<String> commands = new ArrayList<>();
     if (args == null) {
@@ -176,6 +188,11 @@ record ConfigSource(
   private static boolean isProtected(String key) {
     return key.startsWith("weasis.bootstrap.") // NON-NLS
         || key.equals(Contract.P_CODEBASE_LOCAL)
+        || key.equals(Origins.P_TRUSTED)
+        || key.equals("weasis.link.command.scopes") // NON-NLS
+        || key.startsWith("weasis.config.cache") // NON-NLS
+        || key.startsWith("weasis.integrity") // NON-NLS
+        || key.equals(Contract.P_PORTABLE)
         || key.startsWith("java.") // NON-NLS
         || key.startsWith("user."); // NON-NLS
   }
@@ -191,8 +208,15 @@ record ConfigSource(
       URI uri = new URI(service);
       byte[] body;
       if ("file".equalsIgnoreCase(uri.getScheme())) { // NON-NLS
+        if (!Origins.allows(uri, "configuration service")) { // NON-NLS
+          return values;
+        }
         body = Files.readAllBytes(Path.of(uri));
+      } else if (http == null) {
+        // The first resolution of the command line does not fetch: the instance may hand it over
+        return values;
       } else {
+        // Http checks the origin before it connects
         body = http.fetch(serviceUri(uri, props.get(Contract.P_USER)));
       }
       XMLInputFactory factory = XMLInputFactory.newInstance();

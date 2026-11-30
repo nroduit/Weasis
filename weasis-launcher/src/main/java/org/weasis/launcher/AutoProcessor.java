@@ -30,6 +30,7 @@ import org.tukaani.xz.XZInputStream;
 import org.weasis.launcher.integrity.Integrity;
 import org.weasis.plugin.WeasisPluginManager;
 import org.weasis.pref.ConfigData;
+import org.weasis.pref.OriginPolicy;
 
 /**
  * AutoProcessor for PF4J plugin management
@@ -264,6 +265,11 @@ public class AutoProcessor {
           FileUtil.delete(otherPath);
         }
       }
+    }
+
+    // A launch from a link downloads only from the installed package or a trusted origin
+    if (!OriginPolicy.get().allows(location, isTranslation ? "translation" : "plugin")) { // NON-NLS
+      return null;
     }
 
     // Create tmp directory for downloading

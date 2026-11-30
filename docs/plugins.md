@@ -113,7 +113,9 @@ A source build of Weasis runs with `weasis-launcher/conf/base.json`, whose plugi
    `plugins:remove <id>`, `plugins:disable <id>` and `plugins:enable <id>` take effect at the next start too.
 
 The same folder is read by the *Plugins* preference page.
-A plugin can also be listed in a configuration file like the plugins of the package (an extended configuration, `weasis.extended.config.properties`), which is how a site deploys it to every workstation.
+A plugin can also be listed in a configuration file like the plugins of the package (an extended configuration, `weasis.extended.config.properties`), which is how a site deploys it to every workstation. When a `weasis://` link starts Weasis, the configuration files and the plugins come only from the installed package or a trusted origin (`weasis.trusted.origins`, a site setting of the administrator); for any other server the user is asked. A development launch loads its jars from the Maven repository, local files outside the installed package that a link launch refuses: start it with `-Dweasis.trusted.origins=file:<your Maven repository>/` to try a link.
+
+A `weasis://` link calls only the namespaces `dicom`, `image`, `acquire` and `weasis`. A site whose links call the commands of its own plugin adds the namespace to `weasis.link.command.scopes` (a site setting or a Java option, comma separated); even then a link never runs a verb that writes files, sends data or stops the application.
 
 ## Packaging
 

@@ -33,6 +33,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import org.semver4j.Semver;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.launcher.BootstrapContract;
 import org.weasis.launcher.FileUtil;
 import org.weasis.launcher.Prerelease;
@@ -89,14 +90,91 @@ public class ConfigData {
    * (see {@link #PARAM_PROPERTY}) must never override them.
    */
   private static final Set<String> PROTECTED_PROPERTIES =
-      Set.of(P_WEASIS_SOURCE_ID, P_WEASIS_PATH, P_WEASIS_CODEBASE_LOCAL, P_WEASIS_CONFIG_HASH);
+      Set.of(
+          P_WEASIS_SOURCE_ID,
+          P_WEASIS_PATH,
+          P_WEASIS_CODEBASE_LOCAL,
+          P_WEASIS_CONFIG_HASH,
+          // The folders of the application, computed from the platform
+          P_WEASIS_CONFIG_DIR,
+          P_WEASIS_DATA_DIR,
+          P_WEASIS_CACHE_DIR,
+          P_WEASIS_LOG_DIR,
+          LinkCommands.P_SCOPES,
+          OriginPolicy.P_TRUSTED_ORIGINS,
+          // The log file and its line pattern: they would let a launch write any file
+          "org.apache.sling.commons.log.file", // NON-NLS
+          "org.apache.sling.commons.log.file.pattern", // NON-NLS
+          "org.apache.sling.commons.log.pattern"); // NON-NLS
+
+  /**
+   * Properties a {@code weasis://} link cannot set: a proxy could replace the plugins downloaded
+   * from a trusted plain-http server, and the folders are where preferences and secrets are read
+   * and written. A configuration service or the user preferences can still set them.
+   */
+  private static final Set<String> LINK_PROTECTED_PROPERTIES =
+      Set.of(
+          "http.proxyHost", // NON-NLS
+          "http.proxyPort", // NON-NLS
+          "https.proxyHost", // NON-NLS
+          "https.proxyPort", // NON-NLS
+          "socksProxyHost", // NON-NLS
+          "socksProxyPort", // NON-NLS
+          "http.nonProxyHosts", // NON-NLS
+          "http.proxyAuth", // NON-NLS
+          // Folders and resources read or written by the application
+          "weasis.pref.dir", // NON-NLS
+          "weasis.resources.path", // NON-NLS
+          "weasis.tmp.dir", // NON-NLS
+          ConfigData.P_WEASIS_PORTABLE_DIR,
+          ConfigData.P_WEASIS_RESOURCES_URL,
+          // The statistics of the loaded series go to this URL
+          "weasis.stat.url", // NON-NLS
+          // The settings the administrator locks
+          "weasis.settings.locked"); // NON-NLS
+
+  /**
+   * Namespaces a link cannot set: the plugin manager (policy, lock, publishers, drop-in folder),
+   * the command policy of the remote callers, the integrity level and its keys, the configuration
+   * the bootstrap fetched; FlatLaf and JOGL load native libraries from a folder property ({@code
+   * jogamp.primary.library.path} is searched first for the OpenGL library).
+   */
+  private static final List<String> LINK_PROTECTED_PREFIXES =
+      List.of(
+          "weasis.plugins.", // NON-NLS
+          "weasis.plugin.", // NON-NLS
+          "weasis.commands.", // NON-NLS
+          "weasis.integrity", // NON-NLS
+          "weasis.config.cache", // NON-NLS
+          "flatlaf.", // NON-NLS
+          "jogamp.", // NON-NLS
+          "jnlp.", // NON-NLS
+          "jogl.", // NON-NLS
+          "nativewindow.", // NON-NLS
+          "newt."); // NON-NLS
+
+  /**
+   * Keys of the protected namespaces a link can still set. The configuration files go through the
+   * {@link OriginPolicy} like the plugins they list (a file of the installed package, such as
+   * {@code file:conf/dicomizer.json}, or a trusted server).
+   */
+  private static final Set<String> LINK_ALLOWED_PROPERTIES =
+      Set.of(ConfigData.CONFIG_PROPERTIES_PROP, ConfigData.EXTENDED_PROPERTIES_PROP);
 
   /**
    * Namespaces owned by the JVM. Weasis derives paths from them (user.home, java.io.tmpdir) or
    * selects native code with them (os.name, java.library.path).
    */
   private static final List<String> PROTECTED_PREFIXES =
-      List.of("java.", "javax.", "jdk.", "sun.", "os.", "user."); // NON-NLS
+      List.of(
+          "java.", // NON-NLS
+          "javax.", // NON-NLS
+          "jdk.", // NON-NLS
+          "sun.", // NON-NLS
+          "os.", // NON-NLS
+          "user.", // NON-NLS
+          // Set by the bootstrap for this launch, including the origins it allowed
+          "weasis.bootstrap."); // NON-NLS
 
   /**
    * Properties that name a folder. They are concatenated into the preferences location, so a launch
@@ -125,6 +203,8 @@ public class ConfigData {
   public static final String PARAM_AUTHORIZATION = "auth"; // NON-NLS
 
   private final List<String> arguments = new ArrayList<>();
+  private boolean linkLaunch;
+  private boolean serviceCommands;
   private final Properties properties = new Properties();
 
   private final StringBuilder configOutput = new StringBuilder();
@@ -146,12 +226,20 @@ public class ConfigData {
     this.clear();
     LOGGER.info("Starting Weasis...");
     LOGGER.info("Initialization of the launch configuration...");
+    // The settings of the administrator, before the arguments: a link never overrides them
+    SiteSettings.applyDefault();
 
     if (args != null) {
       for (int i = 0; i < args.length; i++) {
         LOGGER.info("Main arg {} = {}", i, args[i]);
       }
 
+      linkLaunch = Utils.getWeasisProtocolIndex(args) >= 0;
+      if (linkLaunch) {
+        OriginPolicy.enableForLink();
+      } else {
+        OriginPolicy.set(null);
+      }
       addCommands(arguments, args);
     }
 
@@ -399,8 +487,9 @@ public class ConfigData {
    */
   private void applyConfigFromArguments() {
     List<String> configArgs = extractWeasisConfigArguments();
-    applyConfigParams(getConfigParamsFromArgs(configArgs));
-    applyConfigParams(getConfigParamsFromServicePath());
+    applyConfigParams(getConfigParamsFromArgs(configArgs), linkLaunch, false);
+    // The commands of a configuration service come from a remote server
+    applyConfigParams(getConfigParamsFromServicePath(), false, true);
 
     String codeBaseUrl = properties.getProperty(P_WEASIS_CODEBASE_URL, "");
     if (!Utils.hasText(codeBaseUrl)) {
@@ -440,7 +529,12 @@ public class ConfigData {
     }
   }
 
-  private void applyConfigParams(Map<String, List<String>> configParams) {
+  /**
+   * @param fromLink the parameters come from a {@code weasis://} link
+   * @param fromService the parameters come from a configuration service
+   */
+  private void applyConfigParams(
+      Map<String, List<String>> configParams, boolean fromLink, boolean fromService) {
     if (configParams == null) {
       return;
     }
@@ -451,8 +545,11 @@ public class ConfigData {
             case PARAM_CONFIG_URL -> addAndReplaceProperty(P_WEASIS_CONFIG_URL, v.getFirst());
             case PARAM_CODEBASE -> addProperty(P_WEASIS_CODEBASE_URL, v.getFirst());
             case PARAM_AUTHORIZATION -> addProperty(P_HTTP_AUTHORIZATION, v.getFirst());
-            case PARAM_PROPERTY -> addProperties(v);
-            case PARAM_ARGUMENT -> addArguments(v);
+            case PARAM_PROPERTY -> addProperties(v, fromLink);
+            case PARAM_ARGUMENT -> {
+              addArguments(v);
+              serviceCommands |= fromService && !v.isEmpty();
+            }
             default -> throw new IllegalStateException("Unexpected value: " + k);
           }
         });
@@ -482,6 +579,19 @@ public class ConfigData {
     }
   }
 
+  /**
+   * The origin of the commands of this launch: {@link CommandOrigin#URI} when a {@code weasis://}
+   * link or a configuration service gives them, so that the command manager applies the rules of a
+   * link ({@link LinkCommands}); the command line of the workstation otherwise.
+   */
+  public CommandOrigin commandOrigin() {
+    return linkLaunch || serviceCommands ? CommandOrigin.URI : CommandOrigin.LAUNCH_ARGS;
+  }
+
+  public boolean isLinkLaunch() {
+    return linkLaunch;
+  }
+
   public Properties getProperties() {
     return properties;
   }
@@ -501,7 +611,7 @@ public class ConfigData {
     }
   }
 
-  private void addProperties(Collection<String> properties) {
+  private void addProperties(Collection<String> properties, boolean fromLink) {
     Pattern pattern = Pattern.compile("\\s+");
 
     properties.forEach(
@@ -509,7 +619,7 @@ public class ConfigData {
           String[] result = pattern.split(value, 2);
           if (result.length != 2) {
             LOGGER.warn("Cannot parse property: {}", value);
-          } else if (isProtected(result[0])) {
+          } else if (isProtected(result[0]) || (fromLink && isLinkProtected(result[0]))) {
             LOGGER.warn("Reject the launch property {}: it cannot be set externally", result[0]);
           } else if (isInvalidFolderName(result[0], result[1])) {
             LOGGER.warn(
@@ -518,6 +628,52 @@ public class ConfigData {
             addProperty(result[0], result[1]);
           }
         });
+  }
+
+  private static boolean isLinkProtected(String key) {
+    if (LINK_ALLOWED_PROPERTIES.contains(key)) {
+      return false;
+    }
+    return LINK_PROTECTED_PROPERTIES.contains(key)
+        || LINK_PROTECTED_PREFIXES.stream().anyMatch(key::startsWith);
+  }
+
+  /**
+   * Whether a user preference ({@code weasis.properties}) must be ignored: what decides which
+   * plugins and native libraries load belongs to the installation and the administrator. The rules
+   * of the remote callers ({@code weasis.commands.policy.*}) are a preference of the user.
+   */
+  public static boolean isFrameworkKey(String key) {
+    return key.startsWith("weasis.plugins.") // NON-NLS
+        || key.startsWith("weasis.plugin.") // NON-NLS
+        || key.startsWith("weasis.integrity") // NON-NLS
+        || key.startsWith("weasis.config.cache") // NON-NLS
+        || key.startsWith("weasis.bootstrap.") // NON-NLS
+        || key.startsWith("jogamp.") // NON-NLS
+        || key.startsWith("jnlp.") // NON-NLS
+        || key.equals("flatlaf.nativeLibraryPath"); // NON-NLS
+  }
+
+  /**
+   * Whether a preference of a remote preferences service must be ignored: the framework keys, and
+   * the files, folders, URLs and credentials the launcher and the application use.
+   */
+  public static boolean isLauncherOwned(String key) {
+    return isFrameworkKey(key)
+        || isProtected(key)
+        || key.startsWith("weasis.commands.") // NON-NLS
+        || key.equals(P_WEASIS_PREFS_URL)
+        || key.equals("weasis.pref.dir") // NON-NLS
+        || key.equals("weasis.resources.path") // NON-NLS
+        || key.equals(P_WEASIS_RESOURCES_URL)
+        || key.equals(P_WEASIS_CODEBASE_URL)
+        || key.equals(P_WEASIS_I18N)
+        || key.equals(P_HTTP_AUTHORIZATION)
+        || key.equals(P_WEASIS_PORTABLE_DIR)
+        || key.equals("weasis.tmp.dir") // NON-NLS
+        || key.equals("weasis.stat.url") // NON-NLS
+        || key.equals("weasis.settings.locked") // NON-NLS
+        || key.equals("http.proxyAuth"); // NON-NLS
   }
 
   private static boolean isProtected(String key) {
@@ -822,7 +978,8 @@ public class ConfigData {
   private Map<String, List<String>> getConfigParamsFromServicePath() {
 
     String configServicePath = properties.getProperty(P_WEASIS_CONFIG_URL);
-    if (!Utils.hasText(configServicePath)) {
+    if (!Utils.hasText(configServicePath)
+        || !OriginPolicy.get().allows(configServicePath, "configuration service")) { // NON-NLS
       return null;
     }
 
@@ -905,6 +1062,7 @@ public class ConfigData {
     if (propURI != null) {
       configOutput.append("\n  Application configuration file = "); // NON-NLS
       configOutput.append(propURI);
+      boolean refused = !OriginPolicy.get().allows(propURI.toString(), "configuration"); // NON-NLS
       if (bootstrapFallback(propURI)) {
         // The bootstrap could not run the launcher set of the remote package: the embedded
         // launcher runs the installed configuration, never the remote plugins.
@@ -915,7 +1073,7 @@ public class ConfigData {
         configOutput.append(localURI);
         preferences.readJson(localURI);
         loadedConfigFiles.add(localURI);
-      } else if (readConfiguration(propURI)) {
+      } else if (!refused && readConfiguration(propURI)) {
         loadedConfigFiles.add(propURI);
       } else {
         // The configuration server is unreachable (or returned an invalid file): fall back to the
@@ -944,7 +1102,8 @@ public class ConfigData {
       LOGGER.warn("Remote extended configuration {} ignored with the installed package", propURI);
       propURI = null;
     }
-    if (propURI != null) {
+    if (propURI != null
+        && OriginPolicy.get().allows(propURI.toString(), "extended configuration")) { // NON-NLS
       configOutput.append("\n  Application extension configuration file = "); // NON-NLS
       configOutput.append(propURI);
       // Extended properties, add or override existing properties

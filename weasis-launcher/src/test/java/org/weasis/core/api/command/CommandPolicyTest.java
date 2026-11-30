@@ -241,7 +241,7 @@ class CommandPolicyTest {
   }
 
   @Test
-  void theOtherOriginsAreTheIntegrationPathAndStayOpen() {
+  void theCommandLineStaysOpen() {
     CommandPolicy policy = CommandPolicy.defaults();
     Request everything =
         new Request(
@@ -249,9 +249,31 @@ class CommandPolicyTest {
             List.of(),
             List.of(Path.of("/etc/weasis.png")),
             List.of(RemoteUrl.parse("http://host/x")));
-    assertAll(
-        () -> assertTrue(policy.check(CommandOrigin.LAUNCH_ARGS, everything).isEmpty()),
-        () -> assertTrue(policy.check(CommandOrigin.URI, everything).isEmpty()));
+    assertTrue(policy.check(CommandOrigin.LAUNCH_ARGS, everything).isEmpty());
+  }
+
+  /** A link opens and reads; it never writes, sends, stops, vouches for pixels or listens. */
+  @Test
+  void aLinkOnlyOpensAndReads() {
+    CommandPolicy policy = CommandPolicy.defaults();
+    Request open =
+        new Request(
+            Set.of(Capability.UI_QUERY, Capability.NETWORK_READ, Capability.FILE_READ),
+            List.of(),
+            List.of(),
+            List.of(RemoteUrl.parse("http://host/x")));
+    assertTrue(policy.check(CommandOrigin.URI, open).isEmpty());
+    for (Capability c :
+        List.of(
+            Capability.FILE_WRITE,
+            Capability.NETWORK_WRITE,
+            Capability.SEND_DICOM,
+            Capability.SHUTDOWN,
+            Capability.PIXEL_ATTEST,
+            Capability.EVENTS)) {
+      Request r = new Request(Set.of(c), List.of(), List.of(), List.of());
+      assertTrue(policy.check(CommandOrigin.URI, r).isPresent(), c.name());
+    }
   }
 
   @Test

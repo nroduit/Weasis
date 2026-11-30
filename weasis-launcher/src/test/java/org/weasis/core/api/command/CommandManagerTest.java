@@ -345,6 +345,30 @@ class CommandManagerTest {
         () -> assertFalse(manager.isRemotable("local")));
   }
 
+  /** A weasis:// link calls only the namespaces of the link list (GHSA-395q-27w2-hf53). */
+  @Test
+  void aLinkCallsOnlyTheNamespacesOfTheLinkList() {
+    System.clearProperty(org.weasis.pref.LinkCommands.P_SCOPES);
+    CommandManager manager =
+        manager(RemotePolicy.allowAll(), CommandAudit.disabled(), new MathExtension());
+    CommandResult refused = manager.run(List.of("math:add", "--a", "1"), CommandOrigin.URI);
+    CommandResult fromArgs =
+        manager.run(List.of("math:add", "--a", "1"), CommandOrigin.LAUNCH_ARGS);
+    System.setProperty(org.weasis.pref.LinkCommands.P_SCOPES, "math");
+    CommandResult added;
+    try {
+      added = manager.run(List.of("math:add", "--a", "1"), CommandOrigin.URI);
+    } finally {
+      System.clearProperty(org.weasis.pref.LinkCommands.P_SCOPES);
+    }
+    CommandResult addedResult = added;
+    assertAll(
+        () -> assertEquals(CommandResult.FORBIDDEN, refused.status()),
+        () -> assertTrue(refused.error().contains("weasis://"), refused.error()),
+        () -> assertTrue(fromArgs.isOk()),
+        () -> assertTrue(addedResult.isOk()));
+  }
+
   @Test
   void remoteCallsAreAuditedWithoutValues(@TempDir Path dir) throws Exception {
     CommandAudit audit = new CommandAudit(dir, true);
@@ -365,6 +389,34 @@ class CommandManagerTest {
         () -> assertTrue(line.contains("\"options\":[\"--a\",\"--b\"]"), line),
         () -> assertTrue(line.contains("\"status\":0"), line),
         () -> assertFalse(line.contains("424242"), "argument values must not be logged"));
+  }
+
+  /** What a link ran and what it was refused both leave a line: its author is not at the desk. */
+  @Test
+  void linkCallsAreAuditedWithTheirRefusals(@TempDir Path dir) throws Exception {
+    CommandAudit audit = new CommandAudit(dir, true);
+    CommandManager manager = manager(RemotePolicy.allowAll(), audit, new MathExtension());
+    System.setProperty(org.weasis.pref.LinkCommands.P_SCOPES, "math");
+    try {
+      manager.run(List.of("math:add", "--a", "424242", "--b=7"), CommandOrigin.URI);
+    } finally {
+      System.clearProperty(org.weasis.pref.LinkCommands.P_SCOPES);
+    }
+    manager.run(List.of("math:add", "--a", "424242"), CommandOrigin.URI);
+    List<Path> logs;
+    try (var files = Files.list(dir)) {
+      logs = files.toList();
+    }
+    assertEquals(1, logs.size());
+    List<String> lines = Files.readAllLines(logs.getFirst());
+    assertEquals(2, lines.size(), "the call that ran and the refused one");
+    assertAll(
+        () -> assertTrue(lines.get(0).contains("\"origin\":\"URI\""), lines.get(0)),
+        () -> assertTrue(lines.get(0).contains("\"status\":0"), lines.get(0)),
+        () -> assertTrue(lines.get(1).contains("\"origin\":\"URI\""), lines.get(1)),
+        () -> assertTrue(lines.get(1).contains("\"verb\":\"add\""), lines.get(1)),
+        () -> assertTrue(lines.get(1).contains("\"status\":6"), lines.get(1)),
+        () -> assertFalse(lines.toString().contains("424242"), "no argument value"));
   }
 
   /** The columns of a table widen with the longest name, so a test reads it without them. */

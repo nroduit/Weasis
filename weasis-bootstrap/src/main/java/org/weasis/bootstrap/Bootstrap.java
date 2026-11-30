@@ -90,6 +90,11 @@ public final class Bootstrap {
   int run() throws Exception {
     boolean cli = Contract.KIND_CLI.equals(kind);
     List<String> args = List.of(argv);
+    // The settings of the administrator first: the trusted origins and the proxy
+    SiteFile.apply(appDir);
+    if (ConfigSource.isLink(argv)) {
+      Origins.enableForLink(appDir);
+    }
     ConfigSource.applyProxy(PlatformDirs.get(PlatformDirs.Dir.CONFIG));
     ConfigSource local = ConfigSource.resolve(argv, appDir, null);
 
@@ -687,7 +692,7 @@ public final class Bootstrap {
 
   // ---------------------------------------------------------------- ui
 
-  private static void closeSplash() {
+  static void closeSplash() {
     try {
       SplashScreen splash = SplashScreen.getSplashScreen();
       if (splash != null) {

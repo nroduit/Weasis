@@ -251,6 +251,9 @@ final class LauncherSets {
         String name = fileName(url);
         Path target = part.resolve(name);
         if ("file".equalsIgnoreCase(url.getScheme())) { // NON-NLS
+          if (!Origins.allows(url, "launcher set")) { // NON-NLS
+            return new Refusal("launcher set file outside the package: " + url); // NON-NLS
+          }
           Http.copy(Path.of(url), target);
         } else {
           long before = received[0];

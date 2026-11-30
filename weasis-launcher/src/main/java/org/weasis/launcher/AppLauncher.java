@@ -170,10 +170,10 @@ public class AppLauncher extends WeasisLauncher implements Singleton.SingletonAp
   }
 
   @Override
-  public void newActivation(List<String> arguments) {
+  public void newActivation(List<String> arguments, CommandOrigin origin) {
     waitWhenStarted();
     if (frameworkLoaded) {
-      executeCommands(commandManager(), arguments);
+      executeCommands(commandManager(), arguments, origin);
     }
   }
 

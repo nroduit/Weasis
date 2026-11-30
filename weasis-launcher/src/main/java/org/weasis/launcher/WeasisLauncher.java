@@ -86,6 +86,7 @@ import org.weasis.plugin.manager.PluginGate;
 import org.weasis.plugin.manager.PluginPolicy;
 import org.weasis.plugin.manager.UserPluginRegistry;
 import org.weasis.pref.ConfigData;
+import org.weasis.pref.OriginPolicy;
 
 /**
  * @author Richard S. Hall
@@ -226,7 +227,7 @@ public class WeasisLauncher {
       }
 
       CommandManager commandManager = commandManager();
-      executeCommands(commandManager, configData.getArguments());
+      executeCommands(commandManager, configData.getArguments(), configData.commandOrigin());
 
       // Log plugin states
       for (PluginWrapper plugin : pluginManager.getPlugins()) {
@@ -626,12 +627,14 @@ Starting PF4J Plugins...
 
     Properties currentProps = new Properties();
     FileUtil.loadProperties(Path.of(prefDir.getPath(), ConfigData.APP_PROPERTY_FILE), currentProps);
+    removeKeys(currentProps, ConfigData::isFrameworkKey, "local preferences"); // NON-NLS
     currentProps
         .stringPropertyNames()
         .forEach(key -> serverProp.put("wp.init." + key, currentProps.getProperty(key))); // NON-NLS
 
     String remotePrefURL = configData.getProperty(ConfigData.P_WEASIS_PREFS_URL);
-    if (Utils.hasText(remotePrefURL)) {
+    if (Utils.hasText(remotePrefURL)
+        && OriginPolicy.get().allows(remotePrefURL, "preferences service")) { // NON-NLS
       String storeLocalSession = "weasis.pref.store.local.session";
       String defaultVal = configData.getProperty(storeLocalSession, null);
       if (defaultVal == null) {
@@ -641,6 +644,7 @@ Starting PF4J Plugins...
       try {
         remotePrefs = new RemotePrefService(remotePrefURL, serverProp, user, profileName);
         Properties remote = remotePrefs.readLauncherPref(null);
+        removeKeys(remote, ConfigData::isLauncherOwned, "remote preferences"); // NON-NLS
         currentProps.putAll(remote); // merge remote to local
         if (remote.size() < currentProps.size()) {
           // Force to have difference for saving preferences
@@ -855,7 +859,7 @@ Starting PF4J Plugins...
     }
     Path cacheDir = null;
     try {
-      if (isZipResource(resPath)) {
+      if (isZipResource(resPath) && OriginPolicy.get().allows(resPath, "resources")) { // NON-NLS
         cacheDir =
             Path.of(
                 dir
@@ -1022,6 +1026,17 @@ Starting PF4J Plugins...
     return false;
   }
 
+  /** Drops the preferences that belong to the launcher. */
+  static void removeKeys(
+      Properties props, java.util.function.Predicate<String> launcherOwned, String source) {
+    for (String key : props.stringPropertyNames()) {
+      if (launcherOwned.test(key)) {
+        props.remove(key);
+        LOGGER.warn("Ignore the {} key {}: it belongs to the launcher", source, key);
+      }
+    }
+  }
+
   private void loadI18nModules() {
     try {
       String cdbl = configData.getProperty(P_WEASIS_CODEBASE_LOCAL);
@@ -1029,10 +1044,12 @@ Starting PF4J Plugins...
       if (Utils.hasText(path)) {
         path +=
             path.endsWith("/") ? "buildNumber.properties" : "/buildNumber.properties"; // NON-NLS
-        WeasisLauncher.readProperties(new URI(path), modulesi18n);
+        if (OriginPolicy.get().allows(path, "translations")) { // NON-NLS
+          WeasisLauncher.readProperties(new URI(path), modulesi18n);
+        }
       } else if (cdbl == null) {
         String cdb = configData.getProperty(P_WEASIS_CODEBASE_URL, null);
-        if (Utils.hasText(cdb)) {
+        if (Utils.hasText(cdb) && OriginPolicy.get().allows(cdb, "translations")) { // NON-NLS
           path = cdb.substring(0, cdb.lastIndexOf('/')) + "/weasis-i18n"; // NON-NLS
           WeasisLauncher.readProperties(
               new URI(path + "/buildNumber.properties"), modulesi18n); // NON-NLS

@@ -114,6 +114,21 @@ is not retried. Options served by the hub are an allow-list (`JvmOptions`): anyt
 code outside the signed set, an agent, a boot class path, a module path, is refused, since
 `base.json` is not signed.
 
+A launch from a **`weasis://` link** names its codebase, its configuration service and its
+configuration files, and a launcher set is code: stage 1 downloads only from the installed
+package or a **trusted origin** (scheme, host and port). `Origins` gates every request of `Http`
+and the `file:` reads of a configuration service and of a launcher set. The origins of
+`weasis.trusted.origins` (a Java option or a site setting, never the link) and those the user
+allowed for always (`trusted-origins.properties` of the configuration folder) pass, and so do the
+servers the installation itself names in `weasis.config.url` or `weasis.codebase.url` (a Java
+option of the package or a site setting, read before the link); for any other
+the user is asked once (Allow once, Always allow, Refuse), and a refusal starts the installed
+configuration. The decisions reach stage 2 as `weasis.bootstrap.origins.allowed` and
+`.refused`, so that `OriginPolicy` in the launcher, which checks the plugins, the translations,
+the resources and the remote preferences, does not ask again. Without a link nothing is checked.
+Before anything else, stage 1 applies the **site settings** of the administrator
+(`SiteFile`, see [Configuration Sources and Precedence](#configuration-sources-and-precedence)).
+
 The **single instance** moves to stage 1 for packaged launches: the bootstrap connects to every
 instance of the OS user with the raw arguments and what the command line says about the
 configuration (user, codebase or configuration service URL, extended configuration, profile).
@@ -205,6 +220,23 @@ Configuration values are resolved with the following priority (highest first):
   (Maven-filtered, so `$` is escaped as `${dollar}`).
 - `weasis-launcher/conf/base.json` — used when running from the IDE / development (not
   Maven-filtered; uses `${...}` directly and a `-dev` cache suffix).
+
+The **site settings** file of the administrator gives Java properties to every user of a
+workstation, before the launch arguments: `%ProgramData%\Weasis`, `/etc/weasis` or
+`/Library/Application Support/Weasis`, then `weasis-site.properties`. It holds the `weasis.*`
+keys (except the computed folders and `weasis.bootstrap.*`) and the proxy, a Java option of the
+launcher wins over it, and it is ignored unless only an administrator can change it (owned by
+root and not writable by the others; on Windows, the writers of the installation folder only).
+The MSI writes `weasis.trusted.origins` from its `WEASIS_TRUSTED_ORIGINS` property. Both stages
+read it (`SiteFile`, `SiteSettings`).
+
+A `weasis://` link (and a configuration service, for its commands) cannot set every property
+with `pro=`: `ConfigData` refuses the folders, the proxy, the resources URL, the plugin manager
+(`weasis.plugins.*`), the command policy (`weasis.commands.*`), the integrity level, the
+configuration cache, `weasis.bootstrap.*`, the trusted origins, the link namespaces and the
+FlatLaf and JOGL properties. The configuration files it names go through the origin check. The
+remote preferences service cannot set them either, and the local `weasis.properties` cannot set
+the plugin manager, the integrity or the native library folders.
 
 Variable substitution (`AppPreferences.substVars`) resolves `${name}` first against the
 preferences and then against Java system properties. This is why the launcher publishes the
@@ -333,7 +365,9 @@ connects with the secret, sends the tokens (`CommandProtocol`), and prints the b
 the error text on stderr and the status as its exit code (0 ok, 1 error, 2 usage, 3 no
 instance, 4 timeout, 5 connection, 6 not permitted remotely). Remote calls are subject to a
 request timeout (`weasis.commands.remote.timeout.max`) and are logged by `CommandAudit` as JSON
-lines under `<state>/audit` with option names only, never values.
+lines under `<state>/audit` with option names only, never values. The commands of a `weasis://`
+link and of a configuration service are logged there too (origin `URI`), the refused ones
+included.
 
 What a remote caller may do is the **`CommandPolicy`**, which the instance owns and no argument
 can lower. Its namespace part is the former `RemotePolicy` (`weasis.commands.remote.enabled`,
@@ -353,8 +387,12 @@ gate sits in `CommandModel` once the arguments are parsed, so the values are kno
 status 6 with a line naming the policy key (`Refused by policy network.read: …`), the verb never
 runs, and the audit line carries the key. The capabilities appear in the verb help (`Needs: file
 write, network read`), in the Markdown reference and in the JSON descriptor, so a caller knows
-what is closed before trying. Only the remote origin is policed: launch arguments and `weasis://`
-links are the integration path of the site.
+what is closed before trying. The command line of the workstation (launch arguments) is not
+policed. A `weasis://` link and the commands of a configuration service run with the `URI`
+origin, also when a link reaches a running instance: they may call only the namespaces of
+`LinkCommands` (`dicom`, `image`, `acquire`, `weasis`, plus `weasis.link.command.scopes`), and
+whatever the namespace they never write files, send data, stop the application, vouch for pixels
+or open the events (`CommandPolicy.checkLink`).
 
 A command that fails answers a remote caller with **one JSON object on the error stream**
 (`CommandError`): a stable `code` (`usage`, `invalid-value`, `unknown-handle`, `unknown-command`,

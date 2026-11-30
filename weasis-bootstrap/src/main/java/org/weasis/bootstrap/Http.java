@@ -81,6 +81,9 @@ class Http {
   }
 
   private URLConnection open(URI uri, int readTimeout) throws IOException {
+    if (!Origins.allows(uri, "download")) { // NON-NLS
+      throw new IOException("Refused: " + uri + " is not a trusted origin for a link"); // NON-NLS
+    }
     if ("file".equalsIgnoreCase(uri.getScheme())) { // NON-NLS
       return uri.toURL().openConnection();
     }
