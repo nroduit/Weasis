@@ -9,6 +9,8 @@
  */
 package org.weasis.core.ui.print;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
+import com.formdev.flatlaf.util.SystemFileChooser.FileNameExtensionFilter;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.image.BufferedImage;
@@ -23,11 +25,9 @@ import java.util.OptionalInt;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -145,17 +145,20 @@ public final class PdfFileDestination implements PrintDestination {
   /** Asks for the file to write; returns whether one was chosen. */
   public boolean chooseFile(Component parent) {
     WProperties prefs = GuiUtils.getUICore().getLocalPersistence();
-    JFileChooser chooser = new JFileChooser(prefs.getProperty(PREF_DIR));
-    chooser.setDialogType(JFileChooser.SAVE_DIALOG);
+    SystemFileChooser chooser = new SystemFileChooser(prefs.getProperty(PREF_DIR));
     chooser.setFileFilter(new FileNameExtensionFilter("PDF", "pdf")); // NON-NLS
     if (file != null) {
       chooser.setSelectedFile(file.toFile());
     }
-    if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION
+    if (chooser.showSaveDialog(parent) != SystemFileChooser.APPROVE_OPTION
         || chooser.getSelectedFile() == null) {
       return false;
     }
-    setFile(chooser.getSelectedFile().toPath());
+    Path chosen = chooser.getSelectedFile().toPath();
+    if (!chosen.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+      chosen = chosen.resolveSibling(chosen.getFileName() + ".pdf"); // NON-NLS
+    }
+    setFile(chosen);
     if (file.getParent() != null) {
       prefs.setProperty(PREF_DIR, file.getParent().toString());
     }
