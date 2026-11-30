@@ -489,7 +489,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     JLabel labelFrom = new JLabel(Messages.getString("DicomQrView.from"));
     JLabel labelTo = new JLabel(Messages.getString("DicomQrView.to"));
 
-    JPanel panel1 =
+    JPanel modalityAndDatePanel =
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL,
             ITEM_SEPARATOR,
@@ -528,7 +528,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     tfSearch.putClientProperty(FlatClientProperties.TEXT_FIELD_TRAILING_COMPONENT, fuzzyButton);
     comboTags.addItemListener(_ -> updateFuzzyOption());
     updateFuzzyOption();
-    JPanel panel2 =
+    JPanel textSearchPanel =
         GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, comboTags, tfSearch);
 
     JButton clearBtn = new JButton(Messages.getString("DicomQrView.clear"));
@@ -589,7 +589,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
           }
         });
 
-    JPanel panel3 =
+    JPanel templatePanel =
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL,
             ITEM_SEPARATOR,
@@ -597,7 +597,8 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
             addButton,
             deleteButton,
             templateComboBox);
-    JPanel searchPanel = GuiUtils.getVerticalBoxLayoutPanel(panel1, panel2, panel3);
+    JPanel searchPanel =
+        GuiUtils.getVerticalBoxLayoutPanel(modalityAndDatePanel, textSearchPanel, templatePanel);
     searchPanel.setBorder(GuiUtils.getEmptyBorder(ITEM_SEPARATOR));
     return searchPanel;
   }
