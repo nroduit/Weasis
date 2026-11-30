@@ -25,6 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tukaani.xz.XZInputStream;
 import org.weasis.pref.ConfigData;
+import org.weasis.pref.OriginPolicy;
 
 /**
  * @author Richard S. Hall
@@ -169,6 +170,9 @@ public class AutoProcessor {
         // in cache from a previous version of Weasis
         Bundle b = installedBundleMap.get(bundleName);
         if (b == null) {
+          if (!OriginPolicy.get().allows(bundle.getLocation(), "plugin")) { // NON-NLS
+            continue;
+          }
           b = installBundle(context, bundle.getLocation(), cache);
           installedBundleMap.put(bundleName, b);
         }
@@ -204,6 +208,9 @@ public class AutoProcessor {
         try {
           Bundle b = installedBundleMap.get(bundleName);
           if (b == null) {
+            if (!OriginPolicy.get().allows(bundle.getLocation(), "plugin")) { // NON-NLS
+              continue;
+            }
             // Try to reinstall
             b = installBundle(context, bundle.getLocation(), cache);
           }
@@ -243,6 +250,9 @@ public class AutoProcessor {
           String baseURL = System.getProperty(ConfigData.P_WEASIS_I18N);
           if (baseURL != null) {
             String uri = baseURL + (baseURL.endsWith("/") ? filename : "/" + filename);
+            if (!OriginPolicy.get().allows(uri, "translation plugin")) { // NON-NLS
+              return;
+            }
             String bundleName = getBundleNameFromLocation(filename);
             try {
               Bundle b2 = installedBundleMap.get(bundleName);

@@ -34,6 +34,7 @@ import javax.xml.stream.XMLStreamReader;
 import org.apache.felix.framework.util.Util;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.pref.OriginPolicy;
 
 public class FileUtil {
   private static final Logger LOGGER = LoggerFactory.getLogger(FileUtil.class);
@@ -250,6 +251,10 @@ public class FileUtil {
     connection.setUseCaches(useCaches);
     // Support for http proxy authentication. To remove in version 5
     String protocol = url.getProtocol();
+    if (!OriginPolicy.get().isTrusted(url.toString())) {
+      // A link launch sends no credentials to a server it does not trust
+      return connection;
+    }
     String pauth = System.getProperty("http.proxyAuth", null);
     if (hasProxyProperty(pauth, protocol)) {
       String base64 = Util.base64Encode(pauth);
