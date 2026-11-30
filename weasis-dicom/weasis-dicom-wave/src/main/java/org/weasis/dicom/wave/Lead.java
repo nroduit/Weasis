@@ -88,6 +88,11 @@ public class Lead {
     return getName().equals(other.getName());
   }
 
+  /** A lead named as given, never matched with a lead of the 12-lead ECG. */
+  public static Lead of(String name) {
+    return new Lead(name);
+  }
+
   public static Lead buildLead(String title) {
     String val = getCode(title.toUpperCase());
     for (Lead lead : DEFAULT_12LEAD) {

@@ -26,7 +26,9 @@ import java.util.Map;
  * Lays the leads out on the paper: columns of {@link Format#getColumnSeconds()} seconds at the
  * paper speed, rhythm strips over a full row, superimposed leads over the whole area. The width of
  * a column is its calibration gutter plus its seconds at the current pixels per second, so the time
- * scale is the same in every lead.
+ * scale is the same in every lead. A recording displayed as traces (see {@link WaveProfile.Layout})
+ * takes one row per channel over its whole length; the rows share the height of the viewport within
+ * {@link #MIN_TRACE_ROW_MM} and {@link #MAX_TRACE_ROW_MM}.
  */
 public class WaveLayoutManager implements LayoutManager {
 
@@ -34,6 +36,15 @@ public class WaveLayoutManager implements LayoutManager {
   public static final double AUTO_SPEED = -1.0;
   public static final int DEFAULT_AMPLITUDE = 10;
   public static final int DEFAULT_SPEED = 25;
+
+  /** Fastest time scale (mm/s) the automatic speed chooses for traces. */
+  public static final int DEFAULT_TRACE_SPEED = 30;
+
+  /** Smallest height in millimeters of a trace row: below it the rows scroll vertically. */
+  public static final double MIN_TRACE_ROW_MM = 5;
+
+  /** Largest height in millimeters of a trace row. */
+  public static final double MAX_TRACE_ROW_MM = 40;
 
   /** Superimposed leads (a single beat, usually) may fill the viewport up to these scales. */
   private static final int SUPERIMPOSED_AMPLITUDE = 40;
@@ -47,6 +58,13 @@ public class WaveLayoutManager implements LayoutManager {
   private double speed;
   private int amplitude;
   private double pixelsPerSecond;
+  private int traceRowHeight;
+
+  /** Seconds of signal across the viewport (traces), 0 to follow the speed. */
+  private double pageSeconds;
+
+  /** Trace rows sharing the height of the viewport, 0 for all of them within the row limits. */
+  private int visibleRows;
 
   public WaveLayoutManager(WaveView view, double speed, int amplitude) {
     this.view = view;
@@ -56,8 +74,30 @@ public class WaveLayoutManager implements LayoutManager {
     this.layout = new StandardWaveLayout();
   }
 
+  /** Sets the time scale in mm/s; the traces no longer follow a page length. */
   public void setSpeed(double mmPerS) {
     this.speed = mmPerS;
+    this.pageSeconds = 0;
+  }
+
+  /** The seconds of signal across the viewport, 0 when the time scale follows the speed. */
+  public double getPageSeconds() {
+    return pageSeconds;
+  }
+
+  /** Makes the traces show this many seconds across the viewport (0: follow the speed). */
+  public void setPageSeconds(double seconds) {
+    this.pageSeconds = Math.max(0, seconds);
+  }
+
+  /** The trace rows sharing the height of the viewport, 0 for all of them. */
+  public int getVisibleRows() {
+    return visibleRows;
+  }
+
+  /** Shows this many trace rows in the viewport, the others by scrolling (0: all of them). */
+  public void setVisibleRows(int rows) {
+    this.visibleRows = Math.max(0, rows);
   }
 
   public void setAmplitude(int mmPerMV) {
@@ -79,6 +119,29 @@ public class WaveLayoutManager implements LayoutManager {
   /** The fastest paper speed (mm/s) the automatic speed chooses for a format. */
   public static int maxAutoSpeed(Format format) {
     return format != null && format.isSuperimposed() ? SUPERIMPOSED_SPEED : DEFAULT_SPEED;
+  }
+
+  /** Height in pixels of a trace row (after the last layout), 0 for the paper layout. */
+  public int getTraceRowHeight() {
+    return traceRowHeight;
+  }
+
+  /** The height in pixels of a row among {@code rowCount} trace rows in a viewport. */
+  static int traceRowHeight(int viewportHeight, int rowCount, double pixelPerMm) {
+    double share = viewportHeight / (double) max(1, rowCount);
+    return (int) max(MIN_TRACE_ROW_MM * pixelPerMm, min(share, MAX_TRACE_ROW_MM * pixelPerMm));
+  }
+
+  /** Smallest height in pixels of a trace row when the number of visible rows is chosen. */
+  static final int MIN_CHOSEN_ROW_HEIGHT = 8;
+
+  /** The height in pixels of a row when {@code visibleRows} of the rows share the viewport. */
+  static int traceRowHeight(int viewportHeight, int rowCount, int visibleRows, double pixelPerMm) {
+    if (visibleRows <= 0) {
+      return traceRowHeight(viewportHeight, rowCount, pixelPerMm);
+    }
+    int shown = max(1, min(visibleRows, max(1, rowCount)));
+    return max(MIN_CHOSEN_ROW_HEIGHT, viewportHeight / shown);
   }
 
   /** Pixels of one second of signal at the current speed and zoom (after the last layout). */
@@ -149,6 +212,10 @@ public class WaveLayoutManager implements LayoutManager {
     double seconds = rowSeconds(format);
     int gutter = view.getGutterWidth();
     Dimension viewport = parent.getParent().getParent().getSize();
+    if (view.isTraceLayout()) {
+      return preferredTraceSize(parent, viewport, ordered.size(), ratio);
+    }
+    this.traceRowHeight = 0;
 
     int maxAmplitude = format.isSuperimposed() ? SUPERIMPOSED_AMPLITUDE : DEFAULT_AMPLITUDE;
     int maxSpeed = maxAutoSpeed(format);
@@ -171,6 +238,32 @@ public class WaveLayoutManager implements LayoutManager {
     return new Dimension(
         insets.left + insets.right + columns * gutter + max(1, (int) Math.round(seconds * pps)),
         insets.top + insets.bottom + rowCount * view.getMvCells() * height);
+  }
+
+  /** One row per channel, the whole recording wide, no gutter. */
+  private Dimension preferredTraceSize(
+      Container parent, Dimension viewport, int rowCount, double ratio) {
+    this.traceRowHeight =
+        traceRowHeight((int) (viewport.height * view.getZoomRatio()), rowCount, visibleRows, ratio);
+    double seconds = view.getSeconds();
+    double pps = speed * ratio;
+    if (pageSeconds > 0) {
+      // A page fills the viewport: paging by the viewport width moves from page to page
+      pps = viewport.width * view.getZoomRatio() / pageSeconds;
+    } else if (speed == AUTO_SPEED) {
+      // The whole recording in the viewport, never faster than the usual scale
+      pps =
+          seconds <= 0
+              ? 0
+              : min(
+                  (viewport.width * view.getZoomRatio() - 4) / seconds,
+                  DEFAULT_TRACE_SPEED * ratio);
+    }
+    this.pixelsPerSecond = max(0, pps);
+    Insets insets = parent.getInsets();
+    return new Dimension(
+        insets.left + insets.right + max(1, (int) Math.round(seconds * pixelsPerSecond)),
+        insets.top + insets.bottom + max(1, rowCount) * traceRowHeight);
   }
 
   @Override

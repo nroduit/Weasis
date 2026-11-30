@@ -69,6 +69,7 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
   private final Section intervals;
   private final Section calipers;
   private final Section annotations;
+  private final Section events;
   private final JPanel interpretationPanel;
   private final JTextArea interpretation = new JTextArea();
 
@@ -91,6 +92,8 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     annotations = new Section(Messages.common("annotations"), false);
     add(intervals, "growx"); // NON-NLS
     add(calipers, "growx"); // NON-NLS
+    events = new Section(Messages.getString("MeasureAnnotationTool.events"), false);
+    add(events, "growx"); // NON-NLS
     add(annotations, "growx"); // NON-NLS
 
     interpretationPanel = new JPanel(new BorderLayout());
@@ -107,6 +110,7 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     add(interpretationPanel, "growx"); // NON-NLS
     intervals.setVisible(false);
     calipers.setVisible(false);
+    events.setVisible(false);
   }
 
   /**
@@ -133,6 +137,27 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
       table.setFont(FontItem.SMALL.getFont());
       MeasureTables.installCopyMenu(table);
       add(container, BorderLayout.CENTER);
+    }
+
+    private java.util.function.IntConsumer selectionHandler;
+    private boolean listening;
+
+    /** Calls the handler with the row the user selects. */
+    void onSelect(java.util.function.IntConsumer handler) {
+      this.selectionHandler = handler;
+      if (!listening) {
+        listening = true;
+        table.setRowSelectionAllowed(true);
+        table
+            .getSelectionModel()
+            .addListSelectionListener(
+                e -> {
+                  int row = table.getSelectedRow();
+                  if (!e.getValueIsAdjusting() && row >= 0 && selectionHandler != null) {
+                    selectionHandler.accept(row);
+                  }
+                });
+      }
     }
 
     void setRows(String[] headers, List<Object[]> rows, TableCellRenderer valueRenderer) {
@@ -273,6 +298,21 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
   public void setExternalAnnotations(List<Object[]> rows) {
     this.externalAnnotations = rows == null ? List.of() : List.copyOf(rows);
     readAnnotations(lastAttributes);
+  }
+
+  /**
+   * The events of the displayed recording, as time / label rows in time order; selecting a row
+   * calls {@code goTo} with its index.
+   */
+  public void setEvents(List<Object[]> rows, java.util.function.IntConsumer goTo) {
+    String[] headers = {
+      Messages.getString("MeasureAnnotationTool.event_time"), Messages.common("value")
+    };
+    events.onSelect(null);
+    events.setRows(headers, rows, null);
+    events.onSelect(goTo);
+    revalidate();
+    repaint();
   }
 
   /** The annotations of the object (acquisition context, filters, measurements) and its text. */

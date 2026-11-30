@@ -26,16 +26,33 @@ import org.weasis.core.util.StringUtil;
 class ToolPanel extends JPanel {
 
   public enum Speed {
-    AUTO(WaveLayoutManager.AUTO_SPEED),
-    TWELVE(12.5),
-    TWENTY_FIVE(25.0),
-    FIFTY(50.0),
-    CENT(100.0);
+    AUTO(WaveLayoutManager.AUTO_SPEED, true, true),
+    ONE(1.0, false, true),
+    FIVE(5.0, false, true),
+    TEN(10.0, false, true),
+    TWELVE(12.5, true, false),
+    FIFTEEN(15.0, false, true),
+    TWENTY_FIVE(25.0, true, false),
+    THIRTY(30.0, false, true),
+    FIFTY(50.0, true, false),
+    SIXTY(60.0, false, true),
+    CENT(100.0, true, true);
 
     private final double value;
+    private final boolean paper;
+    private final boolean trace;
 
-    Speed(double value) {
+    Speed(double value, boolean paper, boolean trace) {
       this.value = value;
+      this.paper = paper;
+      this.trace = trace;
+    }
+
+    /** The speeds offered on ECG paper, or for traces (EEG pages at 30 mm/s, sleep at 10 mm/s). */
+    public static Speed[] values(boolean traceLayout) {
+      return java.util.Arrays.stream(values())
+          .filter(s -> traceLayout ? s.trace : s.paper)
+          .toArray(Speed[]::new);
     }
 
     public double getValue() {
@@ -100,6 +117,12 @@ class ToolPanel extends JPanel {
   /** Low-pass cut-offs offered, in Hz (0 = none). */
   static final double[] LOW_PASS_HZ = {0, 40, 100, 150};
 
+  /** Low-pass cut-offs offered for traces (EEG, EOG, EMG), in Hz (0 = none). */
+  static final double[] TRACE_LOW_PASS_HZ = {0, 15, 35, 70, 100, 300};
+
+  /** High-pass cut-offs offered for traces, in Hz (0 = none). */
+  static final double[] TRACE_HIGH_PASS_HZ = {0, 0.1, 0.3, 0.5, 1, 5, 10};
+
   /** Mains frequencies offered for the notch, in Hz (0 = none). */
   static final double[] NOTCH_HZ = {0, 50, 60};
 
@@ -122,7 +145,19 @@ class ToolPanel extends JPanel {
     JLabel zoomLabel = new JLabel(Messages.common("zoom"));
     panel.add(zoomLabel, WrapFlowLayout.KEEP_WITH_NEXT);
 
-    JComboBox<Speed> speed = new JComboBox<>(Speed.values());
+    if (view.isTraceLayout()) {
+      // Traces: a page length or a speed, a sensitivity in µV/mm, the rows and the key step; no
+      // paper format and no calibration pulse
+      addTimeScaleComponent(panel);
+      addSensitivityComponent(panel);
+      addRowsComponent(panel);
+      addStepComponent(panel);
+      addMontageComponent(panel);
+      addMultiplexGroupComponent(panel);
+      addElectrodesComponent(panel);
+      return;
+    }
+    JComboBox<Speed> speed = new JComboBox<>(Speed.values(false));
     speed.addActionListener(e -> view.setSpeed(((Speed) speed.getSelectedItem()).getValue()));
     speed.setSelectedItem(Speed.fromValue(view.getSpeed()));
     speed.setFocusable(false);
@@ -147,8 +182,302 @@ class ToolPanel extends JPanel {
     addMultiplexGroupComponent(panel);
   }
 
-  /** The display filters: baseline wander, low-pass and mains notch. */
+  /** Page lengths offered for the traces, in seconds. */
+  static final double[] PAGE_SECONDS = {1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600};
+
+  /** Numbers of visible rows offered for the traces. */
+  static final int[] VISIBLE_ROWS = {1, 2, 4, 6, 8, 12, 16, 24, 32};
+
+  /** Time steps of the arrow keys offered for the traces. */
+  static final double[] TIME_STEPS = {0.2, 1, 5, 10, WaveView.STEP_HALF_PAGE, WaveView.STEP_PAGE};
+
+  /** A duration as "10 s" or "2 min". */
+  static String duration(double seconds) {
+    return seconds >= 60 && seconds % 60 == 0
+        ? DecFormatter.allNumber(seconds / 60) + " min" // NON-NLS
+        : DecFormatter.allNumber(seconds) + " s"; // NON-NLS
+  }
+
+  /**
+   * The time scale of the traces: the whole recording, a page of some seconds across the view, or a
+   * speed in mm/s.
+   */
+  private void addTimeScaleComponent(JPanel panel) {
+    Speed[] speeds = Speed.values(true);
+    String page = Messages.getString("ToolPanel.page");
+    java.util.List<String> labels = new java.util.ArrayList<>();
+    java.util.List<Runnable> actions = new java.util.ArrayList<>();
+    int selected = 0;
+    labels.add(Speed.AUTO.toString());
+    actions.add(() -> view.setSpeed(Speed.AUTO.getValue()));
+    for (double seconds : PAGE_SECONDS) {
+      if (seconds == view.getPageSeconds()) {
+        selected = labels.size();
+      }
+      labels.add(duration(seconds) + " / " + page);
+      actions.add(() -> view.setPageSeconds(seconds));
+    }
+    for (Speed speed : speeds) {
+      if (speed == Speed.AUTO) {
+        continue;
+      }
+      if (view.getPageSeconds() <= 0 && speed.getValue() == view.getSpeed()) {
+        selected = labels.size();
+      }
+      labels.add(speed.toString());
+      actions.add(() -> view.setSpeed(speed.getValue()));
+    }
+    JComboBox<String> scale = new JComboBox<>(labels.toArray(new String[0]));
+    scale.setFocusable(false);
+    scale.setMaximumRowCount(labels.size());
+    scale.setSelectedIndex(selected);
+    scale.setToolTipText(Messages.getString("ToolPanel.page_tooltip"));
+    scale.addActionListener(e -> actions.get(scale.getSelectedIndex()).run());
+    panel.add(scale);
+  }
+
+  /** The rows sharing the height of the view, when the recording has more than two channels. */
+  private void addRowsComponent(JPanel panel) {
+    int channels = view.getChannelNumber();
+    if (channels <= 2) {
+      return;
+    }
+    String rows = Messages.getString("ToolPanel.rows");
+    java.util.List<String> labels = new java.util.ArrayList<>();
+    java.util.List<Integer> values = new java.util.ArrayList<>();
+    labels.add("auto " + rows); // NON-NLS
+    values.add(0);
+    int selected = 0;
+    for (int count : VISIBLE_ROWS) {
+      if (count < channels) {
+        if (count == view.getVisibleRows()) {
+          selected = labels.size();
+        }
+        labels.add(count + " " + rows);
+        values.add(count);
+      }
+    }
+    JComboBox<String> combo = new JComboBox<>(labels.toArray(new String[0]));
+    combo.setFocusable(false);
+    combo.setSelectedIndex(selected);
+    combo.setToolTipText(Messages.getString("ToolPanel.rows_tooltip"));
+    combo.addActionListener(e -> view.setVisibleRows(values.get(combo.getSelectedIndex())));
+    panel.add(combo);
+  }
+
+  /** The montage of a referential EEG: as recorded, the built-in ones, those of the user. */
+  private void addMontageComponent(JPanel panel) {
+    if (!view.isMontageApplicable()) {
+      return;
+    }
+    panel.add(
+        new JLabel(Messages.getString("ToolPanel.montage") + StringUtil.COLON),
+        WrapFlowLayout.KEEP_WITH_NEXT);
+    List<Montage> montages = view.getMontages();
+    String[] labels = new String[montages.size() + 1];
+    labels[0] = Messages.getString("Montage.recorded");
+    int selected = 0;
+    for (int i = 0; i < montages.size(); i++) {
+      labels[i + 1] = montages.get(i).name();
+      if (view.getMontage() != null && montages.get(i).name().equals(view.getMontage().name())) {
+        selected = i + 1;
+      }
+    }
+    JComboBox<String> combo = new JComboBox<>(labels);
+    combo.setFocusable(false);
+    combo.setSelectedIndex(selected);
+    combo.addActionListener(
+        e -> {
+          int index = combo.getSelectedIndex();
+          view.setMontage(index <= 0 ? null : montages.get(index - 1));
+        });
+    panel.add(combo);
+    javax.swing.JButton edit =
+        new javax.swing.JButton(Messages.getString("ToolPanel.montage_edit"));
+    edit.setFocusable(false);
+    edit.addActionListener(e -> MontageEditor.show(view));
+    panel.add(edit);
+    if (view.isMapAvailable()) {
+      JCheckBox map = new JCheckBox(Messages.getString("ToolPanel.map"), view.isMapVisible());
+      map.setToolTipText(Messages.getString("ToolPanel.map_tooltip"));
+      map.setFocusable(false);
+      map.addActionListener(e -> view.setMapVisible(map.isSelected()));
+      panel.add(map);
+    }
+  }
+
+  /** Loads the positions of the electrodes of an EEG from a BIDS electrodes table. */
+  private void addElectrodesComponent(JPanel panel) {
+    if (!view.isElectrodesApplicable()) {
+      return;
+    }
+    javax.swing.JButton button =
+        new javax.swing.JButton(Messages.getString("ToolPanel.electrodes"));
+    button.setFocusable(false);
+    Runnable tooltip =
+        () -> {
+          ElectrodePositions positions = view.getElectrodes();
+          button.setToolTipText(
+              Messages.getString("ToolPanel.electrodes_tooltip")
+                  + (positions == null ? "" : " (" + positions.lps().size() + ")"));
+        };
+    tooltip.run();
+    button.addActionListener(
+        e -> {
+          javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
+          if (chooser.showOpenDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION) {
+            return;
+          }
+          java.nio.file.Path file = chooser.getSelectedFile().toPath();
+          try {
+            try {
+              view.loadElectrodes(file, false);
+            } catch (IllegalStateException other) {
+              // Not declared in the scanner space of the image: the user decides
+              int answer =
+                  javax.swing.JOptionPane.showConfirmDialog(
+                      this,
+                      String.format(
+                          Messages.getString("ToolPanel.electrodes_system"), other.getMessage()),
+                      Messages.getString("ToolPanel.electrodes"),
+                      javax.swing.JOptionPane.YES_NO_OPTION);
+              if (answer != javax.swing.JOptionPane.YES_OPTION) {
+                return;
+              }
+              view.loadElectrodes(file, true);
+            }
+            tooltip.run();
+          } catch (java.io.IOException | RuntimeException error) {
+            javax.swing.JOptionPane.showMessageDialog(this, error.getMessage());
+          }
+        });
+    panel.add(button);
+  }
+
+  /** The time moved by the arrow keys. */
+  private void addStepComponent(JPanel panel) {
+    panel.add(
+        new JLabel(Messages.getString("ToolPanel.step") + StringUtil.COLON),
+        WrapFlowLayout.KEEP_WITH_NEXT);
+    String page = Messages.getString("ToolPanel.page");
+    String[] labels = new String[TIME_STEPS.length];
+    int selected = 1;
+    for (int i = 0; i < TIME_STEPS.length; i++) {
+      double step = TIME_STEPS[i];
+      labels[i] =
+          step == WaveView.STEP_PAGE
+              ? "1 " + page // NON-NLS
+              : step == WaveView.STEP_HALF_PAGE ? "½ " + page : duration(step); // NON-NLS
+      if (step == view.getTimeStep()) {
+        selected = i;
+      }
+    }
+    JComboBox<String> combo = new JComboBox<>(labels);
+    combo.setFocusable(false);
+    combo.setSelectedIndex(selected);
+    combo.setToolTipText(Messages.getString("ToolPanel.step_tooltip"));
+    combo.addActionListener(e -> view.setTimeStep(TIME_STEPS[combo.getSelectedIndex()]));
+    panel.add(combo);
+  }
+
+  /** The sensitivity of the voltage traces: automatic, or one of the usual µV/mm values. */
+  private void addSensitivityComponent(JPanel panel) {
+    boolean anyVoltage =
+        view.getChannels().stream().anyMatch(ChannelDefinition::isCalibratedVoltage);
+    if (!anyVoltage) {
+      return;
+    }
+    double[] values = WaveView.SENSITIVITIES;
+    String[] labels = new String[values.length + 1];
+    labels[0] = "auto µV/mm"; // NON-NLS
+    int selected = 0;
+    for (int i = 0; i < values.length; i++) {
+      labels[i + 1] = DecFormatter.allNumber(values[i]) + " µV/mm"; // NON-NLS
+      if (values[i] == view.getTraceSensitivitySetting()) {
+        selected = i + 1;
+      }
+    }
+    JComboBox<String> sensitivity = new JComboBox<>(labels);
+    sensitivity.setFocusable(false);
+    sensitivity.setSelectedIndex(selected);
+    sensitivity.addActionListener(
+        e -> {
+          int index = sensitivity.getSelectedIndex();
+          view.setTraceSensitivity(index <= 0 ? WaveView.AUTO_SENSITIVITY : values[index - 1]);
+        });
+    panel.add(sensitivity);
+  }
+
+  /** The display filters, then the calipers. */
   private void initProcessing(JPanel panel) {
+    if (view.isTraceLayout()) {
+      addTraceFilters(panel);
+    } else {
+      addPaperFilters(panel);
+    }
+    addCaliperComponents(panel);
+  }
+
+  /**
+   * The filters of the traces, by channel type: a choice of the type when the recording holds
+   * several, then its high-pass, low-pass and mains notch (with its second and third harmonics).
+   */
+  private void addTraceFilters(JPanel panel) {
+    List<ChannelType> types = view.getChannelTypes();
+    types.removeIf(t -> t == ChannelType.OTHER);
+    if (types.isEmpty()) {
+      return;
+    }
+    panel.add(
+        new JLabel(Messages.getString("ToolPanel.filter") + StringUtil.COLON),
+        WrapFlowLayout.KEEP_WITH_NEXT);
+    JComboBox<ChannelType> type = new JComboBox<>(types.toArray(new ChannelType[0]));
+    type.setFocusable(false);
+    type.setToolTipText(Messages.getString("ToolPanel.filter_type_tooltip"));
+    if (types.size() > 1) {
+      panel.add(type);
+    }
+    JComboBox<String> highPass = new JComboBox<>(labels(TRACE_HIGH_PASS_HZ));
+    JComboBox<String> lowPass = new JComboBox<>(labels(TRACE_LOW_PASS_HZ));
+    JComboBox<String> notch = new JComboBox<>(labels(NOTCH_HZ));
+    boolean[] loading = new boolean[1];
+    Runnable load =
+        () -> {
+          SignalFilter f = view.getFilter((ChannelType) type.getSelectedItem());
+          loading[0] = true;
+          highPass.setSelectedIndex(indexOf(TRACE_HIGH_PASS_HZ, f.highPassHz()));
+          lowPass.setSelectedIndex(indexOf(TRACE_LOW_PASS_HZ, f.lowPassHz()));
+          notch.setSelectedIndex(indexOf(NOTCH_HZ, f.notchHz()));
+          loading[0] = false;
+        };
+    Runnable apply =
+        () -> {
+          if (!loading[0]) {
+            view.setFilter(
+                (ChannelType) type.getSelectedItem(),
+                SignalFilter.band(
+                    TRACE_HIGH_PASS_HZ[highPass.getSelectedIndex()],
+                    TRACE_LOW_PASS_HZ[lowPass.getSelectedIndex()],
+                    NOTCH_HZ[notch.getSelectedIndex()]));
+          }
+        };
+    load.run();
+    type.addActionListener(e -> load.run());
+    String[] keys = {"ToolPanel.highpass", "ToolPanel.lowpass", "ToolPanel.notch"};
+    List<JComboBox<String>> combos = List.of(highPass, lowPass, notch);
+    for (int i = 0; i < keys.length; i++) {
+      panel.add(
+          new JLabel(Messages.getString(keys[i]) + StringUtil.COLON),
+          WrapFlowLayout.KEEP_WITH_NEXT);
+      JComboBox<String> combo = combos.get(i);
+      combo.setFocusable(false);
+      combo.addActionListener(e -> apply.run());
+      panel.add(combo);
+    }
+  }
+
+  /** The display filters of the ECG: baseline wander, low-pass and mains notch. */
+  private void addPaperFilters(JPanel panel) {
     panel.add(
         new JLabel(Messages.getString("ToolPanel.filter") + StringUtil.COLON),
         WrapFlowLayout.KEEP_WITH_NEXT);
@@ -180,7 +509,10 @@ class ToolPanel extends JPanel {
     notch.addActionListener(
         e -> view.setFilter(view.getFilter().withNotch(NOTCH_HZ[notch.getSelectedIndex()])));
     panel.add(notch);
+  }
 
+  /** The kind and the label of the next calipers. */
+  private void addCaliperComponents(JPanel panel) {
     panel.add(
         new JLabel("    " + Messages.getString("ToolPanel.caliper") + StringUtil.COLON),
         WrapFlowLayout.KEEP_WITH_NEXT);
@@ -199,6 +531,11 @@ class ToolPanel extends JPanel {
                 kind.getSelectedIndex() == 1 ? Caliper.Kind.AMPLITUDE : Caliper.Kind.TIME));
     panel.add(kind);
 
+    if (!view.hasEcgTools()) {
+      // The interval labels (RR, PR, QRS, QT...) belong to the ECG
+      addAllLeadsComponent(panel);
+      return;
+    }
     String[] labels = new String[Caliper.LABELS.length + 1];
     labels[0] = Messages.common("none");
     System.arraycopy(Caliper.LABELS, 0, labels, 1, Caliper.LABELS.length);
@@ -212,7 +549,10 @@ class ToolPanel extends JPanel {
                     ? null
                     : Caliper.LABELS[label.getSelectedIndex() - 1]));
     panel.add(label);
+    addAllLeadsComponent(panel);
+  }
 
+  private void addAllLeadsComponent(JPanel panel) {
     JCheckBox allLeads =
         new JCheckBox(
             Messages.getString("ToolPanel.calipers_all_leads"), view.isCalipersOnAllLeads());
@@ -251,10 +591,25 @@ class ToolPanel extends JPanel {
     }
     JLabel label = new JLabel(Messages.getString("ToolPanel.group") + StringUtil.COLON);
     panel.add(label, WrapFlowLayout.KEEP_WITH_NEXT);
-    JComboBox<String> groupCombo = new JComboBox<>(groups.toArray(new String[0]));
+    // Traces: the groups together first, on a common time axis
+    int first = view.isAllGroupsAvailable() ? 1 : 0;
+    String[] labels = new String[groups.size() + first];
+    if (first == 1) {
+      labels[0] = Messages.getString("ToolPanel.all_groups");
+    }
+    for (int i = 0; i < groups.size(); i++) {
+      labels[i + first] = groups.get(i);
+    }
+    JComboBox<String> groupCombo = new JComboBox<>(labels);
     groupCombo.setFocusable(false);
-    groupCombo.setSelectedIndex(Math.min(view.getMultiplexGroup(), groups.size() - 1));
-    groupCombo.addActionListener(e -> view.setMultiplexGroup(groupCombo.getSelectedIndex()));
+    int selected =
+        view.getMultiplexGroup() == WaveView.ALL_GROUPS ? 0 : view.getMultiplexGroup() + first;
+    groupCombo.setSelectedIndex(Math.max(0, Math.min(selected, labels.length - 1)));
+    groupCombo.addActionListener(
+        e -> {
+          int index = groupCombo.getSelectedIndex() - first;
+          view.setMultiplexGroup(index < 0 ? WaveView.ALL_GROUPS : index);
+        });
     panel.add(groupCombo);
   }
 
@@ -262,7 +617,7 @@ class ToolPanel extends JPanel {
     JLabel formatLabel = new JLabel(Messages.getString("ToolPanel.disp_format") + StringUtil.COLON);
     panel.add(formatLabel, WrapFlowLayout.KEEP_WITH_NEXT);
 
-    boolean twelveLeads = view.getChannelNumber() >= 12;
+    boolean twelveLeads = view.hasTwelveLeadFormats();
     Format[] formats =
         twelveLeads ? Format.values() : new Format[] {Format.DEFAULT, Format.SUPERIMPOSED};
     formatCombo = new JComboBox<>(formats);

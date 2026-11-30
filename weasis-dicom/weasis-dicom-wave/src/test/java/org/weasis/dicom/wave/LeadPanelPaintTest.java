@@ -127,6 +127,8 @@ class LeadPanelPaintTest {
     Mockito.when(view.getSamplesPerSecond()).thenReturn(frequency);
     Mockito.when(view.getZoomRatio()).thenReturn(1.0);
     Mockito.when(view.getFilter()).thenReturn(SignalFilter.NONE);
+    Mockito.when(view.getFilter(Mockito.any(ChannelDefinition.class)))
+        .thenReturn(SignalFilter.NONE);
     Mockito.when(view.getPixelPerMm()).thenReturn(96 / 25.4);
     Mockito.when(view.getGutterWidth()).thenReturn(0);
     return view;

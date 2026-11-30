@@ -10,6 +10,7 @@
 package org.weasis.dicom.wave;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -121,5 +122,113 @@ class SignalFilterTest {
 
     assertNull(HeartRate.estimate(new double[(int) fs], fs), "too short");
     assertNull(HeartRate.estimate(new double[n], fs), "flat line");
+  }
+
+  private static double amplitude(double[] values, int from, int to) {
+    double min = Double.MAX_VALUE;
+    double max = -Double.MAX_VALUE;
+    for (int i = from; i < to; i++) {
+      min = Math.min(min, values[i]);
+      max = Math.max(max, values[i]);
+    }
+    return (max - min) / 2;
+  }
+
+  private static double[] sine(double hz, double fs, int n, double offset) {
+    double[] values = new double[n];
+    for (int i = 0; i < n; i++) {
+      values[i] = offset + Math.sin(2 * Math.PI * hz * i / fs);
+    }
+    return values;
+  }
+
+  @Test
+  void the_high_pass_removes_the_level_and_the_slow_waves_without_shifting_the_fast_ones() {
+    double fs = 250;
+    int n = (int) (40 * fs);
+    SignalFilter filter = SignalFilter.band(0.5, 0, 0);
+    int margin = filter.margin(fs);
+    // a constant level disappears, with no transient at the ends
+    double[] level = new double[n];
+    java.util.Arrays.fill(level, 300);
+    filter.apply(level, n, fs);
+    assertEquals(0, amplitude(level, 0, n), 1e-6);
+    assertEquals(0, level[n / 2], 1e-6);
+    // 10 Hz passes unchanged and in phase, 0.05 Hz is removed, the cut-off is at -6 dB (two passes)
+    double[] fast = sine(10, fs, n, 300);
+    double[] reference = sine(10, fs, n, 0);
+    filter.apply(fast, n, fs);
+    for (int i = margin; i < n - margin; i += 97) {
+      assertEquals(reference[i], fast[i], 0.01);
+    }
+    double[] slow = sine(0.05, fs, n, 0);
+    filter.apply(slow, n, fs);
+    assertTrue(amplitude(slow, margin, n - margin) < 0.001);
+    double[] cut = sine(0.5, fs, n, 0);
+    filter.apply(cut, n, fs);
+    assertEquals(0.5, amplitude(cut, margin, n - margin), 0.02);
+  }
+
+  @Test
+  void the_narrow_notch_removes_the_mains_and_its_harmonics_and_keeps_their_neighbors() {
+    double fs = 1000;
+    int n = (int) (10 * fs);
+    SignalFilter filter = SignalFilter.band(0, 0, 50);
+    int margin = filter.margin(fs);
+    for (double hz : new double[] {50, 100, 150}) {
+      double[] mains = sine(hz, fs, n, 0);
+      filter.apply(mains, n, fs);
+      assertTrue(amplitude(mains, margin, n - margin) < 0.02, hz + " Hz removed");
+    }
+    for (double hz : new double[] {10, 40, 70, 200}) {
+      double[] kept = sine(hz, fs, n, 0);
+      double[] reference = sine(hz, fs, n, 0);
+      filter.apply(kept, n, fs);
+      assertEquals(1, amplitude(kept, margin, n - margin), 0.06, hz + " Hz kept");
+      assertEquals(reference[n / 2 + 3], kept[n / 2 + 3], 0.08, hz + " Hz in phase");
+    }
+    // a single notch leaves the harmonics, and harmonics beyond half the sampling rate are skipped
+    double[] second = sine(100, fs, n, 0);
+    new SignalFilter(false, 0, 0, 50, 1).apply(second, n, fs);
+    assertEquals(1, amplitude(second, margin, n - margin), 0.06);
+    double[] low = sine(10, 120, 1200, 0);
+    SignalFilter.band(0, 0, 50).apply(low, 1200, 120);
+    assertEquals(1, amplitude(low, 300, 900), 0.06);
+  }
+
+  @Test
+  void the_ecg_filters_are_unchanged_by_the_trace_ones() {
+    SignalFilter ecg = new SignalFilter(true, 40, 50);
+    assertEquals(0, ecg.highPassHz());
+    assertEquals(0, ecg.notchHarmonics());
+    assertEquals(ecg, ecg.withHighPass(0));
+    assertFalse(SignalFilter.band(0.5, 0, 0).isIdentity());
+    assertTrue(SignalFilter.band(0, 0, 0).isIdentity());
+  }
+
+  @Test
+  void a_channel_gets_its_type_from_the_recording_its_group_and_its_name() {
+    WaveProfile sleep = WaveProfile.SLEEP_EEG;
+    assertEquals(ChannelType.EEG, ChannelType.of(sleep, "EEG", "C3-A2", true));
+    assertEquals(ChannelType.EOG, ChannelType.of(sleep, "EOG", "El1", true));
+    assertEquals(ChannelType.EMG, ChannelType.of(sleep, "EMG", "Chin", true));
+    assertEquals(ChannelType.EOG, ChannelType.of(sleep, null, "E1-M2", true));
+    assertEquals(ChannelType.EOG, ChannelType.of(sleep, null, "LOC", true));
+    assertEquals(ChannelType.EMG, ChannelType.of(sleep, null, "Chin1-Chin2", true));
+    assertEquals(ChannelType.ECG, ChannelType.of(sleep, null, "ECG II", true));
+    assertEquals(ChannelType.EEG, ChannelType.of(sleep, null, "F3", true));
+    assertEquals(ChannelType.EEG, ChannelType.of(sleep, null, "E", true));
+    assertEquals(ChannelType.OTHER, ChannelType.of(sleep, null, "SpO2", false));
+    assertEquals(ChannelType.EMG, ChannelType.of(WaveProfile.EMG, null, "Biceps L", true));
+    assertEquals(ChannelType.EOG, ChannelType.of(WaveProfile.EOG, null, "x", true));
+    assertEquals(ChannelType.OTHER, ChannelType.of(WaveProfile.RESPIRATION, null, "x", true));
+    // defaults: routine EEG 0.5-70 Hz, sleep EEG 0.3-35 Hz and chin EMG 10-100 Hz, a needle EMG raw
+    assertEquals(
+        SignalFilter.band(0.5, 70, 0), ChannelType.EEG.defaultFilter(WaveProfile.ROUTINE_EEG));
+    assertEquals(SignalFilter.band(0.3, 35, 0), ChannelType.EEG.defaultFilter(sleep));
+    assertEquals(SignalFilter.band(10, 100, 0), ChannelType.EMG.defaultFilter(sleep));
+    assertTrue(ChannelType.EMG.defaultFilter(WaveProfile.EMG).isIdentity());
+    assertEquals(SignalFilter.band(0, 35, 0), ChannelType.EOG.defaultFilter(WaveProfile.EOG));
+    assertTrue(ChannelType.OTHER.defaultFilter(sleep).isIdentity());
   }
 }

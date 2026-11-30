@@ -67,6 +67,9 @@ class CaliperTest {
     Mockito.when(view.getSamplesPerSecond()).thenReturn(FS);
     Mockito.when(view.getZoomRatio()).thenReturn(1.0);
     Mockito.when(view.getFilter()).thenReturn(SignalFilter.NONE);
+    Mockito.when(view.getFilter(Mockito.any(ChannelDefinition.class)))
+        .thenReturn(SignalFilter.NONE);
+    Mockito.when(view.hasEcgTools()).thenReturn(true);
     Mockito.when(view.getPixelPerMm()).thenReturn(96 / 25.4);
     Mockito.when(view.getPixelsPerSecond()).thenReturn(100.0);
     lead = new LeadPanel(view, data, channel());

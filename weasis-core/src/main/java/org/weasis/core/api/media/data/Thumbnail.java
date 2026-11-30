@@ -147,7 +147,10 @@ public class Thumbnail extends JLabel implements Thumbnailable {
           type = Messages.getString("Thumbnail.pdf");
           fileIcon = FileIcon.PDF;
         } else if (mime.equals("wf/dicom")) { // NON-NLS
-          type = "ECG";
+          // The modality tells the kind of waveform (ECG, EEG, RESP...)
+          TagW modality = TagW.get("Modality"); // NON-NLS
+          Object value = modality == null ? null : media.getTagValue(modality);
+          type = value instanceof String s && StringUtil.hasText(s) ? s : "ECG"; // NON-NLS
           fileIcon = FileIcon.ECG;
         } else if (mime.startsWith("audio") || mime.equals("au/dicom")) { // NON-NLS
           type = Messages.getString("Thumbnail.audio");

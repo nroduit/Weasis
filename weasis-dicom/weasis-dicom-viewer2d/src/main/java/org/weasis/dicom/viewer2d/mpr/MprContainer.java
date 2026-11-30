@@ -90,7 +90,9 @@ import org.weasis.dicom.viewer2d.mpr.cmpr.CurvedMprBuilder;
 import org.weasis.dicom.viewer2d.mpr.cmpr.CurvedMprView;
 
 public class MprContainer extends DicomViewerPlugin
-    implements PropertyChangeListener, VolumeProvider {
+    implements PropertyChangeListener,
+        VolumeProvider,
+        org.weasis.dicom.codec.PatientPositionTarget {
   private static final Logger LOGGER = LoggerFactory.getLogger(MprContainer.class);
 
   static SynchView defaultMpr;
@@ -442,6 +444,42 @@ public class MprContainer extends DicomViewerPlugin
       }
     }
     return false;
+  }
+
+  /**
+   * Moves the crosshair to a position of the patient (LPS, mm) when it lies inside the volume of
+   * this patient; the three planes follow.
+   */
+  @Override
+  public boolean showPatientPosition(String patientPseudoUID, double x, double y, double z) {
+    Volume<?, ?> volume = mprController == null ? null : mprController.getVolume();
+    if (volume == null || volume.getStack() == null) {
+      return false;
+    }
+    String own = DicomModel.getPatientPseudoUID(volume.getStack().getSeries());
+    if (patientPseudoUID != null && own != null && !patientPseudoUID.equals(own)) {
+      return false;
+    }
+    org.joml.Vector3d voxel;
+    try {
+      voxel = volume.lpsToVoxel(new org.joml.Vector3d(x, y, z), new org.joml.Vector3d());
+    } catch (UnsupportedOperationException e) {
+      return false; // a volume kept in its acquisition grid has no closed mapping
+    }
+    org.joml.Vector3i size = volume.getSize();
+    org.joml.Vector3i target =
+        new org.joml.Vector3i(
+            (int) Math.round(voxel.x), (int) Math.round(voxel.y), (int) Math.round(voxel.z));
+    if (target.x < 0
+        || target.y < 0
+        || target.z < 0
+        || target.x >= size.x
+        || target.y >= size.y
+        || target.z >= size.z) {
+      return false;
+    }
+    mprController.setCrossHairAtVoxel(target);
+    return true;
   }
 
   public MprController getMprController() {

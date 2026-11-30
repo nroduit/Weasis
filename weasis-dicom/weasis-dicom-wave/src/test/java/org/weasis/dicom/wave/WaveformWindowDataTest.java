@@ -143,6 +143,37 @@ class WaveformWindowDataTest {
   }
 
   @Test
+  void unsigned_32_bit_samples_keep_their_value_and_their_order() {
+    long[] stored = {0L, 1L, 2_147_483_647L, 2_147_483_648L, 3_000_000_000L, 4_294_967_295L};
+    ByteBuffer buf = ByteBuffer.allocate(4 * stored.length).order(ByteOrder.LITTLE_ENDIAN);
+    for (long value : stored) {
+      buf.putInt((int) value);
+    }
+    buf.flip();
+    try (WaveformWindowData data =
+        new WaveformWindowData(
+            NativeWaveformReader.ofMemory(buf, 1, WaveformSampleInterpretation.UL, false, 500))) {
+      assertEquals(2147483648.0, data.rawOffset());
+      ChannelDefinition channel = channel(0); // baseline 10, sensitivity 1
+      int previous = Integer.MIN_VALUE;
+      for (int i = 0; i < stored.length; i++) {
+        assertEquals(stored[i] + 10.0, data.getSample(i, channel), "sample " + i);
+        int raw = data.getRawSample(i, channel);
+        assertTrue(i == 0 || raw > previous, "raw samples stay ordered");
+        previous = raw;
+      }
+      int[] range = new int[2];
+      data.rawMinMax(0, stored.length, channel, range);
+      assertEquals(0.0, range[0] + data.rawOffset());
+      assertEquals(4_294_967_295.0, range[1] + data.rawOffset());
+    }
+    // signed samples are left as they are
+    try (WaveformWindowData data = open()) {
+      assertEquals(0.0, data.rawOffset());
+    }
+  }
+
+  @Test
   void prefetch_then_read_gives_the_same_values() throws InterruptedException {
     try (WaveformWindowData data = open()) {
       data.prefetch(data.getWindow() * 2 - 10, 100);

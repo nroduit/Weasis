@@ -16,6 +16,7 @@ public final class WaveFormats {
   public static final DecimalFormat SECONDS = new DecimalFormat("##.#### s"); // NON-NLS
   public static final DecimalFormat MILLISECONDS = new DecimalFormat("#,##0 ms"); // NON-NLS
   public static final DecimalFormat BPM = new DecimalFormat("#0.# bpm"); // NON-NLS
+  public static final DecimalFormat HERTZ = new DecimalFormat("#0.## Hz"); // NON-NLS
   public static final DecimalFormat VALUE = new DecimalFormat("#0.###"); // NON-NLS
 
   private WaveFormats() {}
@@ -28,6 +29,11 @@ public final class WaveFormats {
   /** A duration in seconds as milliseconds, e.g. "312 ms"; empty for null. */
   public static String millis(Double seconds) {
     return seconds == null ? "" : MILLISECONDS.format(seconds * 1000);
+  }
+
+  /** The frequency of a period in seconds, e.g. "9.5 Hz"; empty for null or zero. */
+  public static String hertz(Double seconds) {
+    return seconds == null || seconds <= 0 ? "" : HERTZ.format(1 / seconds);
   }
 
   /** A rate in beats per minute; empty for null. */

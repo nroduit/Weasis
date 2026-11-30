@@ -154,6 +154,18 @@ class InfoPanel extends JPanel {
     }
   }
 
+  /** The time and the label of the value under the cursor (enumerated channels). */
+  public void setCurrentText(double sec, String text) {
+    currentLabel.setText(Messages.getString("InfoPanel.cursor"));
+    seconds.setText(WaveFormats.SECONDS.format(sec));
+    this.value.setText(text == null ? "" : text);
+  }
+
+  /** Clears the range of the lead (a channel whose values are not quantities). */
+  public void clearMinMax() {
+    clearValue(minimum, maximum);
+  }
+
   /** The heart rate estimated from the signal; null clears it. */
   public void setHeartRate(Double bpm) {
     if (bpm == null) {
@@ -162,6 +174,16 @@ class InfoPanel extends JPanel {
       heartRateLabel.setText(Messages.getString("InfoPanel.hr"));
       heartRate.setText(
           "≈ " + WaveFormats.bpm(bpm) + " (" + Messages.getString("InfoPanel.estimated") + ")");
+    }
+  }
+
+  /** The page or the epoch displayed, in the place of the heart rate; null clears it. */
+  public void setPage(String title, String text) {
+    if (title == null) {
+      clearValue(heartRateLabel, heartRate);
+    } else {
+      heartRateLabel.setText(title);
+      heartRate.setText(text);
     }
   }
 

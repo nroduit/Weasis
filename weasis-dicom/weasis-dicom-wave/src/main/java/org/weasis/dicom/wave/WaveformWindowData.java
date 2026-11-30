@@ -21,7 +21,9 @@ import org.opencv.core.Mat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.util.ThreadUtil;
+import org.weasis.opencv.waveform.NativeWaveformReader;
 import org.weasis.opencv.waveform.WaveformReader;
+import org.weasis.opencv.waveform.WaveformSampleInterpretation;
 
 /**
  * Samples served from a {@link WaveformReader} one window at a time: native Waveform Data is
@@ -52,11 +54,17 @@ public final class WaveformWindowData implements WaveDataReadable {
   private final int channels;
   private final int samples;
   private final int window;
+
+  /** Unsigned 32-bit samples: kept shifted by 2^31, see {@link #rawOffset()}. */
+  private final boolean unsigned32;
+
   private final int windowCount;
   private final Map<Integer, int[]> cache;
   private final ExecutorService prefetcher;
   private final ExecutorService summarizer;
   private final MinMaxSummary summary;
+  static final double UNSIGNED_32_OFFSET = 2147483648.0;
+
   private volatile Runnable summaryListener;
   private volatile boolean closed;
 
@@ -65,6 +73,9 @@ public final class WaveformWindowData implements WaveDataReadable {
     this.channels = reader.channels();
     this.samples = (int) Math.min(Integer.MAX_VALUE, reader.length());
     this.window = Math.max(MIN_WINDOW, reader.preferredWindow());
+    this.unsigned32 =
+        reader instanceof NativeWaveformReader n
+            && n.interpretation() == WaveformSampleInterpretation.UL;
     this.windowCount = (samples + window - 1) / window;
     this.cache =
         new LinkedHashMap<>(CACHE_WINDOWS, 0.75f, true) {
@@ -111,8 +122,13 @@ public final class WaveformWindowData implements WaveDataReadable {
 
   @Override
   public double getSample(int index, ChannelDefinition channel) {
-    return getRawSample(index, channel) * channel.getAmplitudeUnitScalingFactor()
+    return (getRawSample(index, channel) + rawOffset()) * channel.getAmplitudeUnitScalingFactor()
         + channel.getBaseline();
+  }
+
+  @Override
+  public double rawOffset() {
+    return unsigned32 ? UNSIGNED_32_OFFSET : 0;
   }
 
   @Override
@@ -321,7 +337,14 @@ public final class WaveformWindowData implements WaveDataReadable {
       mat = reader.read(start, count);
     }
     try {
-      return toInts(mat, count * channels);
+      int[] values = toInts(mat, count * channels);
+      if (unsigned32) {
+        // Flipping the sign bit subtracts 2^31: the unsigned order becomes the signed order
+        for (int i = 0; i < values.length; i++) {
+          values[i] ^= Integer.MIN_VALUE;
+        }
+      }
+      return values;
     } finally {
       mat.release();
     }
