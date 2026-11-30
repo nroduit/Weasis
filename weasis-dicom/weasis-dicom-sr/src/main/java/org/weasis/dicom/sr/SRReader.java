@@ -897,6 +897,20 @@ public class SRReader {
         return text.toString();
       }
     }
+    // A coded finding or a note located by the coordinates (TID 3751, TID 3753): its value
+    if (parent != null && parent.isValueType("CODE")) { // NON-NLS
+      Code value = parent.content.getConceptCode();
+      if (value != null && StringUtil.hasText(value.getCodeMeaning())) {
+        return value.getCodeMeaning();
+      }
+    }
+    if (parent != null && parent.isValueType("TEXT")) { // NON-NLS
+      String text = parent.content.getTextValue();
+      if (StringUtil.hasText(text)) {
+        String line = text.strip().replaceAll("\\s+", " ");
+        return line.length() > 60 ? line.substring(0, 57) + "..." : line;
+      }
+    }
     Code name = node.content.getConceptNameCode();
     if (name != null && StringUtil.hasText(name.getCodeMeaning())) {
       return name.getCodeMeaning();

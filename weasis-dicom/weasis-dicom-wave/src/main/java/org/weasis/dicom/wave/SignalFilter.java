@@ -15,32 +15,61 @@ package org.weasis.dicom.wave;
  * side of a range are needed for the range to be filtered exactly.
  *
  * @param baseline remove the baseline wander (two cascaded moving averages of 0.2 s and 0.6 s, the
- *     classic estimate of the baseline, subtracted from the signal)
+ *     classic estimate of the baseline of an ECG, subtracted from the signal)
+ * @param highPassHz cut-off of a Butterworth high-pass filter run forward then backward (zero
+ *     phase, fourth order in all), 0 for none
  * @param lowPassHz cut-off of a windowed-sinc low-pass filter, 0 for none
- * @param notchHz mains frequency removed by a moving average over one period (also removes its
- *     harmonics), 0 for none
+ * @param notchHz mains frequency removed, 0 for none
+ * @param notchHarmonics 0 for the notch of the ECG, a moving average over one period of the mains
+ *     (it removes every harmonic and softens the signal above the mains); otherwise the number of
+ *     narrow notches run forward then backward: 1 for the mains alone, 3 for the mains and its
+ *     second and third harmonics, each below half the sampling frequency
  */
-public record SignalFilter(boolean baseline, double lowPassHz, double notchHz) {
+public record SignalFilter(
+    boolean baseline, double highPassHz, double lowPassHz, double notchHz, int notchHarmonics) {
 
-  public static final SignalFilter NONE = new SignalFilter(false, 0, 0);
+  public static final SignalFilter NONE = new SignalFilter(false, 0, 0, 0, 0);
+
+  /** The filters of the ECG: baseline, low-pass and the moving-average notch. */
+  public SignalFilter(boolean baseline, double lowPassHz, double notchHz) {
+    this(baseline, 0, lowPassHz, notchHz, 0);
+  }
+
+  /** The filters of a trace: high-pass, low-pass and narrow notches on the mains harmonics. */
+  public static SignalFilter band(double highPassHz, double lowPassHz, double notchHz) {
+    return new SignalFilter(false, highPassHz, lowPassHz, notchHz, TRACE_NOTCH_HARMONICS);
+  }
+
+  /** Mains harmonics removed by the notch of a trace. */
+  public static final int TRACE_NOTCH_HARMONICS = 3;
+
+  private static final double NOTCH_Q = 30;
+  private static final double BUTTERWORTH_Q = Math.sqrt(0.5);
+
+  /** Samples at most kept on each side of a range for the transient of the high-pass filter. */
+  private static final int MAX_HIGH_PASS_MARGIN = 1 << 17;
 
   private static final double BASELINE_SHORT_S = 0.2;
   private static final double BASELINE_LONG_S = 0.6;
 
   public boolean isIdentity() {
-    return !baseline && lowPassHz <= 0 && notchHz <= 0;
+    return !baseline && highPassHz <= 0 && lowPassHz <= 0 && notchHz <= 0;
   }
 
   public SignalFilter withBaseline(boolean on) {
-    return new SignalFilter(on, lowPassHz, notchHz);
+    return new SignalFilter(on, highPassHz, lowPassHz, notchHz, notchHarmonics);
   }
 
   public SignalFilter withLowPass(double hz) {
-    return new SignalFilter(baseline, hz, notchHz);
+    return new SignalFilter(baseline, highPassHz, hz, notchHz, notchHarmonics);
   }
 
   public SignalFilter withNotch(double hz) {
-    return new SignalFilter(baseline, lowPassHz, hz);
+    return new SignalFilter(baseline, highPassHz, lowPassHz, hz, notchHarmonics);
+  }
+
+  public SignalFilter withHighPass(double hz) {
+    return new SignalFilter(baseline, hz, lowPassHz, notchHz, notchHarmonics);
   }
 
   /** Samples needed on each side of a range so that the filtered range is exact. */
@@ -53,7 +82,14 @@ public record SignalFilter(boolean baseline, double lowPassHz, double notchHz) {
       margin += lowPassTaps(fs) / 2;
     }
     if (notchHz > 0) {
-      margin += notchLength(fs) / 2 + 1;
+      // narrow notches ring for about Q / (pi f) seconds
+      margin +=
+          notchHarmonics > 0
+              ? (int) Math.ceil(5 * NOTCH_Q / (Math.PI * notchHz) * fs)
+              : notchLength(fs) / 2 + 1;
+    }
+    if (highPassHz > 0) {
+      margin += (int) Math.min(MAX_HIGH_PASS_MARGIN, Math.ceil(2 / highPassHz * fs));
     }
     return margin;
   }
@@ -73,7 +109,12 @@ public record SignalFilter(boolean baseline, double lowPassHz, double notchHz) {
     if (isIdentity() || n <= 0 || fs <= 0) {
       return;
     }
-    if (notchHz > 0) {
+    if (notchHz > 0 && notchHarmonics > 0) {
+      for (int k = 1; k <= notchHarmonics && k * notchHz < fs / 2; k++) {
+        double[] c = notchCoefficients(k * notchHz, fs);
+        forwardBackward(values, n, c, 1);
+      }
+    } else if (notchHz > 0) {
       int length = notchLength(fs);
       if (length >= 2) {
         movingAverage(values, n, length, values);
@@ -82,12 +123,61 @@ public record SignalFilter(boolean baseline, double lowPassHz, double notchHz) {
     if (lowPassHz > 0 && lowPassHz < fs / 2) {
       lowPass(values, n, fs);
     }
+    if (highPassHz > 0 && highPassHz < fs / 2) {
+      forwardBackward(values, n, highPassCoefficients(highPassHz, fs), 0);
+    }
     if (baseline) {
       double[] estimate = new double[n];
       movingAverage(values, n, (int) Math.max(1, Math.round(BASELINE_SHORT_S * fs)), estimate);
       movingAverage(estimate, n, (int) Math.max(1, Math.round(BASELINE_LONG_S * fs)), estimate);
       for (int i = 0; i < n; i++) {
         values[i] -= estimate[i];
+      }
+    }
+  }
+
+  /** Normalized biquad {b0, b1, b2, a1, a2} of a second-order Butterworth high-pass. */
+  static double[] highPassCoefficients(double hz, double fs) {
+    double w = 2 * Math.PI * hz / fs;
+    double cos = Math.cos(w);
+    double alpha = Math.sin(w) / (2 * BUTTERWORTH_Q);
+    double a0 = 1 + alpha;
+    return new double[] {
+      (1 + cos) / 2 / a0, -(1 + cos) / a0, (1 + cos) / 2 / a0, -2 * cos / a0, (1 - alpha) / a0
+    };
+  }
+
+  /** Normalized biquad {b0, b1, b2, a1, a2} of a notch at {@code hz}. */
+  static double[] notchCoefficients(double hz, double fs) {
+    double w = 2 * Math.PI * hz / fs;
+    double cos = Math.cos(w);
+    double alpha = Math.sin(w) / (2 * NOTCH_Q);
+    double a0 = 1 + alpha;
+    return new double[] {1 / a0, -2 * cos / a0, 1 / a0, -2 * cos / a0, (1 - alpha) / a0};
+  }
+
+  /**
+   * Runs a biquad over the values, then over the result backward: the phase shifts cancel and the
+   * attenuation is applied twice. Each pass starts from the steady state of its first value ({@code
+   * dcGain} times it at the output) so that a constant level gives no transient.
+   */
+  static void forwardBackward(double[] values, int n, double[] c, double dcGain) {
+    for (int pass = 0; pass < 2; pass++) {
+      boolean forward = pass == 0;
+      int i = forward ? 0 : n - 1;
+      int step = forward ? 1 : -1;
+      double x1 = values[i];
+      double x2 = x1;
+      double y1 = dcGain * x1;
+      double y2 = y1;
+      for (int k = 0; k < n; k++, i += step) {
+        double x = values[i];
+        double y = c[0] * x + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        values[i] = y;
       }
     }
   }

@@ -9,6 +9,8 @@
  */
 package org.weasis.core.ui.pref;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
+import com.formdev.flatlaf.util.SystemFileChooser.FileNameExtensionFilter;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.io.IOException;
@@ -19,14 +21,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import javax.swing.JButton;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import org.pf4j.PluginDescriptor;
 import org.slf4j.Logger;
@@ -161,9 +161,10 @@ public class PluginsPrefView extends AbstractItemDialogPage {
     if (!editable(gate)) {
       return;
     }
-    JFileChooser chooser = new JFileChooser();
+    SystemFileChooser chooser = new SystemFileChooser();
     chooser.setFileFilter(new FileNameExtensionFilter("Plugin (*.jar)", "jar")); // NON-NLS
-    if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+    if (chooser.showOpenDialog(this) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
     Path jar = chooser.getSelectedFile().toPath();

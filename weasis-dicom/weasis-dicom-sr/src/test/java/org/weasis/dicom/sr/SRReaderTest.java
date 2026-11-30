@@ -450,6 +450,44 @@ class SRReaderTest {
         html);
   }
 
+  /** TID 3751 and TID 3753 of a Waveform Annotation SR: the finding or the note is located. */
+  @Test
+  void a_located_finding_or_note_labels_its_waveform_annotation() {
+    Attributes root = root();
+    Attributes finding = item("CONTAINS", "CODE", "EEG Annotation");
+    finding
+        .newSequence(Tag.ConceptCodeSequence, 1)
+        .add(code("2:23920", "MDC", "Spike and wave complex"));
+    Attributes note = item("CONTAINS", "TEXT", "Annotation Note");
+    note.setString(Tag.TextValue, VR.UT, "Posterior alpha returns\n when the eyes close.");
+    for (Attributes parent : new Attributes[] {finding, note}) {
+      Attributes tcoord = item("INFERRED FROM", "TCOORD", "Source");
+      tcoord.setString(Tag.TemporalRangeType, VR.CS, "SEGMENT");
+      tcoord.setDouble(Tag.ReferencedTimeOffsets, VR.DS, 33, 37);
+      Attributes wave = item("SELECTED FROM", "WAVEFORM", "Source");
+      Attributes ref = new Attributes();
+      ref.setString(
+          Tag.ReferencedSOPClassUID, VR.UI, UID.RoutineScalpElectroencephalogramWaveformStorage);
+      ref.setString(Tag.ReferencedSOPInstanceUID, VR.UI, "1.2.3.eeg");
+      wave.newSequence(Tag.ReferencedSOPSequence, 1).add(ref);
+      children(tcoord, 1).add(wave);
+      children(parent, 1).add(tcoord);
+    }
+    Sequence content = children(root, 2);
+    content.add(finding);
+    content.add(note);
+
+    Map<String, SRImageReference> map = new HashMap<>();
+    render(root, map);
+
+    assertEquals("Spike and wave complex", map.get("1.1.1").getAnnotations().get(0).label());
+    assertEquals(
+        "Posterior alpha returns when the eyes close.",
+        map.get("1.2.1").getAnnotations().get(0).label());
+    assertTrue(map.get("1.1.1").getAnnotations().get(0).appliesToChannel(3), "every channel");
+    assertEquals(2, map.get("1.1.1").getAnnotations().get(0).timeOffsets().length);
+  }
+
   // ===== TABLE =====
 
   @Test

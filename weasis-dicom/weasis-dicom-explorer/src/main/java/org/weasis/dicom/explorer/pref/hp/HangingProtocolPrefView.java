@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.explorer.pref.hp;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.io.IOException;
@@ -19,7 +20,6 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
@@ -225,9 +225,10 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
   }
 
   private void importProtocols() {
-    JFileChooser chooser = new JFileChooser();
+    SystemFileChooser chooser = new SystemFileChooser();
     chooser.setDialogTitle(Messages.getString("HangingProtocolPrefView.import"));
-    if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+    if (chooser.showOpenDialog(this) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
     Path file = chooser.getSelectedFile().toPath();
@@ -246,10 +247,11 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
   }
 
   private void export(Row row) {
-    JFileChooser chooser = new JFileChooser();
+    SystemFileChooser chooser = new SystemFileChooser();
     chooser.setDialogTitle(Messages.getString("HangingProtocolPrefView.export"));
     chooser.setSelectedFile(new java.io.File(row.id() + ".json")); // NON-NLS
-    if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+    if (chooser.showSaveDialog(this) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
     Path file = chooser.getSelectedFile().toPath();

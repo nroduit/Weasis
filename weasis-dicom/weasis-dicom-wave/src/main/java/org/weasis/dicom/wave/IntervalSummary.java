@@ -27,6 +27,8 @@ public record IntervalSummary(
     Double qt,
     Double qtcBazett,
     Double qtcFridericia,
+    Double qtcFramingham,
+    Double qtcHodges,
     int beats,
     String rrSource) {
 
@@ -35,7 +37,7 @@ public record IntervalSummary(
   public static final String SOURCE_ESTIMATE = "estimate"; // NON-NLS
 
   public static final IntervalSummary EMPTY =
-      new IntervalSummary(null, null, null, null, null, null, 0, null);
+      new IntervalSummary(null, null, null, null, null, null, null, null, 0, null);
 
   public Double heartRate() {
     return rr == null || rr <= 0 ? null : 60 / rr;
@@ -83,7 +85,21 @@ public record IntervalSummary(
     Double qt = labelled(calipers, "QT"); // NON-NLS
     Double bazett = qt != null && rr != null && rr > 0 ? qt / Math.sqrt(rr) : null;
     Double fridericia = qt != null && rr != null && rr > 0 ? qt / Math.cbrt(rr) : null;
-    return new IntervalSummary(rr, pr, qrs, qt, bazett, fridericia, beats, source);
+    // Framingham: QT + 0.154 (1 - RR); Hodges: QT + 1.75 ms per beat per minute above 60
+    Double framingham = qt != null && rr != null && rr > 0 ? qt + 0.154 * (1 - rr) : null;
+    Double hodges = qt != null && rr != null && rr > 0 ? qt + 0.00175 * (60 / rr - 60) : null;
+    return new IntervalSummary(
+        rr, pr, qrs, qt, bazett, fridericia, framingham, hodges, beats, source);
+  }
+
+  /** The QT corrected by a formula, in seconds, or null without a QT and an R-R. */
+  public Double qtc(QtcFormula formula) {
+    return switch (formula) {
+      case BAZETT -> qtcBazett;
+      case FRIDERICIA -> qtcFridericia;
+      case FRAMINGHAM -> qtcFramingham;
+      case HODGES -> qtcHodges;
+    };
   }
 
   private static Double labelled(List<Caliper> calipers, String label) {

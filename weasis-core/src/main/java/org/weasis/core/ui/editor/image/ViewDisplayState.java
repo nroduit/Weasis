@@ -111,6 +111,18 @@ public final class ViewDisplayState {
     for (ViewCanvas<?> view : container.getImagePanels()) {
       panes.add(pane(container, view, view == selected));
     }
+    if (container.getImagePanels().isEmpty()) {
+      // A viewer without image canvas (waveforms): one pane per series it shows
+      int index = 0;
+      for (MediaSeries<?> series : container.getOpenSeries()) {
+        JsonObjectBuilder pane =
+            Json.createObjectBuilder().add("pane", ++index).add("selected", index == 1); // NON-NLS
+        if (series.getTagValue(TagW.get("SeriesInstanceUID")) instanceof String uid) { // NON-NLS
+          pane.add("series", uid); // NON-NLS
+        }
+        panes.add(pane);
+      }
+    }
     JsonObjectBuilder target = Json.createObjectBuilder();
     if (container instanceof WorkspaceView workspaceView) {
       target.add("view", workspaceView.viewId()); // NON-NLS

@@ -10,13 +10,20 @@
 package org.weasis.dicom.wave.internal;
 
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.setting.SettingCatalog;
 import org.weasis.dicom.wave.WaveContainer;
+import org.weasis.dicom.wave.WaveSettings;
 import org.weasis.plugin.WeasisPlugin;
 
 public class Activator extends WeasisPlugin {
 
   public Activator(org.weasis.plugin.PluginContext context) {
     super(context);
+  }
+
+  @Override
+  public void start() {
+    SettingCatalog.declare(WaveSettings.class);
   }
 
   @Override

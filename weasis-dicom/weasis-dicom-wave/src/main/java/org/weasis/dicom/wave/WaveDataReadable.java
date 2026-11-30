@@ -72,6 +72,15 @@ public interface WaveDataReadable extends AutoCloseable {
   /** Announces a range that will be read soon; implementations may load it in the background. */
   default void prefetch(int start, int count) {}
 
+  /**
+   * The value to add to a raw sample for the stored value: 2<sup>31</sup> for unsigned 32-bit
+   * samples (UL), kept as signed integers shifted by that much so that they stay ordered, 0 for any
+   * other sample interpretation.
+   */
+  default double rawOffset() {
+    return 0;
+  }
+
   int getNbOfChannels();
 
   int getNbSamplesPerChannel();

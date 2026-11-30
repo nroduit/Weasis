@@ -9,15 +9,15 @@
  */
 package org.weasis.core.ui.pref;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
+import com.formdev.flatlaf.util.SystemFileChooser.FileNameExtensionFilter;
 import java.awt.Component;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 import javax.swing.JCheckBox;
-import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
@@ -40,11 +40,21 @@ final class SettingsPackageActions {
 
   static void exportSettings(Component parent) {
     Environment env = SettingsPackage.currentEnvironment();
-    JFileChooser chooser = chooser();
-    chooser.setSelectedFile(new File(SettingsPackage.defaultName(Layer.USER, env.source())));
+    // The file dialog of the system takes no extra control: the option is asked first
     JCheckBox machine = new JCheckBox(Messages.getString("PreferenceDialog.export.machine"));
-    chooser.setAccessory(machine);
-    if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
+    if (JOptionPane.showConfirmDialog(
+            parent,
+            machine,
+            Messages.getString("PreferenceDialog.export.settings"),
+            JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.QUESTION_MESSAGE)
+        != JOptionPane.OK_OPTION) {
+      return;
+    }
+    SystemFileChooser chooser = chooser();
+    chooser.setSelectedFile(new File(SettingsPackage.defaultName(Layer.USER, env.source())));
+    if (chooser.showSaveDialog(parent) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
     Path file = chooser.getSelectedFile().toPath();
@@ -60,8 +70,9 @@ final class SettingsPackageActions {
   }
 
   static void importSettings(Component parent) {
-    JFileChooser chooser = chooser();
-    if (chooser.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
+    SystemFileChooser chooser = chooser();
+    if (chooser.showOpenDialog(parent) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
       return;
     }
     Path file = chooser.getSelectedFile().toPath();
@@ -197,8 +208,8 @@ final class SettingsPackageActions {
     return t;
   }
 
-  private static JFileChooser chooser() {
-    JFileChooser chooser = new JFileChooser();
+  private static SystemFileChooser chooser() {
+    SystemFileChooser chooser = new SystemFileChooser();
     chooser.setFileFilter(
         new FileNameExtensionFilter(
             Messages.getString("PreferenceDialog.package.files"), "zip")); // NON-NLS

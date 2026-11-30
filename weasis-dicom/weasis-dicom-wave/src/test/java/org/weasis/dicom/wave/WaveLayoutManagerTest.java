@@ -46,6 +46,10 @@ class WaveLayoutManagerTest {
     Mockito.when(view.getChannelNumber()).thenReturn(12);
     Mockito.when(view.getGutterWidth()).thenReturn(GUTTER);
     Mockito.when(view.getFilter()).thenReturn(SignalFilter.NONE);
+    Mockito.when(view.palette()).thenReturn(WavePalette.LIGHT);
+    Mockito.when(view.getLinkedCursorSample()).thenReturn(-1);
+    Mockito.when(view.getFilter(Mockito.any(ChannelDefinition.class)))
+        .thenReturn(SignalFilter.NONE);
     manager =
         new WaveLayoutManager(view, WaveLayoutManager.AUTO_SPEED, WaveLayoutManager.AUTO_AMPLITUDE);
     pane = new JPanel(manager);

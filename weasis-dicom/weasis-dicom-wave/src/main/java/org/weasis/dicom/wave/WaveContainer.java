@@ -218,6 +218,12 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
               ResourceUtil.getIcon(ActionIcon.EXPORT_IMAGE));
       export.addActionListener(e -> exportPage());
       menuRoot.add(export);
+      JMenuItem measurements =
+          new JMenuItem(
+              Messages.getString("WaveContainer.export_measurements"),
+              ResourceUtil.getIcon(ActionIcon.EXPORT_DICOM));
+      measurements.addActionListener(e -> exportMeasurements());
+      menuRoot.add(measurements);
       JMenuItem compare =
           new JMenuItem(
               Messages.getString("WaveformToolBar.compare"),
@@ -394,6 +400,14 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
         && sequence instanceof Series<?> series
         && ecgView.getSeries() != sequence) {
       ecgView.setSeries(series);
+      publishContext();
+    }
+  }
+
+  /** Tells the platform what this viewer shows now, when it is the selected one. */
+  private void publishContext() {
+    if (GuiUtils.getUICore().getSelectedPlugin().orElse(null) == this) {
+      org.weasis.core.ui.editor.ViewContexts.publish(this);
     }
   }
 
@@ -491,21 +505,131 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
     }
   }
 
+  /** Shows the first series of a saved state or of a hanging protocol cell. */
+  @Override
+  public boolean restoreState(
+      jakarta.json.JsonObject state, org.weasis.core.ui.editor.SeriesResolver resolver) {
+    jakarta.json.JsonArray ids = state == null ? null : state.getJsonArray("series"); // NON-NLS
+    if (ids == null || ids.isEmpty() || ecgView == null) {
+      return false;
+    }
+    Series<?> series =
+        resolver
+            .resolve(ids.getString(0))
+            .filter(s -> WaveElementFactory.SERIES_WAVEFORM_MIMETYPE.equals(s.getMimeType()))
+            .filter(Series.class::isInstance)
+            .map(s -> (Series<?>) s)
+            .orElse(null);
+    if (series == null) {
+      return false;
+    }
+    ecgView.setSeries(series);
+    publishContext();
+    return ecgView.getDicomObject() != null;
+  }
+
+  /** The viewer's view of the waveform, or null before one is created. */
+  public WaveView getWaveView() {
+    return ecgView;
+  }
+
+  /**
+   * Asks for a file and writes the intervals and the calipers to it: a CSV table, or a DICOM
+   * Structured Report (TID 3700 ECG Report) of the intervals.
+   */
+  public void exportMeasurements() {
+    if (ecgView == null || ecgView.getDicomObject() == null) {
+      return;
+    }
+    WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
+    SystemFileChooser chooser = new SystemFileChooser(persistence.getProperty(P_EXPORT_DIR, ""));
+    chooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
+    chooser.setAcceptAllFileFilterUsed(false);
+    FileNameExtensionFilter csv = new FileNameExtensionFilter("CSV", "csv"); // NON-NLS
+    FileNameExtensionFilter sr =
+        new FileNameExtensionFilter("DICOM SR (ECG Report)", "dcm"); // NON-NLS
+    chooser.addChoosableFileFilter(csv);
+    if (ecgView.hasEcgTools()) {
+      chooser.addChoosableFileFilter(sr);
+    }
+    chooser.setFileFilter(csv);
+    if (chooser.showSaveDialog(this) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
+      return;
+    }
+    File file = chooser.getSelectedFile();
+    String extension =
+        chooser.getFileFilter() instanceof FileNameExtensionFilter f ? f.getExtensions()[0] : "csv";
+    if (!file.getName().toLowerCase(Locale.ROOT).endsWith("." + extension)) {
+      file = new File(file.getPath() + "." + extension);
+    }
+    persistence.setProperty(P_EXPORT_DIR, file.getParent());
+    try {
+      if ("dcm".equals(extension)) { // NON-NLS
+        WaveMeasurements.writeReport(ecgView, file.toPath());
+      } else {
+        WaveMeasurements.writeCsv(ecgView, file.toPath());
+      }
+    } catch (IOException | RuntimeException e) {
+      LOGGER.error("Exporting the measurements", e);
+      JOptionPane.showMessageDialog(
+          this,
+          Messages.getString("WaveContainer.export_error") + "\n" + e.getMessage(),
+          Messages.getString("WaveContainer.export_measurements"),
+          JOptionPane.ERROR_MESSAGE);
+    }
+  }
+
   /**
    * Opens the previous waveform of the same patient (the latest one acquired before this one, or
-   * the latest other one) in a viewer split beside this one.
+   * the latest other one) in a viewer split beside this one, at the same scale and format; the two
+   * views then follow each other (scale, format, filters, time, pointer).
    */
   public void compareWithPrevious() {
-    if (ecgView == null || ecgView.getSeries() == null) {
+    Compared found = findCompared();
+    if (found == null) {
       return;
+    }
+    if (found.series() == null) {
+      JOptionPane.showMessageDialog(
+          this,
+          Messages.getString("WaveContainer.no_previous"),
+          WaveFactory.NAME,
+          JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+    // No earlier ECG: the other one is a later one, which the user must know before reading it
+    if (!found.earlier()
+        && JOptionPane.showConfirmDialog(
+                this,
+                Messages.getString("WaveContainer.no_earlier"),
+                WaveFactory.NAME,
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE)
+            != JOptionPane.YES_OPTION) {
+      return;
+    }
+    openCompared(found.series());
+  }
+
+  /** The waveform to put beside this one, and whether it was acquired before it. */
+  record Compared(Series<?> series, boolean earlier) {}
+
+  /**
+   * The other waveform of the patient to compare with: null when this viewer shows nothing, a
+   * record without series when no other waveform of the patient is loaded.
+   */
+  Compared findCompared() {
+    if (ecgView == null || ecgView.getSeries() == null) {
+      return null;
     }
     Series<?> current = ecgView.getSeries();
     if (!(current.getTagValue(TagW.ExplorerModel) instanceof DicomModel model)) {
-      return;
+      return null;
     }
     MediaSeriesGroup patient = model.getParent(current, DicomModel.patient);
     if (patient == null) {
-      return;
+      return null;
     }
     String currentKey = acquisitionKey(current);
     List<Series<?>> candidates = new ArrayList<>();
@@ -518,30 +642,20 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
         }
       }
     }
-    if (candidates.isEmpty()) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("WaveContainer.no_previous"),
-          WaveFactory.NAME,
-          JOptionPane.INFORMATION_MESSAGE);
-      return;
-    }
     Series<?> previous =
         WaveComparison.previousOf(candidates, currentKey, WaveContainer::acquisitionKey);
-    if (previous == null) {
+    return new Compared(
+        previous, WaveComparison.hasEarlier(candidates, currentKey, WaveContainer::acquisitionKey));
+  }
+
+  /** Puts a waveform of the patient beside this one; the two views then follow each other. */
+  void openCompared(Series<?> previous) {
+    Series<?> current = ecgView.getSeries();
+    if (!(current.getTagValue(TagW.ExplorerModel) instanceof DicomModel model)) {
       return;
     }
-    // No earlier ECG: the other one is a later one, which the user must know before reading it
-    if (!WaveComparison.hasEarlier(candidates, currentKey, WaveContainer::acquisitionKey)
-        && JOptionPane.showConfirmDialog(
-                this,
-                Messages.getString("WaveContainer.no_earlier"),
-                WaveFactory.NAME,
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.QUESTION_MESSAGE)
-            != JOptionPane.YES_OPTION) {
-      return;
-    }
+    // The two views share their scale, format, filters, time and cursor from now on
+    WaveView.link(current, previous);
     // Already open in a tab: move that viewer beside this one
     WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
     List<ViewerPlugin<?>> plugins = GuiUtils.getUICore().getViewerPlugins();
@@ -554,6 +668,7 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
           if (manager != null) {
             manager.split(other, this, DockSide.RIGHT, 0.5);
           }
+          other.ecgView.matchCompared();
           return;
         }
       }
