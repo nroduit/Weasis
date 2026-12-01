@@ -23,6 +23,7 @@ import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.GroupPrincipal;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -99,7 +100,11 @@ class SiteSettingsTest {
     System.clearProperty(OriginPolicy.P_TRUSTED_ORIGINS);
     Path file = tmp.resolve(SiteSettings.FILE_NAME);
     Files.writeString(file, "weasis.trusted.origins=http://attacker.lab\n");
-    // Created by the user running the test, not by root
+    // Created by the user running the test, not by root. When the build itself runs as root (a
+    // container), the file is owned by root: make it writable by its group to keep it unprotected.
+    if (Files.getFileAttributeView(file, PosixFileAttributeView.class) != null) {
+      Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-rw-r--")); // NON-NLS
+    }
     Optional<String> problem = SiteSettings.checkProtected(file, tmp);
     assertAll(
         () -> assertTrue(problem.isPresent()),
