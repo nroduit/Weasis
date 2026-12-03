@@ -77,7 +77,7 @@ public class CommandManager {
    * additive changes (a verb, an option, a JSON key), the major with breaking ones. A verb or an
    * option is never removed within a major; a renamed one keeps its old name as a deprecated alias.
    */
-  public static final String API_VERSION = "2.42"; // NON-NLS
+  public static final String API_VERSION = "2.43"; // NON-NLS
 
   /** Namespace of the event verbs and of the audit lines of the event stream. */
   public static final String EVENTS = "events"; // NON-NLS
@@ -408,35 +408,44 @@ public class CommandManager {
     }
     Target target = Target.parse(argv);
     if (HELP.equals(target.namespace())) {
-      return help(target);
+      // what a caller looked up before it chose a command is part of a full trace
+      return traced(origin, HELP, target, help(target));
     }
     String namespace = resolve(target.namespace());
     CommandExtension extension = commands.get(namespace);
     if (extension == null) {
-      return failed(
+      return traced(
           origin,
-          CommandResult.USAGE,
-          CommandError.of(
-              CommandError.UNKNOWN_COMMAND,
-              "Unknown command namespace '"
-                  + target.namespace()
-                  + "'. Available: "
-                  + namespaceNames()),
-          target.namespace());
+          target.namespace(),
+          target,
+          failed(
+              origin,
+              CommandResult.USAGE,
+              CommandError.of(
+                  CommandError.UNKNOWN_COMMAND,
+                  "Unknown command namespace '"
+                      + target.namespace()
+                      + "'. Available: "
+                      + namespaceNames()),
+              target.namespace()));
     }
     if (origin == CommandOrigin.REMOTE && !isRemotable(namespace, extension)) {
-      return failed(
+      return traced(
           origin,
-          CommandResult.FORBIDDEN,
-          new CommandError(
-              CommandError.REFUSED_BY_POLICY,
-              "Namespace '" + target.namespace() + "' is not available from a remote origin",
-              null,
-              null,
-              null,
-              "remote.namespaces", // NON-NLS
-              List.of()),
-          namespace + ":" + target.verb());
+          namespace,
+          target,
+          failed(
+              origin,
+              CommandResult.FORBIDDEN,
+              new CommandError(
+                  CommandError.REFUSED_BY_POLICY,
+                  "Namespace '" + target.namespace() + "' is not available from a remote origin",
+                  null,
+                  null,
+                  null,
+                  "remote.namespaces", // NON-NLS
+                  List.of()),
+              namespace + ":" + target.verb()));
     }
 
     if (origin == CommandOrigin.URI && !org.weasis.pref.LinkCommands.isAllowed(namespace)) {
@@ -586,6 +595,24 @@ public class CommandManager {
           CommandResult.ok(),
           TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
     }
+  }
+
+  /**
+   * An answer the manager gives a remote caller without running a verb, a help page or a refusal:
+   * the default audit has no line for it, a full trace has one, since a command that does not exist
+   * and the help read before a call tell what the caller was trying to do.
+   */
+  private CommandResult traced(
+      CommandOrigin origin, String namespace, Target target, CommandResult result) {
+    if (origin == CommandOrigin.REMOTE && audit.isFull()) {
+      audit.record(origin, namespace, target.verb(), target.args(), result, 0);
+    }
+    return result;
+  }
+
+  /** The audit of the remote calls: what it writes is a choice of the configuration. */
+  public CommandAudit audit() {
+    return audit;
   }
 
   /** An error the manager itself produces, rendered the way the origin reads errors. */

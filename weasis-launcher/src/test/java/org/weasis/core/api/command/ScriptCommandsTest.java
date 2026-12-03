@@ -151,6 +151,36 @@ class ScriptCommandsTest {
   }
 
   @Test
+  void theFullTraceMarksTheStepsOfAScriptAndGivesThemItsSession(@TempDir Path dir)
+      throws IOException {
+    Path script = write(dir, "one.weasis", "math:add --a 1 --b 1\n");
+    Path logs = Files.createDirectory(dir.resolve("audit"));
+    PluginManager plugins = mock(PluginManager.class);
+    when(plugins.getExtensions(CommandExtension.class)).thenReturn(List.of(new MathExtension()));
+    CommandManager manager =
+        new CommandManager(
+            plugins, new CommandAudit(logs, CommandAudit.Mode.FULL), RemotePolicy.allowAll());
+    CommandResult result =
+        CommandAudit.withSession(
+            "run-1",
+            () ->
+                manager.run(
+                    List.of("script:run", "--file", script.toString()), CommandOrigin.REMOTE));
+    List<String> lines;
+    try (var files = Files.list(logs)) {
+      lines = Files.readAllLines(files.findFirst().orElseThrow());
+    }
+    String step = lines.stream().filter(l -> l.contains("\"verb\":\"add\"")).findFirst().orElse("");
+    String run = lines.stream().filter(l -> l.contains("\"verb\":\"run\"")).findFirst().orElse("");
+    assertAll(
+        () -> assertEquals(CommandResult.OK, result.status(), result.error()),
+        () -> assertTrue(step.contains("\"nested\":true"), lines.toString()),
+        () -> assertTrue(step.contains("\"session\":\"run-1\""), step),
+        () -> assertTrue(run.contains("\"session\":\"run-1\""), run),
+        () -> assertFalse(run.contains("\"nested\""), run));
+  }
+
+  @Test
   void aStepReadsWhatAnEarlierStepReturned(@TempDir Path dir) throws IOException {
     Path script =
         write(

@@ -111,6 +111,18 @@ public final class CommandClient implements Callable<Integer> {
               + "volume with geometric rectification despite few slices) instead of showing them.")
   boolean assumeYes;
 
+  /** Names the session of a caller that did not pass {@code --session}. */
+  static final String SESSION_ENV = "WEASIS_CLI_SESSION"; // NON-NLS
+
+  @Option(
+      names = "--session",
+      paramLabel = "<label>",
+      description =
+          "Label of the caller's session (default: the environment variable WEASIS_CLI_SESSION),"
+              + " written with the command when the instance keeps a full trace of its command"
+              + " audit; it is ignored otherwise.")
+  String session;
+
   /** Hidden option of the training run the bootstrap spawns to fill the client's AOT cache. */
   static final String TRAIN_OPTION = "--aot-train"; // NON-NLS
 
@@ -265,7 +277,7 @@ public final class CommandClient implements Callable<Integer> {
   }
 
   private int execute(SingletonFiles.Instance target) throws IOException {
-    CommandResult result = send(target, command, timeout, assumeYes);
+    CommandResult result = send(target, command, timeout, assumeYes, session());
     print(result);
     return result.status();
   }
@@ -280,9 +292,10 @@ public final class CommandClient implements Callable<Integer> {
     boolean navigable = positional.size() == command.size() - 1;
     HelpBrowser.Location location = HelpBrowser.Location.of(positional);
     if (navigable && terminal) {
-      return new HelpBrowser(argv -> send(target, argv, timeout), in, out, err).browse(location);
+      return new HelpBrowser(argv -> send(target, argv, timeout, false, session()), in, out, err)
+          .browse(location);
     }
-    CommandResult result = send(target, command, timeout);
+    CommandResult result = send(target, command, timeout, false, session());
     print(result);
     if (navigable && result.isOk()) {
       out.println();
@@ -498,6 +511,25 @@ public final class CommandClient implements Callable<Integer> {
   static CommandResult send(
       SingletonFiles.Instance target, List<String> argv, int timeoutSeconds, boolean assumeYes)
       throws IOException {
+    return send(target, argv, timeoutSeconds, assumeYes, "");
+  }
+
+  /** The label of the option, else of the environment, else none. */
+  private String session() {
+    if (session != null) {
+      return session;
+    }
+    String env = System.getenv(SESSION_ENV);
+    return env == null ? "" : env;
+  }
+
+  static CommandResult send(
+      SingletonFiles.Instance target,
+      List<String> argv,
+      int timeoutSeconds,
+      boolean assumeYes,
+      String session)
+      throws IOException {
     try (Socket socket = new Socket(LOCALHOST, target.port())) {
       // the server answers TIMEOUT itself; the socket only guards against a vanished server
       socket.setSoTimeout((int) Math.min((timeoutSeconds + 5L) * 1000, Integer.MAX_VALUE));
@@ -505,7 +537,10 @@ public final class CommandClient implements Callable<Integer> {
       os.write(CommandProtocol.ENCODING_UTF8);
       PrintStream request = new PrintStream(os, true, StandardCharsets.UTF_8);
       CommandProtocol.writeRequest(
-          request, target.secret(), new CommandProtocol.Request(argv, timeoutSeconds, assumeYes));
+          request,
+          target.secret(),
+          new CommandProtocol.Request(
+              argv, timeoutSeconds, CommandProtocol.VERSION, assumeYes, session));
       BufferedReader in =
           new BufferedReader(
               new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));

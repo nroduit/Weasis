@@ -103,6 +103,34 @@ class CommandProtocolTest {
   }
 
   @Test
+  void requestCarriesTheSessionLabelOnlyWhenThereIsOne() throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    PrintStream out = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+    CommandProtocol.writeRequest(
+        out,
+        "s",
+        new CommandProtocol.Request(
+            List.of("weasis:info"), 0, CommandProtocol.VERSION, false, "eval 7"));
+    BufferedReader in = reader(bytes);
+    in.readLine();
+    in.readLine();
+    CommandProtocol.Request labelled = CommandProtocol.readRequest(in);
+
+    ByteArrayOutputStream plain = new ByteArrayOutputStream();
+    CommandProtocol.writeRequest(
+        new PrintStream(plain, true, StandardCharsets.UTF_8),
+        "s",
+        new CommandProtocol.Request(List.of("weasis:info"), 0));
+    assertAll(
+        () -> assertEquals("eval 7", labelled.session()),
+        () -> assertEquals(List.of("weasis:info"), labelled.argv()),
+        () ->
+            assertFalse(
+                plain.toString(StandardCharsets.UTF_8).contains(CommandProtocol.SESSION),
+                "an unlabelled request is what an earlier instance has always read"));
+  }
+
+  @Test
   void responseRoundTripKeepsMultilineTextsFilesAndUnicode() throws IOException {
     CommandResult result =
         new CommandResult(

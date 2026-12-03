@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandAudit;
 import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandManager;
@@ -112,6 +113,14 @@ public class Singleton {
      */
     default CommandResult runCommand(List<String> arguments, boolean assumeYes) {
       return CommandResult.error("Remote commands are not supported by this application");
+    }
+
+    /**
+     * Runs a command of a caller that named its session; the label is for the full trace of the
+     * command audit only and changes nothing to what the command may do.
+     */
+    default CommandResult runCommand(List<String> arguments, boolean assumeYes, String session) {
+      return CommandAudit.withSession(session, () -> runCommand(arguments, assumeYes));
     }
 
     /**
@@ -541,7 +550,7 @@ public class Singleton {
         return CommandResult.error("Application is shutting down");
       }
       return CommandManager.runWithTimeout(
-          () -> app.runCommand(request.argv(), request.assumeYes()),
+          () -> app.runCommand(request.argv(), request.assumeYes(), request.session()),
           timeout(request.timeoutSeconds()));
     }
 

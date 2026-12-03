@@ -391,6 +391,87 @@ class CommandManagerTest {
         () -> assertFalse(line.contains("424242"), "argument values must not be logged"));
   }
 
+  /** The opt-in trace keeps what the default leaves out, for the remote origin only. */
+  @Test
+  void theFullTraceKeepsValuesSessionAnswersAndTheCallsNoVerbAnswered(@TempDir Path dir)
+      throws Exception {
+    CommandAudit audit = new CommandAudit(dir, CommandAudit.Mode.FULL, 12);
+    CommandManager manager = manager(RemotePolicy.allowAll(), audit, new MathExtension());
+    CommandAudit.withSession(
+        " eval\n-7 ",
+        () -> manager.run(List.of("math:add", "--a", "424242", "--b=7"), CommandOrigin.REMOTE));
+    manager.run(List.of("help", "math:add"), CommandOrigin.REMOTE);
+    manager.run(List.of("nothing:here", "--x", "1"), CommandOrigin.REMOTE);
+    manager.run(List.of("math:add", "--a", "1", "--b", "1"), CommandOrigin.LAUNCH_ARGS);
+    List<Path> logs;
+    try (var files = Files.list(dir)) {
+      logs = files.toList();
+    }
+    List<String> lines = Files.readAllLines(logs.getFirst());
+    assertEquals(3, lines.size(), lines.toString());
+    String call = lines.get(0);
+    String help = lines.get(1);
+    String unknown = lines.get(2);
+    assertAll(
+        () -> assertTrue(call.contains("\"options\":[\"--a\",\"--b\"]"), call),
+        () -> assertTrue(call.contains("\"args\":[\"--a\",\"424242\",\"--b=7\"]"), call),
+        () -> assertTrue(call.contains("\"session\":\"eval-7\""), call),
+        () -> assertFalse(call.contains("\"nested\""), call),
+        () -> assertTrue(call.contains("\"bodyChars\":"), call),
+        () -> assertTrue(call.contains("\"body\":\""), call),
+        () -> assertTrue(help.contains("\"namespace\":\"help\""), help),
+        () -> assertTrue(help.contains("\"verb\":\"math:add\""), help),
+        () -> assertFalse(help.contains("\"session\""), "the label ends with its call"),
+        () -> assertTrue(unknown.contains("\"namespace\":\"nothing\""), unknown),
+        () -> assertTrue(unknown.contains("\"status\":" + CommandResult.USAGE), unknown),
+        () -> assertTrue(unknown.contains("\"args\":[\"--x\",\"1\"]"), unknown),
+        () -> assertTrue(unknown.contains("\"error\":\""), unknown));
+    // the answer is cut at the configured length, its real length stays
+    int start = call.indexOf("\"body\":\"") + 8;
+    String body = call.substring(start, call.indexOf("\"}", start));
+    assertTrue(body.replace("\\", "").length() <= 12, body);
+  }
+
+  @Test
+  void theFullTraceKeepsNoCredential() {
+    List<String> args =
+        CommandAudit.redacted(
+            new String[] {
+              "--url",
+              "https://bob:pw@pacs.example/rs?study=1.2&access_token=abc123",
+              "-H",
+              "Authorization: Bearer s3cr3t",
+              "--query-header=X-Api-Key: k3y",
+              "--header",
+              "on",
+              "--window",
+              "400"
+            });
+    assertEquals(
+        List.of(
+            "--url",
+            "https://***@pacs.example/rs?study=1.2&access_token=***",
+            "-H",
+            "Authorization: ***",
+            "--query-header=X-Api-Key: ***",
+            "--header",
+            "on",
+            "--window",
+            "400"),
+        args);
+  }
+
+  @Test
+  void theAuditModeReadsItsProperty() {
+    assertAll(
+        () -> assertEquals(CommandAudit.Mode.NAMES, CommandAudit.Mode.of(null)),
+        () -> assertEquals(CommandAudit.Mode.NAMES, CommandAudit.Mode.of("true")),
+        () -> assertEquals(CommandAudit.Mode.OFF, CommandAudit.Mode.of("FALSE")),
+        () -> assertEquals(CommandAudit.Mode.FULL, CommandAudit.Mode.of(" full ")),
+        () -> assertEquals(64, CommandAudit.sessionLabel("x".repeat(200)).length()),
+        () -> assertEquals("", CommandAudit.sessionLabel(null)));
+  }
+
   /** What a link ran and what it was refused both leave a line: its author is not at the desk. */
   @Test
   void linkCallsAreAuditedWithTheirRefusals(@TempDir Path dir) throws Exception {

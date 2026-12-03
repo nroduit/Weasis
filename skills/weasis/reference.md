@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.42, protocol 2, application development.
+Command API 2.43, protocol 2, application development.
 
 ## color
 

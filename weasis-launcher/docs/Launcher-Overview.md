@@ -378,6 +378,20 @@ lines under `<state>/audit` with option names only, never values. The commands o
 link and of a configuration service are logged there too (origin `URI`), the refused ones
 included.
 
+`weasis.commands.remote.audit` chooses what a line carries: `true` (the default) as above, `false`
+nothing, `full` the **full trace**, an opt-in for analyzing what an automated caller chose to do.
+A full trace line also has the argument values (`args`), the label of the caller's session
+(`session`, from `weasis-cli --session <label>` or the environment variable `WEASIS_CLI_SESSION`,
+sent as the optional `si.session` line an earlier instance skips), `nested` for a step of a
+script, the error text, the length of the answer (`bodyChars`) and its first characters (`body`,
+8192 by default, `weasis.commands.remote.audit.body.max`, 0 for none). The help requests and the
+calls refused before a verb ran (unknown namespace, namespace closed to remote callers) get a line
+too, which the default audit does not write. The answers are the masked ones the caller read, but
+the arguments are what it typed, less the credentials they may carry (the value of an HTTP header
+option, the user and password of a URL, the token parameters of a query string become `***`): such a file may hold identifiers, so the mode is never a default,
+a warning is logged at start, and `weasis:info` reports it (`commandAudit`: `off`, `names` or
+`full`). Like every `weasis.commands.*` key it cannot be set by a `weasis://` link.
+
 What a remote caller may do is the **`CommandPolicy`**, which the instance owns and no argument
 can lower. Its namespace part is the former `RemotePolicy` (`weasis.commands.remote.enabled`,
 `weasis.commands.remote.namespaces`, plus `CommandExtension.isRemotable()`); the rest is closed by

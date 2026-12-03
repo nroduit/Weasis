@@ -185,6 +185,10 @@ public class WeasisCommands implements CommandExtension {
         CommandManager manager = CommandManager.current();
         if (manager != null) {
           json.add("policySource", manager.policySource()); // NON-NLS
+          // a caller is told when its argument values and answers are kept
+          json.add(
+              "commandAudit", // NON-NLS
+              manager.audit().mode().name().toLowerCase(java.util.Locale.ROOT));
         }
         print(json.build().toString());
       } else {
@@ -216,6 +220,9 @@ public class WeasisCommands implements CommandExtension {
                 + policy.files().writeRoots()
                 + (policy.locked() ? " (locked)" : "") // NON-NLS
                 + (manager == null ? "" : ", from " + manager.policySource())); // NON-NLS
+        if (manager != null && manager.audit().isFull()) {
+          print("  command audit: full trace (argument values and answers are kept)"); // NON-NLS
+        }
         if (plugins) {
           LoadedPlugins manifest = LoadedPlugins.current();
           print(

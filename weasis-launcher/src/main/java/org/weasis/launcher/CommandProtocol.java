@@ -39,6 +39,7 @@ public final class CommandProtocol {
   static final String TIMEOUT = "si.timeout"; // NON-NLS
   static final String TOKEN = "si.tok"; // NON-NLS
   static final String ASSUME_YES = "si.yes"; // NON-NLS
+  static final String SESSION = "si.session"; // NON-NLS
   static final String FILTER = "si.filter"; // NON-NLS
   static final String WHERE = "si.where"; // NON-NLS
   static final String SINCE = "si.since"; // NON-NLS
@@ -52,11 +53,19 @@ public final class CommandProtocol {
 
   /**
    * A command to run, how long the caller is ready to wait in seconds (0 = default), the protocol
-   * version the caller speaks and whether the confirmations the command would ask are answered yes.
+   * version the caller speaks, whether the confirmations the command would ask are answered yes and
+   * the label the caller gives to its session (empty for none), which only a full trace of the
+   * command audit keeps. An instance that does not know the label line skips it.
    */
-  public record Request(List<String> argv, int timeoutSeconds, int version, boolean assumeYes) {
+  public record Request(
+      List<String> argv, int timeoutSeconds, int version, boolean assumeYes, String session) {
     public Request {
       argv = List.copyOf(argv);
+      session = session == null ? "" : session;
+    }
+
+    public Request(List<String> argv, int timeoutSeconds, int version, boolean assumeYes) {
+      this(argv, timeoutSeconds, version, assumeYes, "");
     }
 
     public Request(List<String> argv, int timeoutSeconds) {
@@ -140,6 +149,9 @@ public final class CommandProtocol {
     if (request.assumeYes()) {
       out.println(ASSUME_YES);
     }
+    if (!request.session().isBlank()) {
+      out.println(SESSION + " " + escape(request.session()));
+    }
     for (String token : request.argv()) {
       out.println(TOKEN + " " + escape(token));
     }
@@ -153,10 +165,13 @@ public final class CommandProtocol {
     int timeout = 0;
     int version = 0;
     boolean assumeYes = false;
+    String session = "";
     String line;
     while ((line = in.readLine()) != null) {
       if (EOF.equals(line)) {
-        return new Request(argv, timeout, version, assumeYes);
+        return new Request(argv, timeout, version, assumeYes, session);
+      } else if (line.startsWith(SESSION + " ")) {
+        session = unescape(line.substring(SESSION.length() + 1));
       } else if (line.startsWith(TOKEN + " ")) {
         argv.add(unescape(line.substring(TOKEN.length() + 1)));
       } else if (ASSUME_YES.equals(line)) {
