@@ -12,6 +12,7 @@ package org.weasis.dicom.explorer.imp;
 import com.formdev.flatlaf.util.SystemInfo;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -221,8 +222,8 @@ public final class DicomDirImport {
   private static List<String> legacyMediaDirectories() {
     List<String> dirs = new ArrayList<>();
     if (SystemInfo.isWindows) {
-      for (File root : File.listRoots()) {
-        dirs.add(root.getPath());
+      for (Path root : FileSystems.getDefault().getRootDirectories()) {
+        dirs.add(root.toString());
       }
     } else if (SystemInfo.isMacOS) {
       addChildren(dirs, "/Volumes"); // NON-NLS

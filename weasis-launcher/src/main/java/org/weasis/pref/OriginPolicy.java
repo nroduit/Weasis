@@ -73,10 +73,10 @@ public final class OriginPolicy {
   }
 
   /** Replaces the dialog in the tests. */
-  static volatile Function<String, Decision> testPrompt;
+  static volatile Function<String, Decision> testPrompt; // NOSONAR replaced as a whole
 
   private static final OriginPolicy NO_CHECK = new OriginPolicy();
-  private static volatile OriginPolicy current = NO_CHECK;
+  private static volatile OriginPolicy current = NO_CHECK; // NOSONAR synchronized class
 
   private final boolean enabled;
   private final Path installDir;
