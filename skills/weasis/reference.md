@@ -2626,6 +2626,145 @@ Usage: `view3d:info [-h] [--json]`
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 
 
+## wave
+
+Waveforms (ECG, hemodynamic and electrophysiology recordings, EEG, EMG, EOG, respiration) shown in the waveform viewer: the layout and scale of the leads, the display filters, the calipers and the intervals they give, the comparison with a previous ECG, and the export of the page or of the measurements.
+
+### wave:cabrera (since 5.0)
+
+Switches the limb leads of a 12-lead ECG between the standard sequence and the Cabrera sequence (aVL, I, -aVR, II, aVF, III).
+
+Usage: `wave:cabrera [-h] [--json] [--off] [--on] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --off | boolean |  | Standard sequence. |
+| --on | boolean |  | Cabrera sequence. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:caliper (since 5.0)
+
+Lists the calipers of the leads with their measures, adds a time caliper on a lead between two instants (--lead, --from, --to in seconds, --label RR, PR, QRS, QT, ST, P or T so that it feeds the interval summary), or removes them all (--clear).
+
+Usage: `wave:caliper [-h] [--clear] [--json] [--from=<number>] [--label=<text>] [--lead=<text>] [--to=<number>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --clear | boolean |  | Remove every caliper of the viewer. |
+| --from | number |  | First instant, in seconds from the start of the recording. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --label | string |  | Interval measured: RR, PR, QRS, QT, ST, P or T. |
+| --lead | string |  | Name of the lead as displayed ('channels' of 'wave:info'). |
+| --to | number |  | Second instant, in seconds from the start of the recording. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:compare (since 5.0)
+
+Puts the previous ECG of the patient beside the one of the viewer (the latest loaded one acquired before it), at the same scale and format; the two views then follow each other. Nothing is queried: only loaded series are candidates. --later accepts a later ECG when none is earlier.
+
+Usage: `wave:compare [-h] [--json] [--later] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --later | boolean |  | Accept a later ECG when the patient has none before. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:export (since 5.0)
+
+Writes what a waveform viewer shows, the kind following the extension of --out: the page of the leads with its patient header as .pdf (vector, at the paper scale), .png or .jpg; the intervals and every caliper as a .csv table; the intervals as a DICOM Structured Report (.dcm, TID 3700 ECG Report with the global measurements and the QTc of the reference formula).
+
+Usage: `wave:export [-h] [--force] [--json] --out=<output-path> [--view=<view-id>]`
+
+Needs: file write
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --force | boolean |  | Replace the file when it exists and was not written by this session. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --out | output-path |  | The file to write: .pdf, .png, .jpg, .csv or .dcm. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:filter (since 5.0)
+
+Sets the display filters of an ECG: the baseline wander removal, a low-pass and a mains notch, in Hz (0 removes one). The stored samples are never changed; the calipers are measured again. With no argument the display comes back unchanged.
+
+Usage: `wave:filter [-h] [--baseline] [--json] [--no-baseline] [--lowpass=<number>] [--notch=<number>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --baseline | boolean |  | Remove the baseline wander. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --lowpass | number |  | Low-pass cut-off in Hz, 0 for none. |
+| --no-baseline | boolean |  | Keep the baseline as recorded. |
+| --notch | number |  | Mains frequency removed, 50 or 60 Hz, 0 for none. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:format (since 5.0)
+
+Sets the paper format of an ECG: default (the leads stacked over the whole recording), two, two-rhythm, four, four-rhythm, four-rhythm3 (columns of 5 s or 2.5 s, with rhythm strips) or superimposed; --page shows a page of 10 s of a longer recording in the formats in columns. With no argument the display comes back unchanged.
+
+Usage: `wave:format [-h] [--json] [--page=<number>] [--set=<format>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --page | integer |  | Page of 10 s shown by a format in columns, from 1. |
+| --set | string |  | default, two, two-rhythm, four, four-rhythm, four-rhythm3 or superimposed. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:goto (since 5.0)
+
+Shows a time of the recording: the view scrolls so that it starts at --time, or shows the page of 10 s holding it in a paper format in columns.
+
+Usage: `wave:goto [-h] [--json] --time=<number> [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --time | number | 0.0 | Seconds from the start of the recording. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:info (since 5.0)
+
+Describes the waveform of a viewer: the kind of recording, its length, sampling frequency and channels, and its display (layout, format, scale, filters, the seconds shown), the number of calipers and the estimated heart rate.
+
+Usage: `wave:info [-h] [--json] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:scale (since 5.0)
+
+Sets the scale of the leads: --speed in mm/s and --amplitude in mm/mV on ECG paper ('fit' for the largest scale showing the whole page, at most 25 mm/s and 10 mm/mV); for traces, --speed in mm/s or --page-seconds for the seconds across the view, and --sensitivity in µV/mm. With no argument the display comes back unchanged.
+
+Usage: `wave:scale [-h] [--json] [--amplitude=<text>] [--page-seconds=<number>] [--sensitivity=<number>] [--speed=<text>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --amplitude | string |  | Amplitude scale of ECG paper in mm/mV (a whole number), or 'fit'. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --page-seconds | number |  | Seconds of signal across the view (traces). |
+| --sensitivity | number |  | Sensitivity of the voltage traces in µV/mm, 0 for the automatic one. |
+| --speed | string |  | Time scale in mm/s, or 'fit'. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:summary (since 5.0)
+
+Gives the intervals of an ECG from its calipers, in milliseconds: heart rate, R-R (from the RR calipers, else the caliper holding the most beats, else the estimate), PR, QRS, QT and the QTc of the four formulas; --qtc picks the reference formula, listed first in the viewer and carried by the report of 'wave:export'.
+
+Usage: `wave:summary [-h] [--json] [--qtc=<text>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --qtc | string |  | Reference QT correction: bazett, fridericia, framingham or hodges. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+
 ## weasis
 
 The application itself: version, installation and the main window.
@@ -3183,7 +3322,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, weasis:record, workspace:save, wsi:export |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
 | pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
@@ -3194,7 +3333,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:interest, dicom:objects, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 
@@ -3202,10 +3341,12 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 
 | Term | Definition | Do not use |
 |---|---|---|
+| amplitude | the voltage scale of ECG paper, in millimeters per millivolt |  |
 | anatomic region | the coded region of the anatomy a series shows, with Body Part Examined as alias |  |
 | anatomy | the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups |  |
 | anchor | the view a new split or stack is placed against |  |
 | annotation | a text graphic |  |
+| baseline | the slow wander of an ECG a display filter removes |  |
 | canceled | a cancellation request was accepted |  |
 | candidate | a protocol that matches a study, with its match quality |  |
 | canvas | the pixel space of a pane after zoom, pan, rotation and flip |  |
@@ -3235,11 +3376,14 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | handle | an id a verb returns and another verb accepts; never invented by the caller |  |
 | image | one displayable item of a series: an instance, or one frame of a multiframe instance |  |
 | job | a print job: the pages prepared for a destination |  |
+| later | a waveform acquired after the displayed one |  |
 | layer | the named group a graphic belongs to; the AI layer holds what a remote caller drew |  |
 | layout | the arrangement of windows, tab groups and views, saved as a snapshot |  |
+| lead | a channel of a waveform as displayed, by its name |  |
 | legacy installation | the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written |  |
 | level | one resolution of the pyramid of a slide, or one entry of a layered document |  |
 | load | bring data into the explorer model, from files, a URL or an archive |  |
+| lowpass | a display filter that removes the frequencies above its cut-off |  |
 | mask | the series or frames subtracted from another in a subtraction |  |
 | masking | identity values hidden in text, lists and events; redaction is reserved for pixels |  |
 | masking profile | a named set of rules of the configuration that decides which identity values are hidden |  |
@@ -3247,6 +3391,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | measurement | a named value with a unit computed from a graphic or a region | metric |
 | mip | a maximum intensity projection through a stack of images |  |
 | motion correction | the per-image translation that aligns the mask with the series before subtracting |  |
+| notch | a display filter that removes the mains frequency |  |
 | object | a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID |  |
 | open | show a series in a view |  |
 | outputs | the result instances a completed workitem names |  |
@@ -3263,6 +3408,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | prior | an earlier study of the same patient hung beside the current one |  |
 | protocol | a hanging protocol: the rules that hang a study, with its display sets and steps |  |
 | provenance | where a derived value comes from: the providers, objects and calibration behind it |  |
+| qtc | the QT interval corrected for the heart rate by a named formula |  |
 | ready | a workitem completed with results to open |  |
 | reason | why something was done or refused, as the why panel and the refusals say it |  |
 | recording | the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes |  |
@@ -3275,10 +3421,12 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | screen | a physical display of the workstation, with a role in the window model |  |
 | script | a file of commands run in one call, with variables and expectations |  |
 | selected | the view, pane or series that receives a command when no handle is given | current view, active view, current pane, active pane, focused view |
+| sensitivity | the voltage scale of traces, in microvolts per millimeter |  |
 | series | the DICOM series as loaded in the explorer model |  |
 | session | a reading state kept as an exact restore of a study: views, panes, protocol and sidecar |  |
 | slide | a whole slide image, with its pyramid of levels |  |
 | slot | one of the two places of a side of the shell that holds a tool |  |
+| speed | the time scale of the leads, in millimeters per second |  |
 | started | how many downloads a request started |  |
 | step | one reading step of a protocol, or one line of a script |  |
 | study | the DICOM study as loaded in the explorer model |  |

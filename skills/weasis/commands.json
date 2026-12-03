@@ -10583,6 +10583,529 @@
       ]
     },
     {
+      "name": "wave",
+      "description": "Waveforms (ECG, hemodynamic and electrophysiology recordings, EEG, EMG, EOG, respiration) shown in the waveform viewer: the layout and scale of the leads, the display filters, the calipers and the intervals they give, the comparison with a previous ECG, and the export of the page or of the measurements.",
+      "verbs": [
+        {
+          "name": "cabrera",
+          "description": "Switches the limb leads of a 12-lead ECG between the standard sequence and the Cabrera sequence (aVL, I, -aVR, II, aVF, III).",
+          "since": "5.0",
+          "usage": "wave:cabrera [-h] [--json] [--off] [--on] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--off"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Standard sequence."
+            },
+            {
+              "names": [
+                "--on"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Cabrera sequence."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "caliper",
+          "description": "Lists the calipers of the leads with their measures, adds a time caliper on a lead between two instants (--lead, --from, --to in seconds, --label RR, PR, QRS, QT, ST, P or T so that it feeds the interval summary), or removes them all (--clear).",
+          "since": "5.0",
+          "usage": "wave:caliper [-h] [--clear] [--json] [--from=<number>] [--label=<text>] [--lead=<text>] [--to=<number>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--clear"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Remove every caliper of the viewer."
+            },
+            {
+              "names": [
+                "--from"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "First instant, in seconds from the start of the recording."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--label"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Interval measured: RR, PR, QRS, QT, ST, P or T."
+            },
+            {
+              "names": [
+                "--lead"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Name of the lead as displayed ('channels' of 'wave:info')."
+            },
+            {
+              "names": [
+                "--to"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Second instant, in seconds from the start of the recording."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "compare",
+          "description": "Puts the previous ECG of the patient beside the one of the viewer (the latest loaded one acquired before it), at the same scale and format; the two views then follow each other. Nothing is queried: only loaded series are candidates. --later accepts a later ECG when none is earlier.",
+          "since": "5.0",
+          "usage": "wave:compare [-h] [--json] [--later] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--later"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Accept a later ECG when the patient has none before."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "export",
+          "description": "Writes what a waveform viewer shows, the kind following the extension of --out: the page of the leads with its patient header as .pdf (vector, at the paper scale), .png or .jpg; the intervals and every caliper as a .csv table; the intervals as a DICOM Structured Report (.dcm, TID 3700 ECG Report with the global measurements and the QTc of the reference formula).",
+          "since": "5.0",
+          "usage": "wave:export [-h] [--force] [--json] --out=<output-path> [--view=<view-id>]",
+          "needs": [
+            "file-write"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--force"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Replace the file when it exists and was not written by this session."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": true,
+              "description": "The file to write: .pdf, .png, .jpg, .csv or .dcm.",
+              "needs": [
+                "file-write"
+              ]
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "filter",
+          "description": "Sets the display filters of an ECG: the baseline wander removal, a low-pass and a mains notch, in Hz (0 removes one). The stored samples are never changed; the calipers are measured again. With no argument the display comes back unchanged.",
+          "since": "5.0",
+          "usage": "wave:filter [-h] [--baseline] [--json] [--no-baseline] [--lowpass=<number>] [--notch=<number>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--baseline"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Remove the baseline wander."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--lowpass"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Low-pass cut-off in Hz, 0 for none."
+            },
+            {
+              "names": [
+                "--no-baseline"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Keep the baseline as recorded."
+            },
+            {
+              "names": [
+                "--notch"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Mains frequency removed, 50 or 60 Hz, 0 for none."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "format",
+          "description": "Sets the paper format of an ECG: default (the leads stacked over the whole recording), two, two-rhythm, four, four-rhythm, four-rhythm3 (columns of 5 s or 2.5 s, with rhythm strips) or superimposed; --page shows a page of 10 s of a longer recording in the formats in columns. With no argument the display comes back unchanged.",
+          "since": "5.0",
+          "usage": "wave:format [-h] [--json] [--page=<number>] [--set=<format>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--page"
+              ],
+              "label": "<number>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Page of 10 s shown by a format in columns, from 1."
+            },
+            {
+              "names": [
+                "--set"
+              ],
+              "label": "<format>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "default, two, two-rhythm, four, four-rhythm, four-rhythm3 or superimposed."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "goto",
+          "description": "Shows a time of the recording: the view scrolls so that it starts at --time, or shows the page of 10 s holding it in a paper format in columns.",
+          "since": "5.0",
+          "usage": "wave:goto [-h] [--json] --time=<number> [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--time"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": true,
+              "default": "0.0",
+              "description": "Seconds from the start of the recording."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "info",
+          "description": "Describes the waveform of a viewer: the kind of recording, its length, sampling frequency and channels, and its display (layout, format, scale, filters, the seconds shown), the number of calipers and the estimated heart rate.",
+          "since": "5.0",
+          "usage": "wave:info [-h] [--json] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "scale",
+          "description": "Sets the scale of the leads: --speed in mm/s and --amplitude in mm/mV on ECG paper ('fit' for the largest scale showing the whole page, at most 25 mm/s and 10 mm/mV); for traces, --speed in mm/s or --page-seconds for the seconds across the view, and --sensitivity in µV/mm. With no argument the display comes back unchanged.",
+          "since": "5.0",
+          "usage": "wave:scale [-h] [--json] [--amplitude=<text>] [--page-seconds=<number>] [--sensitivity=<number>] [--speed=<text>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--amplitude"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Amplitude scale of ECG paper in mm/mV (a whole number), or 'fit'."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--page-seconds"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Seconds of signal across the view (traces)."
+            },
+            {
+              "names": [
+                "--sensitivity"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Sensitivity of the voltage traces in µV/mm, 0 for the automatic one."
+            },
+            {
+              "names": [
+                "--speed"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Time scale in mm/s, or 'fit'."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "summary",
+          "description": "Gives the intervals of an ECG from its calipers, in milliseconds: heart rate, R-R (from the RR calipers, else the caliper holding the most beats, else the estimate), PR, QRS, QT and the QTc of the four formulas; --qtc picks the reference formula, listed first in the viewer and carried by the report of 'wave:export'.",
+          "since": "5.0",
+          "usage": "wave:summary [-h] [--json] [--qtc=<text>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--qtc"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Reference QT correction: bazett, fridericia, framingham or hodges."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "weasis",
       "description": "The application itself: version, installation and the main window.",
       "verbs": [
@@ -13400,6 +13923,7 @@
         "view2d:export-cine",
         "view3d:capture",
         "view3d:export-rotation",
+        "wave:export",
         "weasis:record",
         "workspace:save",
         "wsi:export"
@@ -13649,6 +14173,16 @@
         "view2d:zoom",
         "view3d:capture",
         "view3d:export-rotation",
+        "wave:cabrera",
+        "wave:caliper",
+        "wave:compare",
+        "wave:export",
+        "wave:filter",
+        "wave:format",
+        "wave:goto",
+        "wave:info",
+        "wave:scale",
+        "wave:summary",
         "workspace:close",
         "workspace:detach",
         "workspace:fullscreen",
@@ -13687,6 +14221,10 @@
   ],
   "glossary": [
     {
+      "term": "amplitude",
+      "definition": "the voltage scale of ECG paper, in millimeters per millivolt"
+    },
+    {
       "term": "anatomic region",
       "definition": "the coded region of the anatomy a series shows, with Body Part Examined as alias"
     },
@@ -13701,6 +14239,10 @@
     {
       "term": "annotation",
       "definition": "a text graphic"
+    },
+    {
+      "term": "baseline",
+      "definition": "the slow wander of an ECG a display filter removes"
     },
     {
       "term": "canceled",
@@ -13828,12 +14370,20 @@
       "definition": "a print job: the pages prepared for a destination"
     },
     {
+      "term": "later",
+      "definition": "a waveform acquired after the displayed one"
+    },
+    {
       "term": "layer",
       "definition": "the named group a graphic belongs to; the AI layer holds what a remote caller drew"
     },
     {
       "term": "layout",
       "definition": "the arrangement of windows, tab groups and views, saved as a snapshot"
+    },
+    {
+      "term": "lead",
+      "definition": "a channel of a waveform as displayed, by its name"
     },
     {
       "term": "legacy installation",
@@ -13846,6 +14396,10 @@
     {
       "term": "load",
       "definition": "bring data into the explorer model, from files, a URL or an archive"
+    },
+    {
+      "term": "lowpass",
+      "definition": "a display filter that removes the frequencies above its cut-off"
     },
     {
       "term": "mask",
@@ -13877,6 +14431,10 @@
     {
       "term": "motion correction",
       "definition": "the per-image translation that aligns the mask with the series before subtracting"
+    },
+    {
+      "term": "notch",
+      "definition": "a display filter that removes the mains frequency"
     },
     {
       "term": "object",
@@ -13949,6 +14507,10 @@
       "definition": "where a derived value comes from: the providers, objects and calibration behind it"
     },
     {
+      "term": "qtc",
+      "definition": "the QT interval corrected for the heart rate by a named formula"
+    },
+    {
       "term": "ready",
       "definition": "a workitem completed with results to open"
     },
@@ -14008,6 +14570,10 @@
       ]
     },
     {
+      "term": "sensitivity",
+      "definition": "the voltage scale of traces, in microvolts per millimeter"
+    },
+    {
       "term": "series",
       "definition": "the DICOM series as loaded in the explorer model"
     },
@@ -14022,6 +14588,10 @@
     {
       "term": "slot",
       "definition": "one of the two places of a side of the shell that holds a tool"
+    },
+    {
+      "term": "speed",
+      "definition": "the time scale of the leads, in millimeters per second"
     },
     {
       "term": "started",

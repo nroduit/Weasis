@@ -25,7 +25,7 @@ answers that the command is unknown, try the path of the platform:
 | Development | `java -cp weasis-launcher.jar org.weasis.launcher.CommandClient` |
 
 This instance runs Weasis development with command API 2.43 and protocol
-2, and answers these namespaces: color, config, dicom, events, explorer, hp, image, measure, mpr, plugins, print, redact, script, state, subtraction, ui, ups, view2d, view3d, weasis, workspace, wsi.
+2, and answers these namespaces: color, config, dicom, events, explorer, hp, image, measure, mpr, plugins, print, redact, script, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
 
 Check the connection first:
 
@@ -282,24 +282,34 @@ One word per concept, in option names, JSON keys and what you say to the user. `
 prints the definitions, `help types` the value types with the verbs that hand them out, and
 `help types view-id` one of them.
 
+- **amplitude**: the voltage scale of ECG paper, in millimeters per millivolt
 - **anatomic region**: the coded region of the anatomy a series shows, with Body Part Examined as alias
+- **anatomy**: the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups
 - **anchor**: the view a new split or stack is placed against
 - **annotation**: a text graphic
+- **baseline**: the slow wander of an ECG a display filter removes
+- **canceled**: a cancellation request was accepted
 - **candidate**: a protocol that matches a study, with its match quality
 - **canvas**: the pixel space of a pane after zoom, pan, rotation and flip
 - **capture**: the pixels of a pane, a layout or a window written to an image file
+- **catalog**: the tasks a server offers
 - **cell**: one image place of a printed page or of a protocol layout
+- **channel**: the notification channel of a UPS-RS server
 - **checkpoint**: a saved display state a transaction can roll back to
 - **checkpoint id**: the handle of a checkpoint, from state:checkpoints
 - **close**: remove a view, a study or a patient from the workspace
+- **code**: the value of a task code
 - **color map**: a named mapping of the pixel values to colors applied to a pane
+- **companion**: a tool or action that serves an explorer and is shown with its family
 - **current**: the study being read, as opposed to a prior
 - **destination**: where a print job goes: a system printer, a DICOM printer or a file
 - **device entry**: a saved set of redaction regions matched by the attributes of a device (not template)
 - **document**: a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers
 - **download**: transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol (not fetch)
+- **downloading**: how many downloads were already running when the request came
 - **entry**: one item of a document or a library, with its id
 - **event**: a change of state the instance publishes on its bus, named like the commands
+- **family**: an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown
 - **format**: the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds
 - **frame**: one frame of a multiframe DICOM instance
 - **graphic**: any drawn object on a pane (measurement, annotation, region) with a graphic id (not shape)
@@ -307,44 +317,63 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **handle**: an id a verb returns and another verb accepts; never invented by the caller
 - **image**: one displayable item of a series: an instance, or one frame of a multiframe instance
 - **job**: a print job: the pages prepared for a destination
+- **later**: a waveform acquired after the displayed one
 - **layer**: the named group a graphic belongs to; the AI layer holds what a remote caller drew
 - **layout**: the arrangement of windows, tab groups and views, saved as a snapshot
+- **lead**: a channel of a waveform as displayed, by its name
 - **legacy installation**: the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written
 - **level**: one resolution of the pyramid of a slide, or one entry of a layered document
 - **load**: bring data into the explorer model, from files, a URL or an archive
+- **lowpass**: a display filter that removes the frequencies above its cut-off
 - **mask**: the series or frames subtracted from another in a subtraction
 - **masking**: identity values hidden in text, lists and events; redaction is reserved for pixels
 - **masking profile**: a named set of rules of the configuration that decides which identity values are hidden
+- **meaning**: the text of a task code
 - **measurement**: a named value with a unit computed from a graphic or a region (not metric)
 - **mip**: a maximum intensity projection through a stack of images
 - **motion correction**: the per-image translation that aligns the mask with the series before subtracting
+- **notch**: a display filter that removes the mains frequency
+- **object**: a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID
 - **open**: show a series in a view
+- **outputs**: the result instances a completed workitem names
 - **page**: one printed page, with its cells
 - **pane**: one image canvas inside the grid of a view, addressed by its index within the view (not canvas index)
+- **param**: a parameter of a task: code, type and value
 - **patient**: the DICOM patient as loaded in the explorer model (not exam)
 - **phase**: one time point of a dynamic series
 - **plugin**: a module loaded by the plugin manager, with its id, version and signature
 - **policy**: what the instance allows a caller to do: files, network, remote verbs, masking
+- **poll**: reading the tasks again at an interval
 - **position**: where an image sits in its cell: center or top-left
 - **preset**: a named window width and window center pair
 - **prior**: an earlier study of the same patient hung beside the current one
 - **protocol**: a hanging protocol: the rules that hang a study, with its display sets and steps
 - **provenance**: where a derived value comes from: the providers, objects and calibration behind it
+- **qtc**: the QT interval corrected for the heart rate by a named formula
+- **ready**: a workitem completed with results to open
 - **reason**: why something was done or refused, as the why panel and the refusals say it
+- **recording**: the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes
 - **redaction**: pixels hidden over an image; masking is reserved for identity values in text
 - **region**: a geometric area given by the caller (rect, ellipse, polygon) in a stated space (not roi, zone)
+- **requested**: how many series a download request covered
+- **requester**: this user agent, as the server names who asks
+- **scheme**: the coding scheme designator of a task code
 - **scope**: what an action covers: for a redaction the image, the series or the study; for a capture the view, the layout or the window
 - **screen**: a physical display of the workstation, with a role in the window model
 - **script**: a file of commands run in one call, with variables and expectations
 - **selected**: the view, pane or series that receives a command when no handle is given (not current view, active view, current pane, active pane, focused view)
+- **sensitivity**: the voltage scale of traces, in microvolts per millimeter
 - **series**: the DICOM series as loaded in the explorer model
 - **session**: a reading state kept as an exact restore of a study: views, panes, protocol and sidecar
 - **slide**: a whole slide image, with its pyramid of levels
 - **slot**: one of the two places of a side of the shell that holds a tool
+- **speed**: the time scale of the leads, in millimeters per second
+- **started**: how many downloads a request started
 - **step**: one reading step of a protocol, or one line of a script
 - **study**: the DICOM study as loaded in the explorer model
 - **tab group**: a set of views shown as tabs in one area of a window (not container, dock)
 - **target**: the view and pane a command resolved, echoed in every result bound to a view
+- **task**: what a workitem asks for: a code, its scheme and its meaning
 - **tid offset**: time interval differencing: the number of frames between a frame and its mask
 - **tile**: one square of a level of a slide
 - **tool**: a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view
@@ -358,6 +387,8 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **window center**: DICOM Window Center (0028,1050), the middle of the range of pixel values shown (not window centre)
 - **window level**: the window width and window center pair of a pane, always these words
 - **window width**: DICOM Window Width (0028,1051), the range of the pixel values shown
+- **workitem**: a task on a UPS-RS server, by its SOP Instance UID
+- **writable**: tasks may be created and canceled on the server
 
 ## Reference
 
