@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.swing.ButtonGroup;
 import javax.swing.ComboBoxModel;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
@@ -42,6 +43,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
+import javax.swing.JRadioButton;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -294,8 +296,14 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private final DateSelectionListener dateChangeListener = a -> groupDate.setSelected(null);
   private final ActionListener destNodeListener = evt -> applySelectedArchive();
   private final ChangeListener queryListener = e -> dicomQuery();
-  private final DatePicker startDatePicker = buildDatePicker();
-  private final DatePicker endDatePicker = buildDatePicker();
+  private final DatePicker startDatePicker = buildStudyDatePicker();
+  private final DatePicker endDatePicker = buildStudyDatePicker();
+  private final DatePicker birthDatePicker = buildDatePicker();
+  private final JRadioButton sexAny =
+      new JRadioButton(Messages.getString("DicomQrView.sex_any"), true);
+  private final JRadioButton sexMale = new JRadioButton(TagD.Sex.SEX_MALE.toString());
+  private final JRadioButton sexFemale = new JRadioButton(TagD.Sex.SEX_FEMALE.toString());
+  private final JRadioButton sexOther = new JRadioButton(TagD.Sex.SEX_OTHER.toString());
   private final JComboBox<RetrieveType> comboDicomRetrieveType =
       new JComboBox<>(RetrieveType.values());
   private final JComboBox<AbstractDicomNode> comboCallingNode = new JComboBox<>();
@@ -489,7 +497,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     JLabel labelFrom = new JLabel(Messages.getString("DicomQrView.from"));
     JLabel labelTo = new JLabel(Messages.getString("DicomQrView.to"));
 
-    JPanel panel1 =
+    JPanel modalityAndDatePanel =
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL,
             ITEM_SEPARATOR,
@@ -528,12 +536,40 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     tfSearch.putClientProperty(FlatClientProperties.TEXT_FIELD_TRAILING_COMPONENT, fuzzyButton);
     comboTags.addItemListener(_ -> updateFuzzyOption());
     updateFuzzyOption();
-    JPanel panel2 =
+    JPanel textSearchPanel =
         GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, comboTags, tfSearch);
+
+    ButtonGroup sexGroup = new ButtonGroup();
+    sexGroup.add(sexAny);
+    sexGroup.add(sexMale);
+    sexGroup.add(sexFemale);
+    sexGroup.add(sexOther);
+    JLabel birthDateLabel =
+        new JLabel(org.weasis.core.Messages.getString("TagCategory.BIRTH_DATE"));
+    birthDateLabel.setLabelFor(birthDatePicker.getEditor());
+    JPanel demographicsPanel =
+        GuiUtils.getFlowLayoutPanel(
+            ITEM_SEPARATOR_SMALL,
+            ITEM_SEPARATOR,
+            new JLabel(Messages.getString("DicomQrView.patient_sex") + StringUtil.COLON),
+            sexAny,
+            sexMale,
+            sexFemale,
+            sexOther,
+            GuiUtils.boxHorizontalStrut(BLOCK_SEPARATOR),
+            birthDateLabel,
+            birthDatePicker.getEditor());
 
     JButton clearBtn = new JButton(Messages.getString("DicomQrView.clear"));
     clearBtn.setToolTipText(Messages.getString("DicomQrView.clear_search"));
-    clearBtn.addActionListener(e -> templateComboBox.setSelectedIndex(0));
+    clearBtn.addActionListener(
+        e -> {
+          if (templateComboBox.getSelectedIndex() == 0) {
+            clearItems();
+          } else {
+            templateComboBox.setSelectedIndex(0);
+          }
+        });
 
     JButton addButton = new JButton(Messages.getString("save"));
     JButton deleteButton = new JButton(Messages.getString("delete"));
@@ -582,7 +618,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
           }
         });
 
-    JPanel panel3 =
+    JPanel templatePanel =
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL,
             ITEM_SEPARATOR,
@@ -590,7 +626,9 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
             addButton,
             deleteButton,
             templateComboBox);
-    JPanel searchPanel = GuiUtils.getVerticalBoxLayoutPanel(panel1, panel2, panel3);
+    JPanel searchPanel =
+        GuiUtils.getVerticalBoxLayoutPanel(
+            modalityAndDatePanel, textSearchPanel, demographicsPanel, templatePanel);
     searchPanel.setBorder(GuiUtils.getEmptyBorder(ITEM_SEPARATOR));
     return searchPanel;
   }
@@ -673,6 +711,22 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
           startDatePicker.setSelectedDate(start);
           endDatePicker.setSelectedDate(end);
+        } else if (dicomParam.getTag() == Tag.PatientSex) {
+          String[] values = dicomParam.getValues();
+          if (values.length == 1) {
+            if (TagD.Sex.SEX_MALE.getValue().equals(values[0])) {
+              sexMale.setSelected(true);
+            } else if (TagD.Sex.SEX_FEMALE.getValue().equals(values[0])) {
+              sexFemale.setSelected(true);
+            } else if (TagD.Sex.SEX_OTHER.getValue().equals(values[0])) {
+              sexOther.setSelected(true);
+            }
+          }
+        } else if (dicomParam.getTag() == Tag.PatientBirthDate) {
+          String[] values = dicomParam.getValues();
+          if (values.length == 1 && StringUtil.hasText(values[0])) {
+            birthDatePicker.setSelectedDate(DicomObjectUtil.getDicomDate(values[0]));
+          }
         } else {
           comboTags.setSelectedItem(TagD.get(dicomParam.getTag()));
           tfSearch.setText(dicomParam.getValues()[0]);
@@ -685,6 +739,12 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     }
   }
 
+  private DatePicker buildStudyDatePicker() {
+    DatePicker picker = buildDatePicker();
+    picker.addDateSelectionListener(dateChangeListener);
+    return picker;
+  }
+
   private DatePicker buildDatePicker() {
 
     DatePicker picker = new DatePicker();
@@ -694,7 +754,6 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
     JTextField textField = picker.getEditor();
     GuiUtils.setPreferredWidth(textField, 145);
-    picker.addDateSelectionListener(dateChangeListener);
     return picker;
   }
 
@@ -703,6 +762,8 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     groupMod.selectAll();
     startDatePicker.setSelectedDate(null);
     endDatePicker.setSelectedDate(null);
+    sexAny.setSelected(true);
+    birthDatePicker.setSelectedDate(null);
     currentPeriod = null;
     pageSpinner.removeChangeListener(queryListener);
     pageSpinner.setValue(1);
@@ -1014,6 +1075,17 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
       range = TagD.formatDicomDate(sDate) + "-" + TagD.formatDicomDate(eDate);
     }
     p.getParameters().add(new DicomParam(Tag.StudyDate, range));
+    if (sexMale.isSelected()) {
+      p.getParameters().add(new DicomParam(Tag.PatientSex, TagD.Sex.SEX_MALE.getValue()));
+    } else if (sexFemale.isSelected()) {
+      p.getParameters().add(new DicomParam(Tag.PatientSex, TagD.Sex.SEX_FEMALE.getValue()));
+    } else if (sexOther.isSelected()) {
+      p.getParameters().add(new DicomParam(Tag.PatientSex, TagD.Sex.SEX_OTHER.getValue()));
+    }
+    LocalDate birthDate = birthDatePicker.getSelectedDate();
+    if (birthDate != null) {
+      p.getParameters().add(new DicomParam(Tag.PatientBirthDate, TagD.formatDicomDate(birthDate)));
+    }
     p.setPeriod(currentPeriod);
     return p;
   }
