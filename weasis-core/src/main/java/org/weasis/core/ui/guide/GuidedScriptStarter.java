@@ -94,6 +94,65 @@ public final class GuidedScriptStarter {
     menu.add(choose);
   }
 
+  /**
+   * Fills the menu of the lessons of the help: those packaged with Weasis and those of the site,
+   * each under the short title its first comment line gives before the colon.
+   */
+  public static void fillLessons(JMenu menu, Component parent) {
+    for (GuideLessons.Lesson lesson : GuideLessons.all(true)) {
+      String title = lesson.title();
+      int colon = title.indexOf(':');
+      JMenuItem item = new JMenuItem(colon > 0 ? title.substring(0, colon).strip() : title);
+      item.setToolTipText(title);
+      item.addActionListener(e -> run(parent, lesson, false, null));
+      menu.add(item);
+    }
+  }
+
+  /**
+   * Starts a lesson; on the event dispatch thread.
+   *
+   * @param ask true when the lesson was not asked for by the person at the screen (a link): a card
+   *     says what the lesson is and where it comes from, and nothing runs before they agree
+   * @param pace manual or auto, null for the default
+   */
+  public static void run(Component parent, GuideLessons.Lesson lesson, boolean ask, String pace) {
+    if (ask && !agreed(parent, lesson)) {
+      return;
+    }
+    Path script;
+    try {
+      script = GuideLessons.file(lesson);
+    } catch (IOException e) {
+      failed(parent, e.getMessage());
+      return;
+    }
+    open(parent, script, false, pace);
+  }
+
+  /** The card of a lesson started by a link: what it is, whose it is, and that nothing stays. */
+  private static boolean agreed(Component parent, GuideLessons.Lesson lesson) {
+    String source =
+        Messages.getString(
+            lesson.source() == GuideLessons.Source.PACKAGED
+                ? "Guide.card_packaged" // NON-NLS
+                : "Guide.card_site"); // NON-NLS
+    String text =
+        lesson.title() + "\n\n" + source + "\n" + Messages.getString("Guide.card_restore");
+    Object[] options = {Messages.getString("Guide.start"), Messages.getString("Guide.cancel")};
+    int answer =
+        JOptionPane.showOptionDialog(
+            parent,
+            text,
+            Messages.getString("Guide.card_title"),
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            options,
+            options[1]);
+    return answer == 0;
+  }
+
   /** The lessons of the site and of the user, by file name. */
   public static List<Path> lessons() {
     return lessons(
@@ -187,6 +246,10 @@ public final class GuidedScriptStarter {
    * @param picked true for a file the person picked, kept with the recent scripts
    */
   static void open(Component parent, Path script, boolean picked) {
+    open(parent, script, picked, null);
+  }
+
+  static void open(Component parent, Path script, boolean picked, String pace) {
     WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
     List<String> names;
     try {
@@ -203,7 +266,7 @@ public final class GuidedScriptStarter {
     if (picked) {
       remember(script);
     }
-    start(parent, script, values);
+    start(parent, script, values, pace);
   }
 
   /** The value of each parameter of the script, or null when the person gave up. */
@@ -249,7 +312,7 @@ public final class GuidedScriptStarter {
   }
 
   /** Starts the guided run off the event dispatch thread; a refusal is shown to the person. */
-  static void start(Component parent, Path script, Map<String, String> values) {
+  static void start(Component parent, Path script, Map<String, String> values, String pace) {
     CommandManager manager = CommandManager.current();
     if (manager == null) {
       failed(parent, "The commands are not started yet");
@@ -257,6 +320,10 @@ public final class GuidedScriptStarter {
     }
     List<String> argv =
         new ArrayList<>(List.of("script:run", "--guided", "--file", script.toString())); // NON-NLS
+    if (pace != null) {
+      argv.add("--pace"); // NON-NLS
+      argv.add(pace);
+    }
     values.forEach(
         (name, value) -> {
           argv.add("--set"); // NON-NLS

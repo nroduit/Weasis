@@ -1072,6 +1072,17 @@ public class WeasisWin {
       helpMenuItem.add(helpContentMenuItem);
     }
 
+    DynamicMenu showMeMenu =
+        new DynamicMenu(Messages.getString("WeasisWin.show_me")) {
+
+          @Override
+          protected void fill(JMenu menu) {
+            org.weasis.core.ui.guide.GuidedScriptStarter.fillLessons(menu, getFrame());
+          }
+        };
+    showMeMenu.addPopupMenuListener();
+    helpMenuItem.add(showMeMenu);
+
     final JMenuItem webMenuItem = new JMenuItem(Messages.getString("WeasisWin.shortcuts"));
     webMenuItem.addActionListener(
         _ -> {

@@ -11,6 +11,7 @@ package org.weasis.tests.smoke;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -116,6 +117,66 @@ class SmokeSuiteTest {
                           answer.status(),
                           name(script) + " does not parse: " + answer.err() + answer.out());
                     }));
+  }
+
+  /**
+   * The lessons packaged with Weasis are valid for this instance: every verb, option and action
+   * form they use exists. A lesson that no longer matches the commands fails the build here.
+   */
+  @TestFactory
+  Stream<DynamicTest> packagedLessonsParse() throws IOException {
+    assumeTrue(instance != null, "no instance");
+    List<Path> lessons = packagedLessons();
+    return lessons.stream()
+        .map(
+            lesson ->
+                DynamicTest.dynamicTest(
+                    "lesson " + name(lesson),
+                    () -> {
+                      SmokeInstance.Answer answer =
+                          instance.command("script:check", "--file", lesson.toString(), "--json");
+                      assertEquals(
+                          0,
+                          answer.status(),
+                          name(lesson) + " does not parse: " + answer.err() + answer.out());
+                      assertTrue(
+                          answer.out().replace(" ", "").contains("\"problems\":[]"), // NON-NLS
+                          name(lesson) + " has problems: " + answer.out());
+                    }));
+  }
+
+  /**
+   * The tour of the window, which needs no image, plays to its end at the automatic pace: what it
+   * points at is on screen. A lesson with a turn of the person cannot be played here.
+   */
+  @Test
+  void thePackagedTourPlaysToItsEnd() throws Exception {
+    assumeTrue(instance != null, "no instance");
+    SmokeInstance.Answer started =
+        instance.command("guide:run", "--lesson", "interface-tour", "--pace", "auto"); // NON-NLS
+    assertEquals(0, started.status(), started.err() + started.out());
+    String bar = "";
+    long limit = System.nanoTime() + java.time.Duration.ofSeconds(120).toNanos();
+    while (System.nanoTime() < limit) {
+      Thread.sleep(1000);
+      bar = instance.command("guide:info").out().replace(" ", ""); // NON-NLS
+      if (bar.contains("\"state\":\"finished\"") || bar.contains("\"state\":\"failed\"")) {
+        break;
+      }
+    }
+    instance.command("guide:answer", "stop"); // NON-NLS
+    instance.command("guide:answer", "close"); // NON-NLS
+    assertTrue(bar.contains("\"state\":\"finished\""), "the tour did not finish: " + bar);
+    assertTrue(bar.contains("\"text\":\"\""), "the tour ended on a failure: " + bar);
+  }
+
+  private List<Path> packagedLessons() throws IOException {
+    Path folder =
+        root.resolveSibling("weasis-core") // NON-NLS
+            .resolve("src/main/resources/guides"); // NON-NLS
+    try (Stream<Path> files = Files.list(folder)) {
+      return files.filter(f -> f.toString().endsWith(".weasis")).sorted().toList(); // NON-NLS
+    }
   }
 
   /**

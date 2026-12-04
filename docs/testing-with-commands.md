@@ -39,6 +39,12 @@ A guided run answers its caller at once and continues in the viewer: its end is 
 A script answers the same whatever starts it: an answer kept under a name is asked as JSON also when the script comes from the menu or the launch arguments.
 The ids of the actions are made from the English text of their labels, so `--action` and `ui:action --id` name the same thing in every language of the interface.
 *File > Guided scripts* lists the lessons a site ships in the `guides` folder of its `config` folder, those of the user in the `guides` folder of their settings folder (a file of the user replaces the one of the site that has its name), the scripts played lately from a file, and *Choose a file…*; the first comment line of a script is its tooltip.
+
+A **lesson** is a guided script started by its name.
+Weasis ships its own in the jar of the core (`weasis-core/src/main/resources/guides`, listed in `index.txt`), so the signed list of digests of the distribution covers them like the code; *Help > Show me* lists them with those of the site.
+`guide:lessons` lists every lesson, `guide:run --lesson <name>` starts one: a lesson of the site replaces the packaged one of its name, one of the user replaces both.
+`guide:run` is the one `guide` verb a `weasis://` link may call, and from a link it starts only a packaged or a site lesson, never a file of the user or a path; the person is asked first on a card that says where the lesson comes from.
+A packaged lesson takes no parameter, plays on what is open, and puts the display back in its closing lines (`@end`, then `state:rollback`); the build checks this, runs `script:check` on each lesson against a live instance, and plays the tour of the window to its end.
 What a guided run drew in the images with `view2d:annotate` is removed when the person closes the bar, unless the run was started with `--keep`; `view2d:clear-ai --id` removes chosen graphics.
 In a run that is not guided the captions draw nothing and nothing holds, so a lesson is also a check: `skills/weasis/scenarios/guided-lesson.weasis` is an example.
 A site closes the captions to remote callers with `weasis.commands.remote.namespaces=*,-guide`; a `weasis://` link never reaches them.

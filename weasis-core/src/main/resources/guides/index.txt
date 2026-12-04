@@ -1,0 +1,2 @@
+interface-tour.weasis
+measure-a-distance.weasis

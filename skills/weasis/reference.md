@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.48, protocol 2, application development.
+Command API 2.49, protocol 2, application development.
 
 ## color
 
@@ -695,6 +695,42 @@ Usage: `guide:info [-h] [--json]`
 | title | string | title of the section being played |
 | text | string | the text of the bar |
 | choices | string[] | what guide:answer takes now |
+
+### guide:lessons (since 5.0)
+
+Lists the lessons that 'guide:run' starts by name: the guided scripts packaged with Weasis, those of the site (config/guides of its resources package) and those of the user (guides of the settings folder). A lesson of the site replaces the packaged one of its name, and one of the user replaces both.
+
+Usage: `guide:lessons [-h] [--json]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| lessons | array | the lessons, one per name |
+| lessons[].name | string | what guide:run --lesson takes |
+| lessons[].title | string | the first comment line of the script |
+| lessons[].source | string | packaged, site or user |
+
+### guide:run (since 5.0)
+
+Starts a lesson of 'guide:lessons' by its name, as a guided run that the person at the screen paces from the guide bar; the call answers at once. This is the one guide verb a weasis:// link may call: a link starts only a lesson packaged with Weasis or shipped by the site, never a file of the user, and the person is asked first on a card that says what the lesson is and where it comes from.
+
+Usage: `guide:run [-h] [--json] --lesson=<lesson-name> [--pace=<pace>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --lesson | string |  | A name from 'lessons'. (since 5.0) |
+| --pace | string |  | What ends the hold of a caption: manual, the person goes on (the default); auto, the reading time of the caption. (since 5.0) |
+
+| Result | Type | Description |
+|---|---|---|
+| name | string | the lesson |
+| title | string | the first comment line of the script |
+| source | string | packaged, site or user |
+| asked | boolean | true when the person is asked first, as for a link |
 
 ### guide:show (since 5.0)
 
@@ -3682,6 +3718,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | layout | the arrangement of windows, tab groups and views, saved as a snapshot |  |
 | lead | a channel of a waveform as displayed, by its name |  |
 | legacy installation | the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written |  |
+| lesson | a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user |  |
 | level | one resolution of the pyramid of a slide, or one entry of a layered document |  |
 | load | bring data into the explorer model, from files, a URL or an archive |  |
 | lowpass | a display filter that removes the frequencies above its cut-off |  |

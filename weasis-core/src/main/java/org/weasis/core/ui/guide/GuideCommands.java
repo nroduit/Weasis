@@ -10,6 +10,7 @@
 package org.weasis.core.ui.guide;
 
 import jakarta.json.Json;
+import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
@@ -18,9 +19,11 @@ import java.util.Optional;
 import javax.swing.JMenu;
 import org.pf4j.Extension;
 import org.weasis.core.api.command.AbstractVerb;
+import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandExtension;
 import org.weasis.core.api.command.CommandFailure;
+import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.core.api.command.ImagePoint;
 import org.weasis.core.api.command.ResultSchema;
 import org.weasis.core.api.command.Returns;
@@ -60,7 +63,9 @@ import picocli.CommandLine.Option;
       GuideCommands.Show.class,
       GuideCommands.Clear.class,
       GuideCommands.Info.class,
-      GuideCommands.Answer.class
+      GuideCommands.Answer.class,
+      GuideCommands.Lessons.class,
+      GuideCommands.Run.class
     })
 @Since("5.0")
 public class GuideCommands implements CommandExtension {
@@ -86,7 +91,11 @@ public class GuideCommands implements CommandExtension {
         Term.of(
             "caption", // NON-NLS
             "a text shown to the person at the screen by a script or an agent, in the guide bar or"
-                + " next to what it points at"));
+                + " next to what it points at"),
+        Term.of(
+            "lesson", // NON-NLS
+            "a guided script started by its name: packaged with Weasis, shipped by the site or"
+                + " kept by the user"));
   }
 
   /** What a caption points at, once found on the screen. */
@@ -431,6 +440,116 @@ public class GuideCommands implements CommandExtension {
     @Override
     protected void run() {
       print(barJson());
+    }
+  }
+
+  @Command(
+      name = "lessons",
+      description =
+          "Lists the lessons that 'guide:run' starts by name: the guided scripts packaged with"
+              + " Weasis, those of the site (config/guides of its resources package) and those of"
+              + " the user (guides of the settings folder). A lesson of the site replaces the"
+              + " packaged one of its name, and one of the user replaces both.")
+  @Since("5.0")
+  static class Lessons extends AbstractVerb implements Returns {
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("lessons", "array", "the lessons, one per name") // NON-NLS
+          .field("lessons[].name", String.class, "what guide:run --lesson takes") // NON-NLS
+          .field("lessons[].title", String.class, "the first comment line of the script") // NON-NLS
+          .field("lessons[].source", String.class, "packaged, site or user") // NON-NLS
+          .build();
+    }
+
+    @Override
+    protected void run() {
+      JsonArrayBuilder lessons = Json.createArrayBuilder();
+      for (GuideLessons.Lesson lesson : GuideLessons.all(false)) {
+        lessons.add(lessonJson(lesson));
+      }
+      print(Json.createObjectBuilder().add("lessons", lessons).build().toString()); // NON-NLS
+    }
+  }
+
+  static JsonObjectBuilder lessonJson(GuideLessons.Lesson lesson) {
+    return Json.createObjectBuilder()
+        .add("name", lesson.name()) // NON-NLS
+        .add("title", lesson.title()) // NON-NLS
+        .add("source", lesson.source().word()); // NON-NLS
+  }
+
+  @Command(
+      name = "run",
+      description =
+          "Starts a lesson of 'guide:lessons' by its name, as a guided run that the person at the"
+              + " screen paces from the guide bar; the call answers at once. This is the one guide"
+              + " verb a weasis:// link may call: a link starts only a lesson packaged with Weasis"
+              + " or shipped by the site, never a file of the user, and the person is asked first"
+              + " on a card that says what the lesson is and where it comes from.")
+  @Since("5.0")
+  static class Run extends AbstractVerb implements Returns {
+
+    @Option(
+        names = "--lesson",
+        required = true,
+        paramLabel = "<lesson-name>",
+        description = "A name from 'lessons'.")
+    @Since("5.0")
+    String lesson;
+
+    @Option(
+        names = "--pace",
+        paramLabel = "<pace>",
+        description =
+            "What ends the hold of a caption: manual, the person goes on (the default); auto, the"
+                + " reading time of the caption.")
+    @Since("5.0")
+    String pace;
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("name", String.class, "the lesson") // NON-NLS
+          .field("title", String.class, "the first comment line of the script") // NON-NLS
+          .field("source", String.class, "packaged, site or user") // NON-NLS
+          .field("asked", boolean.class, "true when the person is asked first, as for a link")
+          .build();
+    }
+
+    @Override
+    protected void run() {
+      if (pace != null && !pace.equals("manual") && !pace.equals("auto")) { // NON-NLS
+        throw invalid("--pace is manual or auto");
+      }
+      if (!GuideLessons.isName(lesson)) {
+        throw invalid("--lesson is a name from 'guide:lessons', not a path");
+      }
+      CommandContext context = CommandContext.isBound() ? CommandContext.current() : null;
+      boolean link = context != null && context.origin() == CommandOrigin.URI;
+      GuideLessons.Lesson found =
+          GuideLessons.find(lesson, link)
+              .orElseThrow(
+                  () ->
+                      new CommandFailure(
+                          CommandError.of(
+                              CommandError.UNKNOWN_HANDLE,
+                              "No lesson named '" + lesson + "'; see guide:lessons")));
+      if (GraphicsEnvironment.isHeadless() || GuiUtils.getUICore().getApplicationWindow() == null) {
+        throw new CommandFailure(
+            CommandError.of(CommandError.NOT_APPLICABLE, "No window to show a lesson in"));
+      }
+      if (!"none".equals(GuideService.get().state().state())) { // NON-NLS
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.NOT_APPLICABLE, "A guided run is on screen; close it first"));
+      }
+      javax.swing.SwingUtilities.invokeLater(
+          () ->
+              GuidedScriptStarter.run(
+                  GuiUtils.getUICore().getApplicationWindow(), found, link, pace));
+      print(lessonJson(found).add("asked", link).build().toString()); // NON-NLS
     }
   }
 

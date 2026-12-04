@@ -46,4 +46,17 @@ class LinkCommandsTest {
       System.clearProperty(LinkCommands.P_SCOPES);
     }
   }
+
+  @Test
+  void aLinkStartsALessonAndCallsNoOtherGuideVerb() {
+    assertAll(
+        () -> assertTrue(LinkCommands.isAllowed("guide", "run")),
+        () -> assertTrue(LinkCommands.isAllowed("Guide", "RUN")),
+        () -> assertFalse(LinkCommands.isAllowed("guide")),
+        () -> assertFalse(LinkCommands.isAllowed("guide", "show")),
+        () -> assertFalse(LinkCommands.isAllowed("guide", "answer")),
+        () -> assertFalse(LinkCommands.isAllowed("guide", null)),
+        () -> assertFalse(LinkCommands.isAllowed("script", "run")),
+        () -> assertTrue(LinkCommands.isAllowed("dicom", "get")));
+  }
 }

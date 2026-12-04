@@ -1,0 +1,22 @@
+# Measure a distance: pick the line tool and draw a line on the image
+# Needs an image open in the selected view. What is drawn is removed at the end.
+$cp = state:checkpoint --label "before the lesson on measuring"
+# fails with its own message when no image is shown: there is nothing to measure
+$view = view2d:graphics
+
+@section "The tool"
+workspace:panel --side TOOLS --slot TOP --tool measure
+guide:show --tool measure --dim --text "The measuring and drawing tools are in this panel."
+guide:show --tool measure --text "Pick the line tool here."
+
+@section "Your turn"
+guide:show --pane 1 --text "Then press on the image, drag, and release: the length is written next to the line."
+@wait graphic:completed --timeout 180
+@hint "No line yet: pick the line tool in the panel, then drag on the image."
+$g = view2d:graphics
+@expect ${g.graphics[0].measurements[key=length].value} > 0
+@hint "That was not a line. Press Try again and pick the line tool first."
+guide:show --text "Well done: your line measures ${g.graphics[0].measurements[key=length].value:1} ${g.graphics[0].measurements[key=length].unit}."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

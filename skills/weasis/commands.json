@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.48",
+  "apiVersion": "2.49",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -2874,6 +2874,114 @@
                 "name": "choices",
                 "type": "string[]",
                 "description": "what guide:answer takes now"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lessons",
+          "description": "Lists the lessons that 'guide:run' starts by name: the guided scripts packaged with Weasis, those of the site (config/guides of its resources package) and those of the user (guides of the settings folder). A lesson of the site replaces the packaged one of its name, and one of the user replaces both.",
+          "since": "5.0",
+          "usage": "guide:lessons [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "lessons",
+                "type": "array",
+                "description": "the lessons, one per name"
+              },
+              {
+                "name": "lessons[].name",
+                "type": "string",
+                "description": "what guide:run --lesson takes"
+              },
+              {
+                "name": "lessons[].title",
+                "type": "string",
+                "description": "the first comment line of the script"
+              },
+              {
+                "name": "lessons[].source",
+                "type": "string",
+                "description": "packaged, site or user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "run",
+          "description": "Starts a lesson of 'guide:lessons' by its name, as a guided run that the person at the screen paces from the guide bar; the call answers at once. This is the one guide verb a weasis:// link may call: a link starts only a lesson packaged with Weasis or shipped by the site, never a file of the user, and the person is asked first on a card that says what the lesson is and where it comes from.",
+          "since": "5.0",
+          "usage": "guide:run [-h] [--json] --lesson=<lesson-name> [--pace=<pace>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--lesson"
+              ],
+              "label": "<lesson-name>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "A name from 'lessons'.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--pace"
+              ],
+              "label": "<pace>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "What ends the hold of a caption: manual, the person goes on (the default); auto, the reading time of the caption.",
+              "since": "5.0"
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "name",
+                "type": "string",
+                "description": "the lesson"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "the first comment line of the script"
+              },
+              {
+                "name": "source",
+                "type": "string",
+                "description": "packaged, site or user"
+              },
+              {
+                "name": "asked",
+                "type": "boolean",
+                "description": "true when the person is asked first, as for a link"
               }
             ]
           }
@@ -15785,6 +15893,10 @@
     {
       "term": "legacy installation",
       "definition": "the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written"
+    },
+    {
+      "term": "lesson",
+      "definition": "a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user"
     },
     {
       "term": "level",

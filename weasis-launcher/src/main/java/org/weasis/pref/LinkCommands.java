@@ -36,6 +36,13 @@ public final class LinkCommands {
   public static final Set<String> DEFAULT_SCOPES =
       Set.of("dicom", "image", "acquire", "weasis"); // NON-NLS
 
+  /**
+   * The verbs a link may call in a namespace that is otherwise closed to links. {@code guide:run}
+   * starts a lesson by its name: a lesson packaged with Weasis or shipped by the site, never a file
+   * or an address the link gives, so whoever writes the link only chooses which of them plays.
+   */
+  public static final Set<String> LINK_VERBS = Set.of("guide:run"); // NON-NLS
+
   private LinkCommands() {}
 
   /** The allowed namespaces: the defaults plus those of the {@link #P_SCOPES} property. */
@@ -51,6 +58,15 @@ public final class LinkCommands {
       }
     }
     return scopes;
+  }
+
+  /** Whether a link may call this verb: its namespace is open to links, or the verb itself is. */
+  public static boolean isAllowed(String namespace, String verb) {
+    return isAllowed(namespace)
+        || (namespace != null
+            && verb != null
+            && LINK_VERBS.contains(
+                namespace.toLowerCase(Locale.ROOT) + ":" + verb.toLowerCase(Locale.ROOT)));
   }
 
   /** Whether a link may call this namespace (its current name, after the aliases). */
