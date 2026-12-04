@@ -407,4 +407,96 @@ class ScriptCommandsTest {
         () -> assertTrue(wrong.error().contains("@fails expected a refusal"), wrong.error()),
         () -> assertEquals(CommandResult.OK, checked.status(), checked.error()));
   }
+
+  @Test
+  void checkValidatesTheOptionsOfEachStepWithoutRunningIt(@TempDir Path dir) throws IOException {
+    Path script =
+        write(
+            dir,
+            "options.weasis",
+            "math:add --a 1 --b 2\n"
+                + "math:add --a ${p} --b ${q.value}\n"
+                + "math:add --a 1 --bogus 2\n"
+                + "math:add --a nope --b 2\n"
+                + "@fails math:add --a nope\n"
+                + "script:file --path \"${out}/x.png\"\n"
+                + "script:pause --seconds soon\n");
+    CommandResult checked =
+        manager()
+            .run(List.of("script:check", "--file", script.toString()), CommandOrigin.LAUNCH_ARGS);
+    String body = checked.body();
+    assertAll(
+        () -> assertFalse(checked.isOk()),
+        () -> assertFalse(body.contains("line 1:"), body),
+        () -> assertFalse(body.contains("line 2:"), "a reference passes any type: " + body),
+        () -> assertTrue(body.contains("line 3:") && body.contains("--bogus"), body),
+        () -> assertTrue(body.contains("line 4:") && body.contains("nope"), body),
+        () -> assertFalse(body.contains("line 5:"), "a refusal may be wrong on purpose: " + body),
+        () -> assertFalse(body.contains("line 6:"), body),
+        () -> assertTrue(body.contains("line 7:") && body.contains("soon"), body),
+        () -> assertFalse(body.contains(String.valueOf(CommandModel.UNKNOWN_VALUE)), body));
+  }
+
+  @Test
+  void aStepThatOutlivesItsLimitTimesOutAndTheRunGoesOn(@TempDir Path dir) throws IOException {
+    Path script = write(dir, "slow.weasis", "script:pause --seconds 30\nmath:add --a 1 --b 2\n");
+    long start = System.nanoTime();
+    CommandResult step =
+        manager()
+            .run(
+                List.of(
+                    "script:run",
+                    "--file",
+                    script.toString(),
+                    "--step-timeout",
+                    "1",
+                    "--keep-going"),
+                CommandOrigin.LAUNCH_ARGS);
+    CommandResult whole =
+        manager()
+            .run(
+                List.of("script:run", "--file", script.toString(), "--timeout", "1"),
+                CommandOrigin.LAUNCH_ARGS);
+    long seconds = java.time.Duration.ofNanos(System.nanoTime() - start).toSeconds();
+    assertAll(
+        () -> assertFalse(step.isOk()),
+        () -> assertTrue(step.body().contains("\"ran\":2,\"failed\":1"), step.body()),
+        () -> assertTrue(step.body().contains("timed out"), step.body()),
+        () -> assertFalse(whole.isOk()),
+        () -> assertTrue(whole.body().contains("timed out"), whole.body()),
+        () -> assertTrue(seconds < 15, "both runs gave up on the pause: " + seconds + " s"));
+  }
+
+  @Test
+  void aScriptAssertsOnTheFileAStepWrote(@TempDir Path dir) throws IOException {
+    Path file = Files.writeString(dir.resolve("out.csv"), "abc");
+    Files.createDirectories(dir.resolve("export/sub"));
+    Files.writeString(dir.resolve("export/a.dcm"), "12");
+    Files.writeString(dir.resolve("export/sub/b.dcm"), "345");
+    Path script =
+        write(
+            dir,
+            "file.weasis",
+            "$f = script:file --path \"${dir}/out.csv\"\n"
+                + "@expect ${f.exists} == true\n"
+                + "@expect ${f.kind} == file\n"
+                + "@expect ${f.size} == 3\n"
+                + "@expect ${f.sha256} == "
+                + "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+                + "$d = script:file --path \"${dir}/export\"\n"
+                + "@expect ${d.kind} == folder\n"
+                + "@expect ${d.files} == 2\n"
+                + "@expect ${d.size} == 5\n"
+                + "$none = script:file --path \"${dir}/missing.pdf\"\n"
+                + "@expect ${none.exists} == false\n");
+    CommandResult ran =
+        manager()
+            .run(
+                List.of(
+                    "script:run", "--file", script.toString(), "--set", "dir=" + file.getParent()),
+                CommandOrigin.LAUNCH_ARGS);
+    assertAll(
+        () -> assertEquals(CommandResult.OK, ran.status(), ran.error() + ran.body()),
+        () -> assertTrue(ran.body().contains("\"failed\":0"), ran.body()));
+  }
 }

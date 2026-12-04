@@ -652,7 +652,8 @@ public class View2dCommands implements CommandExtension {
   @Command(
       name = "scroll",
       description =
-          "Moves through the images of the series a pane shows; with no argument the current "
+          "Moves through the images of the series a pane shows, and stops a cine loop that is "
+              + "playing, so the pane stays on the image asked for; with no argument the current "
               + "position is returned unchanged.")
   static class Scroll extends DisplayVerb {
     @ArgGroup(exclusive = true)
@@ -668,6 +669,10 @@ public class View2dCommands implements CommandExtension {
       SliderCineListener cine = action(ActionW.SCROLL_SERIES);
       if (!cine.isActionEnabled()) {
         throw new IllegalStateException("No series to scroll in the pane");
+      }
+      if (cine.isCining()) {
+        // a hanging protocol may have started the loop: the caller names an image, not a moment
+        cine.stop();
       }
       if (choice.image != null) {
         cine.setSliderValue(choice.image.value());

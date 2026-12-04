@@ -211,7 +211,10 @@ reads inside it (`[2]` indexes an array, `[key=length]` picks the entry whose `k
 (`==`, `!=`, `<`, `<=`, `>`, `>=`, `~ <n> +-<tolerance>`, `matches <regex>`). `$bad = @fails
 <command>` expects a refusal: the step passes when the command fails and `${bad.code}`,
 `${bad.message}` read its error. The answer is one JSON object per step, then a summary; a failing
-step stops the run unless `--keep-going`. `script:check --file <file>` parses a plan without running
+step stops the run unless `--keep-going`, and `--step-timeout <s>` fails a command that takes longer
+instead of waiting for it. `script:file --path <file or folder>` answers `exists`, `size` and
+`sha256` (for a folder, the number of `files` under it), to check what a step wrote.
+`script:check --file <file>` parses a plan without running
 it (unknown verbs and options, unterminated quotes, a reference used before its step) and lists the
 parameters it expects, which is the cheapest way to validate one before proposing it.
 

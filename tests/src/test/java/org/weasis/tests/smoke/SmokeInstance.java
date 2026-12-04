@@ -87,7 +87,9 @@ public final class SmokeInstance implements AutoCloseable {
     List<String> args =
         new ArrayList<>(List.of("--timeout", "300", "script:run", "--file", script.toString()));
     parameters.forEach((k, v) -> args.addAll(List.of("--set", k + "=" + v)));
-    args.addAll(List.of("--keep-going", "--report", report.toString(), "--json"));
+    // a step that hangs fails alone instead of holding the suite until the client gives up
+    args.addAll(
+        List.of("--keep-going", "--step-timeout", "120", "--report", report.toString(), "--json"));
     return client(Map.of(), args, 360);
   }
 

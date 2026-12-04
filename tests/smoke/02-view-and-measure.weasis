@@ -19,6 +19,11 @@ $bidi = view2d:measure --view ${open.target.view} --tool-key weasis.bidirectiona
 @expect ${bidi.type} == weasis.bidirectional
 $csv = measure:export --view ${open.target.view} --format csv --out ${out}/measures.csv --force
 @expect ${csv.graphics} == 2
+# the export is a file a later step can assert on
+$csvFile = script:file --path ${out}/measures.csv
+@expect ${csvFile.kind} == file
+@expect ${csvFile.size} > 0
+@expect ${csvFile.sha256} matches ^[0-9a-f]{64}$
 $sr = measure:export --view ${open.target.view} --format sr --out ${out}/measures.sr --force
 @expect ${sr.graphics} == 2
 
@@ -29,4 +34,11 @@ $outside = view2d:stats --view ${open.target.view} --rect 2,2,20,20
 
 $shot = view2d:capture --view ${open.target.view} --out ${out}/ct-12.png --force
 @expect ${shot.target.image} == 12
+# the image frame does not depend on the window: two captures are the same file, pixel for pixel
+view2d:capture --view ${open.target.view} --frame image --out ${out}/ct-12-image.png --force
+view2d:capture --view ${open.target.view} --frame image --out ${out}/ct-12-again.png --force
+$same = image:compare --a ${out}/ct-12-image.png --b ${out}/ct-12-again.png
+@expect ${same.equal} == true
+$missing = script:file --path ${out}/never-written.png
+@expect ${missing.exists} == false
 view2d:clear-ai --view ${open.target.view}

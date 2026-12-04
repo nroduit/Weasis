@@ -41,7 +41,22 @@ public final class ScriptRunner {
       boolean brief,
       boolean assumeYes,
       String label,
-      Boolean rollback) {
+      Boolean rollback,
+      long stepTimeoutSeconds) {
+
+    /** The options of a run that gives no limit to a step. */
+    public Options(
+        boolean keepGoing,
+        long delayMillis,
+        int from,
+        int to,
+        long timeoutSeconds,
+        boolean brief,
+        boolean assumeYes,
+        String label,
+        Boolean rollback) {
+      this(keepGoing, delayMillis, from, to, timeoutSeconds, brief, assumeYes, label, rollback, 0);
+    }
 
     /** The options of a run that keeps no label and decides the rollback by its origin. */
     public Options(
@@ -149,7 +164,7 @@ public final class ScriptRunner {
         }
         continue;
       }
-      List<String> argv = tokens(withoutReferences(text));
+      List<String> argv = tokens(withUnknownValues(text));
       if (argv.isEmpty()) {
         problems.add("line " + step.line() + ": empty command");
         continue;
@@ -159,6 +174,11 @@ public final class ScriptRunner {
         problems.add("line " + step.line() + ": a script does not run a script");
       } else if (!manager.knows(command)) {
         problems.add("line " + step.line() + ": unknown command '" + command + "'");
+      } else if (!step.isFailureExpected()) {
+        // a step that must be refused may be wrong on purpose: only its verb is checked
+        manager
+            .problem(argv)
+            .ifPresent(problem -> problems.add("line " + step.line() + ": " + problem));
       }
     }
     return problems;
@@ -186,7 +206,7 @@ public final class ScriptRunner {
       if (options.delayMillis() > 0 && !results.isEmpty()) {
         sleep(options.delayMillis());
       }
-      StepResult result = one(step, number, values, options);
+      StepResult result = one(step, number, values, options, start);
       results.add(result);
       report.accept(result);
       if (!result.isOk() && !options.keepGoing()) {
@@ -263,7 +283,8 @@ public final class ScriptRunner {
     }
   }
 
-  private StepResult one(ScriptStep step, int number, ScriptValues values, Options options) {
+  private StepResult one(
+      ScriptStep step, int number, ScriptValues values, Options options, long runStart) {
     long start = System.nanoTime();
     String text;
     try {
@@ -300,8 +321,8 @@ public final class ScriptRunner {
           "A script does not run a script");
     }
     watermark = manager.eventBus().lastSequence();
-    CommandResult result = manager.run(argv, origin, options.assumeYes());
-    if (step.isFailureExpected()) {
+    CommandResult result = command(argv, options, runStart);
+    if (step.isFailureExpected() && result.status() != CommandResult.TIMEOUT) {
       return expectedFailure(step, number, argv.getFirst(), result, values, options, start);
     }
     if (step.variable() != null) {
@@ -315,6 +336,44 @@ public final class ScriptRunner {
         elapsed(start),
         options.brief() ? "" : result.body().strip(),
         result.error().strip());
+  }
+
+  /**
+   * Runs the command of a step, within the time the run leaves it: the limit of a step, or what is
+   * left of the limit of the run, whichever ends first. A command that outlives it is answered as a
+   * timeout and the script goes on or stops as for any failing step; the command itself is
+   * interrupted, and what it had started in the viewer may still finish.
+   */
+  private CommandResult command(List<String> argv, Options options, long runStart) {
+    Duration limit = stepLimit(options, runStart);
+    if (limit == null) {
+      return manager.run(argv, origin, options.assumeYes());
+    }
+    // the step stays a step of this script on the thread that runs it
+    CommandContext script = CommandContext.isBound() ? CommandContext.current() : null;
+    return CommandManager.runWithTimeout(
+        () ->
+            script == null
+                ? manager.run(argv, origin, options.assumeYes())
+                : CommandContext.runWith(
+                    script, () -> manager.run(argv, origin, options.assumeYes())),
+        limit);
+  }
+
+  /** How long the next step may take, or null when neither the step nor the run has a limit. */
+  private static Duration stepLimit(Options options, long runStart) {
+    Duration limit =
+        options.stepTimeoutSeconds() > 0 ? Duration.ofSeconds(options.stepTimeoutSeconds()) : null;
+    if (options.timeoutSeconds() > 0) {
+      Duration left = Duration.ofSeconds(options.timeoutSeconds()).minusMillis(elapsed(runStart));
+      if (left.isNegative() || left.isZero()) {
+        left = Duration.ofMillis(1);
+      }
+      if (limit == null || left.compareTo(limit) < 0) {
+        limit = left;
+      }
+    }
+    return limit;
   }
 
   /**
@@ -504,6 +563,11 @@ public final class ScriptRunner {
     return text.replaceAll("\\$\\{[^}]*}", "x"); // NON-NLS
   }
 
+  /** The text of a command with its references marked as values known only when it runs. */
+  private static String withUnknownValues(String text) {
+    return text.replaceAll("\\$\\{[^}]*}", String.valueOf(CommandModel.UNKNOWN_VALUE)); // NON-NLS
+  }
+
   /**
    * The names a script takes from its caller: every name it references and never assigns, in the
    * order of first use, so {@code --set} knows what to give.
@@ -562,9 +626,14 @@ public final class ScriptRunner {
     return Arrays.asList(CommandManager.parseCommandString(text));
   }
 
-  /** A script never runs or checks a script; 'script:pause' paces one and is a plain step. */
+  /**
+   * A script never runs or checks a script; 'script:pause' paces one and 'script:file' reads what a
+   * step wrote, both are plain steps.
+   */
   private static boolean nestedScript(String command) {
-    return command.startsWith("script:") && !command.equals("script:pause"); // NON-NLS
+    return command.startsWith("script:") // NON-NLS
+        && !command.equals("script:pause") // NON-NLS
+        && !command.equals("script:file"); // NON-NLS
   }
 
   private static boolean expired(long start, Options options) {

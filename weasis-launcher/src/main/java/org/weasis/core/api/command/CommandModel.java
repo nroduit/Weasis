@@ -438,6 +438,122 @@ public final class CommandModel {
     newCommandLine(model).parseArgs(verb.isEmpty() ? rest : prepend(verb, rest));
   }
 
+  /**
+   * Stands for a value a script only knows when it runs: a {@code ${…}} reference. A token that
+   * holds it is checked for its place in the grammar of the verb, not for its type.
+   */
+  public static final char UNKNOWN_VALUE = '\uE000';
+
+  /**
+   * What the grammar of {@code verb} refuses in {@code args}, without running anything: an unknown
+   * option, a missing value or required option, a literal value of the wrong type. A value that
+   * holds {@link #UNKNOWN_VALUE} is accepted whatever its type.
+   *
+   * @return the message a caller would read, or empty when the arguments parse
+   */
+  public static Optional<String> problem(Object model, String verb, String[] args) {
+    CommandLine cl = newCommandLine(model);
+    if (verb != null && !verb.isEmpty() && !cl.getSubcommands().containsKey(verb)) {
+      return Optional.empty(); // an unknown verb is reported by the caller
+    }
+    acceptUnknownValues(cl);
+    try {
+      cl.parseArgs(verb == null || verb.isEmpty() ? args : prepend(verb, args));
+      return Optional.empty();
+    } catch (CommandLine.ParameterException ex) {
+      String value = ex.getValue();
+      if (value != null && value.indexOf(UNKNOWN_VALUE) >= 0) {
+        return Optional.empty(); // a type this check cannot stand in for
+      }
+      String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+      return Optional.of(message.lines().findFirst().orElse(message).replace(UNKNOWN_VALUE, '?'));
+    }
+  }
+
+  /** Wraps the converters of a model so a value known only at run time passes every type. */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  private static void acceptUnknownValues(CommandLine cl) {
+    Set<Class<?>> done = new java.util.HashSet<>();
+    for (CommandSpec spec : specs(cl.getCommandSpec())) {
+      for (ArgSpec arg : arguments(spec)) {
+        Class<?> type = elementType(arg);
+        if (!done.add(type)) {
+          continue;
+        }
+        CommandLine.ITypeConverter<?> strict = strictConverter(type);
+        if (strict != null) {
+          cl.registerConverter(
+              (Class) type, text -> isUnknown(text) ? placeholder(type) : strict.convert(text));
+        }
+      }
+    }
+  }
+
+  private static boolean isUnknown(String text) {
+    return text != null && text.indexOf(UNKNOWN_VALUE) >= 0;
+  }
+
+  /** The converter of the types whose literal values a check can judge, or null for the others. */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  private static CommandLine.ITypeConverter<?> strictConverter(Class<?> type) {
+    if (SemanticType.class.isAssignableFrom(type)) {
+      return SemanticType.converterOf((Class) type);
+    }
+    if (type.isEnum()) {
+      return text ->
+          Stream.of(type.getEnumConstants())
+              .filter(constant -> constant.toString().equalsIgnoreCase(text))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new CommandLine.TypeConversionException(
+                          "expected one of "
+                              + Stream.of(type.getEnumConstants()).map(Object::toString).toList()
+                              + " but was '"
+                              + text
+                              + "'"));
+    }
+    if (type == int.class || type == Integer.class) {
+      return text -> number(text, Integer::valueOf, "an integer");
+    }
+    if (type == long.class || type == Long.class) {
+      return text -> number(text, Long::valueOf, "an integer");
+    }
+    if (type == double.class || type == Double.class) {
+      return text -> number(text, Double::valueOf, "a number");
+    }
+    if (type == float.class || type == Float.class) {
+      return text -> number(text, Float::valueOf, "a number");
+    }
+    return null;
+  }
+
+  private static <T> T number(
+      String text, java.util.function.Function<String, T> parser, String expected) {
+    try {
+      return parser.apply(text.strip());
+    } catch (NumberFormatException e) {
+      throw new CommandLine.TypeConversionException("'" + text + "' is not " + expected);
+    }
+  }
+
+  /** What a field holds when its value is not known yet: nothing, or zero for a primitive. */
+  private static Object placeholder(Class<?> type) {
+    if (type == int.class) {
+      return 0;
+    }
+    if (type == long.class) {
+      return 0L;
+    }
+    if (type == double.class) {
+      return 0d;
+    }
+    if (type == float.class) {
+      return 0f;
+    }
+    return null;
+  }
+
   public static String usage(Object model) {
     return newCommandLine(model).getUsageMessage();
   }

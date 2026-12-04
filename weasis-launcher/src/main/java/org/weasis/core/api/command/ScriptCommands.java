@@ -32,7 +32,8 @@ import picocli.CommandLine.Option;
     subcommands = {
       ScriptCommands.Run.class,
       ScriptCommands.Check.class,
-      ScriptCommands.Pause.class
+      ScriptCommands.Pause.class,
+      ScriptCommands.FileInfo.class
     })
 public class ScriptCommands implements CommandExtension {
 
@@ -145,6 +146,16 @@ public class ScriptCommands implements CommandExtension {
     @Since("5.0")
     long timeout;
 
+    @Option(
+        names = "--step-timeout",
+        paramLabel = "<s>",
+        defaultValue = "0",
+        description =
+            "Fail a command that takes longer than this and go on as for any failing step, 0 to"
+                + " wait as long as it takes; --timeout also ends the command that is running.")
+    @Since("5.0")
+    long stepTimeout;
+
     @Option(names = "--brief", description = "Leave the body of each step out of the answer.")
     @Since("5.0")
     boolean brief;
@@ -180,6 +191,9 @@ public class ScriptCommands implements CommandExtension {
       if (keep && rollback) {
         throw new IllegalArgumentException("Give --keep or --rollback, not both");
       }
+      if (stepTimeout < 0 || stepTimeout > 3600) {
+        throw invalid("--step-timeout is between 0 and 3600 seconds");
+      }
       ScriptRunner.Options options =
           new ScriptRunner.Options(
               keepGoing,
@@ -190,7 +204,8 @@ public class ScriptCommands implements CommandExtension {
               brief,
               CommandContext.current().assumeYes(),
               file.value().getFileName().toString(),
-              keep ? Boolean.FALSE : rollback ? Boolean.TRUE : null);
+              keep ? Boolean.FALSE : rollback ? Boolean.TRUE : null,
+              stepTimeout);
       long start = System.nanoTime();
       ScriptRunner runner = runner();
       List<ScriptRunner.StepResult> results =
@@ -374,8 +389,94 @@ public class ScriptCommands implements CommandExtension {
     }
   }
 
+  @Command(
+      name = "file",
+      description =
+          "Describes a file or a folder, so a script can assert on what a step wrote: whether it"
+              + " exists, its size and its SHA-256; for a folder, the number of files under it and"
+              + " their total size. A path that does not exist is an answer, not a failure.")
+  @Since("5.0")
+  static class FileInfo extends AbstractVerb implements Returns {
+
+    @Option(
+        names = "--path",
+        required = true,
+        paramLabel = "<input-path>",
+        description = "The file or the folder to describe.")
+    @Since("5.0")
+    InputPath path;
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("path", String.class, "The absolute path.") // NON-NLS
+          .field("exists", boolean.class, "Whether it is there.") // NON-NLS
+          .field("kind", String.class, "file or folder; absent when it does not exist.") // NON-NLS
+          .field(
+              "size", // NON-NLS
+              long.class,
+              "Bytes of the file, or of every file under the folder.")
+          .field(
+              "sha256", // NON-NLS
+              String.class,
+              "Hexadecimal SHA-256 of the file; absent for a folder.")
+          .field(
+              "files", // NON-NLS
+              long.class,
+              "Number of files under the folder, at any depth; absent for a file.")
+          .build();
+    }
+
+    @Override
+    protected void run() throws IOException {
+      Path target = path.value().toAbsolutePath().normalize();
+      JsonWriter out = new JsonWriter();
+      out.beginObject().name("path").value(target.toString()); // NON-NLS
+      boolean exists = Files.exists(target);
+      out.name("exists").value(exists); // NON-NLS
+      if (exists && Files.isDirectory(target)) {
+        long[] count = new long[2];
+        try (java.util.stream.Stream<Path> walk = Files.walk(target)) {
+          walk.filter(Files::isRegularFile)
+              .forEach(
+                  file -> {
+                    count[0]++;
+                    try {
+                      count[1] += Files.size(file);
+                    } catch (IOException e) {
+                      throw new java.io.UncheckedIOException(e);
+                    }
+                  });
+        } catch (java.io.UncheckedIOException e) {
+          throw e.getCause();
+        }
+        out.name("kind").value("folder"); // NON-NLS
+        out.name("size").value(count[1]); // NON-NLS
+        out.name("files").value(count[0]); // NON-NLS
+      } else if (exists) {
+        out.name("kind").value("file"); // NON-NLS
+        out.name("size").value(Files.size(target)); // NON-NLS
+        out.name("sha256").value(sha256(target)); // NON-NLS
+      }
+      print(out.endObject().toString());
+    }
+
+    private static String sha256(Path file) throws IOException {
+      try (java.io.InputStream in = Files.newInputStream(file)) {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[1 << 16];
+        for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
+          digest.update(buffer, 0, read);
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest());
+      } catch (java.security.NoSuchAlgorithmException e) {
+        throw new IllegalStateException(e);
+      }
+    }
+  }
+
   /** The verbs of this namespace, for the listing of a manager that registers it itself. */
   public static List<String> verbs() {
-    return new ArrayList<>(List.of("run", "check", "pause")); // NON-NLS
+    return new ArrayList<>(List.of("run", "check", "pause", "file")); // NON-NLS
   }
 }

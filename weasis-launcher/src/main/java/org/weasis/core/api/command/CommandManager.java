@@ -77,7 +77,7 @@ public class CommandManager {
    * additive changes (a verb, an option, a JSON key), the major with breaking ones. A verb or an
    * option is never removed within a major; a renamed one keeps its old name as a deprecated alias.
    */
-  public static final String API_VERSION = "2.43"; // NON-NLS
+  public static final String API_VERSION = "2.44"; // NON-NLS
 
   /** Namespace of the event verbs and of the audit lines of the event stream. */
   public static final String EVENTS = "events"; // NON-NLS
@@ -1016,6 +1016,29 @@ public class CommandManager {
     }
     List<CommandHelp.Entry> verbs = CommandModel.verbs(model);
     return verbs.isEmpty() || verbs.stream().anyMatch(entry -> entry.name().equals(verb));
+  }
+
+  /**
+   * What the grammar of a known command refuses in {@code argv}, without running it; see {@link
+   * CommandModel#problem}. Empty for a command this instance does not know and for a namespace that
+   * parses its verbs itself.
+   */
+  public java.util.Optional<String> problem(List<String> argv) {
+    if (argv == null || argv.isEmpty()) {
+      return java.util.Optional.empty();
+    }
+    String command = argv.getFirst();
+    int colon = command.indexOf(':');
+    if (colon <= 0) {
+      return java.util.Optional.empty();
+    }
+    CommandExtension extension = commands.get(resolve(command.substring(0, colon)));
+    Object model = extension == null ? null : extension.getCommandModel();
+    if (model == null) {
+      return java.util.Optional.empty();
+    }
+    return CommandModel.problem(
+        model, command.substring(colon + 1), argv.subList(1, argv.size()).toArray(String[]::new));
   }
 
   public boolean isRemotable(String namespace) {

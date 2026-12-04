@@ -16,9 +16,11 @@ $info = dicom:info --series ${ct}
 @expect ${info.imageCount} == 24
 ```
 
-The script runs against a running instance through `script:run --file <script> --set key=value --report <junit.xml>`; `--keep-going` runs every step and reports all failures, `script:check --file` parses a script without running it, reports the quotes, verbs and references that would fail and lists the parameters it expects.
+The script runs against a running instance through `script:run --file <script> --set key=value --report <junit.xml>`; `--keep-going` runs every step and reports all failures, `script:check --file` parses a script without running it, reports the quotes, verbs, options and references that would fail and lists the parameters it expects (a value written as a `${…}` reference is only known at run time, so its type is not judged; a `@fails` step may be wrong on purpose, so only its verb is checked).
+`--step-timeout <s>` fails a command that takes longer and goes on as for any failing step, and `--timeout <s>` ends the run even while a command is running, so one step that hangs does not hold a suite.
 A refusal is pinned like an answer: `$bad = @fails <command>` passes when the command is refused and keeps its error (`${bad.code}`, `${bad.message}`), so a bug that was a missing check becomes a one-line test.
-The report is a JUnit XML file, one test case per `@expect`, so a CI reads it like any other suite.
+A step asserts on a file another step wrote through `script:file --path <file or folder>`, which answers `exists`, `size` and `sha256`, or for a folder the number of files under it: an exported PDF, a CSV of measurements or a folder of DICOM files is checked like a value.
+The report is a JUnit XML file, one test case per step, so a CI reads it like any other suite.
 A script runs inside a checkpoint: `--rollback` restores the display when a step fails, `--keep` leaves it, and the summary names the checkpoint it created.
 
 ## The smoke suite

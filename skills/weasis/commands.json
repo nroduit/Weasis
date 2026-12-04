@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.43",
+  "apiVersion": "2.44",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -5558,6 +5558,76 @@
           ]
         },
         {
+          "name": "file",
+          "description": "Describes a file or a folder, so a script can assert on what a step wrote: whether it exists, its size and its SHA-256; for a folder, the number of files under it and their total size. A path that does not exist is an answer, not a failure.",
+          "since": "5.0",
+          "usage": "script:file [-h] [--json] --path=<input-path>",
+          "needs": [
+            "file-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--path"
+              ],
+              "label": "<input-path>",
+              "type": "input-path",
+              "arity": "1",
+              "required": true,
+              "description": "The file or the folder to describe.",
+              "needs": [
+                "file-read"
+              ],
+              "since": "5.0"
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "path",
+                "type": "string",
+                "description": "The absolute path."
+              },
+              {
+                "name": "exists",
+                "type": "boolean",
+                "description": "Whether it is there."
+              },
+              {
+                "name": "kind",
+                "type": "string",
+                "description": "file or folder; absent when it does not exist."
+              },
+              {
+                "name": "size",
+                "type": "integer",
+                "description": "Bytes of the file, or of every file under the folder."
+              },
+              {
+                "name": "sha256",
+                "type": "string",
+                "description": "Hexadecimal SHA-256 of the file; absent for a folder."
+              },
+              {
+                "name": "files",
+                "type": "integer",
+                "description": "Number of files under the folder, at any depth; absent for a file."
+              }
+            ]
+          }
+        },
+        {
           "name": "pause",
           "description": "Waits, to pace a demonstration inside a script.",
           "since": "5.0",
@@ -5592,7 +5662,7 @@
           "name": "run",
           "description": "Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body.",
           "since": "5.0",
-          "usage": "script:run [-h] [--brief] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--report=<output-path>] [--timeout=<s>] [--to=<n>] [--set=<name=value>]...",
+          "usage": "script:run [-h] [--brief] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--set=<name=value>]...",
           "needs": [
             "file-read",
             "file-write"
@@ -5715,6 +5785,18 @@
               "required": false,
               "default": "{}",
               "description": "A parameter the script reads as null.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--step-timeout"
+              ],
+              "label": "<s>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "0",
+              "description": "Fail a command that takes longer than this and go on as for any failing step, 0 to wait as long as it takes; --timeout also ends the command that is running.",
               "since": "5.0"
             },
             {
@@ -9515,7 +9597,7 @@
         },
         {
           "name": "scroll",
-          "description": "Moves through the images of the series a pane shows; with no argument the current position is returned unchanged.",
+          "description": "Moves through the images of the series a pane shows, and stops a cine loop that is playing, so the pane stays on the image asked for; with no argument the current position is returned unchanged.",
           "usage": "view2d:scroll [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--by=<images> | --image=<image-index>]",
           "parameters": [],
           "options": [
@@ -13865,6 +13947,7 @@
         "plugins:add",
         "redact:import",
         "script:check",
+        "script:file",
         "script:run",
         "view2d:hang",
         "workspace:load"

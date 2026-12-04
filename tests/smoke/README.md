@@ -30,6 +30,12 @@ captures go to `tests/target/smoke-out`, the application log to
   `matches <regex>`), `$bad = @fails <command>` pins a refusal (the step passes when the command
   is refused, `${bad.code}` and `${bad.message}` read its error); see `skills/weasis/SKILL.md`,
   *Several commands in one call*.
+- Assert on what a step wrote: `$f = script:file --path ${out}/<name>` answers `exists`, `size`
+  and `sha256` (for a folder, the number of `files` under it). Compare pictures with
+  `view2d:capture --frame image`, which does not depend on the size of the window, and
+  `image:compare`.
+- The suite runs every script with `--step-timeout 120`: a command that hangs fails its step and
+  the next ones still run.
 - The parameters every script receives: `data` (the folder of the study), `out` (a scratch
   folder), `study`, `ct` and `mr` (the UIDs of `SmokeData`).
 - Check a script without running it: `weasis-cli script:check --file smoke/<name>.weasis` reports

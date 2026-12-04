@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.43, protocol 2, application development.
+Command API 2.44, protocol 2, application development.
 
 ## color
 
@@ -1454,6 +1454,28 @@ Needs: file read
 | --file | input-path |  | The script to read, one command per line. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 
+### script:file (since 5.0)
+
+Describes a file or a folder, so a script can assert on what a step wrote: whether it exists, its size and its SHA-256; for a folder, the number of files under it and their total size. A path that does not exist is an answer, not a failure.
+
+Usage: `script:file [-h] [--json] --path=<input-path>`
+
+Needs: file read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --path | input-path |  | The file or the folder to describe. (since 5.0) |
+
+| Result | Type | Description |
+|---|---|---|
+| path | string | The absolute path. |
+| exists | boolean | Whether it is there. |
+| kind | string | file or folder; absent when it does not exist. |
+| size | integer | Bytes of the file, or of every file under the folder. |
+| sha256 | string | Hexadecimal SHA-256 of the file; absent for a folder. |
+| files | integer | Number of files under the folder, at any depth; absent for a file. |
+
 ### script:pause (since 5.0)
 
 Waits, to pace a demonstration inside a script.
@@ -1469,7 +1491,7 @@ Usage: `script:pause [-h] [--json] --seconds=<s>`
 
 Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body.
 
-Usage: `script:run [-h] [--brief] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--report=<output-path>] [--timeout=<s>] [--to=<n>] [--set=<name=value>]...`
+Usage: `script:run [-h] [--brief] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--set=<name=value>]...`
 
 Needs: file read, file write
 
@@ -1485,6 +1507,7 @@ Needs: file read, file write
 | --report | output-path |  | Write a JUnit XML report of the run to this file. (since 5.0) |
 | --rollback | boolean |  | Restore the checkpoint taken before the first step when a step fails (the default for a remote caller; a script of the launch arguments keeps the display). (since 5.0) |
 | --set | string | {} | A parameter the script reads as null. (since 5.0) |
+| --step-timeout | integer | 0 | Fail a command that takes longer than this and go on as for any failing step, 0 to wait as long as it takes; --timeout also ends the command that is running. (since 5.0) |
 | --timeout | integer | 0 | Give up after this long, 0 to wait as long as it takes. (since 5.0) |
 | --to | integer |  | Last step to run (default: the last one). (since 5.0) |
 
@@ -2415,7 +2438,7 @@ Usage: `view2d:rotate [-h] [--json] [--by=<degrees>] [--degrees=<degrees>] [--pa
 
 ### view2d:scroll
 
-Moves through the images of the series a pane shows; with no argument the current position is returned unchanged.
+Moves through the images of the series a pane shows, and stops a cine loop that is playing, so the pane stays on the image asked for; with no argument the current position is returned unchanged.
 
 Usage: `view2d:scroll [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--by=<images> | --image=<image-index>]`
 
@@ -3318,7 +3341,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | image-point | a point in image pixels, origin at the top-left corner of the image |  | view2d:annotate, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:measure, view2d:stats |
 | image-rect | a rectangle in image pixels: x,y,width,height |  | redact:add, view2d:stats |
-| input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:run, view2d:hang, workspace:load |
+| input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, view2d:hang, workspace:load |
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
