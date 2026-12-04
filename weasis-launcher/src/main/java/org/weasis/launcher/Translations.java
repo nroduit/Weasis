@@ -25,6 +25,7 @@ import java.util.ResourceBundle.Control;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.launcher.integrity.Integrity;
 import org.weasis.pref.ConfigData;
 
 /**
@@ -87,6 +88,7 @@ public final class Translations {
     try (Stream<Path> stream = Files.list(dir)) {
       return stream
           .filter(p -> p.getFileName().toString().endsWith(AutoProcessor.JAR_EXTENSION))
+          .filter(Integrity::admits)
           .sorted()
           .map(Translations::toURL)
           .filter(Objects::nonNull)
@@ -152,7 +154,8 @@ public final class Translations {
     } catch (IOException e) {
       LOGGER.error("Cannot download the translation package: {}", uri, e);
     }
-    return Files.isReadable(cached) ? cached : null;
+    // A cached copy only when the signed list, if any, names it
+    return Files.isReadable(cached) && Integrity.admits(cached) ? cached : null;
   }
 
   /**

@@ -243,7 +243,7 @@ public final class Integrity {
   public static synchronized boolean check(Path file, String fileName) {
     Entry entry = EXPECTED.get(fileName);
     if (entry == null) {
-      return true;
+      return !isStrict() || fail(fileName, "not in the signed integrity list"); // NON-NLS
     }
     try {
       long size = Files.size(file);
@@ -275,7 +275,7 @@ public final class Integrity {
   public static synchronized boolean verifyCached(Path cacheDir, Path file, String fileName) {
     Entry entry = EXPECTED.get(fileName);
     if (entry == null) {
-      return true;
+      return !isStrict() || fail(fileName, "not in the signed integrity list"); // NON-NLS
     }
     Properties records = records(cacheDir);
     String today = LocalDate.now(ZoneOffset.UTC).toString();
@@ -484,6 +484,28 @@ public final class Integrity {
   public static boolean isProtectedKey(String key) {
     String k = key == null ? "" : key.strip().toLowerCase(Locale.ROOT);
     return PROTECTED_PREFIXES.stream().anyMatch(k::startsWith);
+  }
+
+  /**
+   * Whether only the jars of the list are loaded: at the signed level, the signature vouches for
+   * the list, so a jar it does not name (left in the cache by another configuration, or named by an
+   * unsigned source) is refused.
+   */
+  public static synchronized boolean isStrict() {
+    return level == Level.SIGNED;
+  }
+
+  /**
+   * Whether a jar of the plugin cache ({@code <cache>/<folder>/<name>.jar}) may be loaded: always
+   * below the signed level, else only a jar the signed list names, with its digest.
+   */
+  public static boolean admits(Path jar) {
+    if (!isStrict()) {
+      return true;
+    }
+    Path folder = jar.toAbsolutePath().getParent();
+    Path cacheDir = folder == null ? null : folder.getParent();
+    return cacheDir != null && verifyCached(cacheDir, jar, jar.getFileName().toString());
   }
 
   /** The clock of the expiry check, replaced by the tests. */

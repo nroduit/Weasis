@@ -205,6 +205,20 @@ final class LauncherSets {
       Integrity.Level level,
       List<Certificate> trusted,
       LongConsumer progress) {
+    return resolve(config, http, level, trusted, null, progress);
+  }
+
+  /**
+   * The same, with the SHA-256 the signed configuration names for the manifest ({@code
+   * integrity.launcherManifest}), null when none is required: another manifest is refused.
+   */
+  Object resolve(
+      PackageConfig config,
+      Http http,
+      Integrity.Level level,
+      List<Certificate> trusted,
+      String expectedManifest,
+      LongConsumer progress) {
     URI manifestUrl = config.manifestUrl().orElse(null);
     if (manifestUrl == null) {
       return new Refusal("no launcher set declared"); // NON-NLS
@@ -222,6 +236,10 @@ final class LauncherSets {
       return new Refusal("manifest malformed: " + e.getMessage()); // NON-NLS
     }
     String sha = Integrity.sha256(manifest);
+    if (expectedManifest != null && !expectedManifest.equalsIgnoreCase(sha)) {
+      return new Refusal(
+          "manifest " + sha + " is not the one the signed configuration names"); // NON-NLS
+    }
     String id = safeName(config.version()) + "-" + sha.substring(0, 12);
     Path dir = cacheDir.resolve(id);
     if (Files.exists(dir.resolve(FAILED_MARKER))) {

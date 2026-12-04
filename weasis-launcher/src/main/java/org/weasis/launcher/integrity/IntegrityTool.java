@@ -122,6 +122,10 @@ public final class IntegrityTool {
   public static int digest(Path baseJson, List<Path> folders) throws IOException {
     Map<String, Integrity.Entry> entries = new TreeMap<>();
     for (Path folder : folders) {
+      if (!Files.isDirectory(folder)) {
+        System.out.println(folder + " does not exist: nothing listed from it"); // NON-NLS
+        continue;
+      }
       Map<String, Integrity.Entry> found = new TreeMap<>();
       try (Stream<Path> files = Files.list(folder)) {
         for (Path file : files.sorted().toList()) {
@@ -142,10 +146,22 @@ public final class IntegrityTool {
             }
           });
     }
+    // The launcher set is checked against its own manifest: its digest, under the signature,
+    // binds the launcher set to the configuration
+    String manifest = null;
+    for (Path folder : folders) {
+      Path file = folder.resolve(LAUNCHER_MANIFEST);
+      if (manifest == null && Files.isRegularFile(file)) {
+        manifest = Integrity.sha256(file);
+      }
+    }
     String text = Files.readString(baseJson, StandardCharsets.UTF_8);
-    Files.writeString(baseJson, withIntegrity(text, entries), StandardCharsets.UTF_8);
+    Files.writeString(baseJson, withIntegrity(text, entries, manifest), StandardCharsets.UTF_8);
     return entries.size();
   }
+
+  /** The manifest of the launcher set, in {@code sha256sum} format, read by the bootstrap. */
+  static final String LAUNCHER_MANIFEST = "launcher.sha256"; // NON-NLS
 
   /** The digest and the size of the content of an xz file, as the launcher decompresses it. */
   static Integrity.Entry digestXz(Path file) throws IOException {
@@ -166,9 +182,24 @@ public final class IntegrityTool {
 
   /** The configuration text with its {@code integrity} object replaced or inserted first. */
   static String withIntegrity(String text, Map<String, Integrity.Entry> entries) {
+    return withIntegrity(text, entries, null);
+  }
+
+  /**
+   * The same, with the SHA-256 of the manifest of the launcher set ({@code launcherManifest}) when
+   * the package has one.
+   */
+  static String withIntegrity(
+      String text, Map<String, Integrity.Entry> entries, String launcherManifest) {
     StringBuilder block =
-        new StringBuilder(
-            "  \"integrity\": {\n    \"algorithm\": \"sha256\",\n    \"files\": {"); // NON-NLS
+        new StringBuilder("  \"integrity\": {\n    \"algorithm\": \"sha256\",\n"); // NON-NLS
+    if (launcherManifest != null) {
+      block
+          .append("    \"launcherManifest\": \"") // NON-NLS
+          .append(launcherManifest)
+          .append("\",\n");
+    }
+    block.append("    \"files\": {"); // NON-NLS
     boolean first = true;
     for (Map.Entry<String, Integrity.Entry> e : entries.entrySet()) {
       block.append(first ? "\n" : ",\n");

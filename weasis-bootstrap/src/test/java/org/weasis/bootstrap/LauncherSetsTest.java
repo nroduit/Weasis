@@ -155,6 +155,36 @@ class LauncherSetsTest {
     assertTrue(refusal.reason().startsWith("manifest malformed"), refusal.reason());
   }
 
+  /**
+   * The signed configuration names the digest of the manifest: a manifest replaced on the server,
+   * with jars that match it, is refused before anything is downloaded.
+   */
+  @Test
+  void aManifestOtherThanTheSignedOneIsRefused() throws IOException {
+    LauncherSets sets = new LauncherSets(temp.resolve("cache"));
+    String signed = Integrity.sha256(files.get("launcher.sha256"));
+
+    LauncherSets.Refusal refusal =
+        assertInstanceOf(
+            LauncherSets.Refusal.class,
+            sets.resolve(
+                config(), new Http(Map.of()), Integrity.Level.DIGEST, List.of(), "ab12", n -> {}));
+    assertTrue(refusal.reason().contains("signed configuration"), refusal.reason());
+    assertFalse(
+        Files.exists(temp.resolve("cache/launcher")) && hasSet(temp.resolve("cache/launcher")));
+
+    assertInstanceOf(
+        LauncherSets.LauncherSet.class,
+        sets.resolve(
+            config(), new Http(Map.of()), Integrity.Level.DIGEST, List.of(), signed, n -> {}));
+  }
+
+  private static boolean hasSet(Path dir) throws IOException {
+    try (Stream<Path> list = Files.list(dir)) {
+      return list.anyMatch(Files::isDirectory);
+    }
+  }
+
   @Test
   void unsignedSetIsRefusedAtTheSignedLevel() throws IOException {
     LauncherSets sets = new LauncherSets(temp.resolve("cache"));

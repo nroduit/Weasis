@@ -38,6 +38,7 @@ import org.pf4j.VersionManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.launcher.BootstrapContract;
+import org.weasis.launcher.integrity.Integrity;
 import org.weasis.plugin.manager.LoadedPlugin;
 import org.weasis.plugin.manager.LoadedPlugins;
 import org.weasis.plugin.manager.PluginGate;
@@ -229,6 +230,10 @@ public class WeasisPluginManager extends DefaultPluginManager {
   private void addCommonLibrary(Path path, Set<String> classpathJars) {
     if (classpathJars.contains(path.getFileName().toString())) {
       LOGGER.debug("Already on the application classpath, skipping: {}", path);
+      return;
+    }
+    if (!Integrity.admits(path)) {
+      LOGGER.warn("Not in the signed integrity list, or changed, not loaded: {}", path);
       return;
     }
     try {

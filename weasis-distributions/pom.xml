@@ -73,7 +73,9 @@
           <executions>
             <execution>
               <id>unpack-i18njar</id>
-              <phase>package</phase>
+              <!-- Before config-integrity (process-classes), which lists the translation packages:
+                   at the signed level the launcher loads no jar the list does not name -->
+              <phase>generate-resources</phase>
               <goals>
                 <goal>unpack</goal>
               </goals>
@@ -525,6 +527,7 @@
                 <argument>${tmp.dir}/config/base.json</argument>
                 <argument>${tmp.bundle.dir}</argument>
                 <argument>${tmp.launcher.dir}</argument>
+                <argument>${tmp.dir}/bundle-i18n</argument>
               </arguments>
             </configuration>
           </execution>

@@ -118,13 +118,7 @@ final class ConfigTrust {
    */
   static Optional<String> refusal(
       byte[] json, byte[] signatureFile, Path appDir, String installedVersion, Instant now) {
-    String lowered = System.getProperty(P_LEVEL, "").strip().toLowerCase(Locale.ROOT);
-    if (lowered.equals("digest") || lowered.equals("none")) { // NON-NLS
-      BootLog.note("configuration trust lowered by " + P_LEVEL + "=" + lowered); // NON-NLS
-      return Optional.empty();
-    }
-    if (isPreview(installedVersion) && !lowered.equals("signed")) { // NON-NLS
-      // A preview installation accepts an unsigned configuration, as its launcher does
+    if (!required(installedVersion)) {
       return Optional.empty();
     }
     Installed installed = installed(appDir);
@@ -138,6 +132,37 @@ final class ConfigTrust {
           "the signature of the configuration does not verify with a key of the installation"); // NON-NLS
     }
     return freshness(json, installed.floor(), now);
+  }
+
+  /**
+   * Whether the installation requires a signed remote configuration: a release, unless {@value
+   * #P_LEVEL} lowers it; a preview installation accepts an unsigned one, as its launcher does.
+   */
+  static boolean required(String installedVersion) {
+    String lowered = System.getProperty(P_LEVEL, "").strip().toLowerCase(Locale.ROOT);
+    if (lowered.equals("digest") || lowered.equals("none")) { // NON-NLS
+      BootLog.note("configuration trust lowered by " + P_LEVEL + "=" + lowered); // NON-NLS
+      return false;
+    }
+    return !isPreview(installedVersion) || lowered.equals("signed"); // NON-NLS
+  }
+
+  /**
+   * The SHA-256 of the manifest of the launcher set, as the signed configuration names it ({@code
+   * integrity.launcherManifest}): the launcher set is bound to the signature by it.
+   */
+  static Optional<String> launcherManifest(byte[] json) {
+    try {
+      if (JsonMini.parse(new String(json, StandardCharsets.UTF_8)) instanceof Map<?, ?> root
+          && root.get("integrity") instanceof Map<?, ?> integrity // NON-NLS
+          && integrity.get("launcherManifest") instanceof String sha // NON-NLS
+          && !sha.isBlank()) {
+        return Optional.of(sha.strip());
+      }
+    } catch (RuntimeException e) {
+      // unreadable: no manifest named
+    }
+    return Optional.empty();
   }
 
   /** Expiry of the signature and floor of the package, as {@code Freshness} of the launcher. */

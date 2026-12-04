@@ -143,10 +143,14 @@ The GitHub release of a tag with a suffix is a pre-release whose body is `docs/r
 ## Integrity list and signature
 
 The distribution build writes into `conf/base.json` an `integrity` object: the SHA-256 and size of
-every jar of the bundle and of the launcher set (`IntegrityTool digest`, the `config-integrity`
-step of `weasis-distributions/pom.xml`, after the jars are signed and before `compressXZ` packs
-them). The launcher checks every download and every cached jar against it, and a jar the list
-does not name passes. Given a release key (`-Dweasis.release.key=<file>`, the `sign-config`
+every jar of the bundle, of the translation packages (`bundle-i18n`) and of the launcher set
+(`IntegrityTool digest`, the `config-integrity` step of `weasis-distributions/pom.xml`, after the
+jars are signed and before `compressXZ` packs them), and `launcherManifest`, the SHA-256 of
+`launcher.sha256`. The launcher checks every download and every cached jar against it; when the
+list is signed, a jar it does not name is refused, at its download and when the cache is loaded
+(plugins, libraries, translation packages), and stage 1 runs no launcher set whose manifest is not
+the one the signed configuration names. A jar of the launcher set that shares its name with a
+bundle jar is listed once, with the bundle digest: the launcher set is bound by its manifest. Given a release key (`-Dweasis.release.key=<file>`, the `sign-config`
 profile; the installer workflow takes it from the `WEASIS_RELEASE_KEY` secret), the build also
 writes `conf/base.json.sig`, an Ed25519 signature `<key id>:<base64>` the launcher verifies with
 the public keys shipped in `release-keys.json`; `weasis:info --integrity` then answers `signed`,

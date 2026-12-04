@@ -98,6 +98,10 @@ public final class PluginGate {
               capabilities,
               LoadedPlugin.STARTED,
               null);
+      if (!Integrity.admits(jar)) {
+        // Left in the cache by another configuration, or changed: the signed list names it not
+        return refuse(plugin, "not in the signed integrity list of the package, or changed");
+      }
       return lockCheck(plugin, jar);
     }
     // the user source

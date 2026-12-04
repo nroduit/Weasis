@@ -372,9 +372,21 @@ public final class Bootstrap {
       BootLog.note("remote configuration refused: " + untrusted.get()); // NON-NLS
       return new Choice(embeddedSet, embeddedOptions, false, false, untrusted.get());
     }
+    // The signed configuration names the manifest of its launcher set: no other set is run
+    String expectedManifest = null;
+    if (ConfigTrust.required(embedded.version())) {
+      Optional<String> manifest = ConfigTrust.launcherManifest(remote.json());
+      if (manifest.isEmpty()) {
+        String reason = "the signed configuration does not name its launcher set"; // NON-NLS
+        BootLog.note("remote configuration refused: " + reason); // NON-NLS
+        return new Choice(embeddedSet, embeddedOptions, false, false, reason);
+      }
+      expectedManifest = manifest.get();
+    }
     Integrity.Level level = integrityLevel();
     List<Certificate> trusted = level == Integrity.Level.SIGNED ? truststore() : List.of();
-    Object result = sets.resolve(remote.config(), http, level, trusted, this::progress);
+    Object result =
+        sets.resolve(remote.config(), http, level, trusted, expectedManifest, this::progress);
     if (result instanceof LauncherSets.Refusal r) {
       return new Choice(embeddedSet, embeddedOptions, false, false, r.reason());
     }

@@ -83,7 +83,8 @@ class IntegrityTest {
         () -> assertTrue(good),
         () -> assertFalse(bad),
         () -> assertEquals(1, Integrity.report().failures().size()),
-        () -> assertTrue(Integrity.check(core, "unknown.jar"), "a file the list does not name"),
+        // At the signed level, a file the list does not name is refused
+        () -> assertFalse(Integrity.check(core, "unknown.jar"), "a file the list does not name"),
         () -> assertTrue(IntegrityTool.verify(base, keys.resolve("site-2026.pub")).isPresent()));
 
     // the list is rewritten in place, not duplicated
@@ -142,6 +143,45 @@ class IntegrityTest {
     } finally {
       Integrity.clock = java.time.Clock.systemUTC();
     }
+  }
+
+  /**
+   * At the signed level the list is all that loads: a jar it does not name is refused, at its
+   * download and in the cache, and the list binds the manifest of the launcher set.
+   */
+  @Test
+  void onlyTheJarsOfASignedListAreAdmitted(@TempDir Path dir) throws Exception {
+    Path base = setup(dir);
+    Path launcher = Files.createDirectories(dir.resolve("launcher"));
+    Files.writeString(launcher.resolve("launcher.sha256"), "ab12  weasis-launcher.jar\n");
+    IntegrityTool.digest(base, List.of(dir.resolve("bundle"), launcher, dir.resolve("missing")));
+    assertTrue(
+        Files.readString(base)
+            .contains(
+                "\"launcherManifest\": \""
+                    + Integrity.sha256(launcher.resolve("launcher.sha256"))
+                    + "\""));
+    Path cache = dir.resolve("cache");
+    Path plugins = Files.createDirectories(cache.resolve("plugins"));
+    Files.copy(
+        dir.resolve("bundle/weasis-core-5.0.0.jar"), plugins.resolve("weasis-core-5.0.0.jar"));
+    Path stale = Files.writeString(plugins.resolve("left-by-another-5.0.0.jar"), "stale bytes");
+
+    // Unsigned: the list checks what it names, the rest passes
+    Integrity.load(base.toUri(), false);
+    assertFalse(Integrity.isStrict());
+    assertTrue(Integrity.admits(stale));
+
+    Path keys = dir.resolve("keys");
+    IntegrityTool.keygen(keys, "site-2026"); // NON-NLS
+    IntegrityTool.sign(base, keys.resolve("site-2026.key"));
+    System.setProperty(Integrity.P_KEYS_DIR, keys.toString());
+    Integrity.load(base.toUri(), false);
+    assertAll(
+        () -> assertTrue(Integrity.isStrict()),
+        () -> assertTrue(Integrity.admits(plugins.resolve("weasis-core-5.0.0.jar"))),
+        () -> assertFalse(Integrity.admits(stale)),
+        () -> assertFalse(Integrity.check(stale, "left-by-another-5.0.0.jar")));
   }
 
   @Test

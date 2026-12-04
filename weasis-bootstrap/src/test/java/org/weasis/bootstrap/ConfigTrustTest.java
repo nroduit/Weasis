@@ -172,4 +172,16 @@ class ConfigTrustTest {
     assertEquals(Optional.of("a.jar"), merged.value("weasis.launcher.url"));
     assertEquals(Optional.of("Site"), merged.value("weasis.name"));
   }
+
+  @Test
+  void theSignedConfigurationNamesItsLauncherSet() {
+    byte[] json =
+        "{\"integrity\": {\"algorithm\": \"sha256\", \"launcherManifest\": \"ab12\", \"files\": {}}}"
+            .getBytes(StandardCharsets.UTF_8);
+
+    assertEquals(Optional.of("ab12"), ConfigTrust.launcherManifest(json));
+    assertEquals(Optional.empty(), ConfigTrust.launcherManifest(config("5.0.3", null)));
+    assertTrue(ConfigTrust.required("5.0.3"));
+    assertTrue(!ConfigTrust.required("5.1.0-beta.1"));
+  }
 }
