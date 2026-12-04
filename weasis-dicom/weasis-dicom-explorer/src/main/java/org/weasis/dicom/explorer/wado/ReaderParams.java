@@ -20,6 +20,12 @@ class ReaderParams {
   DicomWebNode wadoUri;
   boolean bulkSeriesRetrieve;
 
+  /**
+   * What refuses a location the manifest names, for the caller that asked for the load; never
+   * refuses by default, which is the case of a person and of a launch.
+   */
+  LocationGate gate = LocationGate.OPEN;
+
   ReaderParams(DicomModel model, Map<String, LoadSeries> seriesMap) {
     this.model = model;
     this.seriesMap = seriesMap;

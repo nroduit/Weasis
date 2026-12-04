@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.50, protocol 2, application development.
+Command API 2.51, protocol 2, application development.
 
 ## color
 
@@ -1150,7 +1150,7 @@ Usage: `image:unload [-h] [--all] [--json] [--group=<group>]... [--series=<serie
 
 ## measure
 
-Measurement tools: the tool registry, the profiles, the export of the graphics of a pane and the manual calibration.
+Measurement tools: the tool registry, the profiles, the export of the graphics of a pane, the manual calibration, and the editing of graphics (copy, cut, paste, vertices).
 
 ### measure:calibrate (since 5.0)
 
@@ -1175,6 +1175,41 @@ Usage: `measure:calibrate [-h] [--json] [--remove] [--series] [--graphic=<graphi
 | unit | string | the unit of pixelSize |
 | series | boolean | true when the series was calibrated |
 | removed | boolean | true when the user's calibration was dropped |
+
+### measure:copy (since 5.0)
+
+Copies graphics of a pane to the clipboard: those named with --graphic, or the selected ones. The copies are detached, so a later edit of the originals does not change what 'paste' puts back; another running Weasis can paste them, and a text editor receives the measured values as tab-separated lines.
+
+Usage: `measure:copy [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--graphic=<graphic-id>]...`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --graphic | graphic-id | [] | A graphic of the pane, from view2d:graphics; repeat it for several (default: the selected graphics). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| graphics | integer | graphics now on the clipboard |
+
+### measure:cut (since 5.0)
+
+Copies graphics of a pane to the clipboard as 'copy' does, then removes them from the image. A graphic of a locked layer, such as one read from a DICOM object, is copied and left in place.
+
+Usage: `measure:cut [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--graphic=<graphic-id>]...`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --graphic | graphic-id | [] | A graphic of the pane, from view2d:graphics; repeat it for several (default: the selected graphics). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| graphics | integer | graphics now on the clipboard |
+| removed | integer | graphics removed from the image |
 
 ### measure:export (since 5.0)
 
@@ -1204,6 +1239,26 @@ Needs: file write
 | graphics | integer | graphics written |
 | skipped | integer | graphics the format could not take |
 | details | object | what the format says about the file, e.g. its SOP Instance UID |
+
+### measure:paste (since 5.0)
+
+Pastes the graphics of the clipboard on the image of a pane, at the image coordinates they were copied from, or centered on --at. With --frames the copies also go on every image of that range of the series, each image keeping its own. The measurements are computed again with the pixel size and the values of the image they land on.
+
+Usage: `measure:paste [-h] [--json] [--at=<image-point>] [--frames=<first>-<last>] [--pane=<pane-index>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --at | image-point |  | Center the pasted graphics on this point x,y in image pixels (default: where they were on the image they come from). |
+| --frames | string |  | Paste on the images of this range of the series, counting from 1 in the order the pane scrolls them (default: the image shown). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| graphics | array | ids of the graphics pasted on the image shown |
+| graphics[] | graphic-id | a graphic id |
+| images | integer | images that received the graphics |
 
 ### measure:profile (since 5.0)
 
@@ -1273,6 +1328,31 @@ Usage: `measure:tools [-h] [--json] [--category=<measure|draw>]`
 | tools[].measurements | array | the measurement keys the tool computes |
 | tools[].measurements[].key | string | stable name of the measurement |
 | tools[].measurements[].name | string | English name |
+
+### measure:vertex (since 5.0)
+
+Adds or removes a vertex of a graphic with a free number of points (polyline, polygon, open or closed path): --add puts one on a segment, at its middle or at the point of the segment closest to --at; --remove takes one out, as long as the graphic keeps the points it needs.
+
+Usage: `measure:vertex [-h] [--json] [--at=<image-point>] --graphic=<graphic-id> [--index=<n>] [--pane=<pane-index>] [--segment=<n>] [--view=<view-id>] (--add | --remove)`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --add | boolean |  | Insert a vertex on --segment. |
+| --at | image-point |  | With --add, a point x,y in image pixels: the vertex lands on the point of the segment closest to it (default: the middle of the segment). |
+| --graphic | graphic-id |  | A graphic of the pane, from view2d:graphics. |
+| --index | integer |  | With --remove, the vertex to remove, from 1. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --remove | boolean |  | Remove the vertex --index. |
+| --segment | integer |  | With --add, the segment that receives the vertex, from 1: segment n joins the points n and n+1, the last one of a closed path closes it. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| graphic | graphic-id | the graphic |
+| index | integer | the vertex added or removed, from 1 |
+| point | image-point | where it is, or was, in image pixels |
+| points | integer | points of the graphic afterwards |
 
 
 ## mpr
@@ -3731,10 +3811,10 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | canvas-rect | a rectangle in the canvas pixels of a pane: x,y,width,height |  | view2d:capture |
 | degrees | an angle in degrees, clockwise, reduced to 0-359 |  | view2d:rotate |
 | entry-id | the id of a device entry, from redact:library or redact:match (handle) |  | redact:apply, redact:delete, redact:save |
-| graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, view2d:clear-ai, view2d:match, view2d:stats |
+| graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, measure:copy, measure:cut, measure:vertex, view2d:clear-ai, view2d:match, view2d:stats |
 | grid-id | the id of one grid of panes a view can take, from the state the view2d verbs return (handle) | view2d:grid | view2d:grid, view2d:hang |
 | image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:tag, view2d:export-cine, view2d:scroll |
-| image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, view2d:annotate, view2d:match, wsi:goto |
+| image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, measure:paste, measure:vertex, view2d:annotate, view2d:match, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:match, view2d:measure, view2d:stats |
 | image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:match, view2d:stats |
 | input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, view2d:hang, workspace:load |
@@ -3742,7 +3822,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
 | output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
-| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
@@ -3752,7 +3832,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 

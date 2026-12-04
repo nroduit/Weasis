@@ -60,13 +60,31 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
         }
       };
 
+  private final LocationGate gate;
+  private volatile org.weasis.core.api.command.CommandPolicy.Refusal refusal;
+
   public LoadRemoteDicomManifest(List<String> xmlFiles, DataExplorerModel explorerModel) {
+    this(xmlFiles, explorerModel, null);
+  }
+
+  /**
+   * @param gate what refuses a location the manifest names, for a caller under a policy; null when
+   *     nothing does
+   */
+  public LoadRemoteDicomManifest(
+      List<String> xmlFiles, DataExplorerModel explorerModel, LocationGate gate) {
     super(Messages.getString("DicomExplorer.loading"), true);
     if (xmlFiles == null || !(explorerModel instanceof DicomModel)) {
       throw new IllegalArgumentException("invalid parameters");
     }
     this.xmlFiles = xmlFiles.stream().filter(Objects::nonNull).collect(Collectors.toList());
     this.dicomModel = (DicomModel) explorerModel;
+    this.gate = gate;
+  }
+
+  /** What refused the archive a manifest names, or null when nothing did. */
+  public org.weasis.core.api.command.CommandPolicy.Refusal refusal() {
+    return refusal;
   }
 
   private void checkDownloadIssues(LoadSeries loadSeries) {
@@ -169,7 +187,7 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
   private void downloadManifest(String path) throws DownloadException {
     try {
       URI uri = URIUtils.getURI(path);
-      Collection<LoadSeries> wadoTasks = DownloadManager.buildDicomSeries(uri, dicomModel);
+      Collection<LoadSeries> wadoTasks = DownloadManager.buildDicomSeries(uri, dicomModel, gate);
 
       loadSeriesList.addAll(wadoTasks);
       boolean downloadImmediately =
@@ -180,6 +198,9 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
       if (!downloadImmediately) {
         LoadSeries.notifyDownloadCompletion(dicomModel);
       }
+    } catch (ManifestRefusedException e) {
+      refusal = e.refusal();
+      LOGGER.warn("Manifest {} not loaded: {}", path, e.getMessage());
     } catch (URISyntaxException e) {
       LOGGER.error("Loading manifest", e);
     }

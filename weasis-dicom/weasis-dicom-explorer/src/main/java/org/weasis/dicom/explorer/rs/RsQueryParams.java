@@ -15,13 +15,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
 import javax.swing.JOptionPane;
+import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandPolicy;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.net.auth.AuthProvider;
 import org.weasis.core.api.net.auth.AuthRegistration;
@@ -29,6 +33,8 @@ import org.weasis.core.api.net.auth.DefaultAuthMethod;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
+import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.utils.SeriesInstanceList;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.PluginOpeningStrategy;
@@ -37,10 +43,14 @@ import org.weasis.dicom.explorer.pref.node.AuthenticationPersistence;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.DownloadManager.PriorityTaskComparator;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.explorer.wado.LocationGate;
 import org.weasis.dicom.mf.WadoParameters;
 import org.weasis.dicom.web.InvokeImageDisplay;
 
 public class RsQueryParams extends ExplorerTask<Boolean, String> {
+  private LocationGate gate = LocationGate.OPEN;
+  private volatile CommandPolicy.Refusal refusal;
+
   private static final Logger LOGGER = LoggerFactory.getLogger(RsQueryParams.class);
 
   public static final String P_DICOMWEB_URL = "dicomweb.url";
@@ -167,6 +177,11 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
   protected Boolean doInBackground() throws Exception {
     fillPatientList();
 
+    refusal = refusedAddress();
+    if (refusal != null) {
+      LOGGER.warn("DICOMweb load not started: {}", refusal.message());
+      return true;
+    }
     if (!seriesMap.isEmpty()) {
       openingStrategy.prepareImport();
       WadoParameters wp = new WadoParameters("", true, true);
@@ -188,6 +203,42 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
       DownloadManager.CONCURRENT_EXECUTOR.prestartAllCoreThreads();
     }
     return true;
+  }
+
+  /**
+   * Holds the load to the check of the caller that asked for it: the service answers with the
+   * addresses the objects are retrieved from, which may name another host than the one the command
+   * was allowed to query.
+   */
+  public void setGate(LocationGate gate) {
+    this.gate = gate == null ? LocationGate.OPEN : gate;
+  }
+
+  /** What refused an address the service answered with, or null when nothing did. */
+  public CommandPolicy.Refusal refusal() {
+    return refusal;
+  }
+
+  /** The first refusal among the retrieve addresses of the series found, or null. */
+  private CommandPolicy.Refusal refusedAddress() {
+    for (LoadSeries loadSeries : seriesMap.values()) {
+      var series = loadSeries.getDicomSeries();
+      Optional<CommandPolicy.Refusal> refused =
+          gate.check(TagD.getTagValue(series, Tag.RetrieveURL, String.class));
+      if (refused.isEmpty()
+          && series.getTagValue(TagW.WadoInstanceReferenceList)
+              instanceof SeriesInstanceList instances) {
+        refused =
+            instances.getSortedList().stream()
+                .map(sop -> gate.check(sop.getDirectDownloadFile()))
+                .flatMap(Optional::stream)
+                .findFirst();
+      }
+      if (refused.isPresent()) {
+        return refused.get();
+      }
+    }
+    return null;
   }
 
   private void fillPatientList() {

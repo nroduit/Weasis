@@ -99,4 +99,33 @@ class GraphicClipboardTest {
 
     assertEquals(2, changes.get());
   }
+
+  @Test
+  void the_form_for_another_weasis_carries_the_points_and_comes_back_as_graphics()
+      throws Exception {
+    PolylineGraphic original = line();
+
+    String xml = GraphicClipboard.toXml(List.of(original));
+    List<Graphic> read = GraphicClipboard.fromXml(xml);
+
+    assertAll(
+        () -> assertTrue(xml.contains("presentation"), xml),
+        () -> assertEquals(1, read.size()),
+        () -> assertEquals(PolylineGraphic.class, read.getFirst().getClass()),
+        () -> assertEquals(original.getPts(), read.getFirst().getPts()));
+  }
+
+  @Test
+  void what_is_not_the_form_of_weasis_is_never_read_as_graphics() {
+    assertAll(
+        () -> assertTrue(GraphicClipboard.fromXml(null).isEmpty()),
+        () -> assertTrue(GraphicClipboard.fromXml("").isEmpty()),
+        () -> assertTrue(GraphicClipboard.fromXml("a line of text").isEmpty()),
+        () -> assertTrue(GraphicClipboard.fromXml("<html><body/></html>").isEmpty()));
+  }
+
+  @Test
+  void a_clipboard_of_the_session_has_no_values_text_without_a_view() throws Exception {
+    assertEquals(null, GraphicClipboard.valuesAsText(null, List.of(line())));
+  }
 }

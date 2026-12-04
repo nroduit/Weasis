@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.50",
+  "apiVersion": "2.51",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -4596,7 +4596,7 @@
     },
     {
       "name": "measure",
-      "description": "Measurement tools: the tool registry, the profiles, the export of the graphics of a pane and the manual calibration.",
+      "description": "Measurement tools: the tool registry, the profiles, the export of the graphics of a pane, the manual calibration, and the editing of graphics (copy, cut, paste, vertices).",
       "since": "5.0",
       "verbs": [
         {
@@ -4709,6 +4709,129 @@
                 "name": "removed",
                 "type": "boolean",
                 "description": "true when the user's calibration was dropped"
+              }
+            ]
+          }
+        },
+        {
+          "name": "copy",
+          "description": "Copies graphics of a pane to the clipboard: those named with --graphic, or the selected ones. The copies are detached, so a later edit of the originals does not change what 'paste' puts back; another running Weasis can paste them, and a text editor receives the measured values as tab-separated lines.",
+          "since": "5.0",
+          "usage": "measure:copy [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--graphic=<graphic-id>]...",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--graphic"
+              ],
+              "label": "<graphic-id>",
+              "type": "graphic-id",
+              "arity": "1",
+              "required": false,
+              "default": "[]",
+              "description": "A graphic of the pane, from view2d:graphics; repeat it for several (default: the selected graphics)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "graphics",
+                "type": "integer",
+                "description": "graphics now on the clipboard"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cut",
+          "description": "Copies graphics of a pane to the clipboard as 'copy' does, then removes them from the image. A graphic of a locked layer, such as one read from a DICOM object, is copied and left in place.",
+          "since": "5.0",
+          "usage": "measure:cut [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--graphic=<graphic-id>]...",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--graphic"
+              ],
+              "label": "<graphic-id>",
+              "type": "graphic-id",
+              "arity": "1",
+              "required": false,
+              "default": "[]",
+              "description": "A graphic of the pane, from view2d:graphics; repeat it for several (default: the selected graphics)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "graphics",
+                "type": "integer",
+                "description": "graphics now on the clipboard"
+              },
+              {
+                "name": "removed",
+                "type": "integer",
+                "description": "graphics removed from the image"
               }
             ]
           }
@@ -4838,6 +4961,84 @@
                 "name": "details",
                 "type": "object",
                 "description": "what the format says about the file, e.g. its SOP Instance UID"
+              }
+            ]
+          }
+        },
+        {
+          "name": "paste",
+          "description": "Pastes the graphics of the clipboard on the image of a pane, at the image coordinates they were copied from, or centered on --at. With --frames the copies also go on every image of that range of the series, each image keeping its own. The measurements are computed again with the pixel size and the values of the image they land on.",
+          "since": "5.0",
+          "usage": "measure:paste [-h] [--json] [--at=<image-point>] [--frames=<first>-<last>] [--pane=<pane-index>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--at"
+              ],
+              "label": "<image-point>",
+              "type": "image-point",
+              "arity": "1",
+              "required": false,
+              "description": "Center the pasted graphics on this point x,y in image pixels (default: where they were on the image they come from)."
+            },
+            {
+              "names": [
+                "--frames"
+              ],
+              "label": "<first>-<last>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Paste on the images of this range of the series, counting from 1 in the order the pane scrolls them (default: the image shown)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "graphics",
+                "type": "array",
+                "description": "ids of the graphics pasted on the image shown"
+              },
+              {
+                "name": "graphics[]",
+                "type": "graphic-id",
+                "description": "a graphic id"
+              },
+              {
+                "name": "images",
+                "type": "integer",
+                "description": "images that received the graphics"
               }
             ]
           }
@@ -5108,6 +5309,137 @@
                 "name": "tools[].measurements[].name",
                 "type": "string",
                 "description": "English name"
+              }
+            ]
+          }
+        },
+        {
+          "name": "vertex",
+          "description": "Adds or removes a vertex of a graphic with a free number of points (polyline, polygon, open or closed path): --add puts one on a segment, at its middle or at the point of the segment closest to --at; --remove takes one out, as long as the graphic keeps the points it needs.",
+          "since": "5.0",
+          "usage": "measure:vertex [-h] [--json] [--at=<image-point>] --graphic=<graphic-id> [--index=<n>] [--pane=<pane-index>] [--segment=<n>] [--view=<view-id>] (--add | --remove)",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--add"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": true,
+              "description": "Insert a vertex on --segment.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--at"
+              ],
+              "label": "<image-point>",
+              "type": "image-point",
+              "arity": "1",
+              "required": false,
+              "description": "With --add, a point x,y in image pixels: the vertex lands on the point of the segment closest to it (default: the middle of the segment)."
+            },
+            {
+              "names": [
+                "--graphic"
+              ],
+              "label": "<graphic-id>",
+              "type": "graphic-id",
+              "arity": "1",
+              "required": true,
+              "description": "A graphic of the pane, from view2d:graphics."
+            },
+            {
+              "names": [
+                "--index"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "With --remove, the vertex to remove, from 1."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--remove"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": true,
+              "description": "Remove the vertex --index.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--segment"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "With --add, the segment that receives the vertex, from 1: segment n joins the points n and n+1, the last one of a closed path closes it."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "graphic",
+                "type": "graphic-id",
+                "description": "the graphic"
+              },
+              {
+                "name": "index",
+                "type": "integer",
+                "description": "the vertex added or removed, from 1"
+              },
+              {
+                "name": "point",
+                "type": "image-point",
+                "description": "where it is, or was, in image pixels"
+              },
+              {
+                "name": "points",
+                "type": "integer",
+                "description": "points of the graphic afterwards"
               }
             ]
           }
@@ -15661,6 +15993,9 @@
       ],
       "consumedBy": [
         "measure:calibrate",
+        "measure:copy",
+        "measure:cut",
+        "measure:vertex",
         "view2d:clear-ai",
         "view2d:match",
         "view2d:stats"
@@ -15699,6 +16034,8 @@
       "producedBy": [],
       "consumedBy": [
         "guide:show",
+        "measure:paste",
+        "measure:vertex",
         "view2d:annotate",
         "view2d:match",
         "wsi:goto"
@@ -15829,7 +16166,11 @@
         "dicom:open",
         "guide:show",
         "measure:calibrate",
+        "measure:copy",
+        "measure:cut",
         "measure:export",
+        "measure:paste",
+        "measure:vertex",
         "print:page",
         "redact:add",
         "redact:apply",
@@ -16035,7 +16376,11 @@
         "hp:save",
         "hp:sets",
         "measure:calibrate",
+        "measure:copy",
+        "measure:cut",
         "measure:export",
+        "measure:paste",
+        "measure:vertex",
         "print:page",
         "redact:add",
         "redact:apply",

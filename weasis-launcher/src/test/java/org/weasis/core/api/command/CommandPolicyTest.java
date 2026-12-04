@@ -326,6 +326,40 @@ class CommandPolicyTest {
   }
 
   @Test
+  void aLocationFoundDuringALoadFollowsTheRulesOfATypedUrl() {
+    CommandPolicy listed =
+        CommandPolicy.from(
+            Map.of("network.read", "allow", "network.readHosts", "pacs.example.org")::get,
+            RemotePolicy.allowAll());
+    assertAll(
+        () ->
+            assertTrue(
+                listed
+                    .checkLocation(CommandOrigin.REMOTE, "https://pacs.example.org/wado", false)
+                    .isEmpty()),
+        () ->
+            assertEquals(
+                "network.readHosts",
+                listed
+                    .checkLocation(CommandOrigin.REMOTE, "https://other.example.org/wado", false)
+                    .orElseThrow()
+                    .key()),
+        () ->
+            assertTrue(
+                listed
+                    .checkLocation(CommandOrigin.REMOTE, "http://pacs.example.org/wado", false)
+                    .isPresent(),
+                "plain http outside this machine"),
+        () ->
+            assertTrue(
+                listed
+                    .checkLocation(CommandOrigin.LAUNCH_ARGS, "https://other.example.org/", false)
+                    .isEmpty(),
+                "only a remote caller is held to the list"),
+        () -> assertTrue(listed.checkLocation(CommandOrigin.REMOTE, "", false).isEmpty()));
+  }
+
+  @Test
   void aHostPatternMatchesItsDomainOnly() {
     assertAll(
         () -> assertTrue(CommandPolicy.matches("*.example.org", "pacs.example.org")),

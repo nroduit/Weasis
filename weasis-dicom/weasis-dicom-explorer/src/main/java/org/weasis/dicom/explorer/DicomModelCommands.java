@@ -54,6 +54,7 @@ import org.weasis.core.api.command.Capability;
 import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandFailure;
+import org.weasis.core.api.command.CommandPolicy;
 import org.weasis.core.api.command.ImageIndex;
 import org.weasis.core.api.command.InputPath;
 import org.weasis.core.api.command.ListOptions;
@@ -122,6 +123,7 @@ import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
 import org.weasis.dicom.explorer.pref.node.DicomEcho;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DownloadManager;
+import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 import org.weasis.dicom.op.CGet;
 import org.weasis.dicom.op.CStore;
@@ -254,6 +256,7 @@ final class DicomModelCommands {
             .add("queued", sources) // NON-NLS
             .add("wait", wait.level.toString()); // NON-NLS
     if (!wait.isWaiting() || queued.isEmpty()) {
+      refuseManifests(queued);
       return json.add("loaded", wait.isWaiting()).build().toString(); // NON-NLS
     }
     if (SwingUtilities.isEventDispatchThread()) {
@@ -295,6 +298,7 @@ final class DicomModelCommands {
     } finally {
       model.removePropertyChangeListener(listener);
     }
+    refuseManifests(queued);
     JsonArrayBuilder loadedSeries = Json.createArrayBuilder();
     series.forEach(loadedSeries::add);
     return json.add("loaded", loaded) // NON-NLS
@@ -302,6 +306,25 @@ final class DicomModelCommands {
         .add("elapsedMs", Duration.ofNanos(System.nanoTime() - start).toMillis()) // NON-NLS
         .build()
         .toString();
+  }
+
+  /**
+   * Fails the load when a manifest named an archive, or a DICOMweb service an address, that the
+   * policy refuses to this caller. The check runs in the task, so it is known here once the load
+   * was waited for.
+   */
+  private static void refuseManifests(List<DicomModel.QueuedLoad> queued) {
+    for (DicomModel.QueuedLoad load : queued) {
+      CommandPolicy.Refusal refusal =
+          switch (load.task()) {
+            case LoadRemoteDicomManifest manifest -> manifest.refusal();
+            case RsQueryParams dicomWeb -> dicomWeb.refusal();
+            case null, default -> null;
+          };
+      if (refusal != null) {
+        throw new CommandFailure(CommandError.refused(refusal));
+      }
+    }
   }
 
   /** Polls until the level is reached or the timeout expires; the caller is never the EDT. */

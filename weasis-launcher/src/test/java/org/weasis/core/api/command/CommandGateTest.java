@@ -158,6 +158,28 @@ class CommandGateTest {
   }
 
   @Test
+  void theHelpMarksWhatThisInstanceRefusesToARemoteCaller() {
+    Set<Capability> closed = CommandPolicy.defaults().closedToRemote();
+    Set<Capability> opened =
+        CommandPolicy.defaults()
+            .withNetwork(new NetworkRules(true, Set.of(), false, Set.of()))
+            .closedToRemote();
+    String fetch = CommandModel.usage(new Model(), "fetch", closed).orElseThrow();
+    String fetchOpened = CommandModel.usage(new Model(), "fetch", opened).orElseThrow();
+    String save = CommandModel.usage(new Model(), "save", closed).orElseThrow();
+    JsonWriter out = new JsonWriter();
+    CommandModel.json(out, new Model(), "fetch", closed);
+    String json = out.toString().replaceAll("\\s+", "");
+    assertAll(
+        () -> assertTrue(fetch.contains("Needs: network read (closed)"), fetch),
+        () -> assertTrue(fetchOpened.contains("Needs: network read"), fetchOpened),
+        () -> assertTrue(!fetchOpened.contains("(closed)"), fetchOpened),
+        () -> assertTrue(save.contains("Needs: file write"), save),
+        () -> assertTrue(!save.contains("(closed)"), save),
+        () -> assertTrue(json.contains("\"closed\":[\"network-read\"]"), json));
+  }
+
+  @Test
   void aPageOfUnmaskedIdentityIsRefusedWhateverTheConfiguration(@TempDir Path root) {
     CommandResult remote = run(writingUnder(root), CommandOrigin.REMOTE, "query");
     CommandResult local = run(writingUnder(root), CommandOrigin.LAUNCH_ARGS, "query");

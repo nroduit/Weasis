@@ -147,7 +147,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
   /** Minimal hit distance, in display pixels, to a segmentation contour outline. */
   private static final float SEG_HOVER_TOLERANCE = 4f;
 
-  public static final GraphicClipboard GRAPHIC_CLIPBOARD = new GraphicClipboard();
+  public static final GraphicClipboard GRAPHIC_CLIPBOARD = new GraphicClipboard(true);
 
   public static final Cursor EDIT_CURSOR =
       Feature.getImageCursor("editPoint.png", "Edit Point", 0.5f, 0.5f); // NON-NLS

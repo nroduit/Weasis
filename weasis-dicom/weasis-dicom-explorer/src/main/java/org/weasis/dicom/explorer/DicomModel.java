@@ -39,7 +39,10 @@ import org.dcm4che3.img.data.PrDicomObject;
 import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.command.CommandExtension;
+import org.weasis.core.api.command.CommandOrigin;
+import org.weasis.core.api.command.CommandPolicy;
 import org.weasis.core.api.command.Term;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.explorer.ObservableEvent.BasicAction;
@@ -105,6 +108,7 @@ import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomURL;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.explorer.wado.LocationGate;
 import org.weasis.plugin.SingletonExtension;
 
 /**
@@ -1350,6 +1354,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
                 new ObservableEvent(
                     ObservableEvent.BasicAction.SELECT, DicomModel.this, null, DicomModel.this)));
     List<QueuedLoad> queued = new ArrayList<>();
+    LocationGate gate = loadGate();
     // start importing local dicom series list
     if (!largs.isEmpty()) {
       File[] files = new File[largs.size()];
@@ -1378,7 +1383,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
           queue(
               "manifest",
               String.join(", ", wargs), // NON-NLS
-              new LoadRemoteDicomManifest(wargs, DicomModel.this)));
+              new LoadRemoteDicomManifest(wargs, DicomModel.this, gate)));
     }
 
     if (!zargs.isEmpty()) {
@@ -1407,7 +1412,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
           queue(
               "manifest-gzip",
               String.join(", ", xmlFiles), // NON-NLS
-              new LoadRemoteDicomManifest(xmlFiles, DicomModel.this)));
+              new LoadRemoteDicomManifest(xmlFiles, DicomModel.this, gate)));
     }
 
     // Get DICOM folder (by default DICOM, dicom, IHE_PDI, ihe_pdi) at the same level at the Weasis
@@ -1456,6 +1461,21 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   }
 
   /** Starts a loading task and describes it for the caller. */
+  /**
+   * The check a load carries to its task, which runs outside the command: the archive a manifest
+   * names, or the addresses a DICOMweb service answers with, are held to the hosts the policy lets
+   * this caller read. Null outside a command.
+   */
+  private static LocationGate loadGate() {
+    if (!CommandContext.isBound()) {
+      return null;
+    }
+    CommandContext context = CommandContext.current();
+    CommandPolicy policy = context.policy();
+    CommandOrigin origin = context.origin();
+    return location -> policy.checkLocation(origin, location, false);
+  }
+
   private static QueuedLoad queue(String kind, String source, ExplorerTask<?, ?> task) {
     LOADING_EXECUTOR.execute(task);
     return new QueuedLoad(kind, source, task);
@@ -1467,6 +1487,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       List<String> requests,
       List<String> queryHeaders,
       List<String> retrieveHeaders) {
+    LocationGate gate = loadGate();
     return GuiExecutor.invokeAndRethrow(
         () -> {
           firePropertyChange(
@@ -1481,6 +1502,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
                     RsQueryParams.getQueryMap(query),
                     RsQueryParams.getHeaders(queryHeaders),
                     RsQueryParams.getHeaders(retrieveHeaders));
+            rsquery.setGate(gate);
             queued.add(queue("dicomweb", query, rsquery)); // NON-NLS
           }
           return queued;

@@ -269,7 +269,8 @@ public final class GraphicEditActions {
   // -- Actions, also reachable from the shortcuts --
 
   public static void copy(ViewCanvas<?> view) {
-    DefaultView2d.GRAPHIC_CLIPBOARD.copy(view.getGraphicManager().getSelectedGraphics());
+    List<Graphic> selected = view.getGraphicManager().getSelectedGraphics();
+    DefaultView2d.GRAPHIC_CLIPBOARD.copy(selected, GraphicClipboard.valuesAsText(view, selected));
   }
 
   public static void cut(ViewCanvas<?> view) {

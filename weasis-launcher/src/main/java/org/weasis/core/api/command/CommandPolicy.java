@@ -542,6 +542,29 @@ public record CommandPolicy(
   }
 
   /**
+   * What refuses a location a load found on its way, such as the archive a manifest names: the
+   * static check only saw the URL the caller typed, so the download layer asks here before it
+   * contacts another host. The rules are those of a typed URL: https outside this machine, and one
+   * of the allowed hosts when the instance lists some. A location that is not a URL passes.
+   *
+   * @param write true for a location data is sent to, false for one that is fetched
+   */
+  public Optional<Refusal> checkLocation(CommandOrigin origin, String location, boolean write) {
+    if (origin != CommandOrigin.REMOTE || location == null || location.isBlank()) {
+      return Optional.empty();
+    }
+    RemoteUrl url;
+    try {
+      url = RemoteUrl.parse(location);
+    } catch (IllegalArgumentException e) {
+      return Optional.empty();
+    }
+    return write
+        ? checkHost(url, network.writeHosts(), "network.writeHosts") // NON-NLS
+        : checkHost(url, network.readHosts(), "network.readHosts"); // NON-NLS
+  }
+
+  /**
    * What refuses a subscription to the events, or empty when it may be opened. Only a remote
    * subscriber is policed; {@code active} is how many remote subscribers are already connected.
    */
@@ -776,6 +799,35 @@ public record CommandPolicy(
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * The capabilities this instance refuses to a remote caller whatever the arguments, so the help
+   * can say it before the caller tries. A capability open only for some hosts or folders is not
+   * listed: the refusal then depends on the value given.
+   */
+  public Set<Capability> closedToRemote() {
+    Set<Capability> closed = java.util.EnumSet.of(Capability.UI_QUERY);
+    if (!network.read()) {
+      closed.add(Capability.NETWORK_READ);
+    }
+    if (!network.write()) {
+      closed.add(Capability.NETWORK_WRITE);
+      closed.add(Capability.SEND_DICOM);
+    }
+    if (!dicomExportAllowed) {
+      closed.add(Capability.EXPORT_DICOM);
+    }
+    if (!shutdownAllowed) {
+      closed.add(Capability.SHUTDOWN);
+    }
+    if (!pixelAttestAllowed) {
+      closed.add(Capability.PIXEL_ATTEST);
+    }
+    if (!events.enabled()) {
+      closed.add(Capability.EVENTS);
+    }
+    return closed;
   }
 
   /** Whether a namespace answers a remote caller at all. */

@@ -381,11 +381,21 @@ public final class CommandModel {
 
   /** The line the help shows under a verb that needs something from the machine. */
   static String needsLine(CommandSpec spec) {
+    return needsLine(spec, Set.of());
+  }
+
+  /**
+   * The same line for a caller of this instance: a capability the instance refuses is followed by
+   * {@code (closed)}, so a caller that reads the help does not try the verb.
+   */
+  static String needsLine(CommandSpec spec, Set<Capability> closed) {
     List<Capability> needs = capabilities(spec);
     return needs.isEmpty()
         ? ""
         : "Needs: " // NON-NLS
-            + needs.stream().map(Capability::label).collect(Collectors.joining(", "));
+            + needs.stream()
+                .map(c -> closed.contains(c) ? c.label() + " (closed)" : c.label()) // NON-NLS
+                .collect(Collectors.joining(", "));
   }
 
   /**
@@ -566,13 +576,18 @@ public final class CommandModel {
    * Usage of one verb, its synopsis naming it {@code namespace:verb}; empty for an unknown verb.
    */
   public static Optional<String> usage(Object model, String verb) {
+    return usage(model, verb, Set.of());
+  }
+
+  /** The usage of one verb, marking the capabilities closed to the caller who asks. */
+  public static Optional<String> usage(Object model, String verb, Set<Capability> closed) {
     CommandLine sub = newCommandLine(model).getSubcommands().get(verb);
     if (sub == null) {
       return Optional.empty();
     }
     CommandSpec spec = sub.getCommandSpec();
     String usage = sub.getUsageMessage();
-    String needs = needsLine(spec);
+    String needs = needsLine(spec, closed);
     if (!needs.isEmpty()) {
       usage = usage + needs + System.lineSeparator();
     }
@@ -597,8 +612,16 @@ public final class CommandModel {
 
   /** Writes the JSON descriptor of one verb; false when the namespace has no such verb. */
   public static boolean json(JsonWriter out, Object model, String verb) {
+    return json(out, model, verb, Set.of());
+  }
+
+  /**
+   * The descriptor of one verb for a caller of this instance: {@code closed} lists the capabilities
+   * among its needs that the instance refuses.
+   */
+  public static boolean json(JsonWriter out, Object model, String verb, Set<Capability> closed) {
     Optional<CommandSpec> spec = verbSpec(newCommandLine(model), verb);
-    spec.ifPresent(s -> jsonVerb(out, s.name(), s));
+    spec.ifPresent(s -> jsonVerb(out, s.name(), s, closed));
     return spec.isPresent();
   }
 
@@ -836,6 +859,11 @@ public final class CommandModel {
   }
 
   private static void jsonVerb(JsonWriter out, String name, CommandSpec spec) {
+    jsonVerb(out, name, spec, Set.of());
+  }
+
+  private static void jsonVerb(
+      JsonWriter out, String name, CommandSpec spec, Set<Capability> closed) {
     spec.usageMessage().width(MARKDOWN_WIDTH);
     out.beginObject().name("name").value(name); // NON-NLS
     out.optional("description", description(spec)); // NON-NLS
@@ -845,6 +873,12 @@ public final class CommandModel {
     }
     out.name("usage").value(synopsis(spec.qualifiedName(":"), spec)); // NON-NLS
     jsonNeeds(out, capabilities(spec));
+    List<Capability> refused = capabilities(spec).stream().filter(closed::contains).toList();
+    if (!refused.isEmpty()) {
+      out.name("closed").beginArray(); // NON-NLS
+      refused.forEach(capability -> out.value(capability.key()));
+      out.endArray();
+    }
     List<String> produces = produces(spec);
     if (!produces.isEmpty()) {
       out.name("produces").beginArray(); // NON-NLS

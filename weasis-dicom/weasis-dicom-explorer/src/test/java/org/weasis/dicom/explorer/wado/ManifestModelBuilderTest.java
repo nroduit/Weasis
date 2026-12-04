@@ -9,13 +9,20 @@
  */
 package org.weasis.dicom.explorer.wado;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.command.CommandOrigin;
+import org.weasis.core.api.command.CommandPolicy;
 import org.weasis.core.api.media.data.AttributeSource;
+import org.weasis.dicom.mf.ArcParameters;
 
 /**
  * Tests the arcQuery options read from a manifest: the series-level bulk-retrieve opt-in ({@code
@@ -77,5 +84,29 @@ class ManifestModelBuilderTest {
   void wadoRsWithoutAttributeDefaultsToNotBulk() {
     // No attribute and (by default) no system property set.
     assertFalse(ManifestModelBuilder.isBulkSeriesRetrieve(source(null), true));
+  }
+
+  @Test
+  void anArchiveThePolicyRefusesStopsTheManifestBeforeAnythingIsBuilt() {
+    CommandPolicy policy =
+        CommandPolicy.defaults()
+            .withNetwork(
+                new CommandPolicy.NetworkRules(true, Set.of("pacs.example.org"), false, Set.of()));
+    AttributeSource other =
+        Map.of(ArcParameters.BASE_URL, "https://elsewhere.example.com/wado")::get;
+
+    ReaderParams remote = new ReaderParams(null, new HashMap<>());
+    remote.gate = location -> policy.checkLocation(CommandOrigin.REMOTE, location, false);
+    ReaderParams person = new ReaderParams(null, new HashMap<>());
+
+    ManifestRefusedException refused =
+        assertThrows(
+            ManifestRefusedException.class,
+            () -> ManifestModelBuilder.buildArcQueryParameters(other, remote));
+    assertEquals("network.readHosts", refused.refusal().key());
+    assertDoesNotThrow(
+        () -> ManifestModelBuilder.requireAllowed("https://pacs.example.org/wado", remote));
+    assertDoesNotThrow(
+        () -> ManifestModelBuilder.requireAllowed("https://elsewhere.example.com/wado", person));
   }
 }

@@ -77,7 +77,7 @@ public class CommandManager {
    * additive changes (a verb, an option, a JSON key), the major with breaking ones. A verb or an
    * option is never removed within a major; a renamed one keeps its old name as a deprecated alias.
    */
-  public static final String API_VERSION = "2.50"; // NON-NLS
+  public static final String API_VERSION = "2.51"; // NON-NLS
 
   /** Namespace of the event verbs and of the audit lines of the event stream. */
   public static final String EVENTS = "events"; // NON-NLS
@@ -447,7 +447,7 @@ public class CommandManager {
     Target target = Target.parse(argv);
     if (HELP.equals(target.namespace())) {
       // what a caller looked up before it chose a command is part of a full trace
-      return traced(origin, HELP, target, help(target));
+      return traced(origin, HELP, target, help(target, origin));
     }
     String namespace = resolve(target.namespace());
     CommandExtension extension = commands.get(namespace);
@@ -714,7 +714,7 @@ public class CommandManager {
    * The navigable help: {@code help} lists the namespaces, {@code help <namespace>} its verbs and
    * {@code help <namespace>:<verb>} (or {@code help <namespace> <verb>}) one verb in detail.
    */
-  private CommandResult help(Target target) {
+  private CommandResult help(Target target, CommandOrigin origin) {
     List<String> args = Arrays.asList(target.args());
     HelpFormat format = HelpFormat.of(args);
     Map<String, CommandExtension> scope =
@@ -746,7 +746,12 @@ public class CommandManager {
     namespace = resolved;
     return verb.isEmpty()
         ? namespaceHelp(namespace, extension, format)
-        : verbHelp(namespace, extension, verb, format);
+        : verbHelp(
+            namespace,
+            extension,
+            verb,
+            format,
+            origin == CommandOrigin.REMOTE ? policy.closedToRemote() : Set.of());
   }
 
   private CommandResult rootHelp(HelpFormat format, Map<String, CommandExtension> scope) {
@@ -981,7 +986,11 @@ public class CommandManager {
   }
 
   private static CommandResult verbHelp(
-      String namespace, CommandExtension extension, String verb, HelpFormat format) {
+      String namespace,
+      CommandExtension extension,
+      String verb,
+      HelpFormat format,
+      Set<Capability> closed) {
     Object model = extension.getCommandModel();
     if (model == null) {
       return CommandResult.ok(extension.getHelp());
@@ -990,12 +999,12 @@ public class CommandManager {
         switch (format) {
           case JSON -> {
             JsonWriter out = new JsonWriter();
-            yield CommandModel.json(out, model, verb)
+            yield CommandModel.json(out, model, verb, closed)
                 ? Optional.of(out.toString())
                 : Optional.empty();
           }
           case MARKDOWN -> CommandModel.markdown(namespace, model, verb);
-          default -> CommandModel.usage(model, verb);
+          default -> CommandModel.usage(model, verb, closed);
         };
     return text.map(CommandResult::ok)
         .orElseGet(

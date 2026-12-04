@@ -82,6 +82,7 @@ final class ManifestModelBuilder {
   static WadoParameters buildArcQueryParameters(AttributeSource source, ReaderParams params) {
     String arcID = TagUtil.getTagAttribute(source, ArcParameters.ARCHIVE_ID, "");
     String wadoURL = TagUtil.getTagAttribute(source, ArcParameters.BASE_URL, null);
+    requireAllowed(wadoURL, params);
     boolean onlySopUID =
         Boolean.parseBoolean(
             TagUtil.getTagAttribute(
@@ -99,6 +100,21 @@ final class ManifestModelBuilder {
     params.bulkSeriesRetrieve = isBulkSeriesRetrieve(source, wadoRs);
     registerThumbnailService(source, wadoURL);
     return wadoParameters;
+  }
+
+  /**
+   * Stops the reading when the caller that asked for the load may not reach the archive the
+   * manifest names: the URL of the manifest was checked when the command was parsed, the archive
+   * inside it is only known here.
+   */
+  static void requireAllowed(String archiveUrl, ReaderParams params) {
+    params
+        .gate
+        .check(archiveUrl)
+        .ifPresent(
+            refusal -> {
+              throw new ManifestRefusedException(refusal);
+            });
   }
 
   /**

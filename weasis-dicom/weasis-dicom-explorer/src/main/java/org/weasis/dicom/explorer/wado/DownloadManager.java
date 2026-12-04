@@ -244,15 +244,31 @@ public class DownloadManager {
 
   public static Collection<LoadSeries> buildDicomSeries(URI uri, final DicomModel model)
       throws DownloadException {
+    return buildDicomSeries(uri, model, null);
+  }
+
+  /**
+   * Builds the series of a manifest for a caller whose policy may refuse the archive it names.
+   *
+   * @param gate what refuses a location, or null when nothing does
+   * @throws ManifestRefusedException when the manifest names a refused location
+   */
+  public static Collection<LoadSeries> buildDicomSeries(
+      URI uri, final DicomModel model, LocationGate gate) throws DownloadException {
     Map<String, LoadSeries> seriesMap = new HashMap<>();
     try {
       Path manifestFile = downloadManifest(uri);
       ReaderParams params = new ReaderParams(model, seriesMap);
+      if (gate != null) {
+        params.gate = gate;
+      }
       if (isJsonManifest(manifestFile)) {
         JsonManifestParser.parse(manifestFile, params);
       } else {
         XmlManifestParser.parse(manifestFile, params);
       }
+    } catch (ManifestRefusedException e) {
+      throw e; // the caller is a command: it gets the refusal, and no dialog is shown
     } catch (StreamIOException e) {
       throw new DownloadException(getErrorMessage(uri), e); // rethrow network issue
     } catch (Exception e) {
