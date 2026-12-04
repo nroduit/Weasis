@@ -152,7 +152,6 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
     panel.add(tagSearchDocumentPanel, BorderLayout.NORTH);
     panel.add(limitedPane, BorderLayout.CENTER);
     jTextPaneLimited.setBorder(new EmptyBorder(5, 5, 5, 5));
-    jTextPaneLimited.setContentType("text/html");
     jTextPaneLimited.setEditable(false);
     applyFormatting(jTextPaneLimited.getStyledDocument());
     DefaultCaret caret = (DefaultCaret) jTextPaneLimited.getCaret();
@@ -232,7 +231,8 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
 
   private static void applyFormatting(StyledDocument doc) {
     Color color = FlatUIUtils.getUIColor("TextArea.foreground", Color.DARK_GRAY);
-    int fontSize = 11; // Scaling is applied automatically to this value
+    // Theme fonts are already scaled and follow the font size preference
+    int fontSize = FontItem.DEFAULT.getFont().getSize();
     Style defaultStyle = doc.getStyle(StyleContext.DEFAULT_STYLE);
     Style bold = doc.addStyle("normal", defaultStyle); // NON-NLS
     StyleConstants.setFontSize(bold, fontSize);
@@ -242,7 +242,7 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
     StyleConstants.setBold(bold, true);
 
     bold = doc.addStyle("h3", bold); // NON-NLS
-    StyleConstants.setFontSize(bold, fontSize + 4);
+    StyleConstants.setFontSize(bold, FontItem.H3.getFont().getSize());
   }
 
   private void displayAllDicomInfo(MediaSeries<?> series, MediaElement media) {
