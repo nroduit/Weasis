@@ -193,7 +193,29 @@ public class StateCommands implements CommandExtension {
     }
   }
 
-  /** The archive a series was loaded from, {@link Session#LOCAL} for files. */
+  /** The DICOM node each study retrieved in this run came from, by Study Instance UID. */
+  private static final Map<String, String> RETRIEVED =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Remembers that a study was retrieved from a DICOM node, so a session or a setup that shows it
+   * names that node as its archive and can fetch the study again. The node is named by its id when
+   * it has one, else by its description, else by its AE title: never by an address.
+   */
+  public static void retrievedFrom(String studyUid, String id, String description, String aet) {
+    String node =
+        id != null && !id.isBlank()
+            ? id
+            : description != null && !description.isBlank() ? description : aet;
+    if (studyUid != null && node != null && !node.isBlank()) {
+      RETRIEVED.put(studyUid, node);
+    }
+  }
+
+  /**
+   * The archive a series names itself: the archive of its manifest, else {@link Session#LOCAL}
+   * (files, or a DICOMweb service given by its address, which a session never writes).
+   */
   static String archiveOf(MediaSeries<? extends MediaElement> series) {
     Object wado = series.getTagValue(TagW.WadoParameters);
     if (wado instanceof WadoParameters parameters) {
@@ -203,6 +225,16 @@ public class StateCommands implements CommandExtension {
       }
     }
     return Session.LOCAL;
+  }
+
+  /**
+   * The archive a series was loaded from: the one it names, else the DICOM node its study was
+   * retrieved from in this run.
+   */
+  static String archiveOf(MediaSeries<? extends MediaElement> series, String studyUid) {
+    String archive = archiveOf(series);
+    String node = studyUid == null ? null : RETRIEVED.get(studyUid);
+    return Session.LOCAL.equals(archive) && node != null ? node : archive;
   }
 
   /** The sources of a snapshot: the studies of its series, grouped by archive. */
@@ -217,7 +249,7 @@ public class StateCommands implements CommandExtension {
       String uid =
           study == null ? null : TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
       if (uid != null) {
-        byArchive.computeIfAbsent(archiveOf(series), k -> new LinkedHashSet<>()).add(uid);
+        byArchive.computeIfAbsent(archiveOf(series, uid), k -> new LinkedHashSet<>()).add(uid);
       }
     }
     List<Session.Source> sources = new ArrayList<>();

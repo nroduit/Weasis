@@ -194,6 +194,8 @@ public final class UICore {
                 "weasis.config.dir", AppProperties.WEASIS_PATH.toString())), // NON-NLS
         AppProperties.WEASIS_PATH.resolve("data")); // NON-NLS
     startRemoteSettings(prefDir);
+    // before the registries below: each reads its site document from the resources package
+    ResourceUtil.setResourcePath(systemPreferences.getProperty("weasis.resources.path"));
     HangingProtocolDocuments.configure();
     UiProfiles.configure();
     org.weasis.core.ui.docking.ws.setup.Setups.configure();
@@ -218,9 +220,6 @@ public final class UICore {
     }
     String code = systemPreferences.getProperty(UICore.P_FORMAT_CODE);
     Locale.setDefault(Category.FORMAT, LocalUtil.textToLocale(code));
-
-    String path = systemPreferences.getProperty("weasis.resources.path");
-    ResourceUtil.setResourcePath(path);
 
     SettingsFileStore.machine().load(AppProperties.CORE_PLUGIN_ID, "", localPersistence);
     Settings.install(

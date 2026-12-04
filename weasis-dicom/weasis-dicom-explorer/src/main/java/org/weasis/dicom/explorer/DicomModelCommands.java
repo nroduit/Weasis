@@ -1114,6 +1114,8 @@ final class DicomModelCommands {
                     + " failed: "
                     + (complete ? "no object came" : message)));
       }
+      org.weasis.dicom.explorer.hp.StateCommands.retrievedFrom(
+          study.value(), target.getId(), target.getDescription(), target.getAeTitle());
       String report =
           loadReport(
               parent.model,

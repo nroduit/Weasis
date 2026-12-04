@@ -216,6 +216,9 @@ public class RetrieveTask extends ExplorerTask<ExplorerTask<Boolean, String>, St
       if (cancelRequested.get()) {
         break;
       }
+      // a session or a setup that shows this study can fetch it again from the same node
+      org.weasis.dicom.explorer.hp.StateCommands.retrievedFrom(
+          studyUid, calledNode.getId(), calledNode.getDescription(), calledNode.getAeTitle());
       List<LoadSeries> tasks = buildStudyTasks(context, queryModel, studyUid, wadoParameters);
       if (!tasks.isEmpty()) {
         if (!queued) {
