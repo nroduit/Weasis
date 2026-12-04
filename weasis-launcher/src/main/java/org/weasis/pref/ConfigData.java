@@ -1111,7 +1111,9 @@ public class ConfigData {
               "Cannot load configuration from {}, falling back to the local installation {}",
               propURI,
               localURI);
-          // Force the codebase to local so bundle locations resolve to the bundled jars.
+          // Force the codebase to local so bundle locations resolve to the bundled jars, and
+          // ignore a remote extended configuration: unsigned, it would change the installed one
+          localOnly = true;
           applyLocalCodebase(true);
           configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
           configOutput.append(localURI);
@@ -1134,7 +1136,11 @@ public class ConfigData {
       configOutput.append("\n  Application extension configuration file = "); // NON-NLS
       configOutput.append(propURI);
       // Extended properties, add or override existing properties
+      Map<String, Preference> vouched = signedRemoteKeys(preferences);
       preferences.readJson(propURI);
+      if (vouched != null) {
+        keepSignedKeys(preferences, vouched, propURI);
+      }
       loadedConfigFiles.add(propURI);
     }
     if (Type.NATIVE.name().equals(System.getProperty("weasis.launch.type"))) {
@@ -1148,6 +1154,53 @@ public class ConfigData {
     // Build a hash the properties just after reading. It will allow comparing with a new app
     // instance.
     properties.put(P_WEASIS_CONFIG_HASH, String.valueOf(preferences.hashCode()));
+  }
+
+  /**
+   * The protected keys of a signed remote configuration, before an extended configuration is
+   * merged; null when the configuration is not signed (nothing is vouched for, the extended file
+   * may change anything, as before).
+   */
+  private Map<String, Preference> signedRemoteKeys(AppPreferences preferences) {
+    if (!signedRemote) {
+      return null;
+    }
+    Map<String, Preference> keys = new HashMap<>();
+    preferences.forEach(
+        (k, v) -> {
+          if (Integrity.isProtectedKey(k)) {
+            keys.put(k, v);
+          }
+        });
+    return keys;
+  }
+
+  /**
+   * Undoes what an unsigned extended configuration did to the keys the signature vouches for: a
+   * protected key it added is removed, one it changed gets its signed value back.
+   */
+  private static void keepSignedKeys(
+      AppPreferences preferences, Map<String, Preference> vouched, URI extended) {
+    List<String> ignored = new ArrayList<>();
+    for (String key : List.copyOf(preferences.keySet())) {
+      if (!Integrity.isProtectedKey(key)) {
+        continue;
+      }
+      Preference signed = vouched.get(key);
+      if (signed == null) {
+        preferences.remove(key);
+        ignored.add(key);
+      } else if (!Objects.equals(signed, preferences.get(key))) {
+        preferences.put(key, signed);
+        ignored.add(key);
+      }
+    }
+    if (!ignored.isEmpty()) {
+      LOGGER.warn(
+          "The extended configuration {} may not change {}: the signed configuration keeps them",
+          extended,
+          ignored);
+    }
   }
 
   /** True when the bootstrap forces the installed configuration for a remote launch. */
@@ -1181,6 +1234,9 @@ public class ConfigData {
    * does not reach the required level is refused, which makes the launcher fall back to the
    * installed one.
    */
+  /** Whether the configuration read is a remote one whose signature verified. */
+  private boolean signedRemote;
+
   private boolean checkIntegrity(URI propURI, boolean remote) {
     if (remote) {
       // The signature of a remote configuration is not mandatory for a preview installation
@@ -1190,6 +1246,7 @@ public class ConfigData {
     try {
       Integrity.load(propURI, remote);
       Integrity.Report report = Integrity.report();
+      signedRemote = remote && report.level() == Integrity.Level.SIGNED;
       configOutput.append("\n  Configuration integrity = "); // NON-NLS
       configOutput.append(report.level().key());
       if (report.keyId() != null) {

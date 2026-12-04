@@ -155,3 +155,11 @@ its own key, dropped as `<application folder>/launcher/integrity-keys/<id>.pub`,
 installed launcher; a launcher set served by Viewer Hub runs from a cache folder and reads the
 keys there too. The configuration files are filtered by the build into `target/tmp/config` before
 the digest, so the signature covers the bytes the package ships.
+
+A signed remote configuration is refused when it may be a replay: its signature expired
+(`integrity.expires`, written by Viewer Hub, which signs what it serves) or its package
+(`weasis.version`) is older than `floor` in `release-keys.json` of the installed launcher, the
+oldest version without a known security issue, raised by the release that fixes one. Stage 1 checks
+the same before it runs the launcher set of a remote configuration, so that a genuine old launcher
+set cannot be replayed to skip the checks; the extended configuration, unsigned, may not change the
+keys a signed configuration vouches for (plugins, launcher, JVM and network properties).

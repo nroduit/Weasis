@@ -23,6 +23,7 @@ import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -137,10 +138,20 @@ public final class Integrity {
     Optional<byte[]> signature = readSignature(baseJson);
     if (signature.isPresent()) {
       Optional<Key> signer = verify(bytes, signature.get(), keys());
-      if (signer.isPresent()) {
+      Optional<String> stale =
+          signer.isPresent() && remote
+              ? Freshness.refusal(bytes, floor(), clock.instant())
+              : Optional.empty();
+      if (signer.isPresent() && stale.isEmpty()) {
         level = Level.SIGNED;
         keyId = signer.get().id();
         LOGGER.info("Configuration {} signed by {}", baseJson, keyId);
+      } else if (stale.isPresent()) {
+        // A valid signature of a configuration that may be replayed: it counts for nothing
+        FAILURES.add(stale.get());
+        LOGGER.error("The signed configuration {} is refused: {}", baseJson, stale.get());
+        refuseIfRemote(remote, stale.get());
+        level = EXPECTED.isEmpty() ? Level.NONE : Level.DIGEST;
       } else {
         FAILURES.add("base.json.sig does not verify with any known key");
         LOGGER.error("The signature of {} does not verify with any known key", baseJson);
@@ -429,6 +440,70 @@ public final class Integrity {
     List<Key> keys = new ArrayList<>(releaseKeys());
     keys.addAll(siteKeys(keysDir()));
     return keys;
+  }
+
+  /**
+   * The keys a signed configuration vouches for, which an unsigned source (the extended
+   * configuration) may not add or change: what decides the code, the JVM and the trust of the
+   * client. Viewer Hub signs a configuration only when it leaves them as the package signed them.
+   */
+  static final List<String> PROTECTED_PREFIXES =
+      List.of(
+          "weasis.plugins.", // NON-NLS
+          "weasis.plugin.", // NON-NLS
+          "weasis.commands.", // NON-NLS
+          "weasis.integrity", // NON-NLS
+          "weasis.config.", // NON-NLS
+          "weasis.bootstrap.", // NON-NLS
+          "weasis.launcher.", // NON-NLS
+          "weasis.codebase", // NON-NLS
+          "weasis.i18n", // NON-NLS
+          "weasis.resources.", // NON-NLS
+          "weasis.requires.", // NON-NLS
+          "weasis.version", // NON-NLS
+          "flatlaf.", // NON-NLS
+          "jogamp.", // NON-NLS
+          "jnlp.", // NON-NLS
+          "jogl.", // NON-NLS
+          "nativewindow.", // NON-NLS
+          "newt.", // NON-NLS
+          "java.", // NON-NLS
+          "javax.", // NON-NLS
+          "jdk.", // NON-NLS
+          "sun.", // NON-NLS
+          "com.sun.", // NON-NLS
+          "http.", // NON-NLS
+          "https.", // NON-NLS
+          "ftp.", // NON-NLS
+          "socksproxy", // NON-NLS
+          "jna.", // NON-NLS
+          "felix.", // NON-NLS
+          "org.osgi."); // NON-NLS
+
+  /** Whether a key is one a signed configuration vouches for. */
+  public static boolean isProtectedKey(String key) {
+    String k = key == null ? "" : key.strip().toLowerCase(Locale.ROOT);
+    return PROTECTED_PREFIXES.stream().anyMatch(k::startsWith);
+  }
+
+  /** The clock of the expiry check, replaced by the tests. */
+  static volatile Clock clock = Clock.systemUTC();
+
+  /**
+   * The oldest package version a signed remote configuration may name: {@code floor} of {@code
+   * release-keys.json}, raised by a release that fixes a security issue; empty for none.
+   */
+  public static String floor() {
+    try (InputStream in = Integrity.class.getResourceAsStream(RELEASE_KEYS)) {
+      if (in != null
+          && Json.parse(new InputStreamReader(in, StandardCharsets.UTF_8)) instanceof Map<?, ?> root
+          && root.get("floor") instanceof String floor) { // NON-NLS
+        return floor.strip();
+      }
+    } catch (Exception e) {
+      LOGGER.warn("Cannot read the floor of the release keys", e);
+    }
+    return "";
   }
 
   /** The keys shipped in the launcher: {@code release-keys.json}, current and next. */

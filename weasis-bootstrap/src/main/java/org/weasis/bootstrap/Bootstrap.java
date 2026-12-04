@@ -220,7 +220,7 @@ public final class Bootstrap {
     Http http = new Http(headers());
     ConfigSource source = ConfigSource.resolve(argv, appDir, http);
     PackageConfig embedded = embeddedConfig(source);
-    Fetched remote = fetchRemote(source, http);
+    Fetched remote = fetchRemote(source, http, embedded.version());
 
     Optional<LauncherSets.LauncherSet> embeddedSet = LauncherSets.embedded(appDir);
     Choice choice = chooseSet(remote, embedded, embeddedSet.orElse(null), http);
@@ -364,6 +364,14 @@ public final class Bootstrap {
     if (refusal.isPresent()) {
       return new Choice(embeddedSet, embeddedOptions, false, false, refusal.get());
     }
+    // The launcher set decides which launcher checks the rest: not from a replayed configuration
+    Optional<String> untrusted =
+        ConfigTrust.refusal(
+            remote.json(), remote.signature(), appDir, embedded.version(), Instant.now());
+    if (untrusted.isPresent()) {
+      BootLog.note("remote configuration refused: " + untrusted.get()); // NON-NLS
+      return new Choice(embeddedSet, embeddedOptions, false, false, untrusted.get());
+    }
     Integrity.Level level = integrityLevel();
     List<Certificate> trusted = level == Integrity.Level.SIGNED ? truststore() : List.of();
     Object result = sets.resolve(remote.config(), http, level, trusted, this::progress);
@@ -425,9 +433,10 @@ public final class Bootstrap {
   }
 
   /** The fetched remote configuration: its bytes on disk, the URI, and the keys read from it. */
-  record Fetched(PackageConfig config, URI uri, Path file) {}
+  /** A remote configuration, with its exact bytes and its signature (null when none is served). */
+  record Fetched(PackageConfig config, URI uri, Path file, byte[] json, byte[] signature) {}
 
-  private Fetched fetchRemote(ConfigSource source, Http http) {
+  private Fetched fetchRemote(ConfigSource source, Http http, String installedVersion) {
     if (!source.isRemote()) {
       return null;
     }
@@ -442,20 +451,35 @@ public final class Bootstrap {
       // Stage 2 checks the signature beside the cached file, not beside the remote one
       byte[] signature = remoteHttp.fetchIfPresent(ConfigCache.signatureUri(uri));
       Path file = writeConfigCache(uri, json, signature);
-      return new Fetched(mergeExtended(config, source, http), uri, file);
+      return new Fetched(
+          mergeExtended(config, source, http, installedVersion), uri, file, json, signature);
     } catch (IOException | RuntimeException e) {
       BootLog.note("configuration unreachable: " + e.getMessage()); // NON-NLS
       return null;
     }
   }
 
-  private PackageConfig mergeExtended(PackageConfig config, ConfigSource source, Http http) {
+  private PackageConfig mergeExtended(
+      PackageConfig config, ConfigSource source, Http http, String installedVersion) {
     String extended = source.extendedConfig();
     if (extended.isEmpty() || extended.startsWith("file:conf/")) { // NON-NLS
       return config;
     }
     try {
-      return config.merge(http.fetch(new URI(extended)));
+      byte[] json = http.fetch(new URI(extended));
+      if (ConfigTrust.isPreview(installedVersion)) {
+        return config.merge(json);
+      }
+      // Unsigned, it may not change what the signed configuration decides (the launcher set)
+      return config.merge(
+          json,
+          key -> {
+            if (ConfigTrust.isProtectedKey(key)) {
+              BootLog.note("extended configuration may not set " + key); // NON-NLS
+              return false;
+            }
+            return true;
+          });
     } catch (Exception e) {
       BootLog.note("extended configuration unreachable: " + e.getMessage()); // NON-NLS
       return config;

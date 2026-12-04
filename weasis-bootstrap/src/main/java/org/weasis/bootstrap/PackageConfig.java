@@ -60,8 +60,19 @@ final class PackageConfig {
 
   /** The same configuration with the entries of {@code extended} added or overriding. */
   PackageConfig merge(byte[] extendedJson) {
+    return merge(extendedJson, key -> true);
+  }
+
+  /** The same, with only the entries of {@code extended} whose key {@code accepted} allows. */
+  PackageConfig merge(byte[] extendedJson, java.util.function.Predicate<String> accepted) {
     Map<String, String> merged = new LinkedHashMap<>(values);
-    merged.putAll(read(extendedJson));
+    read(extendedJson)
+        .forEach(
+            (k, v) -> {
+              if (accepted.test(k)) {
+                merged.put(k, v);
+              }
+            });
     return new PackageConfig(merged, codebaseUrl);
   }
 

@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -113,6 +114,34 @@ class IntegrityTest {
     // The explicit folder still wins
     System.setProperty(Integrity.P_KEYS_DIR, dir.resolve("elsewhere").toString());
     assertEquals(dir.resolve("elsewhere"), Integrity.keysDir());
+  }
+
+  @Test
+  void anExpiredSignedRemoteConfigurationIsRefusedAsReplayed(@TempDir Path dir) throws Exception {
+    Path base = dir.resolve("base.json");
+    Files.writeString(
+        base,
+        "{\"integrity\": {\"algorithm\": \"sha256\", \"files\": {}, \"expires\":"
+            + " \"2026-12-05T00:00:00Z\"}, \"weasisPreferences\": []}\n");
+    Path keys = dir.resolve("keys");
+    IntegrityTool.keygen(keys, "site-hub"); // NON-NLS
+    IntegrityTool.sign(base, keys.resolve("site-hub.key"));
+    System.setProperty(Integrity.P_KEYS_DIR, keys.toString());
+    try {
+      Integrity.clock =
+          java.time.Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), java.time.ZoneOffset.UTC);
+      Integrity.load(base.toUri(), true);
+      assertEquals(Integrity.Level.SIGNED, Integrity.report().level());
+
+      Integrity.clock =
+          java.time.Clock.fixed(Instant.parse("2026-12-06T12:00:00Z"), java.time.ZoneOffset.UTC);
+      assertThrows(Integrity.Refused.class, () -> Integrity.load(base.toUri(), true));
+      // The installed configuration is not concerned
+      Integrity.load(base.toUri(), false);
+      assertEquals(Integrity.Level.SIGNED, Integrity.report().level());
+    } finally {
+      Integrity.clock = java.time.Clock.systemUTC();
+    }
   }
 
   @Test
