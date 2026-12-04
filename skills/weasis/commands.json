@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.51",
+  "apiVersion": "2.52",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -7519,6 +7519,307 @@
               "description": "title of the section"
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "setup",
+      "description": "Setups: the arrangement of the interface (what is around the viewers, the windows and the grids, the display of each pane) saved as one document and opened again. Without data it names no study and other images fill it; with data it also names the series of each pane and holds the drawings.",
+      "since": "5.0",
+      "verbs": [
+        {
+          "name": "delete",
+          "description": "Deletes a named setup of the user.",
+          "since": "5.0",
+          "usage": "setup:delete [-h] [--json] --name=<setup-id>",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--name"
+              ],
+              "label": "<setup-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Setup id from 'setup:list'."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "setup",
+                "type": "string",
+                "description": "the id deleted"
+              },
+              {
+                "name": "deleted",
+                "type": "boolean",
+                "description": "always true"
+              }
+            ]
+          }
+        },
+        {
+          "name": "list",
+          "description": "The named setups of this installation, by layer (built-in, site, user); they hold no data.",
+          "since": "5.0",
+          "usage": "setup:list [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "setups",
+                "type": "array",
+                "description": "the setups: id, layer, locked flag, parts, label"
+              }
+            ]
+          }
+        },
+        {
+          "name": "open",
+          "description": "Opens a setup from a file (--file) or by its name (--name): the parts it holds are applied, the others leave the interface as it is. A place of the layout whose series is loaded shows it again; the other places are filled in order with the series the viewers showed, then with the other series of the selected study, and take the display saved for the place (a window saved on another modality is not applied). A study of a setup with data that is not loaded is retrieved first when its archive is a DICOM node of this installation. The display before is kept: 'state:rollback' or Window > Restore the display brings it back. A link may only open a setup without data.",
+          "since": "5.0",
+          "usage": "setup:open [-h] [--json] [--file=<input-path>] [--name=<setup-id>] [--parts=<part>[,<part>...]]...",
+          "needs": [
+            "file-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--file"
+              ],
+              "label": "<input-path>",
+              "type": "input-path",
+              "arity": "1",
+              "required": false,
+              "description": "Setup file to open.",
+              "needs": [
+                "file-read"
+              ]
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--name"
+              ],
+              "label": "<setup-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Setup id from 'setup:list'."
+            },
+            {
+              "names": [
+                "--parts"
+              ],
+              "label": "<part>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Apply these parts only: around, layout, views, data, graphics."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "label",
+                "type": "string",
+                "description": "the label of the setup"
+              },
+              {
+                "name": "parts",
+                "type": "array",
+                "description": "the parts applied"
+              },
+              {
+                "name": "data",
+                "type": "boolean",
+                "description": "whether its data part was applied"
+              },
+              {
+                "name": "filled",
+                "type": "array",
+                "description": "the places of the layout filled by a series that was open: viewer and pane numbers, viewer type, series"
+              },
+              {
+                "name": "empty",
+                "type": "array",
+                "description": "the places left without a series"
+              },
+              {
+                "name": "skipped",
+                "type": "array",
+                "description": "what was not applied, in words"
+              },
+              {
+                "name": "missing",
+                "type": "array",
+                "description": "study UIDs of the setup that are not loaded"
+              },
+              {
+                "name": "retrieved",
+                "type": "array",
+                "description": "study UIDs retrieved from their archive"
+              },
+              {
+                "name": "views",
+                "type": "array",
+                "description": "ids of the views shown afterwards"
+              }
+            ]
+          }
+        },
+        {
+          "name": "save",
+          "description": "Saves the arrangement of the interface as a setup, to a file (--out) or under a name of the user (--name). By default it holds three parts and names no study: 'around' (the tools of each slot, the toolbars, the menu entries, the mouse bindings, the measurement profile), 'layout' (the windows, the viewers and their grid) and 'views' (the display of each pane). --with-data adds 'data' (the series and the image of each pane, the studies and their archives) and 'graphics' (the drawings of the shown images): such a file is patient data, it is not kept under a name and its owner deletes it.",
+          "since": "5.0",
+          "usage": "setup:save [-h] [--force] [--json] [--widths] [--with-data] [--label=<text>] [--name=<setup-id>] [--out=<output-path>] [--parts=<part>[,<part>...]]...",
+          "needs": [
+            "file-write"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--force"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Replace the file when it exists and was not written by this session."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--label"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "A label for the lists and for the entry that restores the display."
+            },
+            {
+              "names": [
+                "--name"
+              ],
+              "label": "<setup-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep the setup under this id in the settings of the user; never with data."
+            },
+            {
+              "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": false,
+              "description": "Write the setup to this file (.weasis-setup.json by convention).",
+              "needs": [
+                "file-write"
+              ]
+            },
+            {
+              "names": [
+                "--parts"
+              ],
+              "label": "<part>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "The parts to save: around, layout, views, and with --with-data data, graphics (default: all the parts allowed)."
+            },
+            {
+              "names": [
+                "--widths"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Keeps the widths and the ratios of the two sides, which a setup leaves to each user otherwise."
+            },
+            {
+              "names": [
+                "--with-data"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Adds the series of each pane, the studies and the drawings."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "file",
+                "type": "string",
+                "description": "the file written, with --out"
+              },
+              {
+                "name": "setup",
+                "type": "string",
+                "description": "the id kept, with --name"
+              },
+              {
+                "name": "parts",
+                "type": "array",
+                "description": "the parts the setup holds"
+              },
+              {
+                "name": "data",
+                "type": "boolean",
+                "description": "whether it names studies"
+              }
+            ]
+          }
         }
       ]
     },
@@ -16091,6 +16392,7 @@
         "script:check",
         "script:file",
         "script:run",
+        "setup:open",
         "view2d:hang",
         "workspace:load"
       ]
@@ -16144,6 +16446,7 @@
         "print:send",
         "redact:export",
         "script:run",
+        "setup:save",
         "state:export",
         "view2d:capture",
         "view2d:export-cine",

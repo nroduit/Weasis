@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.51, protocol 2, application development.
+Command API 2.52, protocol 2, application development.
 
 ## color
 
@@ -1905,6 +1905,94 @@ Needs: file read, file write
 |---|---|---|---|
 | `script:run.finished` | 5.0 | script: string, status: integer, failed: integer, stopped: boolean, restarts: integer, firstTry: integer, helped: integer, shown: integer, missed: integer | A guided run of a script ended. |
 | `script:section.started` | 5.0 | script: string, section: integer, title: string | A script entered a section. |
+
+
+## setup
+
+Setups: the arrangement of the interface (what is around the viewers, the windows and the grids, the display of each pane) saved as one document and opened again. Without data it names no study and other images fill it; with data it also names the series of each pane and holds the drawings.
+
+### setup:delete (since 5.0)
+
+Deletes a named setup of the user.
+
+Usage: `setup:delete [-h] [--json] --name=<setup-id>`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --name | string |  | Setup id from 'setup:list'. |
+
+| Result | Type | Description |
+|---|---|---|
+| setup | string | the id deleted |
+| deleted | boolean | always true |
+
+### setup:list (since 5.0)
+
+The named setups of this installation, by layer (built-in, site, user); they hold no data.
+
+Usage: `setup:list [-h] [--json]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| setups | array | the setups: id, layer, locked flag, parts, label |
+
+### setup:open (since 5.0)
+
+Opens a setup from a file (--file) or by its name (--name): the parts it holds are applied, the others leave the interface as it is. A place of the layout whose series is loaded shows it again; the other places are filled in order with the series the viewers showed, then with the other series of the selected study, and take the display saved for the place (a window saved on another modality is not applied). A study of a setup with data that is not loaded is retrieved first when its archive is a DICOM node of this installation. The display before is kept: 'state:rollback' or Window > Restore the display brings it back. A link may only open a setup without data.
+
+Usage: `setup:open [-h] [--json] [--file=<input-path>] [--name=<setup-id>] [--parts=<part>[,<part>...]]...`
+
+Needs: file read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --file | input-path |  | Setup file to open. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --name | string |  | Setup id from 'setup:list'. |
+| --parts | string |  | Apply these parts only: around, layout, views, data, graphics. |
+
+| Result | Type | Description |
+|---|---|---|
+| label | string | the label of the setup |
+| parts | array | the parts applied |
+| data | boolean | whether its data part was applied |
+| filled | array | the places of the layout filled by a series that was open: viewer and pane numbers, viewer type, series |
+| empty | array | the places left without a series |
+| skipped | array | what was not applied, in words |
+| missing | array | study UIDs of the setup that are not loaded |
+| retrieved | array | study UIDs retrieved from their archive |
+| views | array | ids of the views shown afterwards |
+
+### setup:save (since 5.0)
+
+Saves the arrangement of the interface as a setup, to a file (--out) or under a name of the user (--name). By default it holds three parts and names no study: 'around' (the tools of each slot, the toolbars, the menu entries, the mouse bindings, the measurement profile), 'layout' (the windows, the viewers and their grid) and 'views' (the display of each pane). --with-data adds 'data' (the series and the image of each pane, the studies and their archives) and 'graphics' (the drawings of the shown images): such a file is patient data, it is not kept under a name and its owner deletes it.
+
+Usage: `setup:save [-h] [--force] [--json] [--widths] [--with-data] [--label=<text>] [--name=<setup-id>] [--out=<output-path>] [--parts=<part>[,<part>...]]...`
+
+Needs: file write
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --force | boolean |  | Replace the file when it exists and was not written by this session. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --label | string |  | A label for the lists and for the entry that restores the display. |
+| --name | string |  | Keep the setup under this id in the settings of the user; never with data. |
+| --out | output-path |  | Write the setup to this file (.weasis-setup.json by convention). |
+| --parts | string |  | The parts to save: around, layout, views, and with --with-data data, graphics (default: all the parts allowed). |
+| --widths | boolean |  | Keeps the widths and the ratios of the two sides, which a setup leaves to each user otherwise. |
+| --with-data | boolean |  | Adds the series of each pane, the studies and the drawings. |
+
+| Result | Type | Description |
+|---|---|---|
+| file | string | the file written, with --out |
+| setup | string | the id kept, with --name |
+| parts | array | the parts the setup holds |
+| data | boolean | whether it names studies |
 
 
 ## state
@@ -3817,11 +3905,11 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, measure:paste, measure:vertex, view2d:annotate, view2d:match, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:match, view2d:measure, view2d:stats |
 | image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:match, view2d:stats |
-| input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, view2d:hang, workspace:load |
+| input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, setup:open, view2d:hang, workspace:load |
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
 | pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |

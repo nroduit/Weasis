@@ -196,6 +196,7 @@ public final class UICore {
     startRemoteSettings(prefDir);
     HangingProtocolDocuments.configure();
     UiProfiles.configure();
+    org.weasis.core.ui.docking.ws.setup.Setups.configure();
     ActionCatalog.configure();
     org.weasis.core.ui.guide.GuideService.configure();
     CommandManager.setViewerTypeSupplier(() -> ViewContexts.current().viewerTypeId());

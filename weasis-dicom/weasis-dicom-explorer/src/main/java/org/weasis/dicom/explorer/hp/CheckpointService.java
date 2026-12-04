@@ -562,6 +562,8 @@ public final class CheckpointService implements StateBoundary {
                 }
                 // the shell last: the tools a side offers are those of the selected viewer in
                 // its context, which the relevance applies after a delay unless settled here
+                // what a setup opened since holds around the viewers goes with it
+                org.weasis.core.ui.editor.UiProfiles.releasePinnedSince(checkpoint.at());
                 Relevance.settle();
                 Shell shell = Shell.current();
                 if (shell != null && checkpoint.workspace().shell() != null) {

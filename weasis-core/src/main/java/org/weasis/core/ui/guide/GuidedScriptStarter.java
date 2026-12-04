@@ -182,6 +182,14 @@ public final class GuidedScriptStarter {
     if ((ask || pace.assess()) && !agreed(parent, lesson, pace.assess())) {
       return;
     }
+    if (!GuideLessons.setupReady(lesson)) {
+      JOptionPane.showMessageDialog(
+          parent,
+          Messages.format("Guide.setup_missing", lesson.title(), GuideLessons.setup(lesson)),
+          Messages.getString("Guide.needs_title"),
+          JOptionPane.WARNING_MESSAGE);
+      return;
+    }
     URI data = GuideLessons.data(lesson);
     if (data != null) {
       runWithData(parent, lesson, data, ask, pace);

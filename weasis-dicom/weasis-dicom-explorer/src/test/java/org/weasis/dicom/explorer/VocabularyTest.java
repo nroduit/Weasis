@@ -46,5 +46,13 @@ class VocabularyTest {
         List.of(),
         CommandVocabulary.resultViolations(
             "state", new org.weasis.dicom.explorer.hp.StateCommands())); // NON-NLS
+    assertEquals(
+        List.of(),
+        CommandVocabulary.allViolations(
+            "setup", new org.weasis.dicom.explorer.hp.SetupCommands())); // NON-NLS
+    assertEquals(
+        List.of(),
+        CommandVocabulary.resultViolations(
+            "setup", new org.weasis.dicom.explorer.hp.SetupCommands())); // NON-NLS
   }
 }

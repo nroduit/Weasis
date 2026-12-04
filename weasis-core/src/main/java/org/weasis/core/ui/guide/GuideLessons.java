@@ -284,6 +284,64 @@ public final class GuideLessons {
     }
   }
 
+  /**
+   * The setup a lesson starts from, named in its opening comments by {@code @setup}: the id of a
+   * setup without data of the installed layers, or of the file {@code <id>.weasis-setup.json}
+   * beside the lesson. Empty when the lesson names none or the text is not a name. The script opens
+   * it itself ({@code setup:open --name <id>}) after its checkpoint, so that its closing rollback
+   * gives the reader's interface back.
+   */
+  public static String setup(Lesson lesson) {
+    try {
+      List<String> lines =
+          lesson.file() != null
+              ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
+              : packagedLines(lesson.name() + SUFFIX);
+      return setup(lines);
+    } catch (IOException | RuntimeException e) {
+      return "";
+    }
+  }
+
+  static String setup(List<String> lines) {
+    String name = header(lines, "setup"); // NON-NLS
+    return isName(name) ? name : "";
+  }
+
+  /**
+   * Makes the setup of a lesson ready: found in the layers, or read from the file beside the lesson
+   * and lent for the session.
+   *
+   * @return false when the lesson names a setup that is neither installed nor beside it, or that
+   *     holds data
+   */
+  public static boolean setupReady(Lesson lesson) {
+    String id = setup(lesson);
+    if (id.isEmpty()) {
+      return true;
+    }
+    if (org.weasis.core.ui.docking.ws.setup.Setups.find(id).isPresent()) {
+      return true;
+    }
+    Path beside =
+        lesson.file() == null || lesson.file().getParent() == null
+            ? null
+            : lesson
+                .file()
+                .getParent()
+                .resolve(id + org.weasis.core.ui.docking.ws.setup.Setup.EXTENSION);
+    if (beside == null || !Files.isRegularFile(beside)) {
+      return false;
+    }
+    try (java.io.Reader in = Files.newBufferedReader(beside, StandardCharsets.UTF_8);
+        jakarta.json.JsonReader reader = jakarta.json.Json.createReader(in)) {
+      org.weasis.core.ui.docking.ws.setup.Setups.lend(id, reader.readObject());
+      return true;
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
   /** True when the data of a lesson is a ZIP archive, false when it is a manifest. */
   static boolean isArchive(URI data) {
     return data.getPath().toLowerCase(Locale.ROOT).endsWith(".zip"); // NON-NLS

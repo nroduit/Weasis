@@ -105,6 +105,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.base.ui.Messages;
 import org.weasis.core.api.command.CommandManager;
+import org.weasis.core.api.command.CommandOrigin;
+import org.weasis.core.api.command.CommandResult;
 import org.weasis.core.api.command.ScreenRole;
 import org.weasis.core.api.command.StateBoundary;
 import org.weasis.core.api.explorer.DataExplorerView;
@@ -1632,7 +1634,118 @@ public class WeasisWin {
     newWindow.addActionListener(e -> control.detach(plugin, null));
     menu.add(newWindow);
     menu.addSeparator();
+    JMenuItem saveSetup = new JMenuItem(Messages.getString("WeasisWin.setup_save"));
+    saveSetup.addActionListener(_ -> saveSetup());
+    menu.add(saveSetup);
+    JMenuItem openSetup = new JMenuItem(Messages.getString("WeasisWin.setup_open"));
+    openSetup.addActionListener(_ -> openSetup());
+    menu.add(openSetup);
+    menu.addSeparator();
     menu.add(restoreDisplayItem());
+  }
+
+  private static final String SETUP_EXTENSION = ".weasis-setup.json"; // NON-NLS
+  private static final String LAST_SETUP_DIR = "last.setup.dir"; // NON-NLS
+
+  /**
+   * <i>Save the setup…</i>: the arrangement of the interface to a file, alone (the default: it
+   * names no study and other images fill it) or with the images shown and their drawings.
+   */
+  private void saveSetup() {
+    Object[] choices = {
+      Messages.getString("WeasisWin.setup_arrangement"),
+      Messages.getString("WeasisWin.setup_with_images"),
+      Messages.getString("WeasisWin.setup_cancel")
+    };
+    int choice =
+        JOptionPane.showOptionDialog(
+            frame,
+            Messages.getString("WeasisWin.setup_save_what"),
+            Messages.getString("WeasisWin.setup_save"),
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            choices,
+            choices[0]);
+    if (choice != 0 && choice != 1) {
+      return;
+    }
+    WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
+    SystemFileChooser chooser = new SystemFileChooser(persistence.getProperty(LAST_SETUP_DIR, ""));
+    chooser.setFileFilter(
+        new SystemFileChooser.FileNameExtensionFilter(
+            Messages.getString("WeasisWin.setup_files"), "json")); // NON-NLS
+    chooser.setSelectedFile(new File("setup" + SETUP_EXTENSION)); // NON-NLS
+    if (chooser.showSaveDialog(getFrame()) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
+      return;
+    }
+    File file = chooser.getSelectedFile();
+    if (!file.getName().endsWith(SETUP_EXTENSION)) {
+      String name = file.getName();
+      String base = name.endsWith(".json") ? name.substring(0, name.length() - 5) : name;
+      file = new File(file.getParentFile(), base + SETUP_EXTENSION);
+    }
+    if (file.getParentFile() != null) {
+      persistence.setProperty(LAST_SETUP_DIR, file.getParentFile().getPath());
+    }
+    String label = file.getName().substring(0, file.getName().length() - SETUP_EXTENSION.length());
+    List<String> command =
+        new ArrayList<>(
+            List.of("setup:save", "--out", file.getPath(), "--force", "--label", label));
+    if (choice == 1) {
+      command.add("--with-data"); // NON-NLS
+    }
+    runSetup(command, choice == 1 ? Messages.getString("WeasisWin.setup_saved_data") : null);
+  }
+
+  /** <i>Open a setup…</i>: applies a setup file; the display before is one restore away. */
+  private void openSetup() {
+    WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
+    SystemFileChooser chooser = new SystemFileChooser(persistence.getProperty(LAST_SETUP_DIR, ""));
+    chooser.setFileFilter(
+        new SystemFileChooser.FileNameExtensionFilter(
+            Messages.getString("WeasisWin.setup_files"), "json")); // NON-NLS
+    if (chooser.showOpenDialog(getFrame()) != SystemFileChooser.APPROVE_OPTION
+        || chooser.getSelectedFile() == null) {
+      return;
+    }
+    File file = chooser.getSelectedFile();
+    if (file.getParentFile() != null) {
+      persistence.setProperty(LAST_SETUP_DIR, file.getParentFile().getPath());
+    }
+    runSetup(List.of("setup:open", "--file", file.getPath()), null); // NON-NLS
+  }
+
+  /** Runs a setup verb off the event thread and reports a failure, or a note, in a dialog. */
+  private void runSetup(List<String> command, String note) {
+    CommandManager manager = CommandManager.current();
+    if (manager == null) {
+      return;
+    }
+    CompletableFuture.supplyAsync(() -> manager.run(command, CommandOrigin.LAUNCH_ARGS))
+        .whenComplete(
+            (result, error) ->
+                GuiExecutor.execute(
+                    () -> {
+                      String problem =
+                          error != null
+                              ? String.valueOf(error.getMessage())
+                              : result.status() != CommandResult.OK ? result.error() : null;
+                      if (problem != null) {
+                        JOptionPane.showMessageDialog(
+                            frame,
+                            Messages.format("WeasisWin.setup_failed", problem),
+                            Messages.getString("WeasisWin.setup_title"),
+                            JOptionPane.WARNING_MESSAGE);
+                      } else if (note != null) {
+                        JOptionPane.showMessageDialog(
+                            frame,
+                            note,
+                            Messages.getString("WeasisWin.setup_title"),
+                            JOptionPane.INFORMATION_MESSAGE);
+                      }
+                    }));
   }
 
   /**

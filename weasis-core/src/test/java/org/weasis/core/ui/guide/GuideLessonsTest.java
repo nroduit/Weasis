@@ -181,4 +181,32 @@ class GuideLessonsTest {
         List.of("display", "measure", "audit", "ward-round"), GuidedScriptStarter.topics(lessons));
     assertEquals("Ward round", GuidedScriptStarter.topicName("ward-round"));
   }
+
+  @Test
+  void aLessonNamesTheSetupItStartsFromAndBringsItBesideItself(
+      @org.junit.jupiter.api.io.TempDir Path folder) throws IOException {
+    assertEquals("two-panes", GuideLessons.setup(List.of("# Title", "# @setup two-panes")));
+    assertEquals("", GuideLessons.setup(List.of("# Title", "# @setup ../etc/passwd")));
+    assertEquals("", GuideLessons.setup(List.of("# Title", "view2d:grid --panes 1")));
+
+    Path script = folder.resolve("tour.weasis");
+    Files.write(script, List.of("# Tour", "# @setup tour-layout", "view2d:grid --panes 1"));
+    Lesson lesson = new Lesson("tour", "Tour", Source.USER, script);
+    assertFalse(GuideLessons.setupReady(lesson), "neither installed nor beside the lesson");
+
+    Path beside = folder.resolve("tour-layout.weasis-setup.json");
+    Files.writeString(
+        beside, "{\"kind\":\"weasis-setup\",\"version\":1,\"withData\":true,\"data\":{}}");
+    assertFalse(GuideLessons.setupReady(lesson), "a setup with data is not taken from a lesson");
+
+    Files.writeString(
+        beside,
+        "{\"kind\":\"weasis-setup\",\"version\":1,\"withData\":false,"
+            + "\"around\":{\"toolbars\":[\"viewer\"]}}");
+    assertTrue(GuideLessons.setupReady(lesson));
+    assertTrue(org.weasis.core.ui.docking.ws.setup.Setups.find("tour-layout").isPresent());
+
+    Lesson plain = new Lesson("open-images", "Open", Source.PACKAGED, null);
+    assertTrue(GuideLessons.setupReady(plain), "a lesson that names no setup starts as before");
+  }
 }

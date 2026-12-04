@@ -63,6 +63,8 @@ public final class UiProfiles {
       MeasurementProfileRegistry::getInstance;
 
   private static UiProfile active;
+  private static volatile UiProfile pinned;
+  private static volatile java.time.Instant pinnedAt;
 
   /** The bindings each event manager had before a profile changed them, by button key. */
   private static final Map<ImageViewerEventManager<?>, Map<String, String>> USER_MOUSE =
@@ -140,6 +142,12 @@ public final class UiProfiles {
    * @return the profile in force afterwards, null when none
    */
   public static UiProfile apply(ViewContext context) {
+    UiProfile held = pinned;
+    if (held != null) {
+      // a setup holds its profile until it is released, whatever the selection asks for
+      activate(held, context == null ? null : context.viewer());
+      return held;
+    }
     String id = Relevance.contextual() ? ContextFacts.text(context, ContextFacts.UI_PROFILE) : null;
     UiProfile profile = find(id).orElse(null);
     if (profile == null) {
@@ -180,8 +188,36 @@ public final class UiProfiles {
     }
   }
 
+  /**
+   * Lays a profile over the workspace and keeps it there: the selection of another view does not
+   * replace it by the profile of its context, as it does for a profile that was only activated.
+   * {@link #release()} ends it. This is how a setup holds what it arranged around the viewers.
+   */
+  public static void pin(UiProfile profile, SeriesViewer<?> viewer) {
+    pinned = Objects.requireNonNull(profile);
+    pinnedAt = java.time.Instant.now();
+    activate(profile, viewer);
+  }
+
+  /** The profile a setup holds, empty when none. */
+  public static Optional<UiProfile> pinned() {
+    return Optional.ofNullable(pinned);
+  }
+
+  /** Releases the profile a setup holds when it was laid after that instant; true when it was. */
+  public static boolean releasePinnedSince(java.time.Instant instant) {
+    java.time.Instant at = pinnedAt;
+    if (pinned == null || at == null || at.isBefore(instant)) {
+      return false;
+    }
+    release();
+    return true;
+  }
+
   /** Puts the user's own bindings and measurement profile back; nothing when none is active. */
   public static void release() {
+    pinned = null;
+    pinnedAt = null;
     synchronized (UiProfiles.class) {
       if (active == null) {
         return;
