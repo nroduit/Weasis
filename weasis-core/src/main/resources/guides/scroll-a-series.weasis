@@ -1,0 +1,24 @@
+# Scroll a series: move through its images with the mouse wheel
+# Needs a series of several images open in the selected view. The image shown is put back at the end.
+# @needs image
+# @topic display
+$cp = state:checkpoint --label "before the lesson on scrolling"
+# fails with its own message when no image is shown: there is nothing to scroll
+$before = view2d:scroll
+
+@section "The series"
+guide:show --pane 1 --text "A series is a stack of images, and the view shows one of them. This one has ${before.target.imageCount} images."
+
+@section "Your turn"
+guide:show --pane 1 --text "Put the pointer over the image and turn the wheel of the mouse."
+@wait view2d:image.changed --timeout 180
+@hint "The image did not change: turn the wheel with the pointer over the image. A series of one image cannot be scrolled."
+$now = view2d:scroll
+guide:show --text "You are on image ${now.target.image} of ${now.target.imageCount}."
+
+@section "Back to the start"
+view2d:scroll --image ${before.target.image}
+guide:show --pane 1 --text "A command went back to image ${before.target.image}, where you started."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

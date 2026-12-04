@@ -59,14 +59,31 @@ final class GuideMenus {
       }
     }
     manager.setSelectedPath(path.toArray(MenuElement[]::new));
+    opening++;
     return menu.getPopupMenu();
+  }
+
+  /** Counts the menus opened for a caption; read and written on the event dispatch thread. */
+  private static long opening;
+
+  /**
+   * What closes the menu a caption opened, when the caption goes away. It does nothing once a later
+   * caption has opened a menu, the same one or another: that menu belongs to the later caption.
+   */
+  static Runnable closer(JComponent opened) {
+    long mine = opening;
+    return () -> {
+      if (mine == opening) {
+        close(opened);
+      }
+    };
   }
 
   private static JMenuItem entry(JMenu menu, String token) {
     for (Component component : menu.getMenuComponents()) {
       if (component instanceof JMenuItem item
           && item.getText() != null
-          && ActionEntry.slug(item.getText()).equals(token)) {
+          && ActionEntry.slug(item).equals(token)) {
         return item;
       }
     }
@@ -75,15 +92,19 @@ final class GuideMenus {
 
   /**
    * Closes the menu {@link #open} left open, unless the person or a later caption opened another
-   * one since: that one is theirs.
+   * one since, or went further into this one: that one is theirs. A later caption on another entry
+   * of the same menu has the first menu in its path, which must stay open under it.
    */
   static void close(JComponent opened) {
     MenuSelectionManager manager = MenuSelectionManager.defaultManager();
+    MenuElement deepest = null;
     for (MenuElement element : manager.getSelectedPath()) {
-      if (element == opened) {
-        manager.clearSelectedPath();
-        return;
+      if (element instanceof javax.swing.JPopupMenu) {
+        deepest = element;
       }
+    }
+    if (deepest == opened) {
+      manager.clearSelectedPath();
     }
   }
 }

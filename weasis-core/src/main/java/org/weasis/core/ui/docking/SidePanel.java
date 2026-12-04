@@ -182,6 +182,37 @@ public class SidePanel extends JPanel {
   private final Consumer<Integer> iconSizeListener =
       size -> GuiExecutor.execute(this::refreshIcons);
 
+  /** The buttons of the stripe as actions, so a caption or the palette can point at them. */
+  private final java.util.function.Supplier<List<org.weasis.core.ui.editor.ActionEntry>>
+      stripeActions = this::stripeActionEntries;
+
+  /**
+   * One action per button the stripe shows, with the id {@code stripe/<tool or action id>}: the
+   * tools of the side and the actions of the family shown (an import from a disc).
+   */
+  List<org.weasis.core.ui.editor.ActionEntry> stripeActionEntries() {
+    List<org.weasis.core.ui.editor.ActionEntry> entries = new ArrayList<>();
+    Map<String, AbstractButton> all = new LinkedHashMap<>(buttons);
+    all.putAll(actionButtons);
+    all.forEach(
+        (id, button) -> {
+          String label = button.getToolTipText();
+          if (label != null && !label.isBlank() && button.getParent() != null) {
+            entries.add(
+                new org.weasis.core.ui.editor.ActionEntry(
+                    "stripe/" + id, // NON-NLS
+                    label,
+                    Messages.getString("Docking.stripe"),
+                    "",
+                    "",
+                    button.isShowing() && button.isEnabled(),
+                    button::doClick,
+                    button));
+          }
+        });
+    return entries;
+  }
+
   /** Follows the icon size setting while it is in a window, so a discarded side is not retained. */
   private final JPanel stripe =
       new JPanel() {
@@ -189,12 +220,14 @@ public class SidePanel extends JPanel {
         public void addNotify() {
           super.addNotify();
           Settings.addListener(CoreSettings.SIDE_PANEL_ICON_SIZE, iconSizeListener);
+          org.weasis.core.ui.editor.ActionCatalog.addSource(stripeActions);
           refreshIcons();
         }
 
         @Override
         public void removeNotify() {
           Settings.removeListener(CoreSettings.SIDE_PANEL_ICON_SIZE, iconSizeListener);
+          org.weasis.core.ui.editor.ActionCatalog.removeSource(stripeActions);
           super.removeNotify();
         }
 

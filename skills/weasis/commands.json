@@ -2917,6 +2917,16 @@
                 "name": "lessons[].source",
                 "type": "string",
                 "description": "packaged, site or user"
+              },
+              {
+                "name": "lessons[].topic",
+                "type": "string",
+                "description": "the topic the lesson is listed under, empty when it names none"
+              },
+              {
+                "name": "lessons[].tool",
+                "type": "string",
+                "description": "the tool panel the lesson is about, empty when it names none"
               }
             ]
           }
@@ -2977,6 +2987,16 @@
                 "name": "source",
                 "type": "string",
                 "description": "packaged, site or user"
+              },
+              {
+                "name": "topic",
+                "type": "string",
+                "description": "the topic the lesson is listed under"
+              },
+              {
+                "name": "tool",
+                "type": "string",
+                "description": "the tool panel the lesson is about"
               },
               {
                 "name": "asked",

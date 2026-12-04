@@ -84,7 +84,13 @@ public class SequenceHandler extends TransferHandler {
     if (fileFlavor) {
       List<Path> files = extractFiles(support);
       if (files != null) {
-        return dropFiles(files);
+        // a script is played, whatever the files are dropped on; the other files are opened
+        List<Path> others =
+            org.weasis.core.ui.guide.GuidedScriptStarter.takeScripts(support.getComponent(), files);
+        if (others.isEmpty() && !files.isEmpty()) {
+          return true;
+        }
+        return dropFiles(others);
       }
     }
 

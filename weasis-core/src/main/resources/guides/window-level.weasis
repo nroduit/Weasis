@@ -1,0 +1,28 @@
+# Window and level: change the contrast and the brightness of an image
+# Needs an image open in the selected view. The window and the mouse are put back at the end.
+# @needs image
+# @topic display
+# @tool image
+$cp = state:checkpoint --label "before the lesson on the window"
+# fails with its own message when no image is shown: there is nothing to adjust
+$before = view2d:window-level
+
+@section "What they are"
+guide:show --pane 1 --text "The window is the range of values shown from black to white, and the level is the middle of that range. A narrow window gives more contrast."
+workspace:panel --side TOOLS --slot TOP --tool image
+guide:show --tool image --dim --text "This panel shows the window and the level of the image, with the presets made for it."
+
+@section "Your turn"
+view2d:mouse-action --action window-level --button left
+guide:show --pane 1 --text "The left button now changes the window and the level: press on the image and drag in any direction, then release."
+@wait view2d:windowLevel.changed --timeout 180
+@hint "Nothing changed yet: press the left button on the image, drag, and release."
+$after = view2d:window-level
+guide:show --text "The window is now ${after.windowLevel.window:0} and the level ${after.windowLevel.level:0}."
+
+@section "Back to the start"
+view2d:window-level --window ${before.windowLevel.window} --level ${before.windowLevel.level}
+guide:show --toolbar viewer --text "The values are back as they were. The reset button of this toolbar does the same for the whole display."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

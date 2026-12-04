@@ -25,7 +25,7 @@ A script runs inside a checkpoint: `--rollback` restores the display when a step
 
 ## Scripts shown to a person
 
-The same script can be shown to somebody: `script:run --guided --file <script>` (or *File > Guided scripts*) plays it with a guide bar in the main window, and holds it wherever the script shows a caption.
+The same script can be shown to somebody: `script:run --guided --file <script>` (or *File > Scripts*) plays it with a guide bar in the main window, and holds it wherever the script shows a caption.
 `guide:show --text "…"` writes a caption in the bar; with `--pane`, `--view`, `--tool`, `--toolbar` or `--action` the caption is a callout next to that thing, which is outlined (`--dim` darkens the rest, `--pulse` animates the outline).
 It points anywhere in the interface: `--at <x,y>` is a place of the image of a pane, ringed and followed under a zoom or a scroll, and `--action <menu id> --open` opens the menu down to its entry, which is highlighted.
 `--pointer` draws a pointer that travels to the thing from the one pointed at before, and `--at … --to …` draws the drag from one place of the image to another; the drawn pointer presses and moves nothing.
@@ -38,12 +38,20 @@ A reference ending with `:n` gives a number with n decimals, for a text people r
 A guided run answers its caller at once and continues in the viewer: its end is the event `script:run.finished`, its steps are in the `--report` file, and `guide:info` and `guide:answer next|restart|stop|close` read the bar and press its buttons from another device.
 A script answers the same whatever starts it: an answer kept under a name is asked as JSON also when the script comes from the menu or the launch arguments.
 The ids of the actions are made from the English text of their labels, so `--action` and `ui:action --id` name the same thing in every language of the interface.
-*File > Guided scripts* lists the lessons a site ships in the `guides` folder of its `config` folder, those of the user in the `guides` folder of their settings folder (a file of the user replaces the one of the site that has its name), the scripts played lately from a file, and *Choose a file…*; the first comment line of a script is its tooltip.
+A script with no section, hint or caption is not a lesson: chosen in *File > Scripts*, dropped on the window or opened with *File > Open*, it is run at once after a confirmation that names the file and counts its commands, and a dialog says how it ended.
+*File > Scripts* lists the lessons a site ships in the `guides` folder of its `config` folder, those of the user in the `guides` folder of their settings folder (a file of the user replaces the one of the site that has its name), the scripts played lately from a file, and *Choose a file…*; the first comment line of a script is its tooltip.
 
 A **lesson** is a guided script started by its name.
 Weasis ships its own in the jar of the core (`weasis-core/src/main/resources/guides`, listed in `index.txt`), so the signed list of digests of the distribution covers them like the code; *Help > Show me* lists them with those of the site.
 `guide:lessons` lists every lesson, `guide:run --lesson <name>` starts one: a lesson of the site replaces the packaged one of its name, one of the user replaces both.
 `guide:run` is the one `guide` verb a `weasis://` link may call, and from a link it starts only a packaged or a site lesson, never a file of the user or a path; the person is asked first on a card that says where the lesson comes from.
+A packaged lesson is written in English and translated like the interface.
+Every text it shows (its title, the titles of its sections, its captions, its hints) is an entry of `guides/messages.properties`, beside the scripts, generated from them: after a change of a lesson, `mvn test -pl weasis-core -Dtest=LessonTextsTest -Dweasis.lessons.update=true` writes the file again, and the build fails while it is out of date.
+The key of an entry comes from the name of the lesson and from the English text, so a caption that is reworded gets a new key and its old translation is never shown; a reference of the script (`${g.value:1}`) is `{0}`, `{1}`… in the entry.
+The file is one Transifex resource (`weasis-lessons`), packaged with the translations of the core; when a lesson is started its texts are replaced by those of the language of the interface, and a text with no translation stays in English.
+The opening comments of a lesson may also hold `# @topic <name>`, the sub-menu of *Help > Show me* it is listed under (`getting-started`, `display`, `measure`, `compare`, `export`, or a name of the site, shown as written), and `# @tool <tool-id>`, the tool panel it is about; `guide:lessons` returns both.
+A caption points at a button of the icon bar of a side with `--action stripe/<id>` (`stripe/import`, `stripe/retrieve`…, listed by `ui:actions --filter stripe/`).
+A lesson that works on the image shown says so with the line `# @needs image` in its opening comments: started with no image open, it does not run; a dialog says an image is needed and offers the lesson `open-images`, which shows where images are opened from and waits until one is shown.
 A packaged lesson takes no parameter, plays on what is open, and puts the display back in its closing lines (`@end`, then `state:rollback`); the build checks this, runs `script:check` on each lesson against a live instance, and plays the tour of the window to its end.
 What a guided run drew in the images with `view2d:annotate` is removed when the person closes the bar, unless the run was started with `--keep`; `view2d:clear-ai --id` removes chosen graphics.
 In a run that is not guided the captions draw nothing and nothing holds, so a lesson is also a check: `skills/weasis/scenarios/guided-lesson.weasis` is an example.

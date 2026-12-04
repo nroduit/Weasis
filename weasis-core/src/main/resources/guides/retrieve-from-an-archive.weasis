@@ -1,0 +1,19 @@
+# Retrieve from an archive: search a DICOM archive of your site and fetch studies
+# @topic getting-started
+# @tool retrieve
+# Plays with or without an image open. The side panel is put back at the end; what you retrieved
+# stays in the explorer.
+$cp = state:checkpoint --label "before the lesson on retrieving"
+
+@section "The Retrieve tool"
+workspace:explorer dicom-explorer
+guide:show --action stripe/retrieve --pulse --text "The Retrieve button of the DICOM explorer opens the tool that queries an archive."
+workspace:explorer dicom-explorer --companion retrieve
+guide:show --tool retrieve --text "The tool is open under the explorer. The archives it lists are those your site configured; without one, ask your administrator or add it in the preferences."
+
+@section "Search, then retrieve"
+guide:show --tool retrieve --text "Choose the archive, type a patient name or an identifier, and search: the studies found are listed."
+guide:show --tool retrieve --text "Select the studies you want and retrieve them: they arrive in the explorer, ready to open."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

@@ -1,2 +1,6 @@
-interface-tour.weasis
 measure-a-distance.weasis
+open-images.weasis
+retrieve-from-an-archive.weasis
+run-a-script.weasis
+scroll-a-series.weasis
+window-level.weasis

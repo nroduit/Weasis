@@ -712,6 +712,8 @@ Usage: `guide:lessons [-h] [--json]`
 | lessons[].name | string | what guide:run --lesson takes |
 | lessons[].title | string | the first comment line of the script |
 | lessons[].source | string | packaged, site or user |
+| lessons[].topic | string | the topic the lesson is listed under, empty when it names none |
+| lessons[].tool | string | the tool panel the lesson is about, empty when it names none |
 
 ### guide:run (since 5.0)
 
@@ -730,6 +732,8 @@ Usage: `guide:run [-h] [--json] --lesson=<lesson-name> [--pace=<pace>]`
 | name | string | the lesson |
 | title | string | the first comment line of the script |
 | source | string | packaged, site or user |
+| topic | string | the topic the lesson is listed under |
+| tool | string | the tool panel the lesson is about |
 | asked | boolean | true when the person is asked first, as for a link |
 
 ### guide:show (since 5.0)

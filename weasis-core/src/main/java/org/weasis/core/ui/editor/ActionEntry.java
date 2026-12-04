@@ -64,6 +64,20 @@ public record ActionEntry(
   }
 
   /**
+   * The client property of a menu entry that names its path token itself, for an entry whose label
+   * is not a message of a bundle (the title of a lesson, a file name) and yet has a name that does
+   * not depend on the language.
+   */
+  public static final String SLUG_PROPERTY = "weasis.action.slug"; // NON-NLS
+
+  /** The path token of a menu entry: the one it names itself, or the one of its label. */
+  public static String slug(javax.swing.JMenuItem item) {
+    return item.getClientProperty(SLUG_PROPERTY) instanceof String named && !named.isBlank()
+        ? named
+        : slug(item.getText());
+  }
+
+  /**
    * A path token from a label: lower case, letters and digits kept, the rest a dash. The token is
    * made from the English text of the label ({@link org.weasis.launcher.SourceTexts}), so an id is
    * the same in every language of the interface.

@@ -61,6 +61,10 @@ class GuideLessonsTest {
   @Test
   void aPackagedLessonPutsTheDisplayBackInItsClosingLines() throws IOException {
     for (Lesson lesson : GuideLessons.packaged()) {
+      if (GuidedScriptStarter.OPEN_IMAGES.equals(lesson.name())) {
+        // the one lesson whose purpose is to leave something: the images the person opened
+        continue;
+      }
       String text = text(lesson);
       int end = text.indexOf("\n@end"); // NON-NLS
       assertTrue(end > 0, lesson.name() + " has no @end");
@@ -73,8 +77,8 @@ class GuideLessonsTest {
 
   @Test
   void aNameIsNeverAPath() {
-    assertTrue(GuideLessons.isName("interface-tour"));
-    assertFalse(GuideLessons.isName("../interface-tour"));
+    assertTrue(GuideLessons.isName("run-a-script"));
+    assertFalse(GuideLessons.isName("../run-a-script"));
     assertFalse(GuideLessons.isName("a/b"));
     assertFalse(GuideLessons.isName("a.weasis"));
     assertFalse(GuideLessons.isName("C:\\a"));
@@ -116,5 +120,42 @@ class GuideLessonsTest {
       assertNotNull(in, lesson.name());
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
+  }
+
+  @Test
+  void aLessonSaysInItsOpeningCommentsThatItNeedsAnImage() {
+    assertTrue(GuideLessons.needsImage(List.of("# Title", "# @needs image", "guide:show")));
+    assertFalse(GuideLessons.needsImage(List.of("# Title", "guide:show", "# @needs image")));
+    assertFalse(GuideLessons.needsImage(List.of("# Title")));
+  }
+
+  @Test
+  void aLessonNamesItsTopicAndItsToolInItsOpeningComments() {
+    List<String> lines = List.of("# Title", "# @topic measure", "# @tool measure", "guide:show");
+    assertEquals("measure", GuideLessons.topic(lines));
+    assertEquals("measure", GuideLessons.header(lines, "tool"));
+    assertEquals("", GuideLessons.topic(List.of("# Title", "# @topic Not A Name")));
+    assertEquals("", GuideLessons.header(List.of("# Title"), "tool"));
+  }
+
+  @Test
+  void everyPackagedLessonIsUnderATopicOfWeasis() {
+    for (Lesson lesson : GuideLessons.packaged()) {
+      assertTrue(GuideLessons.TOPICS.contains(lesson.topic()), lesson.name());
+    }
+  }
+
+  @Test
+  void theTopicsOfWeasisComeFirstInTheirOrderThenTheOthersByName() {
+    List<Lesson> lessons =
+        List.of(
+            new Lesson("a", "a", Source.SITE, null, "ward-round", ""),
+            new Lesson("b", "b", Source.PACKAGED, null, "measure", ""),
+            new Lesson("c", "c", Source.PACKAGED, null, "", ""),
+            new Lesson("d", "d", Source.PACKAGED, null, "display", ""),
+            new Lesson("e", "e", Source.SITE, null, "audit", ""));
+    assertEquals(
+        List.of("display", "measure", "audit", "ward-round"), GuidedScriptStarter.topics(lessons));
+    assertEquals("Ward round", GuidedScriptStarter.topicName("ward-round"));
   }
 }

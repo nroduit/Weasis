@@ -30,4 +30,4 @@ skipped
 rate pointer duration ms sweep samples ping pong cine
 below bottom shown
 distance external exclude
-shown holds reading title dim pulse guided pace section sections stopped restarts choices lesson lessons asked
+shown holds reading title dim pulse guided pace section sections stopped restarts choices lesson lessons asked topic

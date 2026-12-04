@@ -1,5 +1,8 @@
 # Measure a distance: pick the line tool and draw a line on the image
 # Needs an image open in the selected view. What is drawn is removed at the end.
+# @needs image
+# @topic measure
+# @tool measure
 $cp = state:checkpoint --label "before the lesson on measuring"
 # fails with its own message when no image is shown: there is nothing to measure
 $view = view2d:graphics

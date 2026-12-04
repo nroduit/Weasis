@@ -66,6 +66,9 @@ final class GuideOverlay extends JComponent {
   private int pulse;
   private Rectangle target;
 
+  /** The place of the open menus when the callout was laid out, null with none. */
+  private Rectangle covered;
+
   /** The dim comes in with the fade of the other shades of the interface. */
   private float dimAlpha;
 
@@ -401,9 +404,13 @@ final class GuideOverlay extends JComponent {
   /** The target moved with the layout, or went away: follow it. */
   private void track() {
     Rectangle now = targetBounds();
-    boolean moved = now == null ? target != null : !now.equals(target);
+    Rectangle menus = openMenus();
+    boolean moved =
+        (now == null ? target != null : !now.equals(target))
+            || !java.util.Objects.equals(menus, covered);
     if (moved) {
       target = now;
+      covered = menus;
       doLayout();
     }
     if (moved || pulse > 0) {
@@ -412,6 +419,28 @@ final class GuideOverlay extends JComponent {
       }
       repaint();
     }
+  }
+
+  /**
+   * The place the open menus take in this overlay, null when none is open. A menu is drawn above
+   * the overlay, so a callout under it would be hidden.
+   */
+  private Rectangle openMenus() {
+    if (!isShowing()) {
+      return null;
+    }
+    Rectangle all = null;
+    Point mine = getLocationOnScreen();
+    for (javax.swing.MenuElement element :
+        javax.swing.MenuSelectionManager.defaultManager().getSelectedPath()) {
+      if (element instanceof javax.swing.JPopupMenu popup && popup.isShowing()) {
+        Point at = popup.getLocationOnScreen();
+        Rectangle r =
+            new Rectangle(at.x - mine.x, at.y - mine.y, popup.getWidth(), popup.getHeight());
+        all = all == null ? r : all.union(r);
+      }
+    }
+    return all;
   }
 
   private Rectangle targetBounds() {
@@ -490,6 +519,40 @@ final class GuideOverlay extends JComponent {
     int gap = GuiUtils.getScaleLength(14);
     int edge = GuiUtils.getScaleLength(8);
     int floor = bar == null ? getHeight() - edge : bar.getY() - edge;
+    if (covered != null && covered.intersects(target)) {
+      // an entry of an open menu: beside the menus, at the height of the entry, else under them
+      int beside =
+          Math.clamp(
+              target.y + (target.height - size.height) / 2,
+              edge,
+              Math.max(edge, floor - size.height));
+      if (covered.x + covered.width + gap + size.width <= getWidth() - edge) {
+        return new Rectangle(covered.x + covered.width + gap, beside, size.width, size.height);
+      }
+      if (covered.x - gap - size.width >= edge) {
+        return new Rectangle(covered.x - gap - size.width, beside, size.width, size.height);
+      }
+      int under = Math.clamp(covered.x, edge, Math.max(edge, getWidth() - size.width - edge));
+      if (covered.y + covered.height + gap + size.height <= floor) {
+        return new Rectangle(under, covered.y + covered.height + gap, size.width, size.height);
+      }
+    }
+    int band = GuiUtils.getScaleLength(56);
+    if (target.x + target.width <= band || target.x >= getWidth() - band) {
+      // a button of the icon bar along an edge of the window: beside it, so the callout does not
+      // cover the buttons above and under it
+      int level =
+          Math.clamp(
+              target.y + (target.height - size.height) / 2,
+              edge,
+              Math.max(edge, floor - size.height));
+      if (target.x + target.width + gap + size.width <= getWidth() - edge) {
+        return new Rectangle(target.x + target.width + gap, level, size.width, size.height);
+      }
+      if (target.x - gap - size.width >= edge) {
+        return new Rectangle(target.x - gap - size.width, level, size.width, size.height);
+      }
+    }
     int centered = target.x + (target.width - size.width) / 2;
     int x = Math.clamp(centered, edge, Math.max(edge, getWidth() - size.width - edge));
     int middle = target.y + (target.height - size.height) / 2;

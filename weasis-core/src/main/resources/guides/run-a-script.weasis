@@ -1,0 +1,18 @@
+# How to run a script: the lessons of the Help menu and the scripts of the File menu
+# Plays with or without an image open. Nothing is changed for good: the display is put back at the
+# end.
+# @topic getting-started
+$cp = state:checkpoint --label "before the lesson on scripts"
+
+@section "Guided scripts: the lessons"
+guide:show --text "This is a guided script. A guided script is made to help: it shows where things are, or assists you through a task, and waits for you. Press Next to go on, Stop to end it."
+guide:show --action menu/help/keyboard-shortcuts --text "The Help menu holds the lessons, the keyboard shortcuts and the online help."
+guide:show --action menu/help/show-me/measure/measure-a-distance --open --text "The lessons of Weasis are here, under Show me, by topic: each one is a guided script that shows a task in the window."
+
+@section "Any script"
+guide:show --action menu/file/scripts/choose-a-file --open --text "A script of your own, or of your site, is run from File > Scripts: Choose a file runs any script."
+guide:show --text "A script with no captions is not a guide but a batch of commands: Weasis asks before it runs it, then says how it ended."
+guide:show --text "A script file can also be dropped on the window. Now open an image and try the lesson that measures a distance."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

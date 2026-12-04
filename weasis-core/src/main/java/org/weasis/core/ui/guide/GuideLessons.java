@@ -16,7 +16,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,7 +74,40 @@ public final class GuideLessons {
    * @param source where it comes from
    * @param file its file, null for a packaged lesson until {@link #file(Lesson)} unpacks it
    */
-  public record Lesson(String name, String title, Source source, Path file) {}
+  public record Lesson(
+      String name, String title, Source source, Path file, String topic, String tool) {
+
+    /** A lesson that names no topic and no tool. */
+    public Lesson(String name, String title, Source source, Path file) {
+      this(name, title, source, file, "", "");
+    }
+  }
+
+  /** The topics of the packaged lessons, in the order of the menu; a site may name others. */
+  public static final List<String> TOPICS =
+      List.of("getting-started", "display", "measure", "compare", "export"); // NON-NLS
+
+  /**
+   * The value of a line {@code # @<word> <value>} of the opening comments of a lesson, empty when
+   * the lesson has none: {@code @topic} groups the lessons in the menu, {@code @tool} names the
+   * tool panel the lesson is about, {@code @needs} what must be open.
+   */
+  static String header(List<String> lines, String word) {
+    String prefix = "@" + word + " ";
+    return lines.stream()
+        .takeWhile(line -> line.startsWith("#")) // NON-NLS
+        .map(line -> line.substring(1).strip())
+        .filter(line -> line.startsWith(prefix))
+        .map(line -> line.substring(prefix.length()).strip())
+        .findFirst()
+        .orElse("");
+  }
+
+  /** The topic a lesson names, kept only when it is written as a name. */
+  static String topic(List<String> lines) {
+    String topic = header(lines, "topic"); // NON-NLS
+    return isName(topic) ? topic : "";
+  }
 
   private GuideLessons() {}
 
@@ -89,7 +121,16 @@ public final class GuideLessons {
     List<Lesson> lessons = new ArrayList<>();
     for (String file : packagedFiles()) {
       String name = file.substring(0, file.length() - SUFFIX.length());
-      lessons.add(new Lesson(name, title(packagedLines(file), name), Source.PACKAGED, null));
+      List<String> lines = packagedLines(file);
+      String english = title(lines, name);
+      lessons.add(
+          new Lesson(
+              name,
+              LessonTexts.title(name, english, GuideLessons::message),
+              Source.PACKAGED,
+              null,
+              topic(lines),
+              header(lines, "tool"))); // NON-NLS
     }
     return lessons;
   }
@@ -131,7 +172,19 @@ public final class GuideLessons {
               file -> {
                 String fileName = file.getFileName().toString();
                 String name = fileName.substring(0, fileName.length() - SUFFIX.length());
-                return new Lesson(name, GuidedScriptStarter.about(file), source, file);
+                List<String> lines;
+                try {
+                  lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+                } catch (IOException | RuntimeException e) {
+                  lines = List.of();
+                }
+                return new Lesson(
+                    name,
+                    GuidedScriptStarter.about(file),
+                    source,
+                    file,
+                    topic(lines),
+                    header(lines, "tool")); // NON-NLS
               })
           .toList();
     } catch (IOException e) {
@@ -176,6 +229,26 @@ public final class GuideLessons {
    * The file to play: the lesson's own, or for a packaged lesson a copy written in the temporary
    * folder of this instance, which the script engine reads as any file.
    */
+  /**
+   * True when the lesson says, in its opening comments, that it needs an image open: it is not
+   * started without one, the person is told to open an image first.
+   */
+  public static boolean needsImage(Lesson lesson) {
+    try {
+      List<String> lines =
+          lesson.file() != null
+              ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
+              : packagedLines(lesson.name() + SUFFIX);
+      return needsImage(lines);
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  static boolean needsImage(List<String> lines) {
+    return "image".equals(header(lines, "needs")); // NON-NLS
+  }
+
   public static Path file(Lesson lesson) throws IOException {
     if (lesson.file() != null) {
       return lesson.file();
@@ -183,14 +256,36 @@ public final class GuideLessons {
     Path folder = AppProperties.APP_TEMP_DIR.resolve(GuidedScriptStarter.FOLDER);
     Files.createDirectories(folder);
     Path target = folder.resolve(lesson.name() + SUFFIX);
-    try (InputStream in =
-        GuideLessons.class.getResourceAsStream(RESOURCES + lesson.name() + SUFFIX)) {
-      if (in == null) {
-        throw new IOException("No packaged lesson " + lesson.name());
-      }
-      Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+    List<String> lines = packagedLines(lesson.name() + SUFFIX);
+    if (lines.isEmpty()) {
+      throw new IOException("No packaged lesson " + lesson.name());
     }
+    // the copy that is played is in the language of the interface
+    Files.write(
+        target,
+        LessonTexts.translate(lesson.name(), lines, GuideLessons::message),
+        StandardCharsets.UTF_8);
     return target;
+  }
+
+  /** The bundle of the texts of the packaged lessons, beside them in the jar. */
+  static final String BUNDLE = "guides.messages"; // NON-NLS
+
+  private static java.util.ResourceBundle texts;
+
+  /**
+   * The message of a key of the lessons in the language of the interface, null when the bundle has
+   * none: the English of the script is shown then.
+   */
+  static synchronized String message(String key) {
+    try {
+      if (texts == null) {
+        texts = org.weasis.core.api.util.Bundles.of(BUNDLE, GuideLessons.class);
+      }
+      return texts.containsKey(key) ? texts.getString(key) : null;
+    } catch (java.util.MissingResourceException e) {
+      return null;
+    }
   }
 
   /** The first comment line of a script, or the fallback. */

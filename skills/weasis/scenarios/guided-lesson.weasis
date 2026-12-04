@@ -1,6 +1,6 @@
 # guided-lesson.weasis — a short lesson shown to a person: captions, things pointed at, a turn.
 # Show it with:  weasis-cli script:run --guided --file guided-lesson.weasis --set data=<folder of one CT study>
-#   (or File > Guided scripts > Choose a file…); add --pace auto to let it play by itself.
+#   (or File > Scripts > Choose a file…); add --pace auto to let it play by itself.
 # Run it unattended, as a check, without its last section where a person has to act:
 #   weasis-cli script:run --file guided-lesson.weasis --set data=<folder> --to-section 2 --report <file.xml>
 #   (the lines below @end, which put the display back, are played whatever sections are run)

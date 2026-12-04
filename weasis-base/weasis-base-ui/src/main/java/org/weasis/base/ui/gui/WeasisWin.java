@@ -1447,7 +1447,10 @@ public class WeasisWin {
 
   /** Opens files and folders as a drop on the window does. */
   void openPaths(List<Path> paths) {
-    new SeriesHandler().dropFiles(paths);
+    List<Path> others = org.weasis.core.ui.guide.GuidedScriptStarter.takeScripts(frame, paths);
+    if (!others.isEmpty() || paths.isEmpty()) {
+      new SeriesHandler().dropFiles(others);
+    }
   }
 
   private static void buildImportSubMenu(final JMenu importMenu) {

@@ -281,10 +281,7 @@ public class GuideCommands implements CommandExtension {
                             ? GuideMenus.open(top, action)
                             : null;
                     GuideService.get()
-                        .show(
-                            menu == null
-                                ? caption
-                                : caption.on(menu, () -> GuideMenus.close(menu)));
+                        .show(menu == null ? caption : caption.on(menu, GuideMenus.closer(menu)));
                     return true;
                   });
       JsonObjectBuilder json =
@@ -460,6 +457,14 @@ public class GuideCommands implements CommandExtension {
           .field("lessons[].name", String.class, "what guide:run --lesson takes") // NON-NLS
           .field("lessons[].title", String.class, "the first comment line of the script") // NON-NLS
           .field("lessons[].source", String.class, "packaged, site or user") // NON-NLS
+          .field(
+              "lessons[].topic", // NON-NLS
+              String.class,
+              "the topic the lesson is listed under, empty when it names none") // NON-NLS
+          .field(
+              "lessons[].tool", // NON-NLS
+              String.class,
+              "the tool panel the lesson is about, empty when it names none") // NON-NLS
           .build();
     }
 
@@ -477,7 +482,9 @@ public class GuideCommands implements CommandExtension {
     return Json.createObjectBuilder()
         .add("name", lesson.name()) // NON-NLS
         .add("title", lesson.title()) // NON-NLS
-        .add("source", lesson.source().word()); // NON-NLS
+        .add("source", lesson.source().word()) // NON-NLS
+        .add("topic", lesson.topic()) // NON-NLS
+        .add("tool", lesson.tool()); // NON-NLS
   }
 
   @Command(
@@ -514,6 +521,8 @@ public class GuideCommands implements CommandExtension {
           .field("name", String.class, "the lesson") // NON-NLS
           .field("title", String.class, "the first comment line of the script") // NON-NLS
           .field("source", String.class, "packaged, site or user") // NON-NLS
+          .field("topic", String.class, "the topic the lesson is listed under") // NON-NLS
+          .field("tool", String.class, "the tool panel the lesson is about") // NON-NLS
           .field("asked", boolean.class, "true when the person is asked first, as for a link")
           .build();
     }

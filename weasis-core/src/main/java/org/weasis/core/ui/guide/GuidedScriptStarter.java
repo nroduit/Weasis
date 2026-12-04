@@ -99,14 +99,54 @@ public final class GuidedScriptStarter {
    * each under the short title its first comment line gives before the colon.
    */
   public static void fillLessons(JMenu menu, Component parent) {
-    for (GuideLessons.Lesson lesson : GuideLessons.all(true)) {
-      String title = lesson.title();
-      int colon = title.indexOf(':');
-      JMenuItem item = new JMenuItem(colon > 0 ? title.substring(0, colon).strip() : title);
-      item.setToolTipText(title);
-      item.addActionListener(e -> run(parent, lesson, false, null));
-      menu.add(item);
+    List<GuideLessons.Lesson> lessons = GuideLessons.all(true);
+    // the lessons that name no topic first, then one sub-menu per topic
+    lessons.stream()
+        .filter(lesson -> lesson.topic().isEmpty())
+        .forEach(lesson -> menu.add(lessonItem(parent, lesson)));
+    for (String topic : topics(lessons)) {
+      JMenu group = new JMenu(topicName(topic));
+      // the id of the sub-menu is the topic as written, whatever the language of its name
+      group.putClientProperty(org.weasis.core.ui.editor.ActionEntry.SLUG_PROPERTY, topic);
+      lessons.stream()
+          .filter(lesson -> lesson.topic().equals(topic))
+          .forEach(lesson -> group.add(lessonItem(parent, lesson)));
+      menu.add(group);
     }
+  }
+
+  /** The topics the lessons name: those of Weasis in their order, then the others by name. */
+  static List<String> topics(List<GuideLessons.Lesson> lessons) {
+    List<String> named =
+        lessons.stream().map(GuideLessons.Lesson::topic).filter(t -> !t.isEmpty()).toList();
+    List<String> topics =
+        new ArrayList<>(GuideLessons.TOPICS.stream().filter(named::contains).toList());
+    named.stream()
+        .filter(t -> !GuideLessons.TOPICS.contains(t))
+        .distinct()
+        .sorted()
+        .forEach(topics::add);
+    return topics;
+  }
+
+  /** The name of a topic in the menu: translated for a topic of Weasis, as written otherwise. */
+  static String topicName(String topic) {
+    if (GuideLessons.TOPICS.contains(topic)) {
+      return Messages.getString("Guide.topic." + topic); // NON-NLS
+    }
+    String words = topic.replace('-', ' ');
+    return words.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + words.substring(1);
+  }
+
+  private static JMenuItem lessonItem(Component parent, GuideLessons.Lesson lesson) {
+    String title = lesson.title();
+    int colon = title.indexOf(':');
+    JMenuItem item = new JMenuItem(colon > 0 ? title.substring(0, colon).strip() : title);
+    item.setToolTipText(title);
+    // the id of the entry is the name of the lesson, whatever the language of its title
+    item.putClientProperty(org.weasis.core.ui.editor.ActionEntry.SLUG_PROPERTY, lesson.name());
+    item.addActionListener(e -> run(parent, lesson, false, null));
+    return item;
   }
 
   /**
@@ -117,6 +157,67 @@ public final class GuidedScriptStarter {
    * @param pace manual or auto, null for the default
    */
   public static void run(Component parent, GuideLessons.Lesson lesson, boolean ask, String pace) {
+    if (!GuideLessons.needsImage(lesson)) {
+      runChecked(parent, lesson, ask, pace);
+      return;
+    }
+    // the probe is a command: off the event dispatch thread
+    Thread.ofVirtual()
+        .name("lesson-needs") // NON-NLS
+        .start(
+            () -> {
+              boolean image = imageOpen();
+              SwingUtilities.invokeLater(
+                  () -> {
+                    if (image) {
+                      runChecked(parent, lesson, ask, pace);
+                    } else {
+                      needsImage(parent, lesson, pace);
+                    }
+                  });
+            });
+  }
+
+  /** The lesson that shows how to open images, offered when a lesson needs one. */
+  static final String OPEN_IMAGES = "open-images"; // NON-NLS
+
+  /** True when the selected view shows an image: what the lessons on the display work on. */
+  private static boolean imageOpen() {
+    CommandManager manager = CommandManager.current();
+    // with no argument the verb changes nothing and fails when no 2D viewer is selected
+    return manager != null
+        && manager
+            .run(List.of("view2d:zoom", "--json"), CommandOrigin.LAUNCH_ARGS)
+            .isOk(); // NON-NLS
+  }
+
+  /** Says the lesson needs an image, and offers the lesson that shows how to open one. */
+  private static void needsImage(Component parent, GuideLessons.Lesson lesson, String pace) {
+    GuideLessons.Lesson open = GuideLessons.find(OPEN_IMAGES, true).orElse(null);
+    String text = Messages.format("Guide.needs_image", lesson.title());
+    String title = Messages.getString("Guide.needs_title");
+    if (open == null) {
+      JOptionPane.showMessageDialog(parent, text, title, JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+    Object[] options = {Messages.getString("Guide.show_open"), Messages.getString("Guide.cancel")};
+    int answer =
+        JOptionPane.showOptionDialog(
+            parent,
+            text,
+            title,
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.INFORMATION_MESSAGE,
+            null,
+            options,
+            options[0]);
+    if (answer == 0) {
+      runChecked(parent, open, false, pace);
+    }
+  }
+
+  private static void runChecked(
+      Component parent, GuideLessons.Lesson lesson, boolean ask, String pace) {
     if (ask && !agreed(parent, lesson)) {
       return;
     }
@@ -240,6 +341,42 @@ public final class GuidedScriptStarter {
     open(parent, file.toPath(), true);
   }
 
+  /** True for a file with the extension of the scripts. */
+  public static boolean isScript(Path file) {
+    String name = file.getFileName() == null ? "" : file.getFileName().toString();
+    return name.toLowerCase(java.util.Locale.ROOT).endsWith("." + EXTENSION)
+        && Files.isRegularFile(file);
+  }
+
+  /**
+   * Takes the scripts out of files the person dropped on the window or opened: the first one is
+   * played as a file chosen in the menu, once the drop has ended, and the others are left out since
+   * one guided run is on screen at a time.
+   *
+   * @return the files that are not scripts, for the caller to open
+   */
+  public static List<Path> takeScripts(Component parent, List<Path> files) {
+    Component owner = parent == null ? null : javax.swing.SwingUtilities.getWindowAncestor(parent);
+    // after the drop: a dialog opened inside it would freeze the application the file comes from
+    return takeScripts(
+        files,
+        script ->
+            javax.swing.SwingUtilities.invokeLater(
+                () -> open(owner == null ? parent : owner, script, true)));
+  }
+
+  static List<Path> takeScripts(List<Path> files, java.util.function.Consumer<Path> player) {
+    if (files == null || files.stream().noneMatch(GuidedScriptStarter::isScript)) {
+      return files;
+    }
+    List<Path> scripts = files.stream().filter(GuidedScriptStarter::isScript).toList();
+    if (scripts.size() > 1) {
+      LOGGER.warn("Several scripts dropped, only {} is played", scripts.getFirst());
+    }
+    player.accept(scripts.getFirst());
+    return files.stream().filter(f -> !isScript(f)).toList();
+  }
+
   /**
    * Asks for the parameters of a script, then plays it.
    *
@@ -252,8 +389,9 @@ public final class GuidedScriptStarter {
   static void open(Component parent, Path script, boolean picked, String pace) {
     WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
     List<String> names;
+    List<ScriptStep> steps;
     try {
-      List<ScriptStep> steps = ScriptParser.parse(Files.readString(script, StandardCharsets.UTF_8));
+      steps = ScriptParser.parse(Files.readString(script, StandardCharsets.UTF_8));
       names = ScriptRunner.parameters(steps);
     } catch (IOException | RuntimeException e) {
       failed(parent, e.getMessage());
@@ -263,10 +401,112 @@ public final class GuidedScriptStarter {
     if (values == null) {
       return;
     }
+    boolean guided = isGuided(steps);
+    if (!guided && !agreedToRun(parent, script, steps)) {
+      return;
+    }
     if (picked) {
       remember(script);
     }
-    start(parent, script, values, pace);
+    if (guided) {
+      start(parent, script, values, pace);
+    } else {
+      runPlain(parent, script, values);
+    }
+  }
+
+  private static final java.util.regex.Pattern GUIDE_COMMAND =
+      java.util.regex.Pattern.compile("^(\\$\\w+\\s*=\\s*)?guide:"); // NON-NLS
+
+  /**
+   * True for a script written to be shown to a person: it has a section, a hint or a caption. Any
+   * other script is a batch of commands, run at once with no guide bar.
+   */
+  static boolean isGuided(List<ScriptStep> steps) {
+    return steps.stream()
+        .anyMatch(
+            step ->
+                step.isSection()
+                    || step.isHint()
+                    || (step.isCommand() && GUIDE_COMMAND.matcher(step.text().strip()).find()));
+  }
+
+  /** Asks before a script with no captions runs: nothing on screen shows what it does. */
+  private static boolean agreedToRun(Component parent, Path script, List<ScriptStep> steps) {
+    long commands = steps.stream().filter(ScriptStep::isCommand).count();
+    Object[] options = {Messages.getString("Guide.run"), Messages.getString("Guide.cancel")};
+    int answer =
+        JOptionPane.showOptionDialog(
+            parent,
+            Messages.format("Guide.plain_text", script.getFileName(), commands),
+            Messages.getString("Guide.plain_title"),
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            options,
+            options[1]);
+    return answer == 0;
+  }
+
+  /** The number of steps a run answered for, one line each. */
+  static long steps(String body) {
+    return body == null
+        ? 0
+        : body.lines().filter(line -> line.strip().startsWith("{\"step\"")).count(); // NON-NLS
+  }
+
+  /** What a run that stopped says: its error, else the last line it printed. */
+  static String why(CommandResult result) {
+    String error = result.error() == null ? "" : result.error().strip();
+    if (!error.isEmpty() || result.body() == null) {
+      return error;
+    }
+    return result
+        .body()
+        .lines()
+        .filter(line -> !line.isBlank())
+        .reduce((_, last) -> last)
+        .orElse("");
+  }
+
+  /** Runs a script with no captions off the event dispatch thread, then says how it ended. */
+  static void runPlain(Component parent, Path script, Map<String, String> values) {
+    CommandManager manager = CommandManager.current();
+    if (manager == null) {
+      failed(parent, "The commands are not started yet");
+      return;
+    }
+    List<String> argv =
+        new ArrayList<>(List.of("script:run", "--json", "--file", script.toString())); // NON-NLS
+    values.forEach(
+        (name, value) -> {
+          argv.add("--set"); // NON-NLS
+          argv.add(name + "=" + value);
+        });
+    Thread.ofVirtual()
+        .name("script-start") // NON-NLS
+        .start(
+            () -> {
+              CommandResult result = manager.run(argv, CommandOrigin.LAUNCH_ARGS);
+              String name = String.valueOf(script.getFileName());
+              SwingUtilities.invokeLater(
+                  () -> {
+                    if (result.isOk()) {
+                      JOptionPane.showMessageDialog(
+                          parent,
+                          Messages.format("Guide.plain_done", name, steps(result.body())),
+                          Messages.getString("Guide.plain_header"),
+                          JOptionPane.INFORMATION_MESSAGE);
+                    } else {
+                      LOGGER.warn("Script {} stopped: {}", script, result.error());
+                      JOptionPane.showMessageDialog(
+                          parent,
+                          Messages.format("Guide.plain_failed", name, why(result)),
+                          Messages.getString("Guide.plain_header"),
+                          JOptionPane.ERROR_MESSAGE);
+                    }
+                  });
+            });
   }
 
   /** The value of each parameter of the script, or null when the person gave up. */

@@ -1,0 +1,23 @@
+# Open images: with the File menu, or with the Import panel of the DICOM explorer
+# @topic getting-started
+# Plays with or without an image open. What you open during the lesson stays open.
+
+@section "The File menu"
+guide:show --action menu/file/open-files --open --text "Open files shows the images you pick at once. Open folder, under it, does the same for a whole folder."
+
+@section "The Import panel"
+workspace:explorer dicom-explorer
+guide:show --action stripe/import --pulse --text "This button of the DICOM explorer opens the Import panel."
+workspace:explorer dicom-explorer --companion import
+guide:show --tool import --text "This is all of it. Drop files, a folder, a ZIP archive or a disc folder on the panel, and the import starts."
+guide:show --tool import --text "Or press Files, Folder or Disc to pick them. The Path field keeps the places you used, to import from them again."
+guide:show --text "What is imported is listed in the explorer above, where you choose what to show. An archive of your site has its own button and its own lesson: Retrieve from an archive."
+
+@section "Your turn"
+guide:show --tool import --text "Open an image now: drop a file or a folder on the panel, or press Files. Press Next to skip."
+@wait view2d:series.changed --timeout 300
+@hint "No image is shown yet: drop a file or a folder on the Import panel, or use File > Open files."
+guide:show --text "An image is open. The other lessons of Help > Show me can now be played on it."
+
+@end
+workspace:panel --side EXPLORER --slot BOTTOM --clear

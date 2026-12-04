@@ -146,14 +146,14 @@ class SmokeSuiteTest {
   }
 
   /**
-   * The tour of the window, which needs no image, plays to its end at the automatic pace: what it
-   * points at is on screen. A lesson with a turn of the person cannot be played here.
+   * The lesson on running a script, which needs no image, plays to its end at the automatic pace:
+   * what it points at is on screen. A lesson with a turn of the person cannot be played here.
    */
   @Test
   void thePackagedTourPlaysToItsEnd() throws Exception {
     assumeTrue(instance != null, "no instance");
     SmokeInstance.Answer started =
-        instance.command("guide:run", "--lesson", "interface-tour", "--pace", "auto"); // NON-NLS
+        instance.command("guide:run", "--lesson", "run-a-script", "--pace", "auto"); // NON-NLS
     assertEquals(0, started.status(), started.err() + started.out());
     String bar = "";
     long limit = System.nanoTime() + java.time.Duration.ofSeconds(120).toNanos();

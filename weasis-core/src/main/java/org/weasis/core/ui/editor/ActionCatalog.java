@@ -161,7 +161,7 @@ public final class ActionCatalog {
         continue;
       }
       String label = path.isEmpty() ? item.getText() : path + SEPARATOR + item.getText();
-      String itemId = id + "/" + ActionEntry.slug(item.getText());
+      String itemId = id + "/" + ActionEntry.slug(item);
       if (item instanceof JMenu sub) {
         collect(top, sub, group, label, itemId, entries);
       } else if (item.isEnabled()) {
