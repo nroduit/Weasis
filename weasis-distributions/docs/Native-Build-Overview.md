@@ -151,6 +151,7 @@ profile; the installer workflow takes it from the `WEASIS_RELEASE_KEY` secret), 
 writes `conf/base.json.sig`, an Ed25519 signature `<key id>:<base64>` the launcher verifies with
 the public keys shipped in `release-keys.json`; `weasis:info --integrity` then answers `signed`,
 `digest` without a signature. A site that serves its own `base.json` signs it the same way with
-its own key, dropped as `<launcher folder>/integrity-keys/<id>.pub`. The configuration files are
-filtered by the build into `target/tmp/config` before the digest, so the signature covers the
-bytes the package ships.
+its own key, dropped as `<application folder>/launcher/integrity-keys/<id>.pub`, beside the
+installed launcher; a launcher set served by Viewer Hub runs from a cache folder and reads the
+keys there too. The configuration files are filtered by the build into `target/tmp/config` before
+the digest, so the signature covers the bytes the package ships.

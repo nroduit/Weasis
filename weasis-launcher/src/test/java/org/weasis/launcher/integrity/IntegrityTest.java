@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.tukaani.xz.LZMA2Options;
 import org.tukaani.xz.XZOutputStream;
+import org.weasis.launcher.BootstrapContract;
 
 class IntegrityTest {
 
@@ -39,6 +40,7 @@ class IntegrityTest {
     Integrity.setRequiredByDefault(Integrity.Level.SIGNED);
     System.clearProperty(Integrity.P_LEVEL);
     System.clearProperty(Integrity.P_KEYS_DIR);
+    System.clearProperty(BootstrapContract.P_APPDIR);
   }
 
   private static Path setup(Path dir) throws IOException {
@@ -87,6 +89,30 @@ class IntegrityTest {
     IntegrityTool.digest(base, List.of(dir.resolve("bundle")));
     String again = Files.readString(base);
     assertEquals(1, again.split("\"integrity\"").length - 1, again);
+  }
+
+  @Test
+  void aHubLauncherSetFindsTheSiteKeysOfTheInstallation(@TempDir Path dir) throws Exception {
+    Path base = setup(dir);
+    IntegrityTool.digest(base, List.of(dir.resolve("bundle")));
+    // The installation: <app>/launcher holds the embedded launcher and the site keys
+    Path app = dir.resolve("app");
+    Path keys = app.resolve("launcher").resolve(Integrity.KEYS_FOLDER);
+    IntegrityTool.keygen(keys, "site-hub"); // NON-NLS
+    IntegrityTool.sign(base, keys.resolve("site-hub.key"));
+    Files.delete(keys.resolve("site-hub.key"));
+    // The launcher runs from a set of the hub in a cache folder, started by the bootstrap
+    System.setProperty(BootstrapContract.P_APPDIR, app.toString());
+
+    assertEquals(keys, Integrity.keysDir());
+    Integrity.load(base.toUri(), true);
+    assertAll(
+        () -> assertEquals(Integrity.Level.SIGNED, Integrity.report().level()),
+        () -> assertEquals("site-hub", Integrity.report().keyId())); // NON-NLS
+
+    // The explicit folder still wins
+    System.setProperty(Integrity.P_KEYS_DIR, dir.resolve("elsewhere").toString());
+    assertEquals(dir.resolve("elsewhere"), Integrity.keysDir());
   }
 
   @Test

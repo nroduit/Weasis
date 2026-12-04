@@ -37,6 +37,7 @@ import java.util.Properties;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.launcher.BootstrapContract;
 import org.weasis.launcher.FileUtil;
 
 /**
@@ -59,8 +60,11 @@ public final class Integrity {
   /** The launcher property that lowers the level a remote configuration must reach. */
   public static final String P_LEVEL = "weasis.integrity"; // NON-NLS
 
-  /** The folder of the site keys, {@code <launcher folder>/integrity-keys} by default. */
+  /** The folder of the site keys, {@code <installed launcher folder>/integrity-keys} by default. */
   public static final String P_KEYS_DIR = "weasis.integrity.keys.dir"; // NON-NLS
+
+  /** The folder of the site keys of an installation, beside its launcher jar. */
+  static final String KEYS_FOLDER = "integrity-keys"; // NON-NLS
 
   /** The signature file next to the configuration. */
   public static final String SIG_SUFFIX = ".sig"; // NON-NLS
@@ -476,16 +480,26 @@ public final class Integrity {
     return keys;
   }
 
+  /**
+   * The folder of the site keys: {@value #P_KEYS_DIR} when set; else, when the bootstrap started
+   * the launcher, {@code <application folder>/launcher/integrity-keys}, the folder of the installed
+   * launcher, since a launcher set served by the hub runs from a cache folder that holds no key;
+   * else the folder of the running launcher jar.
+   */
   static Path keysDir() {
     String property = System.getProperty(P_KEYS_DIR);
     if (property != null && !property.isBlank()) {
       return Path.of(property);
     }
+    String appDir = System.getProperty(BootstrapContract.P_APPDIR);
+    if (appDir != null && !appDir.isBlank()) {
+      return Path.of(appDir).resolve("launcher").resolve(KEYS_FOLDER); // NON-NLS
+    }
     try {
       Path launcher =
           Path.of(Integrity.class.getProtectionDomain().getCodeSource().getLocation().toURI());
       Path folder = Files.isDirectory(launcher) ? launcher : launcher.getParent();
-      return folder == null ? null : folder.resolve("integrity-keys"); // NON-NLS
+      return folder == null ? null : folder.resolve(KEYS_FOLDER);
     } catch (Exception e) {
       return null;
     }
