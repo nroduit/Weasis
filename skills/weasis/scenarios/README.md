@@ -6,7 +6,7 @@ A tester replays the script of a feature against a running preview and attaches 
 to a finding; an observer runs them all on a candidate before a session.
 
 | Script | Feature | Data |
-|---|---|---|
+| --- | --- | --- |
 | `hanging-protocols.weasis` | hanging protocols, the why panel, corrections, steps, sessions, save as protocol | one CT study with several reconstructions (or a mammography with its prior); start with an empty explorer |
 | `windows-screens.weasis` | screens by role, a viewer window, fullscreen, a tool as a tab, a layout kept and restored | any study |
 | `explorer.weasis` | modes, facets, filters, reveal, objects and images of interest | a folder of studies |
@@ -20,6 +20,7 @@ to a finding; an observer runs them all on a candidate before a session.
 | `whole-slide.weasis` | a slide from files, the pyramid, a magnification, a measurement, the SR export | one DICOM slide |
 | `settings-sites.weasis` | where the settings live, a package exported and read back, the layers | none |
 | `ai-tasks.weasis` | AI tasks as UPS-RS workitems: the servers, a task created on a study, listed as waiting, never created twice, canceled | a study loaded from a DICOMweb server that takes AI tasks: `--set study=<uid> --set code=<a code no performer takes> --set scheme=<scheme>`; no `out` |
+| `guided-lesson.weasis` | a script shown to a person: captions, things pointed at, a pause, a turn checked with a hint; `--guided` to show it, `--to-section 2` to run it unattended | one CT study |
 | `commands.weasis` | the instance, a transaction and its rollback, the events, the feedback link | any study |
 
 ## Run one
@@ -30,7 +31,7 @@ weasis-cli script:run --file hanging-protocols.weasis \
     --report ~/weasis-preview/hanging-protocols.xml
 ```
 
-Every script but `ai-tasks.weasis` takes `out`, a folder the instance may write to (your home folder
+Every script but `ai-tasks.weasis` and `guided-lesson.weasis` takes `out`, a folder the instance may write to (your home folder
 is allowed by default); most take `data`, a folder of DICOM files loaded by the script. The answer
 is one JSON object per step, then a summary with the number of failed steps; add `--keep-going` to
 run on after a failure and see every one. The files the script writes carry the sequence number of

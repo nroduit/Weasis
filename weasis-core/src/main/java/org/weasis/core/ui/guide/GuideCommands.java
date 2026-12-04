@@ -1,0 +1,498 @@
+/*
+ * Copyright (c) 2026 Weasis Team and other contributors.
+ *
+ * This program and the accompanying materials are made available under the terms of the Eclipse
+ * Public License 2.0 which is available at https://www.eclipse.org/legal/epl-2.0, or the Apache
+ * License, Version 2.0 which is available at https://www.apache.org/licenses/LICENSE-2.0.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
+ */
+package org.weasis.core.ui.guide;
+
+import jakarta.json.Json;
+import jakarta.json.JsonObjectBuilder;
+import java.awt.Component;
+import java.awt.GraphicsEnvironment;
+import java.util.List;
+import java.util.Optional;
+import javax.swing.JMenu;
+import org.pf4j.Extension;
+import org.weasis.core.api.command.AbstractVerb;
+import org.weasis.core.api.command.CommandError;
+import org.weasis.core.api.command.CommandExtension;
+import org.weasis.core.api.command.CommandFailure;
+import org.weasis.core.api.command.ImagePoint;
+import org.weasis.core.api.command.ResultSchema;
+import org.weasis.core.api.command.Returns;
+import org.weasis.core.api.command.ScriptRunner;
+import org.weasis.core.api.command.Since;
+import org.weasis.core.api.command.Term;
+import org.weasis.core.api.gui.util.GuiExecutor;
+import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.ui.docking.DockableTool;
+import org.weasis.core.ui.docking.Shell;
+import org.weasis.core.ui.editor.ActionCatalog;
+import org.weasis.core.ui.editor.ActionEntry;
+import org.weasis.core.ui.editor.image.PaneOptions;
+import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.util.ToolBarContainer;
+import org.weasis.core.ui.util.Toolbar;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
+import picocli.CommandLine.Option;
+
+/**
+ * The {@code guide:} namespace: a text on the screen and what it points at. A script that shows how
+ * to proceed, or an agent that explains what it does, writes its captions with it; a guided run
+ * ({@code script:run --guided}) holds on each of them until the person at the screen goes on.
+ */
+@Extension
+@Command(
+    name = "guide",
+    description =
+        "Captions for the person at the screen: a text in the guide bar, or a callout next to the"
+            + " pane, the tool, the toolbar or the action it points at, which is outlined. A"
+            + " caption is plain text in a frame of its own, so it is never taken for a message of"
+            + " the application. In a guided run ('script:run --guided') each caption holds the"
+            + " script until the person goes on. A place inside the image is pointed at with"
+            + " 'view2d:annotate'.",
+    subcommands = {
+      GuideCommands.Show.class,
+      GuideCommands.Clear.class,
+      GuideCommands.Info.class,
+      GuideCommands.Answer.class
+    })
+@Since("5.0")
+public class GuideCommands implements CommandExtension {
+
+  /** Longest text of a caption: a caption is a sentence or two, not a page. */
+  static final int MAX_TEXT = 500;
+
+  static final String NOT_VISIBLE = "not-visible"; // NON-NLS
+
+  @Override
+  public String getNamespace() {
+    return "guide"; // NON-NLS
+  }
+
+  @Override
+  public Object getCommandModel() {
+    return this;
+  }
+
+  @Override
+  public List<Term> getTerms() {
+    return List.of(
+        Term.of(
+            "caption", // NON-NLS
+            "a text shown to the person at the screen by a script or an agent, in the guide bar or"
+                + " next to what it points at"));
+  }
+
+  /** What a caption points at, once found on the screen. */
+  record Target(String kind, String id, Component component, GuideOverlay.Spot spot) {
+
+    Target(String kind, String id, Component component) {
+      this(kind, id, component, null);
+    }
+  }
+
+  @Command(
+      name = "show",
+      description =
+          "Shows a caption, replacing the one on screen. When it points at something (--pane,"
+              + " --view, --tool, --toolbar, --action, or a place of the image with --at) the"
+              + " text is a callout next to it and that thing is outlined; without --text only"
+              + " the outline is drawn. --pointer and --to draw a pointer that shows where to"
+              + " press or what to drag; they move nothing and press nothing. What is not"
+              + " on screen cannot be pointed at: the code is not-visible. Returns at once: in a guided run"
+              + " the script is held after the verb, until the person goes on or, at the automatic"
+              + " pace, for --seconds.")
+  @Since("5.0")
+  static class Show extends AbstractVerb implements Returns {
+
+    @Option(
+        names = "--text",
+        paramLabel = "<text>",
+        description = "The caption, plain text, 500 characters at most.")
+    String text;
+
+    @Option(
+        names = "--title",
+        paramLabel = "<text>",
+        description = "A short line in bold above the text.")
+    String title;
+
+    @Option(
+        names = "--seconds",
+        paramLabel = "<s>",
+        description =
+            "How long the caption holds a guided run at the automatic pace, or stays on screen"
+                + " outside a run (default: a reading time from the length of the text; outside a"
+                + " run, until it is replaced or closed). 0 for a caption that does not hold.")
+    Double seconds;
+
+    @Mixin PaneOptions pane;
+
+    @Option(
+        names = "--tool",
+        paramLabel = "<tool-id>",
+        description = "Points at this tool panel, id from 'workspace:panel'.")
+    String tool;
+
+    @Option(
+        names = "--toolbar",
+        paramLabel = "<toolbar-id>",
+        description = "Points at this toolbar, id from the state the 'ui' verbs return.")
+    String toolbar;
+
+    @Option(
+        names = "--action",
+        paramLabel = "<action-id>",
+        description =
+            "Points at the button of this action, or at the menu that holds it, id from"
+                + " 'ui:actions'.")
+    String action;
+
+    @Option(
+        names = "--at",
+        paramLabel = "<image-point>",
+        description =
+            "Points at this place of the image of the pane: a ring that follows the image under"
+                + " a zoom, a pan or a scroll, with the callout next to it.")
+    ImagePoint at;
+
+    @Option(
+        names = "--to",
+        paramLabel = "<image-point>",
+        description =
+            "With --at, shows a drag from --at to this place of the image: a drawn pointer"
+                + " travels it three times with the button held, for a gesture the person is"
+                + " about to make.")
+    ImagePoint to;
+
+    @Option(
+        names = "--pointer",
+        description =
+            "Draws a pointer that travels to what the caption points at, from what the caption"
+                + " before pointed at, and presses there.")
+    boolean pointer;
+
+    @Option(
+        names = "--open",
+        description =
+            "With --action, opens the menu down to the entry of the action, which is highlighted,"
+                + " instead of outlining the menu only.")
+    boolean open;
+
+    @Option(
+        names = "--dim",
+        description = "Darkens the rest of the window around what the caption points at.")
+    boolean dim;
+
+    @Option(
+        names = "--pulse",
+        description = "Animates the outline twice, for what is about to be pressed.")
+    boolean pulse;
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("shown", boolean.class, "Whether the caption is on screen.") // NON-NLS
+          .field("holds", boolean.class, "Whether it holds a guided run.") // NON-NLS
+          .field(
+              "readingMs", // NON-NLS
+              long.class,
+              "How long it holds at the automatic pace, in milliseconds.")
+          .field("at", Object.class, "What it points at, when it points.") // NON-NLS
+          .field("at.kind", String.class, "pane, view, tool, toolbar or action") // NON-NLS
+          .field("at.id", String.class, "the id of what it points at") // NON-NLS
+          .build();
+    }
+
+    @Override
+    protected void run() {
+      boolean hasText = text != null && !text.isBlank();
+      int targets =
+          (pane.isGiven() || at != null ? 1 : 0)
+              + (tool == null ? 0 : 1)
+              + (toolbar == null ? 0 : 1)
+              + (action == null ? 0 : 1);
+      if (targets > 1) {
+        throw invalid(
+            "a caption points at one thing: --pane/--view, --tool, --toolbar or --action");
+      }
+      if (!hasText && targets == 0) {
+        throw invalid("a caption has a --text, something to point at, or both");
+      }
+      if (hasText && text.length() > MAX_TEXT) {
+        throw invalid("--text is " + MAX_TEXT + " characters at most, got " + text.length());
+      }
+      if (title != null && title.length() > 80) {
+        throw invalid("--title is 80 characters at most");
+      }
+      if (seconds != null && (seconds < 0 || seconds > 600)) {
+        throw invalid("--seconds is between 0 and 600");
+      }
+      if ((dim || pulse || pointer) && targets == 0) {
+        throw invalid("--dim, --pulse and --pointer need something to point at");
+      }
+      if (to != null && at == null) {
+        throw invalid("--to is the end of a drag that starts at --at");
+      }
+      if (open && (action == null || !action.startsWith("menu/"))) { // NON-NLS
+        throw invalid("--open goes with the --action of a menu");
+      }
+      // a script that runs with nobody to read it, or an instance with no window, draws nothing
+      boolean drawn = !ScriptRunner.isPlainRunActive() && !GraphicsEnvironment.isHeadless();
+      Target target =
+          targets == 0 || GraphicsEnvironment.isHeadless()
+              ? null
+              : GuiExecutor.invokeAndRethrow(this::resolve);
+      GuideService.Caption caption =
+          new GuideService.Caption(
+              hasText ? text.strip() : null,
+              title == null || title.isBlank() ? null : title.strip(),
+              target == null ? null : target.component(),
+              dim,
+              pulse,
+              seconds,
+              target == null ? null : target.spot(),
+              pointer,
+              null);
+      boolean shown =
+          drawn
+              && GuiExecutor.invokeAndRethrow(
+                  () -> {
+                    if (GuiUtils.getUICore().getApplicationWindow() == null) {
+                      return false;
+                    }
+                    javax.swing.JComponent menu =
+                        open && target != null && target.component() instanceof JMenu top
+                            ? GuideMenus.open(top, action)
+                            : null;
+                    GuideService.get()
+                        .show(
+                            menu == null
+                                ? caption
+                                : caption.on(menu, () -> GuideMenus.close(menu)));
+                    return true;
+                  });
+      JsonObjectBuilder json =
+          Json.createObjectBuilder()
+              .add("shown", shown) // NON-NLS
+              .add("holds", caption.holds()) // NON-NLS
+              .add("readingMs", caption.readingMs()); // NON-NLS
+      if (target != null) {
+        json.add(
+            "at", // NON-NLS
+            Json.createObjectBuilder()
+                .add("kind", target.kind()) // NON-NLS
+                .add("id", target.id())); // NON-NLS
+      }
+      print(json.build().toString());
+    }
+
+    /** Finds the target on the screen, on the event dispatch thread. */
+    private Target resolve() {
+      Target found;
+      if (tool != null) {
+        found = new Target("tool", tool, toolComponent(tool)); // NON-NLS
+      } else if (toolbar != null) {
+        found = new Target("toolbar", toolbar, toolbarComponent(toolbar)); // NON-NLS
+      } else if (action != null) {
+        ActionEntry entry =
+            ActionCatalog.find(action)
+                .orElseThrow(
+                    () ->
+                        CommandFailure.unknownHandle(
+                            "Unknown action id: " + action, "ui:actions")); // NON-NLS
+        found = new Target("action", action, entry.anchor()); // NON-NLS
+      } else {
+        PaneOptions.Pane resolved =
+            pane.resolvePane()
+                .orElseThrow(
+                    () ->
+                        new CommandFailure(
+                            CommandError.of(
+                                CommandError.NOT_APPLICABLE, "No image view is selected")));
+        ViewCanvas<?> view = resolved.view();
+        found =
+            at != null
+                ? new Target(
+                    "pane", // NON-NLS
+                    String.valueOf(resolved.container().getImagePanels().indexOf(view) + 1),
+                    view.getJComponent(),
+                    new GuideOverlay.Spot(
+                        () -> view.getMouseCoordinatesFromImage(at.x(), at.y()),
+                        to == null
+                            ? null
+                            : () -> view.getMouseCoordinatesFromImage(to.x(), to.y())))
+                : pane.hasPane()
+                    ? new Target(
+                        "pane", // NON-NLS
+                        String.valueOf(
+                            resolved.container().getImagePanels().indexOf(resolved.view()) + 1),
+                        resolved.view().getJComponent())
+                    : new Target(
+                        "view", resolved.container().viewId(), resolved.container()); // NON-NLS
+      }
+      if (found.component() == null || !found.component().isShowing()) {
+        throw new CommandFailure(
+            CommandError.of(
+                NOT_VISIBLE,
+                "The "
+                    + found.kind()
+                    + " '"
+                    + found.id()
+                    + "' is not on screen; show it first"
+                    + switch (found.kind()) {
+                      case "tool" -> " with workspace:panel --tool or ui:reveal --tool"; // NON-NLS
+                      case "toolbar" -> " with ui:reveal --toolbar"; // NON-NLS
+                      case "action" -> ", or point at its toolbar or its tool"; // NON-NLS
+                      default -> " with workspace:select"; // NON-NLS
+                    }));
+      }
+      return found;
+    }
+
+    private static Component toolComponent(String id) {
+      Shell shell = Shell.current();
+      Optional<DockableTool> found = Optional.empty();
+      if (shell != null) {
+        found = shell.tools().tool(id).or(() -> shell.explorer().tool(id));
+      }
+      return found
+          .orElseThrow(
+              () -> CommandFailure.unknownHandle("Unknown tool id: " + id, "workspace:panel"))
+          .getToolComponent();
+    }
+
+    private static Component toolbarComponent(String id) {
+      ToolBarContainer container = GuiUtils.getUICore().getToolbarContainer();
+      List<Toolbar> bars = container == null ? List.of() : container.getRegisteredToolBars();
+      return bars.stream()
+          .filter(bar -> id.equals(bar.getToolbarId()))
+          .findFirst()
+          .orElseThrow(
+              () -> CommandFailure.unknownHandle("Unknown toolbar id: " + id, "ui:profiles"))
+          .getComponent();
+    }
+  }
+
+  /** The state of the bar, as both verbs below return it. */
+  static String barJson() {
+    GuideService.BarState bar =
+        GraphicsEnvironment.isHeadless()
+            ? new GuideService.BarState("none", "", 0, 0, "", "", List.of()) // NON-NLS
+            : GuiExecutor.invokeAndRethrow(() -> GuideService.get().state());
+    JsonObjectBuilder json = Json.createObjectBuilder().add("state", bar.state()); // NON-NLS
+    if (!"none".equals(bar.state())) { // NON-NLS
+      json.add("script", bar.script()) // NON-NLS
+          .add("section", bar.section()) // NON-NLS
+          .add("sections", bar.sections()) // NON-NLS
+          .add("title", bar.title()) // NON-NLS
+          .add("text", bar.text()); // NON-NLS
+    }
+    jakarta.json.JsonArrayBuilder choices = Json.createArrayBuilder();
+    bar.choices().forEach(choices::add);
+    return json.add("choices", choices).build().toString(); // NON-NLS
+  }
+
+  static ResultSchema barSchema() {
+    return ResultSchema.of()
+        .field(
+            "state", // NON-NLS
+            String.class,
+            "none (no guided run), working, hold, turn (the person acts), failed or finished")
+        .field("script", String.class, "file name of the guided script") // NON-NLS
+        .field("section", int.class, "index of the section being played, from 1") // NON-NLS
+        .field("sections", int.class, "number of sections of the script") // NON-NLS
+        .field("title", String.class, "title of the section being played") // NON-NLS
+        .field("text", String.class, "the text of the bar") // NON-NLS
+        .field("choices", String[].class, "what guide:answer takes now") // NON-NLS
+        .build();
+  }
+
+  @Command(
+      name = "info",
+      description =
+          "Describes the guide bar of the guided run on screen: the section being played, whether"
+              + " the run holds, waits for the person or has ended, and the choices its buttons"
+              + " offer now.")
+  @Since("5.0")
+  static class Info extends AbstractVerb implements Returns {
+
+    @Override
+    public ResultSchema result() {
+      return barSchema();
+    }
+
+    @Override
+    protected void run() {
+      print(barJson());
+    }
+  }
+
+  /** The buttons of the bar a caller can press. */
+  enum Choice {
+    next,
+    restart,
+    stop,
+    close
+  }
+
+  @Command(
+      name = "answer",
+      description =
+          "Presses a button of the guide bar, as the person at the screen would, for a presenter"
+              + " who paces a guided run from another device: next goes on (or skips a wait),"
+              + " restart plays the section again, stop ends the run, close removes the bar of a"
+              + " run that has ended. Refused when the bar does not offer that choice now, see"
+              + " 'guide:info'.")
+  @Since("5.0")
+  static class Answer extends AbstractVerb implements Returns {
+
+    @picocli.CommandLine.Parameters(
+        index = "0",
+        paramLabel = "<next|restart|stop|close>",
+        description = "next, restart, stop, close.")
+    Choice choice;
+
+    @Override
+    public ResultSchema result() {
+      return barSchema();
+    }
+
+    @Override
+    protected void run() {
+      boolean pressed =
+          !GraphicsEnvironment.isHeadless()
+              && GuiExecutor.invokeAndRethrow(() -> GuideService.get().answer(choice.name()));
+      if (!pressed) {
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.NOT_APPLICABLE,
+                "The guide bar does not offer '" + choice + "' now; see guide:info"));
+      }
+      print(barJson());
+    }
+  }
+
+  @Command(
+      name = "clear",
+      description =
+          "Removes the caption on screen and the outline of its target; the bar of a guided run"
+              + " stays.")
+  @Since("5.0")
+  static class Clear extends AbstractVerb {
+
+    @Override
+    protected void run() {
+      if (!GraphicsEnvironment.isHeadless()) {
+        GuiExecutor.invokeAndRethrow(() -> GuideService.get().clear());
+      }
+      print(Json.createObjectBuilder().add("shown", false).build().toString()); // NON-NLS
+    }
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.47",
+  "apiVersion": "2.48",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -2722,6 +2722,354 @@
               "description": "Structured JSON output (default for remote calls)."
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "guide",
+      "description": "Captions for the person at the screen: a text in the guide bar, or a callout next to the pane, the tool, the toolbar or the action it points at, which is outlined. A caption is plain text in a frame of its own, so it is never taken for a message of the application. In a guided run ('script:run --guided') each caption holds the script until the person goes on. A place inside the image is pointed at with 'view2d:annotate'.",
+      "since": "5.0",
+      "verbs": [
+        {
+          "name": "answer",
+          "description": "Presses a button of the guide bar, as the person at the screen would, for a presenter who paces a guided run from another device: next goes on (or skips a wait), restart plays the section again, stop ends the run, close removes the bar of a run that has ended. Refused when the bar does not offer that choice now, see 'guide:info'.",
+          "since": "5.0",
+          "usage": "guide:answer [-h] [--json] <next|restart|stop|close>",
+          "parameters": [
+            {
+              "label": "<next|restart|stop|close>",
+              "type": "enum",
+              "arity": "1",
+              "description": "next, restart, stop, close.",
+              "values": [
+                "next",
+                "restart",
+                "stop",
+                "close"
+              ]
+            }
+          ],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "state",
+                "type": "string",
+                "description": "none (no guided run), working, hold, turn (the person acts), failed or finished"
+              },
+              {
+                "name": "script",
+                "type": "string",
+                "description": "file name of the guided script"
+              },
+              {
+                "name": "section",
+                "type": "integer",
+                "description": "index of the section being played, from 1"
+              },
+              {
+                "name": "sections",
+                "type": "integer",
+                "description": "number of sections of the script"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "title of the section being played"
+              },
+              {
+                "name": "text",
+                "type": "string",
+                "description": "the text of the bar"
+              },
+              {
+                "name": "choices",
+                "type": "string[]",
+                "description": "what guide:answer takes now"
+              }
+            ]
+          }
+        },
+        {
+          "name": "clear",
+          "description": "Removes the caption on screen and the outline of its target; the bar of a guided run stays.",
+          "since": "5.0",
+          "usage": "guide:clear [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ]
+        },
+        {
+          "name": "info",
+          "description": "Describes the guide bar of the guided run on screen: the section being played, whether the run holds, waits for the person or has ended, and the choices its buttons offer now.",
+          "since": "5.0",
+          "usage": "guide:info [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "state",
+                "type": "string",
+                "description": "none (no guided run), working, hold, turn (the person acts), failed or finished"
+              },
+              {
+                "name": "script",
+                "type": "string",
+                "description": "file name of the guided script"
+              },
+              {
+                "name": "section",
+                "type": "integer",
+                "description": "index of the section being played, from 1"
+              },
+              {
+                "name": "sections",
+                "type": "integer",
+                "description": "number of sections of the script"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "title of the section being played"
+              },
+              {
+                "name": "text",
+                "type": "string",
+                "description": "the text of the bar"
+              },
+              {
+                "name": "choices",
+                "type": "string[]",
+                "description": "what guide:answer takes now"
+              }
+            ]
+          }
+        },
+        {
+          "name": "show",
+          "description": "Shows a caption, replacing the one on screen. When it points at something (--pane, --view, --tool, --toolbar, --action, or a place of the image with --at) the text is a callout next to it and that thing is outlined; without --text only the outline is drawn. --pointer and --to draw a pointer that shows where to press or what to drag; they move nothing and press nothing. What is not on screen cannot be pointed at: the code is not-visible. Returns at once: in a guided run the script is held after the verb, until the person goes on or, at the automatic pace, for --seconds.",
+          "since": "5.0",
+          "usage": "guide:show [-h] [--dim] [--json] [--open] [--pointer] [--pulse] [--action=<action-id>] [--at=<image-point>] [--pane=<pane-index>] [--seconds=<s>] [--text=<text>] [--title=<text>] [--to=<image-point>] [--tool=<tool-id>] [--toolbar=<toolbar-id>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--action"
+              ],
+              "label": "<action-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Points at the button of this action, or at the menu that holds it, id from 'ui:actions'."
+            },
+            {
+              "names": [
+                "--at"
+              ],
+              "label": "<image-point>",
+              "type": "image-point",
+              "arity": "1",
+              "required": false,
+              "description": "Points at this place of the image of the pane: a ring that follows the image under a zoom, a pan or a scroll, with the callout next to it."
+            },
+            {
+              "names": [
+                "--dim"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Darkens the rest of the window around what the caption points at."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--open"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "With --action, opens the menu down to the entry of the action, which is highlighted, instead of outlining the menu only."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--pointer"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Draws a pointer that travels to what the caption points at, from what the caption before pointed at, and presses there."
+            },
+            {
+              "names": [
+                "--pulse"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Animates the outline twice, for what is about to be pressed."
+            },
+            {
+              "names": [
+                "--seconds"
+              ],
+              "label": "<s>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "How long the caption holds a guided run at the automatic pace, or stays on screen outside a run (default: a reading time from the length of the text; outside a run, until it is replaced or closed). 0 for a caption that does not hold."
+            },
+            {
+              "names": [
+                "--text"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "The caption, plain text, 500 characters at most."
+            },
+            {
+              "names": [
+                "--title"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "A short line in bold above the text."
+            },
+            {
+              "names": [
+                "--to"
+              ],
+              "label": "<image-point>",
+              "type": "image-point",
+              "arity": "1",
+              "required": false,
+              "description": "With --at, shows a drag from --at to this place of the image: a drawn pointer travels it three times with the button held, for a gesture the person is about to make."
+            },
+            {
+              "names": [
+                "--tool"
+              ],
+              "label": "<tool-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Points at this tool panel, id from 'workspace:panel'."
+            },
+            {
+              "names": [
+                "--toolbar"
+              ],
+              "label": "<toolbar-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Points at this toolbar, id from the state the 'ui' verbs return."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "shown",
+                "type": "boolean",
+                "description": "Whether the caption is on screen."
+              },
+              {
+                "name": "holds",
+                "type": "boolean",
+                "description": "Whether it holds a guided run."
+              },
+              {
+                "name": "readingMs",
+                "type": "integer",
+                "description": "How long it holds at the automatic pace, in milliseconds."
+              },
+              {
+                "name": "at",
+                "type": "object",
+                "description": "What it points at, when it points."
+              },
+              {
+                "name": "at.kind",
+                "type": "string",
+                "description": "pane, view, tool, toolbar or action"
+              },
+              {
+                "name": "at.id",
+                "type": "string",
+                "description": "the id of what it points at"
+              }
+            ]
+          }
         }
       ]
     },
@@ -6201,7 +6549,7 @@
         },
         {
           "name": "pause",
-          "description": "Waits, to pace a demonstration inside a script.",
+          "description": "Waits, to pace a demonstration inside a script; in a guided run the person at the screen can cut the wait short.",
           "since": "5.0",
           "usage": "script:pause [-h] [--json] --seconds=<s>",
           "parameters": [],
@@ -6232,9 +6580,9 @@
         },
         {
           "name": "run",
-          "description": "Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body.",
+          "description": "Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body. '@section \"<title>\"' opens a section and '@hint \"<text>\"' explains the @expect or the @wait above it; '@end' closes the last section, and the lines below it are played whatever sections the run is limited to. With --guided the run is shown to the person at the screen: each caption of 'guide:show' holds it until they go on, a @wait is their turn, a failing step asks them whether to try the section again; the call answers at once and the event script:run.finished carries the result.",
           "since": "5.0",
-          "usage": "script:run [-h] [--brief] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--set=<name=value>]...",
+          "usage": "script:run [-h] [--brief] [--guided] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--from-section=<n>] [--pace=<pace>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--to-section=<n>] [--set=<name=value>]...",
           "needs": [
             "file-read",
             "file-write"
@@ -6292,6 +6640,29 @@
             },
             {
               "names": [
+                "--from-section"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "1",
+              "description": "First section to run, counting from 1; the lines before the first section always run.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--guided"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Show the run to the person at the screen, who paces it from the guide bar; the call answers at once.",
+              "since": "5.0"
+            },
+            {
+              "names": [
                 "--json"
               ],
               "label": "",
@@ -6320,6 +6691,18 @@
               "arity": "0",
               "required": false,
               "description": "Run the remaining steps after a failing one.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--pace"
+              ],
+              "label": "<pace>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "default": "manual",
+              "description": "What ends the hold of a caption in a guided run: manual, the person goes on; auto, the reading time of the caption (default: manual).",
               "since": "5.0"
             },
             {
@@ -6356,7 +6739,7 @@
               "arity": "1",
               "required": false,
               "default": "{}",
-              "description": "A parameter the script reads as null.",
+              "description": "A parameter the script reads as ${name}.",
               "since": "5.0"
             },
             {
@@ -6393,6 +6776,75 @@
               "required": false,
               "description": "Last step to run (default: the last one).",
               "since": "5.0"
+            },
+            {
+              "names": [
+                "--to-section"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Last section to run (default: the last one).",
+              "since": "5.0"
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "name": "script:run.finished",
+          "since": "5.0",
+          "description": "A guided run of a script ended.",
+          "coalesced": false,
+          "fields": [
+            {
+              "name": "script",
+              "type": "string",
+              "description": "file name of the script"
+            },
+            {
+              "name": "status",
+              "type": "integer",
+              "description": "exit status of the run"
+            },
+            {
+              "name": "failed",
+              "type": "integer",
+              "description": "steps that failed"
+            },
+            {
+              "name": "stopped",
+              "type": "boolean",
+              "description": "whether the person stopped it"
+            },
+            {
+              "name": "restarts",
+              "type": "integer",
+              "description": "sections played again"
+            }
+          ]
+        },
+        {
+          "name": "script:section.started",
+          "since": "5.0",
+          "description": "A script entered a section.",
+          "coalesced": false,
+          "fields": [
+            {
+              "name": "script",
+              "type": "string",
+              "description": "file name of the script"
+            },
+            {
+              "name": "section",
+              "type": "integer",
+              "description": "index of the section, from 1"
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "description": "title of the section"
             }
           ]
         }
@@ -8801,11 +9253,22 @@
         },
         {
           "name": "clear-ai",
-          "description": "Removes every graphic drawn by the agent in the view.",
+          "description": "Removes every graphic drawn by the agent in the view, or only those of --id; an id the view no longer holds is ignored.",
           "since": "5.0",
-          "usage": "view2d:clear-ai [-h] [--json] [--pane=<pane-index>] [--view=<view-id>]",
+          "usage": "view2d:clear-ai [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--id=<graphic-id>]...",
           "parameters": [],
           "options": [
+            {
+              "names": [
+                "--id"
+              ],
+              "label": "<graphic-id>",
+              "type": "graphic-id",
+              "arity": "1",
+              "required": false,
+              "description": "Graphic to remove, from 'graphics' or the verb that drew it; repeatable.",
+              "since": "5.0"
+            },
             {
               "names": [
                 "--json"
@@ -14112,6 +14575,29 @@
         ]
       },
       {
+        "name": "graphic:completed",
+        "since": "5.0",
+        "description": "The person released the mouse on a finished graphic: one they have just drawn, moved or resized. Its measurements are final then, which they are not when graphic:added says that the drawing starts.",
+        "coalesced": false,
+        "fields": [
+          {
+            "name": "graphic",
+            "type": "graphic-id",
+            "description": "graphic id"
+          },
+          {
+            "name": "tool",
+            "type": "string",
+            "description": "the kind of graphic, as its tool names it"
+          },
+          {
+            "name": "view",
+            "type": "string",
+            "description": "the viewer, when the graphic is shown in one"
+          }
+        ]
+      },
+      {
         "name": "graphic:removed",
         "since": "5.0",
         "description": "A graphic was deleted.",
@@ -14144,6 +14630,64 @@
             "name": "view",
             "type": "string",
             "description": "the viewer, when the model is shown"
+          }
+        ]
+      }
+    ],
+    "script": [
+      {
+        "name": "script:run.finished",
+        "since": "5.0",
+        "description": "A guided run of a script ended.",
+        "coalesced": false,
+        "fields": [
+          {
+            "name": "script",
+            "type": "string",
+            "description": "file name of the script"
+          },
+          {
+            "name": "status",
+            "type": "integer",
+            "description": "exit status of the run"
+          },
+          {
+            "name": "failed",
+            "type": "integer",
+            "description": "steps that failed"
+          },
+          {
+            "name": "stopped",
+            "type": "boolean",
+            "description": "whether the person stopped it"
+          },
+          {
+            "name": "restarts",
+            "type": "integer",
+            "description": "sections played again"
+          }
+        ]
+      },
+      {
+        "name": "script:section.started",
+        "since": "5.0",
+        "description": "A script entered a section.",
+        "coalesced": false,
+        "fields": [
+          {
+            "name": "script",
+            "type": "string",
+            "description": "file name of the script"
+          },
+          {
+            "name": "section",
+            "type": "integer",
+            "description": "index of the section, from 1"
+          },
+          {
+            "name": "title",
+            "type": "string",
+            "description": "title of the section"
           }
         ]
       }
@@ -14597,6 +15141,7 @@
       ],
       "consumedBy": [
         "measure:calibrate",
+        "view2d:clear-ai",
         "view2d:stats"
       ]
     },
@@ -14632,6 +15177,7 @@
       "handle": false,
       "producedBy": [],
       "consumedBy": [
+        "guide:show",
         "view2d:annotate",
         "wsi:goto"
       ]
@@ -14757,6 +15303,7 @@
       "consumedBy": [
         "color:status",
         "dicom:open",
+        "guide:show",
         "measure:calibrate",
         "measure:export",
         "print:page",
@@ -14956,6 +15503,7 @@
         "dicom:info",
         "dicom:open",
         "dicom:tag",
+        "guide:show",
         "hp:correct",
         "hp:explain",
         "hp:group",
@@ -15084,6 +15632,10 @@
     {
       "term": "canvas",
       "definition": "the pixel space of a pane after zoom, pan, rotation and flip"
+    },
+    {
+      "term": "caption",
+      "definition": "a text shown to the person at the screen by a script or an agent, in the guide bar or next to what it points at"
     },
     {
       "term": "capture",

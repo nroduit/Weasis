@@ -23,6 +23,26 @@ A step asserts on a file another step wrote through `script:file --path <file or
 The report is a JUnit XML file, one test case per step, so a CI reads it like any other suite.
 A script runs inside a checkpoint: `--rollback` restores the display when a step fails, `--keep` leaves it, and the summary names the checkpoint it created.
 
+## Scripts shown to a person
+
+The same script can be shown to somebody: `script:run --guided --file <script>` (or *File > Guided scripts*) plays it with a guide bar in the main window, and holds it wherever the script shows a caption.
+`guide:show --text "…"` writes a caption in the bar; with `--pane`, `--view`, `--tool`, `--toolbar` or `--action` the caption is a callout next to that thing, which is outlined (`--dim` darkens the rest, `--pulse` animates the outline).
+It points anywhere in the interface: `--at <x,y>` is a place of the image of a pane, ringed and followed under a zoom or a scroll, and `--action <menu id> --open` opens the menu down to its entry, which is highlighted.
+`--pointer` draws a pointer that travels to the thing from the one pointed at before, and `--at … --to …` draws the drag from one place of the image to another; the drawn pointer presses and moves nothing.
+At the manual pace the run goes on when the person presses *Next* (Alt+Enter; *Stop* is Alt+Shift+Enter, both in the shortcut preferences); with `--pace auto` it goes on after the reading time of the text, or `--seconds`.
+`@section "<title>"` cuts the script in sections: the bar counts them, *Restart* plays the current one again from the display it started with, and `--from-section`/`--to-section` run a part of the script.
+`@end` closes the last section: the lines below it put things back (a rollback) and are played whatever sections the run is limited to, like the lines above the first section.
+When the person has to draw, wait for `graphic:completed` (the mouse is released on the finished graphic), not for `graphic:added`, which comes at the first press, before the graphic has its measurements.
+A `@wait` is the turn of the person: the bar offers *Skip*, and a `@hint "<text>"` under a `@wait` or an `@expect` is what the bar says when it fails, with *Try again*.
+A reference ending with `:n` gives a number with n decimals, for a text people read: `${g.graphics[0].measurements[key=length].value:1}`.
+A guided run answers its caller at once and continues in the viewer: its end is the event `script:run.finished`, its steps are in the `--report` file, and `guide:info` and `guide:answer next|restart|stop|close` read the bar and press its buttons from another device.
+A script answers the same whatever starts it: an answer kept under a name is asked as JSON also when the script comes from the menu or the launch arguments.
+The ids of the actions are made from the English text of their labels, so `--action` and `ui:action --id` name the same thing in every language of the interface.
+*File > Guided scripts* lists the lessons a site ships in the `guides` folder of its `config` folder, those of the user in the `guides` folder of their settings folder (a file of the user replaces the one of the site that has its name), the scripts played lately from a file, and *Choose a file…*; the first comment line of a script is its tooltip.
+What a guided run drew in the images with `view2d:annotate` is removed when the person closes the bar, unless the run was started with `--keep`; `view2d:clear-ai --id` removes chosen graphics.
+In a run that is not guided the captions draw nothing and nothing holds, so a lesson is also a check: `skills/weasis/scenarios/guided-lesson.weasis` is an example.
+A site closes the captions to remote callers with `weasis.commands.remote.namespaces=*,-guide`; a `weasis://` link never reaches them.
+
 ## The smoke suite
 
 [tests/smoke](../tests/smoke/README.md) is the suite of a candidate build: `SmokeSuiteTest` starts one Weasis from the local Maven repository on a synthetic study with known geometry and values, runs every script of the folder through the command client and turns each into a JUnit report.

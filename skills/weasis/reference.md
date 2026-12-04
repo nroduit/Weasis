@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.47, protocol 2, application development.
+Command API 2.48, protocol 2, application development.
 
 ## color
 
@@ -636,6 +636,98 @@ Usage: `explorer:state [-h] [--json]`
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+
+
+## guide
+
+Captions for the person at the screen: a text in the guide bar, or a callout next to the pane, the tool, the toolbar or the action it points at, which is outlined. A caption is plain text in a frame of its own, so it is never taken for a message of the application. In a guided run ('script:run --guided') each caption holds the script until the person goes on. A place inside the image is pointed at with 'view2d:annotate'.
+
+### guide:answer (since 5.0)
+
+Presses a button of the guide bar, as the person at the screen would, for a presenter who paces a guided run from another device: next goes on (or skips a wait), restart plays the section again, stop ends the run, close removes the bar of a run that has ended. Refused when the bar does not offer that choice now, see 'guide:info'.
+
+Usage: `guide:answer [-h] [--json] <next|restart|stop|close>`
+
+| Parameter | Type | Description |
+|---|---|---|
+| <next\|restart\|stop\|close> | enum | next, restart, stop, close. |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| state | string | none (no guided run), working, hold, turn (the person acts), failed or finished |
+| script | string | file name of the guided script |
+| section | integer | index of the section being played, from 1 |
+| sections | integer | number of sections of the script |
+| title | string | title of the section being played |
+| text | string | the text of the bar |
+| choices | string[] | what guide:answer takes now |
+
+### guide:clear (since 5.0)
+
+Removes the caption on screen and the outline of its target; the bar of a guided run stays.
+
+Usage: `guide:clear [-h] [--json]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+### guide:info (since 5.0)
+
+Describes the guide bar of the guided run on screen: the section being played, whether the run holds, waits for the person or has ended, and the choices its buttons offer now.
+
+Usage: `guide:info [-h] [--json]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| state | string | none (no guided run), working, hold, turn (the person acts), failed or finished |
+| script | string | file name of the guided script |
+| section | integer | index of the section being played, from 1 |
+| sections | integer | number of sections of the script |
+| title | string | title of the section being played |
+| text | string | the text of the bar |
+| choices | string[] | what guide:answer takes now |
+
+### guide:show (since 5.0)
+
+Shows a caption, replacing the one on screen. When it points at something (--pane, --view, --tool, --toolbar, --action, or a place of the image with --at) the text is a callout next to it and that thing is outlined; without --text only the outline is drawn. --pointer and --to draw a pointer that shows where to press or what to drag; they move nothing and press nothing. What is not on screen cannot be pointed at: the code is not-visible. Returns at once: in a guided run the script is held after the verb, until the person goes on or, at the automatic pace, for --seconds.
+
+Usage: `guide:show [-h] [--dim] [--json] [--open] [--pointer] [--pulse] [--action=<action-id>] [--at=<image-point>] [--pane=<pane-index>] [--seconds=<s>] [--text=<text>] [--title=<text>] [--to=<image-point>] [--tool=<tool-id>] [--toolbar=<toolbar-id>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --action | string |  | Points at the button of this action, or at the menu that holds it, id from 'ui:actions'. |
+| --at | image-point |  | Points at this place of the image of the pane: a ring that follows the image under a zoom, a pan or a scroll, with the callout next to it. |
+| --dim | boolean |  | Darkens the rest of the window around what the caption points at. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --open | boolean |  | With --action, opens the menu down to the entry of the action, which is highlighted, instead of outlining the menu only. |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --pointer | boolean |  | Draws a pointer that travels to what the caption points at, from what the caption before pointed at, and presses there. |
+| --pulse | boolean |  | Animates the outline twice, for what is about to be pressed. |
+| --seconds | number |  | How long the caption holds a guided run at the automatic pace, or stays on screen outside a run (default: a reading time from the length of the text; outside a run, until it is replaced or closed). 0 for a caption that does not hold. |
+| --text | string |  | The caption, plain text, 500 characters at most. |
+| --title | string |  | A short line in bold above the text. |
+| --to | image-point |  | With --at, shows a drag from --at to this place of the image: a drawn pointer travels it three times with the button held, for a gesture the person is about to make. |
+| --tool | string |  | Points at this tool panel, id from 'workspace:panel'. |
+| --toolbar | string |  | Points at this toolbar, id from the state the 'ui' verbs return. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| shown | boolean | Whether the caption is on screen. |
+| holds | boolean | Whether it holds a guided run. |
+| readingMs | integer | How long it holds at the automatic pace, in milliseconds. |
+| at | object | What it points at, when it points. |
+| at.kind | string | pane, view, tool, toolbar or action |
+| at.id | string | the id of what it points at |
 
 
 ## hp
@@ -1599,7 +1691,7 @@ Usage: `script:link [-h] [--json] --command=<text>`
 
 ### script:pause (since 5.0)
 
-Waits, to pace a demonstration inside a script.
+Waits, to pace a demonstration inside a script; in a guided run the person at the screen can cut the wait short.
 
 Usage: `script:pause [-h] [--json] --seconds=<s>`
 
@@ -1610,9 +1702,9 @@ Usage: `script:pause [-h] [--json] --seconds=<s>`
 
 ### script:run (since 5.0)
 
-Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body.
+Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body. '@section "<title>"' opens a section and '@hint "<text>"' explains the @expect or the @wait above it; '@end' closes the last section, and the lines below it are played whatever sections the run is limited to. With --guided the run is shown to the person at the screen: each caption of 'guide:show' holds it until they go on, a @wait is their turn, a failing step asks them whether to try the section again; the call answers at once and the event script:run.finished carries the result.
 
-Usage: `script:run [-h] [--brief] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--set=<name=value>]...`
+Usage: `script:run [-h] [--brief] [--guided] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--from-section=<n>] [--pace=<pace>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--to-section=<n>] [--set=<name=value>]...`
 
 Needs: file read, file write
 
@@ -1622,15 +1714,26 @@ Needs: file read, file write
 | --delay | integer | 0 | Wait this long between steps (default: 0). (since 5.0) |
 | --file | input-path |  | The script to read, one command per line. (since 5.0) |
 | --from | integer | 1 | First step to run, counting from 1. (since 5.0) |
+| --from-section | integer | 1 | First section to run, counting from 1; the lines before the first section always run. (since 5.0) |
+| --guided | boolean |  | Show the run to the person at the screen, who paces it from the guide bar; the call answers at once. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --keep | boolean |  | Leave the display as the failing step left it, instead of restoring the checkpoint taken before the first step (the default for a remote caller). (since 5.0) |
 | --keep-going | boolean |  | Run the remaining steps after a failing one. (since 5.0) |
+| --pace | string | manual | What ends the hold of a caption in a guided run: manual, the person goes on; auto, the reading time of the caption (default: manual). (since 5.0) |
 | --report | output-path |  | Write a JUnit XML report of the run to this file. (since 5.0) |
 | --rollback | boolean |  | Restore the checkpoint taken before the first step when a step fails (the default for a remote caller; a script of the launch arguments keeps the display). (since 5.0) |
-| --set | string | {} | A parameter the script reads as null. (since 5.0) |
+| --set | string | {} | A parameter the script reads as ${name}. (since 5.0) |
 | --step-timeout | integer | 0 | Fail a command that takes longer than this and go on as for any failing step, 0 to wait as long as it takes; --timeout also ends the command that is running. (since 5.0) |
 | --timeout | integer | 0 | Give up after this long, 0 to wait as long as it takes. (since 5.0) |
 | --to | integer |  | Last step to run (default: the last one). (since 5.0) |
+| --to-section | integer |  | Last section to run (default: the last one). (since 5.0) |
+
+### Events of script:
+
+| Event | Since | Payload | Description |
+|---|---|---|---|
+| `script:run.finished` | 5.0 | script: string, status: integer, failed: integer, stopped: boolean, restarts: integer | A guided run of a script ended. |
+| `script:section.started` | 5.0 | script: string, section: integer, title: string | A script entered a section. |
 
 
 ## state
@@ -2256,12 +2359,13 @@ Needs: file write
 
 ### view2d:clear-ai (since 5.0)
 
-Removes every graphic drawn by the agent in the view.
+Removes every graphic drawn by the agent in the view, or only those of --id; an id the view no longer holds is ignored.
 
-Usage: `view2d:clear-ai [-h] [--json] [--pane=<pane-index>] [--view=<view-id>]`
+Usage: `view2d:clear-ai [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--id=<graphic-id>]...`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| --id | graphic-id |  | Graphic to remove, from 'graphics' or the verb that drew it; repeatable. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
@@ -3445,8 +3549,16 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 |---|---|---|---|
 | `graphic:added` | 5.0 | graphic: graphic-id, tool: string, layer: string, model: string | A graphic was drawn or loaded. |
 | `graphic:changed` (coalesced) | 5.0 | graphic: graphic-id, view: string | A graphic moved, was resized or relabelled. |
+| `graphic:completed` | 5.0 | graphic: graphic-id, tool: string, view: string | The person released the mouse on a finished graphic: one they have just drawn, moved or resized. Its measurements are final then, which they are not when graphic:added says that the drawing starts. |
 | `graphic:removed` | 5.0 | graphic: graphic-id, model: string | A graphic was deleted. |
 | `graphic:selection.changed` | 5.0 | graphics: array, view: string | The selected graphics of a view changed. |
+
+### script:
+
+| Event | Since | Payload | Description |
+|---|---|---|---|
+| `script:run.finished` | 5.0 | script: string, status: integer, failed: integer, stopped: boolean, restarts: integer | A guided run of a script ended. |
+| `script:section.started` | 5.0 | script: string, section: integer, title: string | A script entered a section. |
 
 ### state:
 
@@ -3496,10 +3608,10 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | canvas-rect | a rectangle in the canvas pixels of a pane: x,y,width,height |  | view2d:capture |
 | degrees | an angle in degrees, clockwise, reduced to 0-359 |  | view2d:rotate |
 | entry-id | the id of a device entry, from redact:library or redact:match (handle) |  | redact:apply, redact:delete, redact:save |
-| graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, view2d:stats |
+| graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, view2d:clear-ai, view2d:stats |
 | grid-id | the id of one grid of panes a view can take, from the state the view2d verbs return (handle) | view2d:grid | view2d:grid, view2d:hang |
 | image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:tag, view2d:export-cine, view2d:scroll |
-| image-point | a point in image pixels, origin at the top-left corner of the image |  | view2d:annotate, wsi:goto |
+| image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, view2d:annotate, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:measure, view2d:stats |
 | image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:stats |
 | input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, view2d:hang, workspace:load |
@@ -3507,7 +3619,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
 | output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
-| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
@@ -3517,7 +3629,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 
@@ -3534,6 +3646,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | canceled | a cancellation request was accepted |  |
 | candidate | a protocol that matches a study, with its match quality |  |
 | canvas | the pixel space of a pane after zoom, pan, rotation and flip |  |
+| caption | a text shown to the person at the screen by a script or an agent, in the guide bar or next to what it points at |  |
 | capture | the pixels of a pane, a layout or a window written to an image file |  |
 | catalog | the tasks a server offers |  |
 | cd | the layout of a disc: a DICOMDIR and a DICOM folder |  |

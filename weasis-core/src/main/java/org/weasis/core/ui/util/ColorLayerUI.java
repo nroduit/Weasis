@@ -22,9 +22,12 @@ import org.weasis.core.api.gui.util.WinUtil;
 public class ColorLayerUI {
 
   protected static final float MAX_ALPHA = 0.75f;
-  private static final int ANIMATION_DURATION = 300; // in ms
+
+  /** How long a shade takes to come or go; shared with what else dims the interface. */
+  public static final int ANIMATION_DURATION = 300; // in ms
+
   private static final int FRAME_RATE = 60; // fps
-  private static final int FRAME_DELAY = 1000 / FRAME_RATE; // ~16ms for 60fps
+  public static final int FRAME_DELAY = 1000 / FRAME_RATE; // ~16ms for 60fps
 
   private final RootPaneContainer parent;
   private final AtomicReference<Float> alpha;
@@ -97,7 +100,7 @@ public class ColorLayerUI {
   }
 
   /** Easing function for smooth fade in/out Uses ease-out cubic for natural looking animation */
-  private float easeOutCubic(float t) {
+  public static float easeOutCubic(float t) {
     return 1 - (float) Math.pow(1 - t, 3);
   }
 

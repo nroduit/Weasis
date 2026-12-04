@@ -9,17 +9,22 @@
  */
 package org.weasis.core.ui.model.utils.imp;
 
+import java.awt.Container;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import javax.swing.JDialog;
+import javax.swing.SwingUtilities;
 import org.weasis.core.ui.dialog.MeasureDialog;
+import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.event.GraphicEventBridge;
 import org.weasis.core.ui.model.graphic.AbstractDragGraphic;
 import org.weasis.core.ui.model.graphic.DragGraphic;
 import org.weasis.core.ui.model.graphic.Graphic;
+import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.ui.model.utils.Draggable;
 import org.weasis.core.ui.util.ColorLayerUI;
 import org.weasis.core.ui.util.MouseEventDouble;
@@ -122,6 +127,7 @@ public class DefaultDragSequence implements Draggable {
         graphic.buildShape(mouseEvent);
         // Some graphics (annotations) do not update their label on release, so anchor here
         graphic.anchorOn(graphic.getDefaultView2d(mouseEvent));
+        completed(graphic.getDefaultView2d(mouseEvent));
         if (mouseEvent.getClickCount() == 2 && !mouseEvent.isConsumed()) {
           ViewCanvas<?> graphPane = graphic.getDefaultView2d(mouseEvent);
           if (graphPane != null) {
@@ -159,5 +165,21 @@ public class DefaultDragSequence implements Draggable {
       }
     }
     return Boolean.FALSE;
+  }
+
+  /**
+   * The drawing, the move or the resize is over: what a script reads after this event are final
+   * values. The rectangle of a selection is not a graphic of the image and says nothing.
+   */
+  private void completed(ViewCanvas<?> shown) {
+    if (graphic.getLayerType() == LayerType.TEMP_DRAW) {
+      return;
+    }
+    Container docked =
+        shown == null
+            ? null
+            : SwingUtilities.getAncestorOfClass(WorkspaceView.class, shown.getJComponent());
+    GraphicEventBridge.completed(
+        docked instanceof WorkspaceView view ? view.viewId() : null, graphic);
   }
 }

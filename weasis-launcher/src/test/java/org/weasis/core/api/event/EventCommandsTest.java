@@ -86,7 +86,9 @@ class EventCommandsTest {
         () -> assertTrue(list.body().contains("\"type\": \"view-id\""), list.body()),
         () -> assertTrue(list.body().contains("\"coalesced\": true"), list.body()),
         () -> assertTrue(bus.catalog().find(WeasisEvents.READY).isPresent()),
-        () -> assertEquals(List.of("command", "panel", "weasis"), bus.catalog().namespaces()));
+        () ->
+            assertEquals(
+                List.of("command", "panel", "script", "weasis"), bus.catalog().namespaces()));
     CommandResult markdown =
         manager.run("events:list --namespace panel --markdown", CommandOrigin.LAUNCH_ARGS);
     assertTrue(

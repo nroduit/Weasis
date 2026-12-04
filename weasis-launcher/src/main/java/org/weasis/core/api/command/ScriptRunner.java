@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,6 +77,9 @@ public final class ScriptRunner {
   }
 
   /** What a step did, in the order a report needs it. */
+  private static final org.slf4j.Logger LOGGER =
+      org.slf4j.LoggerFactory.getLogger(ScriptRunner.class);
+
   public record StepResult(
       int step, int line, String command, int status, long elapsedMs, String body, String error) {
 
@@ -104,10 +108,114 @@ public final class ScriptRunner {
   /** What the rollback could not restore, one line each. */
   private List<String> notRestored = List.of();
 
+  /** The bar of a guided run, or null for a run that waits for nobody. */
+  private ScriptGuide.Session session;
+
+  /** The sections a run is limited to, counted from 1; the lines before the first always run. */
+  private int fromSection = 1;
+
+  private int toSection = Integer.MAX_VALUE;
+
+  /** What the person asked for during the step that just ran (a pause, a wait), or null. */
+  private volatile ScriptGuide.Choice pending;
+
+  private boolean stopped;
+  private int restarts;
+
+  /** The guided run under way, for the pause of a script to be cut short by the person. */
+  private static volatile ScriptRunner guidedRun;
+
+  /** Runs that wait for nobody and are under way: a caption has no reader then. */
+  private static final java.util.concurrent.atomic.AtomicInteger PLAIN_RUNS =
+      new java.util.concurrent.atomic.AtomicInteger();
+
   public ScriptRunner(CommandManager manager, CommandOrigin origin) {
     this.manager = manager;
     this.origin = origin;
     this.watermark = manager.eventBus().lastSequence();
+  }
+
+  /** Makes the run a guided one: it holds where the session says, and a failure asks the person. */
+  public ScriptRunner guided(ScriptGuide.Session guide) {
+    this.session = guide;
+    return this;
+  }
+
+  /** Limits the run to these sections, counted from 1; the preparation always runs. */
+  public ScriptRunner sections(int from, int to) {
+    this.fromSection = Math.max(1, from);
+    this.toSection = to;
+    return this;
+  }
+
+  /** True when the person ended a guided run before its last line. */
+  public boolean stopped() {
+    return stopped;
+  }
+
+  /** How many times a section was played again. */
+  public int restarts() {
+    return restarts;
+  }
+
+  /**
+   * True while a script runs with nobody to read it (a test, a batch): the verbs that show a
+   * caption draw nothing then, so the same file is a lesson and a test.
+   */
+  public static boolean isPlainRunActive() {
+    return PLAIN_RUNS.get() > 0;
+  }
+
+  /**
+   * Waits as {@code script:pause} asks. In a guided run the person can cut the pause short, or stop
+   * there; elsewhere it is a plain sleep.
+   */
+  public static void pause(long millis) {
+    ScriptRunner run = guidedRun;
+    if (run != null && run.session != null) {
+      run.pending = run.session.pause(millis);
+    } else {
+      sleep(millis);
+    }
+  }
+
+  /** A section of a script: its index from 1, its title and the line that opens it. */
+  public record Section(int index, String title, int line, int end) {
+
+    /** True for a line of this section, from its title to the next title or the {@code @end}. */
+    public boolean holds(int at) {
+      return line <= at && at < end;
+    }
+  }
+
+  /** The sections of a script, in order. */
+  public static List<Section> sections(List<ScriptStep> steps) {
+    List<Section> sections = new ArrayList<>();
+    for (ScriptStep step : steps) {
+      if (step.isSection() || step.isEnd()) {
+        if (!sections.isEmpty()) {
+          Section open = sections.removeLast();
+          sections.add(
+              new Section(
+                  open.index(), open.title(), open.line(), Math.min(open.end(), step.line())));
+        }
+        if (step.isSection()) {
+          sections.add(
+              new Section(sections.size() + 1, step.text(), step.line(), Integer.MAX_VALUE));
+        }
+      }
+    }
+    return sections;
+  }
+
+  /** The section a line belongs to, or null for a line above the first section or below the end. */
+  public static Section sectionAt(List<Section> sections, int line) {
+    for (Section section : sections) {
+      if (section.holds(line)) {
+        return section;
+      }
+    }
+    return null;
   }
 
   /**
@@ -124,8 +232,43 @@ public final class ScriptRunner {
       }
     }
     Set<String> assigned = new HashSet<>();
-    for (ScriptStep step : steps) {
+    for (int i = 0; i < steps.size(); i++) {
+      ScriptStep step = steps.get(i);
       String text = step.text();
+      if (step.isSection()) {
+        if (text.isEmpty()) {
+          problems.add("line " + step.line() + ": a section has a title: @section \"<title>\"");
+        }
+        if (i + 1 == steps.size() || steps.get(i + 1).isSection() || steps.get(i + 1).isEnd()) {
+          problems.add("line " + step.line() + ": the section has no line");
+        }
+        if (steps.subList(0, i).stream().anyMatch(ScriptStep::isEnd)) {
+          problems.add("line " + step.line() + ": no section opens below @end");
+        }
+        continue;
+      }
+      if (step.isEnd()) {
+        if (!text.isEmpty()) {
+          problems.add("line " + step.line() + ": @end takes nothing");
+        }
+        if (steps.subList(0, i).stream().noneMatch(ScriptStep::isSection)) {
+          problems.add("line " + step.line() + ": @end closes a section, and none is open");
+        }
+        if (steps.subList(0, i).stream().anyMatch(ScriptStep::isEnd)) {
+          problems.add("line " + step.line() + ": a script has one @end");
+        }
+        continue;
+      }
+      if (step.isHint()) {
+        if (text.isEmpty()) {
+          problems.add("line " + step.line() + ": a hint has a text: @hint \"<text>\"");
+        }
+        if (i == 0 || !(steps.get(i - 1).isExpectation() || steps.get(i - 1).isWait())) {
+          problems.add(
+              "line " + step.line() + ": a hint follows the @expect or the @wait it explains");
+        }
+        continue;
+      }
       if (unterminatedQuote(text)) {
         problems.add("line " + step.line() + ": unterminated quote");
       }
@@ -187,36 +330,111 @@ public final class ScriptRunner {
   /**
    * Runs the steps, handing each result to {@code report} as it finishes.
    *
-   * @return the results, in order
+   * @return the results, in order; a section that was played again keeps its last attempt only
    */
   public List<StepResult> run(
       List<ScriptStep> steps, ScriptValues values, Options options, Consumer<StepResult> report) {
+    boolean guided = session != null;
+    if (guided) {
+      guidedRun = this;
+    } else {
+      PLAIN_RUNS.incrementAndGet();
+    }
+    try {
+      return play(steps, values, options, report);
+    } finally {
+      if (guided) {
+        guidedRun = null;
+      } else {
+        PLAIN_RUNS.decrementAndGet();
+      }
+    }
+  }
+
+  private List<StepResult> play(
+      List<ScriptStep> steps, ScriptValues values, Options options, Consumer<StepResult> report) {
     List<StepResult> results = new ArrayList<>();
     long start = System.nanoTime();
-    int number = 0;
     boolean failed = false;
-    for (ScriptStep step : steps) {
-      number++;
-      if (number <= options.from() || number > options.to()) {
+    boolean first = true;
+    int section = 0;
+    // where the section being played starts, to play it again
+    int sectionStep = -1;
+    int sectionResults = 0;
+    ScriptValues sectionValues = null;
+    String sectionCheckpoint = null;
+    for (int i = 0; i < steps.size(); i++) {
+      ScriptStep step = steps.get(i);
+      int number = i + 1;
+      if (step.isSection()) {
+        section++;
+      } else if (step.isEnd()) {
+        // the closing lines are played like the preparation, and never again with a section
+        section = 0;
+        sectionStep = -1;
+        sectionValues = null;
+        sectionCheckpoint = null;
+      }
+      if (number <= options.from()
+          || number > options.to()
+          || (section > 0 && (section < fromSection || section > toSection))) {
         continue;
       }
-      if (results.isEmpty()) {
+      if (first) {
         openTransaction(options);
       }
-      if (options.delayMillis() > 0 && !results.isEmpty()) {
+      if (options.delayMillis() > 0 && !first) {
         sleep(options.delayMillis());
       }
+      first = false;
+      if (step.isSection()) {
+        sectionStep = i;
+        sectionResults = results.size();
+        sectionValues = values.snapshot();
+        sectionCheckpoint = session == null ? null : checkpoint("section " + section);
+        entered(section, step, values, options);
+      }
+      pending = null;
       StepResult result = one(step, number, values, options, start);
       results.add(result);
       report.accept(result);
-      if (!result.isOk() && !options.keepGoing()) {
+      if (session != null && result.isOk() && step.kind() == ScriptStep.Kind.COMMAND) {
+        drawn(result);
+      }
+      if (session != null) {
+        ScriptGuide.Choice choice = pending;
+        if (choice == null) {
+          choice =
+              result.isOk()
+                  ? (step.isCommand() ? session.settle(waitFollows(steps, i)) : null)
+                  : session.failed(why(result), hintOf(steps, i, values), sectionStep >= 0);
+        }
+        if (choice == ScriptGuide.Choice.STOP) {
+          stopped = true;
+          break;
+        }
+        if (choice == ScriptGuide.Choice.RESTART && sectionStep >= 0) {
+          if (sectionCheckpoint != null) {
+            session.notRestored(rollbackTo(sectionCheckpoint));
+          }
+          values.restore(sectionValues);
+          while (results.size() > sectionResults) {
+            results.removeLast();
+          }
+          watermark = manager.eventBus().lastSequence();
+          restarts++;
+          section--;
+          i = sectionStep - 1;
+          continue;
+        }
+      } else if (!result.isOk() && !options.keepGoing()) {
         failed = true;
         break;
       }
       if (expired(start, options)) {
         results.add(
             new StepResult(
-                ++number,
+                number + 1,
                 step.line(),
                 "",
                 CommandResult.TIMEOUT,
@@ -228,10 +446,165 @@ public final class ScriptRunner {
         break;
       }
     }
-    if (failed && rollsBack(options)) {
+    if (session != null) {
+      finished(results, options);
+      // the person is looking at the display: it is put back only when the caller asked for it
+      if (results.stream().anyMatch(r -> !r.isOk())
+          && Boolean.TRUE.equals(options.rollback())
+          && checkpointId != null) {
+        rollback();
+      }
+    } else if (failed && rollsBack(options)) {
       rollback();
     }
     return results;
+  }
+
+  /** Tells the bar and whoever follows the events that a section starts. */
+  private void entered(int section, ScriptStep step, ScriptValues values, Options options) {
+    String title = step.text();
+    try {
+      title = values.substitute(title);
+    } catch (IllegalArgumentException e) {
+      // the step itself reports the reference that is not known
+    }
+    if (session != null) {
+      session.section(section, title);
+    }
+    manager
+        .eventBus()
+        .publish(
+            org.weasis.core.api.event.Event.of(
+                    org.weasis.core.api.event.WeasisEvents.SCRIPT_SECTION_STARTED)
+                .origin(origin)
+                .put("script", options.label() == null ? "" : options.label()) // NON-NLS
+                .put("section", section) // NON-NLS
+                .put("title", title)); // NON-NLS
+  }
+
+  /** The end of a guided run: the bar says how it went, and an event carries the result. */
+  private void finished(List<StepResult> results, Options options) {
+    StepResult bad = results.stream().filter(r -> !r.isOk()).findFirst().orElse(null);
+    long failures = results.stream().filter(r -> !r.isOk()).count();
+    // the display is the person's: what the run drew in the images goes when they close the bar,
+    // unless the caller asked to keep the display as the run left it
+    if (!annotations.isEmpty() && !Boolean.FALSE.equals(options.rollback())) {
+      Map<List<String>, List<String>> drawn = new LinkedHashMap<>(annotations);
+      CommandContext script = CommandContext.isBound() ? CommandContext.current() : null;
+      session.onClose(
+          () -> {
+            if (script == null) {
+              erase(drawn);
+            } else {
+              CommandContext.runWith(
+                  script,
+                  () -> {
+                    erase(drawn);
+                    return null;
+                  });
+            }
+          });
+    }
+    session.finish(bad == null, bad == null ? "" : failure(bad));
+    manager
+        .eventBus()
+        .publish(
+            org.weasis.core.api.event.Event.of(
+                    org.weasis.core.api.event.WeasisEvents.SCRIPT_RUN_FINISHED)
+                .origin(origin)
+                .put("script", options.label() == null ? "" : options.label()) // NON-NLS
+                .put("status", bad == null ? CommandResult.OK : bad.status()) // NON-NLS
+                .put("failed", (int) failures) // NON-NLS
+                .put("stopped", stopped) // NON-NLS
+                .put("restarts", restarts)); // NON-NLS
+  }
+
+  private static final String ANNOTATE = "view2d:annotate"; // NON-NLS
+  private static final String CLEAR = "view2d:clear-ai"; // NON-NLS
+
+  /** The graphics a guided run drew with {@code view2d:annotate}, by view and pane. */
+  private final Map<List<String>, List<String>> annotations = new LinkedHashMap<>();
+
+  /** Keeps the graphic an annotation of the script drew, to take it away when the run is closed. */
+  private void drawn(StepResult result) {
+    if (!result.command().startsWith(ANNOTATE) || result.body().isBlank()) {
+      return;
+    }
+    ScriptValues read = new ScriptValues();
+    read.setBody("a", result.body()); // NON-NLS
+    Object id = read.value("a.id"); // NON-NLS
+    Object view = read.value("a.target.view"); // NON-NLS
+    Object pane = read.value("a.target.pane"); // NON-NLS
+    if (id != null && view != null && pane != null) {
+      annotations
+          .computeIfAbsent(
+              List.of(ScriptValues.asText(view), ScriptValues.asText(pane)), _ -> new ArrayList<>())
+          .add(ScriptValues.asText(id));
+    }
+  }
+
+  /** Removes the annotations of a run; one that is gone already (a restart, a clear) is ignored. */
+  private void erase(Map<List<String>, List<String>> drawn) {
+    drawn.forEach(
+        (where, ids) -> {
+          List<String> argv = new ArrayList<>(List.of(CLEAR, "--view", where.get(0))); // NON-NLS
+          argv.add("--pane"); // NON-NLS
+          argv.add(where.get(1));
+          ids.forEach(
+              id -> {
+                argv.add("--id"); // NON-NLS
+                argv.add(id);
+              });
+          CommandResult result = manager.run(argv, origin, true);
+          if (!result.isOk()) {
+            LOGGER.debug("Annotations of the guided run not removed: {}", result.error());
+          }
+        });
+  }
+
+  /** What the caller reads: which step stopped the run, where it is written and why. */
+  public static String failure(StepResult result) {
+    return "Step " + result.step() + " (line " + result.line() + ") failed: " + why(result);
+  }
+
+  private static String why(StepResult result) {
+    return result.error().isEmpty() ? "status " + result.status() : result.error();
+  }
+
+  /** True when the line after {@code index} waits for an event: the caption stays for it. */
+  private static boolean waitFollows(List<ScriptStep> steps, int index) {
+    return index + 1 < steps.size() && steps.get(index + 1).isWait();
+  }
+
+  /** The hint written under a failed expectation or a wait that ran out of time, or null. */
+  private static String hintOf(List<ScriptStep> steps, int index, ScriptValues values) {
+    if (!(steps.get(index).isExpectation() || steps.get(index).isWait())
+        || index + 1 >= steps.size()
+        || !steps.get(index + 1).isHint()) {
+      return null;
+    }
+    String hint = steps.get(index + 1).text();
+    try {
+      return values.substitute(hint);
+    } catch (IllegalArgumentException e) {
+      return hint;
+    }
+  }
+
+  private String checkpoint(String label) {
+    try {
+      return CommandManager.stateBoundary().checkpoint(label, origin).orElse(null);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  private List<String> rollbackTo(String checkpoint) {
+    try {
+      return List.copyOf(CommandManager.stateBoundary().rollback(checkpoint));
+    } catch (RuntimeException e) {
+      return List.of("Rollback failed: " + e.getMessage());
+    }
   }
 
   /** The checkpoint taken before the first step, or null when none could be taken. */
@@ -299,13 +672,25 @@ public final class ScriptRunner {
           "",
           e.getMessage());
     }
+    if (step.isSection()) {
+      return new StepResult(
+          number, step.line(), ScriptParser.SECTION, CommandResult.OK, elapsed(start), text, "");
+    }
+    if (step.isHint()) {
+      return new StepResult(
+          number, step.line(), ScriptParser.HINT, CommandResult.OK, elapsed(start), "", "");
+    }
+    if (step.isEnd()) {
+      return new StepResult(
+          number, step.line(), ScriptParser.END, CommandResult.OK, elapsed(start), "", "");
+    }
     if (step.isExpectation()) {
       return expectation(step, number, text, start);
     }
     if (step.isWait()) {
       return waitFor(step, number, text, values, start);
     }
-    List<String> argv = tokens(text);
+    List<String> argv = new ArrayList<>(tokens(text));
     if (argv.isEmpty()) {
       return new StepResult(
           number, step.line(), text, CommandResult.USAGE, elapsed(start), "", "Empty command");
@@ -320,6 +705,7 @@ public final class ScriptRunner {
           "",
           "A script does not run a script");
     }
+    structured(step, argv);
     watermark = manager.eventBus().lastSequence();
     CommandResult result = command(argv, options, runStart);
     if (step.isFailureExpected() && result.status() != CommandResult.TIMEOUT) {
@@ -337,6 +723,25 @@ public final class ScriptRunner {
         options.brief() ? "" : result.body().strip(),
         result.error().strip());
   }
+
+  /**
+   * An answer the script keeps under a name is read field by field, so it is asked as JSON. A
+   * remote caller gets JSON anyway; a script of the launch arguments, or one started from the menu,
+   * would get the text written for a terminal and every {@code ${name.field}} would point at
+   * nothing.
+   */
+  private void structured(ScriptStep step, List<String> argv) {
+    if (step.variable() == null || origin == CommandOrigin.REMOTE || argv.contains(JSON)) {
+      return;
+    }
+    List<String> asked = new ArrayList<>(argv);
+    asked.add(JSON);
+    if (manager.problem(asked).isEmpty()) {
+      argv.add(JSON);
+    }
+  }
+
+  private static final String JSON = "--json"; // NON-NLS
 
   /**
    * Runs the command of a step, within the time the run leaves it: the limit of a step, or what is
@@ -453,7 +858,7 @@ public final class ScriptRunner {
     }
     Optional<org.weasis.core.api.event.Event> event;
     try {
-      event = manager.eventBus().await(wait.filter(), watermark, wait.timeout());
+      event = session == null ? awaitEvent(wait) : awaitTurn(wait);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return new StepResult(
@@ -464,6 +869,17 @@ public final class ScriptRunner {
           elapsed(start),
           text,
           "Interrupted");
+    }
+    if (event.isEmpty() && pending != null) {
+      // the person skipped the wait or stopped the run: no need to ask them what to do next
+      return new StepResult(
+          number,
+          step.line(),
+          ScriptParser.WAIT,
+          CommandResult.TIMEOUT,
+          elapsed(start),
+          text,
+          "Skipped");
     }
     if (event.isEmpty()) {
       return new StepResult(
@@ -491,6 +907,46 @@ public final class ScriptRunner {
     return new StepResult(
         number, step.line(), ScriptParser.WAIT, CommandResult.OK, elapsed(start), body, "");
   }
+
+  private Optional<org.weasis.core.api.event.Event> awaitEvent(Wait wait)
+      throws InterruptedException {
+    return manager.eventBus().await(wait.filter(), watermark, wait.timeout());
+  }
+
+  /**
+   * The wait of a guided run: the person is told it is their turn, and can skip it or stop there,
+   * so the event is awaited in short slices between which the bar is asked.
+   */
+  private Optional<org.weasis.core.api.event.Event> awaitTurn(Wait wait)
+      throws InterruptedException {
+    session.turn(wait.timeout().toMillis());
+    try {
+      long deadline = System.nanoTime() + wait.timeout().toNanos();
+      while (true) {
+        long left = deadline - System.nanoTime();
+        if (left <= 0) {
+          return Optional.empty();
+        }
+        Optional<org.weasis.core.api.event.Event> event =
+            manager
+                .eventBus()
+                .await(wait.filter(), watermark, Duration.ofNanos(Math.min(left, TURN_SLICE)));
+        if (event.isPresent()) {
+          return event;
+        }
+        ScriptGuide.Choice choice = session.turnChoice();
+        if (choice != null) {
+          pending = choice;
+          return Optional.empty();
+        }
+      }
+    } finally {
+      session.turnEnded();
+    }
+  }
+
+  /** How often a wait of a guided run looks at the bar, in nanoseconds. */
+  private static final long TURN_SLICE = Duration.ofMillis(200).toNanos();
 
   /** What a wait step asks for: {@code <event-glob> [--timeout s] [--where key=value]...}. */
   record Wait(org.weasis.core.api.event.EventFilter filter, Duration timeout) {
@@ -646,7 +1102,7 @@ public final class ScriptRunner {
     return Duration.ofNanos(System.nanoTime() - start).toMillis();
   }
 
-  private static void sleep(long millis) {
+  static void sleep(long millis) {
     try {
       Thread.sleep(millis);
     } catch (InterruptedException e) {

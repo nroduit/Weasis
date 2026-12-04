@@ -11,7 +11,8 @@ package org.weasis.core.api.command;
 
 /**
  * One step of a script: a command to run, whose body may be kept under a variable, an expectation
- * about what the previous steps returned, or a wait for an event.
+ * about what the previous steps returned, a wait for an event, the title of a section or the hint
+ * of an expectation.
  *
  * @param line the line of the file it comes from, so a report points at it
  * @param variable the name a command, fails or wait step keeps its body under, or {@code null}
@@ -24,7 +25,27 @@ public record ScriptStep(int line, Kind kind, String variable, String text) {
     EXPECT,
     WAIT,
     /** A command that must fail: the step passes when it is refused, its error is the body. */
-    FAILS
+    FAILS,
+    /** The title that opens a section: what a guided run counts, names and restarts. */
+    SECTION,
+    /** What a guided run tells the person when the expectation or the wait above it fails. */
+    HINT,
+    /**
+     * Closes the last section: the lines below are played whatever sections a run is limited to.
+     */
+    END
+  }
+
+  public boolean isEnd() {
+    return kind == Kind.END;
+  }
+
+  public boolean isSection() {
+    return kind == Kind.SECTION;
+  }
+
+  public boolean isHint() {
+    return kind == Kind.HINT;
   }
 
   public boolean isExpectation() {

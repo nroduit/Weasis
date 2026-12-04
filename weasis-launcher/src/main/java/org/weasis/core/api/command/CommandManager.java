@@ -77,7 +77,7 @@ public class CommandManager {
    * additive changes (a verb, an option, a JSON key), the major with breaking ones. A verb or an
    * option is never removed within a major; a renamed one keeps its old name as a deprecated alias.
    */
-  public static final String API_VERSION = "2.47"; // NON-NLS
+  public static final String API_VERSION = "2.48"; // NON-NLS
 
   /** Namespace of the event verbs and of the audit lines of the event stream. */
   public static final String EVENTS = "events"; // NON-NLS
@@ -842,6 +842,18 @@ public class CommandManager {
   static final Duration REMOTE_BATCH_GAP = Duration.ofSeconds(30);
 
   private volatile long lastRemoteCallNanos = Long.MIN_VALUE;
+
+  private static volatile ScriptGuide scriptGuide;
+
+  /** Registers what shows a guided script to the person at the screen, or {@code null}. */
+  public static void setScriptGuide(ScriptGuide guide) {
+    scriptGuide = guide;
+  }
+
+  /** What shows a guided script, or {@code null} on a launcher with no window. */
+  public static ScriptGuide scriptGuide() {
+    return scriptGuide;
+  }
 
   /** Registers the boundary the viewer provides, or {@code null} for none. */
   public static void setStateBoundary(StateBoundary boundary) {

@@ -24,12 +24,16 @@ import java.util.regex.Pattern;
  * under a name. A reference {@code ${name.path[0].key}} reads inside a body — handles such as a
  * view id exist only at run time, so a script names them rather than writing them down. An array is
  * indexed by position, or by the value of one of its fields ({@code [key=length]}), which is how a
- * measurement is picked out of a list.
+ * measurement is picked out of a list. A reference that ends with {@code :n} gives a number with n
+ * decimals, for a text shown to a person: {@code ${m.value:1}}.
  */
 public final class ScriptValues {
 
   private static final Pattern REFERENCE = Pattern.compile("\\$\\{([^}]+)}");
   private static final Pattern STEP = Pattern.compile("([A-Za-z_][A-Za-z0-9_]*)|\\[([^]]+)]");
+
+  /** A reference that ends with a number of decimals, outside any index: {@code a.b[k=v]:1}. */
+  private static final Pattern ROUNDED = Pattern.compile("^(.*[A-Za-z0-9_\\]])\\s*:([0-6])$");
 
   private final Map<String, Object> parameters = new LinkedHashMap<>();
   private final Map<String, Object> bodies = new LinkedHashMap<>();
@@ -69,14 +73,39 @@ public final class ScriptValues {
     Matcher matcher = REFERENCE.matcher(text);
     StringBuilder out = new StringBuilder();
     while (matcher.find()) {
-      Object value = value(matcher.group(1).strip());
-      if (value == null) {
-        throw new IllegalArgumentException("Nothing named '" + matcher.group(1).strip() + "'");
+      String reference = matcher.group(1).strip();
+      Matcher rounded = ROUNDED.matcher(reference);
+      int decimals = -1;
+      if (rounded.matches()) {
+        reference = rounded.group(1).strip();
+        decimals = Integer.parseInt(rounded.group(2));
       }
-      matcher.appendReplacement(out, Matcher.quoteReplacement(asText(value)));
+      Object value = value(reference);
+      if (value == null) {
+        throw new IllegalArgumentException("Nothing named '" + reference + "'");
+      }
+      matcher.appendReplacement(out, Matcher.quoteReplacement(rounded(value, decimals)));
     }
     matcher.appendTail(out);
     return out.toString();
+  }
+
+  /**
+   * A number with the decimals a reference asks for, {@code ${m.value:1}}: what a caption shows a
+   * person, where the full precision of a measurement is noise. Anything else is left as it is.
+   */
+  private static String rounded(Object value, int decimals) {
+    String text = asText(value);
+    if (decimals < 0) {
+      return text;
+    }
+    try {
+      return new java.math.BigDecimal(text)
+          .setScale(decimals, java.math.RoundingMode.HALF_UP)
+          .toPlainString();
+    } catch (NumberFormatException e) {
+      return text;
+    }
   }
 
   /** The text of a value: a whole number keeps no decimal point, so it reads back as an index. */
@@ -124,6 +153,22 @@ public final class ScriptValues {
     } catch (ParseException | java.io.IOException e) {
       return text;
     }
+  }
+
+  /** What the script knows now, to come back to when a section is played again. */
+  public ScriptValues snapshot() {
+    ScriptValues copy = new ScriptValues();
+    copy.parameters.putAll(parameters);
+    copy.bodies.putAll(bodies);
+    return copy;
+  }
+
+  /** Puts back what {@link #snapshot()} kept: the values bound since then are forgotten. */
+  public void restore(ScriptValues snapshot) {
+    parameters.clear();
+    parameters.putAll(snapshot.parameters);
+    bodies.clear();
+    bodies.putAll(snapshot.bodies);
   }
 
   /** The names a script knows, for an error that says what it could have meant. */

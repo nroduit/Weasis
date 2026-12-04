@@ -43,6 +43,10 @@ public final class ViewNotification {
     if (!view.isShowing()) {
       return;
     }
+    // drawn by the overlay of the window, like a caption; a popup only where there is none
+    if (org.weasis.core.ui.guide.GuideService.notice(view, message, DURATION)) {
+      return;
+    }
     JLabel label = new JLabel(message);
     label.setOpaque(true);
     label.setBackground(new Color(0, 0, 0, 200));

@@ -63,6 +63,12 @@ public final class Translations {
    * @param owner a class of the library, whose class loader provides the English base
    */
   public static ResourceBundle getBundle(String baseName, Class<?> owner) {
+    ResourceBundle bundle = load(baseName, owner);
+    SourceTexts.register(baseName, owner.getClassLoader(), bundle);
+    return bundle;
+  }
+
+  private static ResourceBundle load(String baseName, Class<?> owner) {
     Locale locale = Locale.getDefault();
     ClassLoader parent = owner.getClassLoader();
     URL[] packages = translationPackages();

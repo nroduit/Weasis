@@ -197,6 +197,7 @@ public final class UICore {
     HangingProtocolDocuments.configure();
     UiProfiles.configure();
     ActionCatalog.configure();
+    org.weasis.core.ui.guide.GuideService.configure();
     CommandManager.setViewerTypeSupplier(() -> ViewContexts.current().viewerTypeId());
     EventBus.global().catalog().declare(ViewerEventBridge.types());
     EventBus.global().catalog().declare(GraphicEventBridge.types());

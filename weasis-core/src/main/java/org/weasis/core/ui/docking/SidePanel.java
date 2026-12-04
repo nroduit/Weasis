@@ -1204,6 +1204,11 @@ public class SidePanel extends JPanel {
     return hosts[slot.ordinal()];
   }
 
+  /** The tool registered on this side under an id, shown or not. */
+  public Optional<DockableTool> tool(String toolId) {
+    return find(toolId);
+  }
+
   private Optional<DockableTool> find(String toolId) {
     return tools.stream().filter(t -> t.getToolId().equals(toolId)).findFirst();
   }

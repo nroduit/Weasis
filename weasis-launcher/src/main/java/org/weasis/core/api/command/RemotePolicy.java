@@ -13,12 +13,19 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Which namespaces a remote origin may call; read from system properties by default. */
+/**
+ * Which namespaces a remote origin may call; read from system properties by default. The list names
+ * the namespaces that are open, {@code *} for all of them; a name written with a leading minus is
+ * closed whatever the rest says, so {@code *,-guide} opens everything but the captions.
+ */
 public record RemotePolicy(boolean enabled, Set<String> namespaces) {
 
   public static final String ENABLED_PROP = "weasis.commands.remote.enabled";
   public static final String NAMESPACES_PROP = "weasis.commands.remote.namespaces";
   public static final String ALL = "*";
+
+  /** Prefix of a namespace the list closes. */
+  public static final String EXCLUDED = "-";
 
   public static RemotePolicy allowAll() {
     return new RemotePolicy(true, Set.of(ALL));
@@ -36,6 +43,8 @@ public record RemotePolicy(boolean enabled, Set<String> namespaces) {
   }
 
   public boolean allows(String namespace) {
-    return enabled && (namespaces.contains(ALL) || namespaces.contains(namespace));
+    return enabled
+        && !namespaces.contains(EXCLUDED + namespace)
+        && (namespaces.contains(ALL) || namespaces.contains(namespace));
   }
 }

@@ -72,7 +72,7 @@ events, so the whole application is observable before any publisher is rewritten
 | the panes (`DefaultView2d.setSeries`) | `ViewerEventBridge`, then `DicomEventBridge` subscribing to the bus | `view2d:series.changed` from the pane; `dicom:study.opened` / `study.closed` derived from the studies the panes show, whatever opened them (hanging protocol, drop, explorer, verb) |
 | `WorkspaceListener` and the engine | `WorkspaceManager` itself | `workspace:view.opened`, `view.closed`, `view.selected`, `window.opened`, `window.closed`, `window.activated` |
 | `SeriesViewerEvent` | `ViewerEventBridge` from `ImageViewerEventManager` | `view2d:image.changed`, `windowLevel.changing` / `changed`, `workspace:layout.changed` |
-| Graphic model | `GraphicEventBridge` from `AbstractGraphicModel` and `GraphicsPane` | `graphic:added`, `removed`, `changed`, `selection.changed` |
+| Graphic model | `GraphicEventBridge` from `AbstractGraphicModel`, `GraphicsPane` and `DefaultDragSequence` | `graphic:added`, `removed`, `changed`, `completed`, `selection.changed` |
 | AWT | `UiActivityBridge` (UI core) | `weasis:ui.modal`, `weasis:user.active` |
 
 A bridge converts the model object to handles on the publishing thread, before any hop, so a

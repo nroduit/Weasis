@@ -24,8 +24,8 @@ answers that the command is unknown, try the path of the platform:
 | Windows | `C:\Program Files\Weasis\weasis-cli.exe` |
 | Development | `java -cp weasis-launcher.jar org.weasis.launcher.CommandClient` |
 
-This instance runs Weasis development with command API 2.47 and protocol
-2, and answers these namespaces: color, config, dicom, events, explorer, hp, image, measure, mpr, plugins, print, redact, script, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
+This instance runs Weasis development with command API 2.48 and protocol
+2, and answers these namespaces: color, config, dicom, events, explorer, guide, hp, image, measure, mpr, plugins, print, redact, script, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
 
 Check the connection first:
 
@@ -58,7 +58,7 @@ reading the whole reference: `help` to pick a namespace, `help <namespace>` to p
 `help <namespace>:<verb>` before running it. (In a terminal the same levels are browsed
 interactively; from an agent they print.)
 
-The command API is versioned (`major.minor`, 2.47 here): new verbs and options only add, and a
+The command API is versioned (`major.minor`, 2.48 here): new verbs and options only add, and a
 verb or option is never removed within a major. Verbs marked *since 5.0* need Weasis 5;
 `weasis:info` reports `commandApiVersion` when you have to check. The spellings of Weasis 4 were
 dropped by this major, except the six lines a hospital portal writes (`dicom:get`, `dicom:rs`,
@@ -294,6 +294,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **canceled**: a cancellation request was accepted
 - **candidate**: a protocol that matches a study, with its match quality
 - **canvas**: the pixel space of a pane after zoom, pan, rotation and flip
+- **caption**: a text shown to the person at the screen by a script or an agent, in the guide bar or next to what it points at
 - **capture**: the pixels of a pane, a layout or a window written to an image file
 - **catalog**: the tasks a server offers
 - **cd**: the layout of a disc: a DICOMDIR and a DICOM folder

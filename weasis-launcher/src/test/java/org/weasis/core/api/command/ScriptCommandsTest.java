@@ -27,7 +27,9 @@ import org.pf4j.PluginManager;
 import org.weasis.core.api.command.CommandManagerTest.MathExtension;
 import org.weasis.core.api.event.Event;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
@@ -502,5 +504,421 @@ class ScriptCommandsTest {
     assertAll(
         () -> assertEquals(CommandResult.OK, ran.status(), ran.error() + ran.body()),
         () -> assertTrue(ran.body().contains("\"failed\":0"), ran.body()));
+  }
+
+  /** A guide bar played by the test: it records what it is told and answers from a list. */
+  static final class RecordingGuide implements ScriptGuide, ScriptGuide.Session {
+    final List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+    final java.util.Deque<Choice> onFailure = new java.util.concurrent.ConcurrentLinkedDeque<>();
+    final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+    volatile Choice onSettle = Choice.NEXT;
+    volatile Choice onTurn;
+    volatile boolean busy;
+    volatile Runnable closing;
+
+    @Override
+    public void onClose(Runnable task) {
+      closing = task;
+    }
+
+    @Override
+    public Session open(String label, List<String> sections, Pace pace) {
+      if (busy) {
+        throw new IllegalStateException("Another guided script is on screen");
+      }
+      told.add("open " + label + " " + sections + " " + pace);
+      return this;
+    }
+
+    @Override
+    public void section(int index, String title) {
+      told.add("section " + index + " " + title);
+    }
+
+    @Override
+    public Choice settle(boolean turnFollows) {
+      told.add("settle " + turnFollows);
+      return onSettle;
+    }
+
+    @Override
+    public Choice pause(long millis) {
+      told.add("pause " + millis);
+      return Choice.NEXT;
+    }
+
+    @Override
+    public void turn(long timeoutMillis) {
+      told.add("turn " + timeoutMillis);
+    }
+
+    @Override
+    public Choice turnChoice() {
+      return onTurn;
+    }
+
+    @Override
+    public void turnEnded() {
+      told.add("turn ended");
+    }
+
+    @Override
+    public Choice failed(String message, String hint, boolean canRestart) {
+      told.add("failed " + message + " | " + hint + " | " + canRestart);
+      Choice choice = onFailure.poll();
+      return choice == null ? Choice.NEXT : choice;
+    }
+
+    @Override
+    public void notRestored(List<String> what) {
+      told.add("not restored " + what);
+    }
+
+    @Override
+    public void finish(boolean ok, String message) {
+      told.add("finish " + ok + " " + message);
+      done.countDown();
+    }
+
+    boolean await() throws InterruptedException {
+      return done.await(10, java.util.concurrent.TimeUnit.SECONDS);
+    }
+  }
+
+  @Test
+  void aSectionNamesTheStepsBelowItAndARunCanBeLimitedToSome(@TempDir Path dir) throws IOException {
+    Path script =
+        write(
+            dir,
+            "sections.weasis",
+            "math:add --a 1 --b 1\n"
+                + "@section \"First\"\n"
+                + "math:add --a 2 --b 2\n"
+                + "@section \"Second\"\n"
+                + "$s = math:add --a 3 --b 3\n"
+                + "@expect ${s.sum} == 6\n"
+                + "@hint \"Add again.\"\n");
+    CommandResult all = run(CommandOrigin.LAUNCH_ARGS, script);
+    CommandResult second = run(CommandOrigin.LAUNCH_ARGS, script, "--from-section", "2");
+    CommandResult check =
+        manager().run(List.of("script:check", "--file", script.toString()), CommandOrigin.REMOTE);
+    assertAll(
+        () -> assertTrue(all.isOk(), all.error() + all.body()),
+        () -> assertTrue(all.body().contains("\"command\":\"@section\""), all.body()),
+        () -> assertTrue(all.body().contains("\"section\":2"), all.body()),
+        () -> assertTrue(all.body().contains("\"sections\":2"), all.body()),
+        () -> assertTrue(second.isOk(), second.error() + second.body()),
+        () -> assertTrue(second.body().contains("\"ran\":5"), second.body()),
+        () -> assertFalse(second.body().contains("\"section\":1"), second.body()),
+        () -> assertTrue(check.isOk(), check.body() + check.error()));
+  }
+
+  @Test
+  void checkReportsAnEmptySectionAndAHintThatExplainsNothing(@TempDir Path dir) throws IOException {
+    Path script =
+        write(
+            dir,
+            "bad.weasis",
+            "@section\n"
+                + "@section \"Empty\"\n"
+                + "@section \"Last\"\n"
+                + "math:add --a 1 --b 1\n"
+                + "@hint \"Nothing above to explain.\"\n");
+    CommandResult check =
+        manager().run(List.of("script:check", "--file", script.toString()), CommandOrigin.REMOTE);
+    String body = check.body();
+    assertAll(
+        () -> assertFalse(check.isOk()),
+        () -> assertTrue(body.contains("line 1: a section has a title"), body),
+        () -> assertTrue(body.contains("line 1: the section has no line"), body),
+        () -> assertTrue(body.contains("line 2: the section has no line"), body),
+        () -> assertTrue(body.contains("line 5: a hint follows the @expect or the @wait"), body));
+  }
+
+  @Test
+  void aGuidedRunAnswersAtOnceHoldsOnItsCommandsAndPlaysAFailedSectionAgain(@TempDir Path dir)
+      throws Exception {
+    Path script =
+        write(
+            dir,
+            "lesson.weasis",
+            "math:add --a 1 --b 1\n"
+                + "@section \"Add\"\n"
+                + "$s = math:add --a 2 --b 2\n"
+                + "script:pause --seconds 5\n"
+                + "@expect ${s} == 5\n"
+                + "@hint \"Two and two.\"\n");
+    RecordingGuide guide = new RecordingGuide();
+    guide.onFailure.add(ScriptGuide.Choice.RESTART);
+    RecordingBoundary boundary = new RecordingBoundary();
+    CommandManager.setStateBoundary(boundary);
+    CommandManager.setScriptGuide(guide);
+    try {
+      CommandManager manager = manager();
+      long before = manager.eventBus().lastSequence();
+      long start = System.nanoTime();
+      CommandResult result =
+          manager.run(
+              List.of("script:run", "--guided", "--file", script.toString()), CommandOrigin.REMOTE);
+      assertTrue(result.isOk(), result.error() + result.body());
+      assertTrue(result.body().contains("\"guided\": true"), result.body());
+      assertTrue(guide.await(), "the run did not end: " + guide.told);
+      long seconds = java.time.Duration.ofNanos(System.nanoTime() - start).toSeconds();
+      java.util.Optional<Event> finished =
+          manager
+              .eventBus()
+              .await(
+                  org.weasis.core.api.event.EventFilter.parse("script:run.finished", List.of()),
+                  before,
+                  java.time.Duration.ofSeconds(5));
+      String told = String.join("\n", guide.told);
+      assertAll(
+          () -> assertTrue(told.contains("open lesson.weasis [Add] MANUAL"), told),
+          () -> assertTrue(told.contains("section 1 Add"), told),
+          () -> assertTrue(told.contains("pause 5000"), told),
+          () -> assertTrue(seconds < 5, "the pause was left to the guide: " + seconds + " s"),
+          () -> assertTrue(told.contains("| Two and two. | true"), told),
+          () -> assertEquals(2, guide.told.stream().filter("section 1 Add"::equals).count()),
+          () -> assertTrue(told.contains("finish false Step 5 (line 5) failed"), told),
+          () -> assertEquals(List.of("cp-2"), boundary.rollbacks, "the section, not the run"),
+          () -> assertTrue(finished.isPresent(), "no script:run.finished"),
+          () -> assertEquals(1, finished.orElseThrow().payload().get("restarts")),
+          () -> assertEquals(1, finished.orElseThrow().payload().get("failed")));
+    } finally {
+      CommandManager.setScriptGuide(null);
+      CommandManager.setStateBoundary(null);
+    }
+  }
+
+  @Test
+  void aGuidedRunStopsWhereThePersonSaysAndATurnCanBeSkipped(@TempDir Path dir) throws Exception {
+    Path script =
+        write(
+            dir,
+            "turn.weasis",
+            "math:add --a 1 --b 1\n"
+                + "@wait test:never --timeout 30\n"
+                + "math:add --a 2 --b 2\n"
+                + "math:add --a 3 --b 3\n");
+    RecordingGuide guide = new RecordingGuide();
+    guide.onTurn = ScriptGuide.Choice.NEXT;
+    CommandManager.setScriptGuide(guide);
+    try {
+      CommandManager manager = manager();
+      Thread.ofVirtual()
+          .start(
+              () -> {
+                // the person stops at the first hold after their turn
+                while (!guide.told.contains("turn ended")) {
+                  Thread.onSpinWait();
+                }
+                guide.onSettle = ScriptGuide.Choice.STOP;
+              });
+      CommandResult result =
+          manager.run(
+              List.of("script:run", "--guided", "--pace", "auto", "--file", script.toString()),
+              CommandOrigin.REMOTE);
+      assertTrue(result.isOk(), result.error());
+      assertTrue(guide.await(), "the run did not end: " + guide.told);
+      String told = String.join("\n", guide.told);
+      assertAll(
+          () -> assertTrue(told.contains("AUTO"), told),
+          () -> assertTrue(told.contains("settle true"), "the caption stays for the turn: " + told),
+          () -> assertTrue(told.contains("turn 30000"), told),
+          () ->
+              assertTrue(
+                  guide.told.stream().noneMatch(t -> t.startsWith("failed")),
+                  "a skipped turn asks nothing: " + told),
+          () -> assertEquals(2, guide.told.stream().filter(t -> t.startsWith("settle")).count()));
+      guide.busy = true;
+      CommandResult second =
+          manager.run(
+              List.of("script:run", "--guided", "--file", script.toString()), CommandOrigin.REMOTE);
+      assertFalse(second.isOk());
+      assertTrue(second.error().contains("Another guided script"), second.error());
+    } finally {
+      CommandManager.setScriptGuide(null);
+    }
+    CommandResult none =
+        manager()
+            .run(
+                List.of("script:run", "--guided", "--file", script.toString()),
+                CommandOrigin.REMOTE);
+    assertFalse(none.isOk());
+    assertTrue(none.error().contains("no window"), none.error());
+  }
+
+  @Test
+  void aCaptionHasNoReaderWhileAPlainScriptRuns(@TempDir Path dir) throws IOException {
+    assertFalse(ScriptRunner.isPlainRunActive());
+    Path script = write(dir, "plain.weasis", "math:add --a 1 --b 1\n");
+    boolean[] during = new boolean[1];
+    new ScriptRunner(manager(), CommandOrigin.LAUNCH_ARGS)
+        .run(
+            ScriptParser.parse(Files.readString(script)),
+            new ScriptValues(),
+            ScriptRunner.Options.defaults(),
+            _ -> during[0] = ScriptRunner.isPlainRunActive());
+    assertTrue(during[0]);
+    assertFalse(ScriptRunner.isPlainRunActive());
+  }
+
+  @Test
+  void aNamespaceWrittenWithAMinusIsClosedToRemoteCallers() {
+    RemotePolicy policy = new RemotePolicy(true, java.util.Set.of("*", "-guide"));
+    assertAll(
+        () -> assertTrue(policy.allows("dicom")),
+        () -> assertFalse(policy.allows("guide")),
+        () -> assertTrue(RemotePolicy.allowAll().allows("guide")));
+  }
+
+  @Test
+  void aReferenceGivesANumberWithTheDecimalsItAsksFor() {
+    ScriptValues values = new ScriptValues();
+    values.setBody(
+        "m", "{\"value\":24.4140625,\"unit\":\"mm\",\"codes\":[{\"key\":\"SCT:1\",\"n\":2}]}");
+    assertAll(
+        () -> assertEquals("24.4 mm", values.substitute("${m.value:1} ${m.unit}")),
+        () -> assertEquals("24", values.substitute("${m.value:0}")),
+        () -> assertEquals("24.4140625", values.substitute("${m.value}")),
+        () -> assertEquals("mm", values.substitute("${m.unit:2}"), "not a number: left as it is"),
+        () ->
+            assertEquals("2", values.substitute("${m.codes[key=SCT:1].n}"), "a colon in an index"));
+  }
+
+  @Test
+  void aKeptAnswerIsStructuredWhateverStartedTheScript(@TempDir Path dir) throws IOException {
+    Path script =
+        write(
+            dir,
+            "menu.weasis",
+            """
+            $first = math:add --a 2 --b 3
+            @expect ${first.sum} == 5
+            """);
+    CommandResult result = run(CommandOrigin.LAUNCH_ARGS, script);
+    assertEquals(CommandResult.OK, result.status(), result.error() + result.body());
+  }
+
+  @Test
+  void theLinesBelowTheEndArePlayedWhateverSectionsARunIsLimitedTo(@TempDir Path dir)
+      throws IOException {
+    Path script =
+        write(
+            dir,
+            "end.weasis",
+            "math:add --a 1 --b 1\n"
+                + "@section \"First\"\n"
+                + "math:add --a 2 --b 2\n"
+                + "@section \"Second\"\n"
+                + "math:add --a 3 --b 3\n"
+                + "@end\n"
+                + "$last = math:add --a 4 --b 4\n"
+                + "@expect ${last.sum} == 8\n");
+    Path bad = write(dir, "bad.weasis", "@end\nmath:add --a 1 --b 1\n");
+    CommandResult first = run(script, "--to-section", "1");
+    CommandResult check =
+        manager().run(List.of("script:check", "--file", bad.toString()), CommandOrigin.REMOTE);
+    String body = check.body() + check.error();
+    assertAll(
+        () -> assertTrue(first.isOk(), first.error() + first.body()),
+        // the preparation, the title and the line of the first section, the end and its two lines
+        () -> assertTrue(first.body().contains("\"ran\":6"), first.body()),
+        () -> assertTrue(first.body().contains("\"sum\":8"), first.body()),
+        () -> assertFalse(first.body().contains("\"sum\":6"), first.body()),
+        () -> assertTrue(body.contains("@end closes a section, and none is open"), body));
+  }
+
+  /** Stands for the verbs of the viewer that draw a text in an image and take it away. */
+  static final class DrawExtension implements CommandExtension {
+    static final List<String> CLEARED = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Command(name = "view2d", description = "Verbs that draw.")
+    static final class DrawModel {
+
+      @Command(name = "annotate", description = "Draws a text.")
+      static final class Annotate implements Callable<Integer> {
+        @Option(names = "--text")
+        String text;
+
+        @Mixin OutputOptions output;
+        @Spec CommandSpec self;
+
+        @Override
+        public Integer call() {
+          self.commandLine()
+              .getOut()
+              .println("{\"id\":\"g-" + text + "\",\"target\":{\"view\":\"v1\",\"pane\":2}}");
+          return 0;
+        }
+      }
+
+      @Command(name = "clear-ai", description = "Removes what was drawn.")
+      static final class Clear implements Callable<Integer> {
+        @Option(names = "--view")
+        String view;
+
+        @Option(names = "--pane")
+        int pane;
+
+        @Option(names = "--id")
+        List<String> ids;
+
+        @Mixin OutputOptions output;
+
+        @Override
+        public Integer call() {
+          CLEARED.add(view + " " + pane + " " + ids);
+          return 0;
+        }
+      }
+    }
+
+    @Override
+    public String getNamespace() {
+      return "view2d";
+    }
+
+    @Override
+    public Object getCommandModel() {
+      return CommandSpec.forAnnotatedObject(new DrawModel())
+          .addSubcommand("annotate", CommandSpec.forAnnotatedObject(new DrawModel.Annotate()))
+          .addSubcommand("clear-ai", CommandSpec.forAnnotatedObject(new DrawModel.Clear()));
+    }
+  }
+
+  @Test
+  void whatAGuidedRunDrewInTheImagesGoesWhenItsBarIsClosed(@TempDir Path dir) throws Exception {
+    Path script =
+        write(
+            dir,
+            "draw.weasis",
+            "view2d:annotate --text a\nmath:add --a 1 --b 1\nview2d:annotate --text b\n");
+    PluginManager plugins = mock(PluginManager.class);
+    when(plugins.getExtensions(CommandExtension.class))
+        .thenReturn(List.of(new MathExtension(), new DrawExtension()));
+    CommandManager manager =
+        new CommandManager(plugins, CommandAudit.disabled(), RemotePolicy.allowAll());
+    DrawExtension.CLEARED.clear();
+    RecordingGuide guide = new RecordingGuide();
+    RecordingGuide kept = new RecordingGuide();
+    try {
+      CommandManager.setScriptGuide(guide);
+      manager.run(
+          List.of("script:run", "--guided", "--file", script.toString()), CommandOrigin.REMOTE);
+      assertTrue(guide.await(), "the run did not end: " + guide.told);
+      assertEquals(List.of(), DrawExtension.CLEARED, "nothing goes before the bar is closed");
+      guide.closing.run();
+      CommandManager.setScriptGuide(kept);
+      manager.run(
+          List.of("script:run", "--guided", "--keep", "--file", script.toString()),
+          CommandOrigin.REMOTE);
+      assertTrue(kept.await(), "the run did not end: " + kept.told);
+      assertAll(
+          () -> assertEquals(List.of("v1 2 [g-a, g-b]"), DrawExtension.CLEARED),
+          () -> assertEquals(null, kept.closing, "--keep leaves the display as it is"));
+    } finally {
+      CommandManager.setScriptGuide(null);
+    }
   }
 }

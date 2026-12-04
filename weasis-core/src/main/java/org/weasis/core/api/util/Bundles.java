@@ -43,6 +43,12 @@ public final class Bundles {
    * @param owner a class of the module, whose class loader sees the English base and the packages
    */
   public static ResourceBundle of(String baseName, Class<?> owner) {
+    ResourceBundle bundle = load(baseName, owner);
+    org.weasis.launcher.SourceTexts.register(baseName, owner.getClassLoader(), bundle);
+    return bundle;
+  }
+
+  private static ResourceBundle load(String baseName, Class<?> owner) {
     Locale locale = Locale.getDefault();
     ClassLoader loader = owner.getClassLoader();
     if (PseudoLocale.isPseudo(locale)) {

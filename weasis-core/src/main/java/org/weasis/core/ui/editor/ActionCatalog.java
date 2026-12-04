@@ -143,14 +143,15 @@ public final class ActionCatalog {
     for (int i = 0; i < bar.getMenuCount(); i++) {
       JMenu menu = bar.getMenu(i);
       if (menu != null) {
-        collect(menu, menu.getText(), "", "menu/" + ActionEntry.slug(menu.getText()), entries);
+        collect(
+            menu, menu, menu.getText(), "", "menu/" + ActionEntry.slug(menu.getText()), entries);
       }
     }
     return entries;
   }
 
   private static void collect(
-      JMenu menu, String group, String path, String id, List<ActionEntry> entries) {
+      JMenu top, JMenu menu, String group, String path, String id, List<ActionEntry> entries) {
     // A dynamic menu is read in a menu of its own: the one of the menu bar is left as it is, so
     // nothing is added to a menu that is closed (native on macOS) and no item stays in the menu
     // bar with a live accelerator. An entry still runs, its item keeps its listeners.
@@ -162,11 +163,11 @@ public final class ActionCatalog {
       String label = path.isEmpty() ? item.getText() : path + SEPARATOR + item.getText();
       String itemId = id + "/" + ActionEntry.slug(item.getText());
       if (item instanceof JMenu sub) {
-        collect(sub, group, label, itemId, entries);
+        collect(top, sub, group, label, itemId, entries);
       } else if (item.isEnabled()) {
         entries.add(
             new ActionEntry(
-                itemId, label, group, text(item.getAccelerator()), "", true, item::doClick));
+                itemId, label, group, text(item.getAccelerator()), "", true, item::doClick, top));
       }
     }
   }
@@ -201,7 +202,8 @@ public final class ActionCatalog {
                     "",
                     named ? command : "",
                     relevant && button.isEnabled(),
-                    button::doClick));
+                    button::doClick,
+                    button));
           }
         }
       }
@@ -229,7 +231,8 @@ public final class ActionCatalog {
               "",
               "",
               relevant,
-              () -> Relevance.reveal(tool)));
+              () -> Relevance.reveal(tool),
+              tool.getToolComponent()));
     }
     return entries;
   }

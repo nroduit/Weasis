@@ -17,9 +17,9 @@ import java.util.regex.Pattern;
 /**
  * Reads a script: one command per line, {@code #} comments, blank lines ignored, a trailing
  * backslash continuing a line, {@code $name = <command>} keeping the body of a step under a name,
- * {@code @expect} lines, {@code @wait} lines and {@code @fails} commands. No loop, no condition: a
- * script is a list of commands, of the values they are expected to return, of the refusals it
- * expects and of the events it waits for.
+ * {@code @expect} lines, {@code @wait} lines and {@code @fails} commands, {@code @section} titles
+ * and {@code @hint} texts. No loop, no condition: a script is a list of commands, of the values
+ * they are expected to return, of the refusals it expects and of the events it waits for.
  */
 public final class ScriptParser {
 
@@ -38,6 +38,26 @@ public final class ScriptParser {
    * ({@code ${bad.code}}), so a script can pin a refusal the way it pins an answer.
    */
   public static final String FAILS = "@fails"; // NON-NLS
+
+  /**
+   * Prefix of the title of a section: {@code @section "The lung window"}. The lines below belong to
+   * it until the next one; a guided run counts the sections and can play one again.
+   */
+  public static final String SECTION = "@section"; // NON-NLS
+
+  /**
+   * Prefix of the text a guided run shows when the {@code @expect} above it fails, or when the
+   * {@code @wait} above it runs out of time: {@code @hint "Measure from edge to edge."}; any other
+   * run ignores it.
+   */
+  public static final String HINT = "@hint"; // NON-NLS
+
+  /**
+   * Closes the last section: {@code @end}. The lines below it put things back (a rollback, a clear)
+   * and are played like the lines above the first section, whatever sections the run is limited to;
+   * a guided run does not play them again with the section.
+   */
+  public static final String END = "@end"; // NON-NLS
 
   private static final Pattern ASSIGNMENT =
       Pattern.compile("^\\$([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(.+)$");
@@ -77,6 +97,17 @@ public final class ScriptParser {
       return new ScriptStep(
           line, ScriptStep.Kind.EXPECT, null, text.substring(EXPECT.length()).strip());
     }
+    if (text.startsWith(SECTION)) {
+      return new ScriptStep(
+          line, ScriptStep.Kind.SECTION, null, unquoted(text.substring(SECTION.length())));
+    }
+    if (text.equals(END) || text.startsWith(END + " ")) {
+      return new ScriptStep(line, ScriptStep.Kind.END, null, text.substring(END.length()).strip());
+    }
+    if (text.startsWith(HINT)) {
+      return new ScriptStep(
+          line, ScriptStep.Kind.HINT, null, unquoted(text.substring(HINT.length())));
+    }
     String variable = null;
     Matcher assignment = ASSIGNMENT.matcher(text);
     if (assignment.matches()) {
@@ -92,5 +123,16 @@ public final class ScriptParser {
           line, ScriptStep.Kind.FAILS, variable, text.substring(FAILS.length()).strip());
     }
     return new ScriptStep(line, ScriptStep.Kind.COMMAND, variable, text);
+  }
+
+  /** A title or a hint as written, without the quotes around it. */
+  private static String unquoted(String text) {
+    String value = text.strip();
+    if (value.length() >= 2
+        && (value.charAt(0) == '"' || value.charAt(0) == '\'')
+        && value.charAt(value.length() - 1) == value.charAt(0)) {
+      value = value.substring(1, value.length() - 1);
+    }
+    return value.strip();
   }
 }

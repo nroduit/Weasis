@@ -36,6 +36,16 @@ public class PaneOptions {
       description = "Pane index in the grid of the view, from 1 (default: the selected pane).")
   PaneIndex pane;
 
+  /** True when the caller named a view or a pane, rather than leaving the selected one. */
+  public boolean isGiven() {
+    return viewId != null || pane != null;
+  }
+
+  /** True when the caller named a pane; a view alone means the whole view. */
+  public boolean hasPane() {
+    return pane != null;
+  }
+
   /** A resolved pane with the view that holds it. */
   public record Pane(ImageViewerPlugin<?> container, ViewCanvas<?> view) {}
 

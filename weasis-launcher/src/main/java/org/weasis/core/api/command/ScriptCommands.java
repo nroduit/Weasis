@@ -101,14 +101,20 @@ public class ScriptCommands implements CommandExtension {
           "Runs every command of the file and answers one JSON object per step, then a summary. A"
               + " line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op>"
               + " <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must"
-              + " be refused: the step passes on the refusal and keeps the error as its body.")
+              + " be refused: the step passes on the refusal and keeps the error as its body."
+              + " '@section \"<title>\"' opens a section and '@hint \"<text>\"' explains the"
+              + " @expect or the @wait above it; '@end' closes the last section, and the lines"
+              + " below it are played whatever sections the run is limited to. With --guided the run is shown to the person at the screen:"
+              + " each caption of 'guide:show' holds it until they go on, a @wait is their turn,"
+              + " a failing step asks them whether to try the section again; the call answers at"
+              + " once and the event script:run.finished carries the result.")
   @Since("5.0")
   static class Run extends ScriptVerb {
 
     @Option(
         names = "--set",
         paramLabel = "<name=value>",
-        description = "A parameter the script reads as ${name}.")
+        description = "A parameter the script reads as $${name}.")
     @Since("5.0")
     Map<String, String> parameters = new java.util.LinkedHashMap<>();
 
@@ -156,6 +162,41 @@ public class ScriptCommands implements CommandExtension {
                 + " wait as long as it takes; --timeout also ends the command that is running.")
     @Since("5.0")
     long stepTimeout;
+
+    @Option(
+        names = "--from-section",
+        paramLabel = "<n>",
+        defaultValue = "1",
+        description =
+            "First section to run, counting from 1; the lines before the first section always"
+                + " run.")
+    @Since("5.0")
+    int fromSection;
+
+    @Option(
+        names = "--to-section",
+        paramLabel = "<n>",
+        description = "Last section to run (default: the last one).")
+    @Since("5.0")
+    Integer toSection;
+
+    @Option(
+        names = "--guided",
+        description =
+            "Show the run to the person at the screen, who paces it from the guide bar; the call"
+                + " answers at once.")
+    @Since("5.0")
+    boolean guided;
+
+    @Option(
+        names = "--pace",
+        paramLabel = "<pace>",
+        defaultValue = "manual",
+        description =
+            "What ends the hold of a caption in a guided run: manual, the person goes on; auto,"
+                + " the reading time of the caption (default: ${DEFAULT-VALUE}).")
+    @Since("5.0")
+    String pace;
 
     @Option(names = "--brief", description = "Leave the body of each step out of the answer.")
     @Since("5.0")
@@ -207,35 +248,119 @@ public class ScriptCommands implements CommandExtension {
               file.value().getFileName().toString(),
               keep ? Boolean.FALSE : rollback ? Boolean.TRUE : null,
               stepTimeout);
-      long start = System.nanoTime();
-      ScriptRunner runner = runner();
-      List<ScriptRunner.StepResult> results =
-          runner.run(steps, values, options, result -> print(stepJson(result)));
-      print(summary(results, steps.size(), start, runner));
-      if (report != null) {
-        Files.createDirectories(
-            report.value().toAbsolutePath().getParent() == null
-                ? Path.of(".")
-                : report.value().toAbsolutePath().getParent());
-        Files.writeString(report.value(), junit(steps, results), StandardCharsets.UTF_8);
-        ScriptRunner.wrote(report.value());
+      if (fromSection < 1 || (toSection != null && toSection < fromSection)) {
+        throw invalid("--from-section starts at 1 and --to-section is not before it");
       }
+      List<ScriptRunner.Section> sections = ScriptRunner.sections(steps);
+      ScriptRunner runner =
+          runner().sections(fromSection, toSection == null ? Integer.MAX_VALUE : toSection);
+      if (guided) {
+        guide(runner, steps, sections, values, options);
+        return;
+      }
+      long start = System.nanoTime();
+      List<ScriptRunner.StepResult> results =
+          runner.run(steps, values, options, result -> print(stepJson(result, sections)));
+      print(summary(results, steps.size(), sections.size(), start, runner));
+      report(steps, results);
       results.stream()
           .filter(result -> !result.isOk())
           .findFirst()
           .ifPresent(
               result -> {
-                throw new CommandFailure(CommandError.of(CommandError.FAILED, failure(result)));
+                throw new CommandFailure(
+                    CommandError.of(CommandError.FAILED, ScriptRunner.failure(result)));
               });
     }
 
-    /** What the caller reads: which step stopped the run, where it is written and why. */
-    private static String failure(ScriptRunner.StepResult result) {
-      String why = result.error().isEmpty() ? "status " + result.status() : result.error();
-      return "Step " + result.step() + " (line " + result.line() + ") failed: " + why;
+    /**
+     * A guided run belongs to the person at the screen, who may take longer than any caller waits:
+     * the script is checked first (a lesson must not break in front of a room), the bar is opened,
+     * and the run goes on by itself. The caller is told so at once; the result is the event {@code
+     * script:run.finished}, and the report when one was asked for.
+     */
+    private void guide(
+        ScriptRunner runner,
+        List<ScriptStep> steps,
+        List<ScriptRunner.Section> sections,
+        ScriptValues values,
+        ScriptRunner.Options options) {
+      ScriptGuide.Pace how =
+          switch (pace.toLowerCase(java.util.Locale.ROOT)) {
+            case "manual" -> ScriptGuide.Pace.MANUAL; // NON-NLS
+            case "auto" -> ScriptGuide.Pace.AUTO; // NON-NLS
+            default -> throw invalid("--pace is manual or auto");
+          };
+      ScriptGuide display = CommandManager.scriptGuide();
+      if (display == null) {
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.NOT_APPLICABLE, "This instance has no window to guide a script in"));
+      }
+      List<String> problems = runner.check(steps);
+      if (!problems.isEmpty()) {
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.USAGE,
+                "The script would fail, see script:check: " + String.join("; ", problems)));
+      }
+      ScriptGuide.Session session;
+      try {
+        session =
+            display.open(
+                options.label(), sections.stream().map(ScriptRunner.Section::title).toList(), how);
+      } catch (IllegalStateException e) {
+        throw new CommandFailure(CommandError.of(CommandError.NOT_APPLICABLE, e.getMessage()));
+      }
+      runner.guided(session);
+      CommandContext caller = CommandContext.current();
+      Thread.ofPlatform()
+          .daemon()
+          .name("guided-script") // NON-NLS
+          .start(
+              () ->
+                  CommandContext.runWith(
+                      caller,
+                      () -> {
+                        try {
+                          report(steps, runner.run(steps, values, options, _ -> {}));
+                        } catch (IOException | RuntimeException e) {
+                          session.finish(false, String.valueOf(e.getMessage()));
+                        }
+                        return null;
+                      }));
+      print(
+          new JsonWriter()
+              .beginObject()
+              .name("guided") // NON-NLS
+              .value(true)
+              .name("script") // NON-NLS
+              .value(options.label())
+              .name("pace") // NON-NLS
+              .value(pace.toLowerCase(java.util.Locale.ROOT))
+              .name("steps") // NON-NLS
+              .value(steps.size())
+              .name("sections") // NON-NLS
+              .value(sections.size())
+              .endObject()
+              .toString());
     }
 
-    private static String stepJson(ScriptRunner.StepResult result) {
+    private void report(List<ScriptStep> steps, List<ScriptRunner.StepResult> results)
+        throws IOException {
+      if (report == null) {
+        return;
+      }
+      Files.createDirectories(
+          report.value().toAbsolutePath().getParent() == null
+              ? Path.of(".")
+              : report.value().toAbsolutePath().getParent());
+      Files.writeString(report.value(), junit(steps, results), StandardCharsets.UTF_8);
+      ScriptRunner.wrote(report.value());
+    }
+
+    private static String stepJson(
+        ScriptRunner.StepResult result, List<ScriptRunner.Section> sections) {
       JsonWriter out = new JsonWriter(false);
       out.beginObject()
           .name("step") // NON-NLS
@@ -248,6 +373,10 @@ public class ScriptCommands implements CommandExtension {
           .value(result.status())
           .name("elapsedMs") // NON-NLS
           .value(result.elapsedMs());
+      ScriptRunner.Section section = ScriptRunner.sectionAt(sections, result.line());
+      if (section != null) {
+        out.name("section").value(section.index()); // NON-NLS
+      }
       if (!result.body().isEmpty()) {
         out.name("body").raw(jsonOf(result.body())); // NON-NLS
       }
@@ -266,7 +395,11 @@ public class ScriptCommands implements CommandExtension {
     }
 
     private String summary(
-        List<ScriptRunner.StepResult> results, int steps, long start, ScriptRunner runner) {
+        List<ScriptRunner.StepResult> results,
+        int steps,
+        int sections,
+        long start,
+        ScriptRunner runner) {
       long failed = results.stream().filter(result -> !result.isOk()).count();
       JsonWriter out = new JsonWriter(false);
       out.beginObject()
@@ -280,6 +413,8 @@ public class ScriptCommands implements CommandExtension {
           .value(failed)
           .name("skipped") // NON-NLS
           .value(Math.max(0, steps - results.size()))
+          .name("sections") // NON-NLS
+          .value(sections)
           .name("elapsedMs") // NON-NLS
           .value(java.time.Duration.ofNanos(System.nanoTime() - start).toMillis());
       if (runner.checkpointId() != null) {
@@ -366,8 +501,8 @@ public class ScriptCommands implements CommandExtension {
       for (ScriptRunner.StepResult result : results) {
         xml.append("  <testcase name=\"")
             .append(escape(result.step() + " " + result.command()))
-            .append("\" classname=\"line ")
-            .append(result.line())
+            .append("\" classname=\"")
+            .append(escape(className(steps, result)))
             .append("\" time=\"")
             .append(result.elapsedMs() / 1000.0)
             .append('"');
@@ -382,6 +517,13 @@ public class ScriptCommands implements CommandExtension {
         }
       }
       return xml.append("</testsuite>\n").toString();
+    }
+
+    /** The section a step belongs to, so a report groups the steps of a lesson by its titles. */
+    private static String className(List<ScriptStep> steps, ScriptRunner.StepResult result) {
+      ScriptRunner.Section section =
+          ScriptRunner.sectionAt(ScriptRunner.sections(steps), result.line());
+      return section == null ? "line " + result.line() : section.title(); // NON-NLS
     }
 
     private static String escape(String text) {
@@ -422,7 +564,11 @@ public class ScriptCommands implements CommandExtension {
     }
   }
 
-  @Command(name = "pause", description = "Waits, to pace a demonstration inside a script.")
+  @Command(
+      name = "pause",
+      description =
+          "Waits, to pace a demonstration inside a script; in a guided run the person at the"
+              + " screen can cut the wait short.")
   @Since("5.0")
   static class Pause extends AbstractVerb {
 
@@ -439,11 +585,7 @@ public class ScriptCommands implements CommandExtension {
       if (seconds < 0 || seconds > 600) {
         throw invalid("--seconds is between 0 and 600");
       }
-      try {
-        Thread.sleep(Math.round(seconds * 1000));
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
+      ScriptRunner.pause(Math.round(seconds * 1000));
       print(new JsonWriter().beginObject().name("waited").value(seconds).endObject().toString());
     }
   }

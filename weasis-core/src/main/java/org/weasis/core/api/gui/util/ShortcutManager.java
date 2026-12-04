@@ -408,6 +408,10 @@ public final class ShortcutManager {
   public static final String ID_DOCKING_NEXT_TAB = "docking.nextTab";
   public static final String ID_DOCKING_PREV_TAB = "docking.prevTab";
   public static final String ID_DOCKING_FOCUS_EXPLORER = "docking.focusExplorer";
+
+  // -- Shortcut IDs: guided script (active in the window while its bar is shown) --
+  public static final String ID_GUIDE_NEXT = "guide.next";
+  public static final String ID_GUIDE_STOP = "guide.stop";
   public static final String ID_DOCKING_FOCUS_TOOLS = "docking.focusTools";
 
   // -- Shortcut IDs: MPR --
@@ -939,6 +943,18 @@ public final class ShortcutManager {
         CATEGORY_DOCKING,
         KeyEvent.VK_TAB,
         InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    register(
+        ID_GUIDE_NEXT,
+        Messages.getString("ShortcutManager.guide_next"),
+        CATEGORY_OTHER,
+        KeyEvent.VK_ENTER,
+        InputEvent.ALT_DOWN_MASK);
+    register(
+        ID_GUIDE_STOP,
+        Messages.getString("ShortcutManager.guide_stop"),
+        CATEGORY_OTHER,
+        KeyEvent.VK_ENTER,
+        InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
     register(
         ID_DOCKING_FOCUS_EXPLORER,
         Messages.getString("ShortcutManager.dock_focus_explorer"),

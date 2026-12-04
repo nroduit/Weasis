@@ -28,6 +28,7 @@ public final class GraphicEventBridge {
   public static final String ADDED = "graphic:added"; // NON-NLS
   public static final String REMOVED = "graphic:removed"; // NON-NLS
   public static final String CHANGED = "graphic:changed"; // NON-NLS
+  public static final String COMPLETED = "graphic:completed"; // NON-NLS
   public static final String SELECTION_CHANGED = "graphic:selection.changed"; // NON-NLS
 
   private static final String SINCE = "5.0"; // NON-NLS
@@ -52,6 +53,16 @@ public final class GraphicEventBridge {
             .coalesced()
             .field(GRAPHIC, GraphicId.class, "graphic id")
             .field("view", String.class, "the viewer, when the model is shown")
+            .build(),
+        EventType.of(
+                COMPLETED,
+                SINCE,
+                "The person released the mouse on a finished graphic: one they have just drawn,"
+                    + " moved or resized. Its measurements are final then, which they are not"
+                    + " when graphic:added says that the drawing starts.")
+            .field(GRAPHIC, GraphicId.class, "graphic id")
+            .field("tool", String.class, "the kind of graphic, as its tool names it")
+            .field("view", String.class, "the viewer, when the graphic is shown in one")
             .build(),
         EventType.of(SELECTION_CHANGED, SINCE, "The selected graphics of a view changed.")
             .field("graphics", "array", "the selected graphic ids")
@@ -80,6 +91,15 @@ public final class GraphicEventBridge {
             Event.of(CHANGED)
                 .coalesce(CHANGED + ":" + graphic.getUuid())
                 .put(GRAPHIC, graphic.getUuid())
+                .put("view", viewId)); // NON-NLS
+  }
+
+  public static void completed(String viewId, Graphic graphic) {
+    EventBus.global()
+        .publish(
+            Event.of(COMPLETED)
+                .put(GRAPHIC, graphic.getUuid())
+                .put("tool", graphic.getUIName()) // NON-NLS
                 .put("view", viewId)); // NON-NLS
   }
 

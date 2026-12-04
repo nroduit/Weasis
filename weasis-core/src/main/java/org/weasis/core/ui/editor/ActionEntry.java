@@ -12,6 +12,7 @@ package org.weasis.core.ui.editor;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import java.awt.Component;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -28,6 +29,8 @@ import java.util.Objects;
  * @param command the action command, empty when none
  * @param relevant whether the selected view shows the action (a hidden one still runs)
  * @param run what the action does, on the event dispatch thread
+ * @param anchor the component that stands for the action on screen (its button, the menu of the
+ *     menu bar that holds it, its tool panel), or null: where a caption points at it
  */
 public record ActionEntry(
     String id,
@@ -36,7 +39,20 @@ public record ActionEntry(
     String shortcut,
     String command,
     boolean relevant,
-    Runnable run) {
+    Runnable run,
+    Component anchor) {
+
+  /** An action with nothing on screen to point at. */
+  public ActionEntry(
+      String id,
+      String label,
+      String group,
+      String shortcut,
+      String command,
+      boolean relevant,
+      Runnable run) {
+    this(id, label, group, shortcut, command, relevant, run, null);
+  }
 
   public ActionEntry {
     Objects.requireNonNull(id);
@@ -47,9 +63,14 @@ public record ActionEntry(
     Objects.requireNonNull(run);
   }
 
-  /** A path token from a label: lower case, letters and digits kept, the rest a dash. */
+  /**
+   * A path token from a label: lower case, letters and digits kept, the rest a dash. The token is
+   * made from the English text of the label ({@link org.weasis.launcher.SourceTexts}), so an id is
+   * the same in every language of the interface.
+   */
   public static String slug(String text) {
-    return text.toLowerCase(Locale.ROOT)
+    return org.weasis.launcher.SourceTexts.of(text)
+        .toLowerCase(Locale.ROOT)
         .replaceAll("[^\\p{L}\\p{N}]+", "-")
         .replaceAll("^-+|-+$", "");
   }

@@ -1841,6 +1841,16 @@ public class WeasisWin {
     launcherMenu.addPopupMenuListener();
 
     menuFile.add(launcherMenu);
+    DynamicMenu guidedMenu =
+        new DynamicMenu(Messages.getString("WeasisWin.guided_script")) {
+
+          @Override
+          protected void fill(JMenu menu) {
+            org.weasis.core.ui.guide.GuidedScriptStarter.fill(menu, getFrame());
+          }
+        };
+    guidedMenu.addPopupMenuListener();
+    menuFile.add(guidedMenu);
 
     menuFile.add(new JSeparator());
     DynamicMenu printMenu =

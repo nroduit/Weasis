@@ -40,6 +40,12 @@ public final class WeasisEvents {
   /** A remote command finished; for a host that tails its own calls. */
   public static final String COMMAND_FINISHED = "command:finished"; // NON-NLS
 
+  /** A script entered a section; for a second process that follows a guided run. */
+  public static final String SCRIPT_SECTION_STARTED = "script:section.started"; // NON-NLS
+
+  /** A guided run ended: its caller was answered when it started, so this is its result. */
+  public static final String SCRIPT_RUN_FINISHED = "script:run.finished"; // NON-NLS
+
   private WeasisEvents() {}
 
   public static List<EventType> types() {
@@ -75,6 +81,18 @@ public final class WeasisEvents {
             .field("command", String.class, "namespace:verb")
             .field("status", int.class, "exit status")
             .field("durationMs", int.class, "how long it ran")
+            .build(),
+        EventType.of(SCRIPT_SECTION_STARTED, SINCE, "A script entered a section.")
+            .field("script", String.class, "file name of the script")
+            .field("section", int.class, "index of the section, from 1")
+            .field("title", String.class, "title of the section")
+            .build(),
+        EventType.of(SCRIPT_RUN_FINISHED, SINCE, "A guided run of a script ended.")
+            .field("script", String.class, "file name of the script")
+            .field("status", int.class, "exit status of the run")
+            .field("failed", int.class, "steps that failed")
+            .field("stopped", boolean.class, "whether the person stopped it")
+            .field("restarts", int.class, "sections played again")
             .build());
   }
 }

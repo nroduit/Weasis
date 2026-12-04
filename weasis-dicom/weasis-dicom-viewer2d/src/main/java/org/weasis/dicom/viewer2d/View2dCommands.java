@@ -1716,10 +1716,21 @@ public class View2dCommands implements CommandExtension {
     }
   }
 
-  @Command(name = "clear-ai", description = "Removes every graphic drawn by the agent in the view.")
+  @Command(
+      name = "clear-ai",
+      description =
+          "Removes every graphic drawn by the agent in the view, or only those of --id; an id the"
+              + " view no longer holds is ignored.")
   @Since("5.0")
   static class ClearAi extends AbstractVerb {
     @Mixin ViewOptions target;
+
+    @Option(
+        names = "--id",
+        paramLabel = "<graphic-id>",
+        description = "Graphic to remove, from 'graphics' or the verb that drew it; repeatable.")
+    @Since("5.0")
+    List<GraphicId> ids;
 
     @Override
     protected void run() {
@@ -1734,7 +1745,10 @@ public class View2dCommands implements CommandExtension {
                         .filter(
                             g ->
                                 g.getLayer() != null
-                                    && AI_LAYER_NAME.equals(g.getLayer().getName()))
+                                    && AI_LAYER_NAME.equals(g.getLayer().getName())
+                                    && (ids == null
+                                        || ids.stream()
+                                            .anyMatch(id -> id.value().equals(g.getUuid()))))
                         .toList();
                 ours.forEach(model::removeGraphic);
                 view.getJComponent().repaint();

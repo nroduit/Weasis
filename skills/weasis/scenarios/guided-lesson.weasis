@@ -1,0 +1,49 @@
+# guided-lesson.weasis — a short lesson shown to a person: captions, things pointed at, a turn.
+# Show it with:  weasis-cli script:run --guided --file guided-lesson.weasis --set data=<folder of one CT study>
+#   (or File > Guided scripts > Choose a file…); add --pace auto to let it play by itself.
+# Run it unattended, as a check, without its last section where a person has to act:
+#   weasis-cli script:run --file guided-lesson.weasis --set data=<folder> --to-section 2 --report <file.xml>
+#   (the lines below @end, which put the display back, are played whatever sections are run)
+# In a run that is not guided the captions draw nothing and nothing holds.
+
+$cp = state:checkpoint --label "scenario guided lesson"
+@expect ${cp.taken} == true
+$load = dicom:load --path "${data}" --wait
+@expect ${load.loaded} == true
+$list = dicom:list
+$open = dicom:open --series ${list.patients[0].studies[0].series[modality=CT].id} --wait
+@expect ${open.ready} == true
+workspace:panel --side TOOLS --slot TOP --tool image
+
+@section "The window"
+guide:show --title "Window and level" --text "A CT opens in the window its file asks for. The same image can be read in several windows: each one shows a range of densities."
+guide:show --tool image --dim --text "The window, the level and the presets of the image are set in this panel."
+# a preset is named by its id, which does not change with the language of the interface
+$bone = view2d:preset --preset weasis.ct.bone
+@expect ${bone.windowLevel.window} > 1000
+guide:show --pane 1 --text "The bone window: ${bone.windowLevel.window:0} wide, centered on ${bone.windowLevel.level:0}. The soft tissues are now gray and the cortical bone keeps its detail."
+
+@section "A button of the toolbar"
+guide:show --action toolbar/lut/invert-lut --pointer --text "This button inverts the gray levels. Watch the image."
+ui:action --id toolbar/lut/invert-lut
+script:pause --seconds 2
+ui:action --id toolbar/lut/invert-lut
+guide:show --text "Inverted, then back: an action of the toolbar is played as if you had pressed it."
+
+@section "Your turn"
+workspace:panel --side TOOLS --slot TOP --tool measure
+guide:show --tool measure --text "Pick the line tool here."
+# the drawn pointer shows the gesture; it stays while the person draws
+guide:show --at 150,256 --to 360,256 --text "Then draw a line of about 100 mm in the image, like this."
+# graphic:completed comes when the mouse is released: graphic:added would end the wait at the
+# first press, before the line has its length
+@wait graphic:completed --timeout 120
+@hint "No line yet: pick the line tool in Draw & Measure, then drag in the image."
+$g = view2d:graphics
+@expect ${g.graphics[0].measurements[key=length].value} ~ 100 +-10
+@hint "You measured ${g.graphics[0].measurements[key=length].value:1} mm. Press Try again and aim for 100 mm."
+guide:show --text "Well done: ${g.graphics[0].measurements[key=length].value:1} mm."
+
+@end
+$back = state:rollback --to ${cp.checkpoint} --close-new
+@expect ${back.restored} == true
