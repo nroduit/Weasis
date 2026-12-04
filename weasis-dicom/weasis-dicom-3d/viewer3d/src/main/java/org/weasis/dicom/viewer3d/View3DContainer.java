@@ -40,6 +40,7 @@ import javax.swing.JSeparator;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.Insertable.Type;
@@ -400,7 +401,7 @@ public class View3DContainer extends DicomViewerPlugin
       // the future exists before anything can fail, so a refusal or an error settles --wait
       build.begin();
       if (!View3DFactory.isOpenglEnable()) {
-        build.fail(new IllegalStateException("OpenGL is not available"));
+        build.fail(new IllegalStateException(View3DFactory.OPENGL_UNAVAILABLE));
         View3DFactory.showOpenglErrorMessage(this);
         return;
       }
@@ -430,6 +431,10 @@ public class View3DContainer extends DicomViewerPlugin
         build.fail(ex);
         close();
         handleFocusAfterClosing();
+        if (CommandContext.isBound()) {
+          // the failed build is the answer of the command
+          return;
+        }
         if (ex instanceof IllegalArgumentException) {
           JOptionPane.showMessageDialog(this, ex.getMessage(), null, JOptionPane.ERROR_MESSAGE);
         } else {

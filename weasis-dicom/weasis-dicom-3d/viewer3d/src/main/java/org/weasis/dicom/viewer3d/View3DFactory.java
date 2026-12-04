@@ -22,6 +22,7 @@ import javax.swing.SwingUtilities;
 import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.layout.MigCell;
@@ -141,6 +142,10 @@ public class View3DFactory implements SeriesViewerFactory {
       return instance;
     }
 
+    if (CommandContext.isBound()) {
+      // a command answers the refusal; a modal dialog would hold it on a screen nobody watches
+      throw new IllegalStateException(OPENGL_UNAVAILABLE);
+    }
     showOpenglErrorMessage(GuiUtils.getUICore().getCenterWorkspace());
     return null;
   }
@@ -291,6 +296,10 @@ public class View3DFactory implements SeriesViewerFactory {
     }
   }
 
+  /** What a command answers when it asks for volume rendering on a machine without OpenGL. */
+  static final String OPENGL_UNAVAILABLE =
+      "Volume rendering needs OpenGL, which is not available here (see view3d:info)"; // NON-NLS
+
   public static boolean isOpenglEnable() {
     return GuiUtils.getUICore().getLocalPersistence().getBooleanProperty(P_OPENGL_ENABLE, true);
   }
@@ -313,7 +322,12 @@ public class View3DFactory implements SeriesViewerFactory {
     return GuiUtils.getUICore().getLocalPersistence().getBooleanProperty(P_FORCE_FBO, false);
   }
 
+  /** Tells the user that OpenGL is missing; says nothing inside a command, which answers it. */
   public static void showOpenglErrorMessage(Component parent) {
+    if (CommandContext.isBound()) {
+      LOGGER.info(OPENGL_UNAVAILABLE);
+      return;
+    }
     String msg = Messages.getString("opengl.error.msg");
     JButton prefButton = new JButton(Messages.getString("check.in.preferences"));
     prefButton.addActionListener(
