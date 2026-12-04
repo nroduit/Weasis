@@ -172,7 +172,7 @@ class LauncherSetsTest {
     sets.markFailed(set, "exit 1 before READY");
     LauncherSets.Refusal refusal = assertInstanceOf(LauncherSets.Refusal.class, resolve(sets));
     assertTrue(refusal.reason().contains("failed before READY"), refusal.reason());
-    assertEquals(set.sha(), sets.failedSha().orElseThrow());
+    assertEquals(List.of(set.sha()), sets.failedShas());
     assertTrue(sets.current().isEmpty());
 
     // a new manifest (new set) is downloaded again
@@ -183,6 +183,37 @@ class LauncherSetsTest {
     assertFalse(fresh.id().equals(set.id()));
     sets.markCurrent(fresh);
     assertEquals(fresh.id(), sets.current().orElseThrow().id());
+  }
+
+  /**
+   * Two sets from the hub fail in turn: both are reported, the most recent first, and both stay
+   * refused while later sets are downloaded and pruned.
+   */
+  @Test
+  void everyFailedSetIsReportedAndKeptThroughPruning() throws IOException {
+    LauncherSets sets = new LauncherSets(temp.resolve("cache"));
+    LauncherSets.LauncherSet first =
+        assertInstanceOf(LauncherSets.LauncherSet.class, resolve(sets));
+    sets.markFailed(first, "exit 1 before READY");
+    Files.setLastModifiedTime(
+        first.dir().resolve(LauncherSets.FAILED_MARKER),
+        java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+
+    IntegrityTest.jar(source, "weasis-core-5.0.0.jar", "core v2");
+    publishSource();
+    LauncherSets.LauncherSet second =
+        assertInstanceOf(LauncherSets.LauncherSet.class, resolve(sets));
+    sets.markFailed(second, "exit 1 before READY");
+    assertEquals(List.of(second.sha(), first.sha()), sets.failedShas());
+
+    // More sets than the cache keeps: the failed ones are not pruned
+    for (int i = 3; i <= 6; i++) {
+      IntegrityTest.jar(source, "weasis-core-5.0.0.jar", "core v" + i);
+      publishSource();
+      assertInstanceOf(LauncherSets.LauncherSet.class, resolve(sets));
+    }
+    assertEquals(List.of(second.sha(), first.sha()), sets.failedShas());
+    assertTrue(Files.exists(first.dir().resolve(LauncherSets.FAILED_MARKER)));
   }
 
   @Test

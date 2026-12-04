@@ -57,6 +57,10 @@ final class LauncherSets {
   static final String CURRENT_MARKER = "current";
   private static final String PART_INFIX = ".part-";
   private static final int KEPT_SETS = 2;
+
+  /** The failed sets kept, and reported to the hub, at most. */
+  static final int REPORTED_FAILURES = 8;
+
   private static final Duration REVERIFY_AFTER = Duration.ofDays(1);
 
   private final Path cacheDir;
@@ -137,17 +141,30 @@ final class LauncherSets {
     }
   }
 
-  /** The digest of the set whose last start failed before READY, for the hub to see. */
-  Optional<String> failedSha() {
+  /**
+   * The digests of the sets that failed before READY, most recent failure first, for the hub to
+   * serve a package whose set has not failed: reporting only the last one would let the hub serve
+   * an older failed set again.
+   */
+  List<String> failedShas() {
+    return failedDirs().stream()
+        .limit(REPORTED_FAILURES)
+        .map(d -> shaOf(d.getFileName().toString()))
+        .toList();
+  }
+
+  /** The directories of the failed sets, most recent failure first. */
+  private List<Path> failedDirs() {
     if (!Files.isDirectory(cacheDir)) {
-      return Optional.empty();
+      return List.of();
     }
     try (Stream<Path> dirs = Files.list(cacheDir)) {
-      return dirs.filter(d -> Files.exists(d.resolve(FAILED_MARKER)))
-          .max(Comparator.comparing(LauncherSets::lastModified))
-          .map(d -> shaOf(d.getFileName().toString()));
+      return dirs.filter(d -> Files.isRegularFile(d.resolve(FAILED_MARKER)))
+          .sorted(
+              Comparator.comparing((Path d) -> lastModified(d.resolve(FAILED_MARKER))).reversed())
+          .toList();
     } catch (IOException e) {
-      return Optional.empty();
+      return List.of();
     }
   }
 
@@ -358,12 +375,19 @@ final class LauncherSets {
 
   /**
    * Keeps the newest {@link #KEPT_SETS} sets besides {@code keep}; the rest is a download cache.
+   * The failed sets are kept apart, the {@link #REPORTED_FAILURES} most recent ones, so that their
+   * marker keeps refusing them and the hub keeps hearing of them.
    */
   private void prune(Path keep) throws IOException {
+    List<Path> failed = failedDirs();
+    for (int i = REPORTED_FAILURES; i < failed.size(); i++) {
+      deleteTree(failed.get(i));
+    }
     try (Stream<Path> dirs = Files.list(cacheDir)) {
       List<Path> others =
           dirs.filter(Files::isDirectory)
               .filter(d -> !d.equals(keep) && !d.getFileName().toString().contains(PART_INFIX))
+              .filter(d -> !Files.exists(d.resolve(FAILED_MARKER)))
               .sorted(Comparator.comparing(LauncherSets::lastModified).reversed())
               .toList();
       for (int i = KEPT_SETS; i < others.size(); i++) {

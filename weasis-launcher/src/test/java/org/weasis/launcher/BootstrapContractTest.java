@@ -66,6 +66,12 @@ class BootstrapContractTest {
   @Test
   void theFailedSetIsReportedAsStage1WritesIt() {
     assertEquals(Optional.of("abcdef123456"), BootstrapContract.failedHeader("abcdef123456"));
+    assertEquals(
+        Optional.of("abcdef123456,0123456789ab"),
+        BootstrapContract.failedHeader("abcdef123456,0123456789ab"));
+    assertEquals(
+        Optional.empty(),
+        BootstrapContract.failedHeader("abcdef123456,".repeat(9) + "abcdef123456"));
     assertEquals(Optional.empty(), BootstrapContract.failedHeader(null));
     assertEquals(Optional.empty(), BootstrapContract.failedHeader("abc"));
     assertEquals(Optional.empty(), BootstrapContract.failedHeader("abcdef12345\r\nX: y"));

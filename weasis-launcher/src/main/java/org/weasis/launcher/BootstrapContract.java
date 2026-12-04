@@ -50,7 +50,7 @@ public final class BootstrapContract {
   public static final String P_T0 = "weasis.bootstrap.t0";
 
   /** The configuration stage 1 fetched, and the URI it came from. */
-  /** The launcher set that failed to start before READY, as stage 1 reported it to the hub. */
+  /** The launcher sets that failed to start before READY, as stage 1 reported them to the hub. */
   public static final String P_FAILED_SET = "weasis.bootstrap.failed";
 
   public static final String P_CONFIG_CACHE = "weasis.config.cache";
@@ -176,14 +176,14 @@ public final class BootstrapContract {
   public static final String FAILED_HEADER = "Weasis-Bootstrap-Failed"; // NON-NLS
 
   /**
-   * The value of {@value #FAILED_HEADER} when stage 1 reported one: the launcher asks the
-   * configuration service with the same facts as stage 1, the failed set included, so that it is
-   * served the same package. Only the digest prefix stage 1 writes is accepted.
+   * The value of {@value #FAILED_HEADER} when stage 1 reported failed sets: the launcher asks the
+   * configuration service with the same facts as stage 1, the failed sets included, so that it is
+   * served the same package. Only the list of digest prefixes stage 1 writes is accepted.
    *
    * @param property the value of {@value #P_FAILED_SET}, may be null
    */
   public static Optional<String> failedHeader(String property) {
-    return property != null && property.matches("[0-9a-f]{12,64}") // NON-NLS
+    return property != null && property.matches("[0-9a-f]{12,64}(,[0-9a-f]{12,64}){0,7}") // NON-NLS
         ? Optional.of(property)
         : Optional.empty();
   }

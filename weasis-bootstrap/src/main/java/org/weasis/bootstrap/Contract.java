@@ -35,8 +35,9 @@ final class Contract {
 
   /** File holding the configuration stage 1 fetched, and the URI it was fetched from. */
   /**
-   * The launcher set that failed to start before READY, as stage 1 reported it to the hub: stage 2
-   * reports it too, so that the configuration service chooses the same package.
+   * The launcher sets that failed to start before READY, as stage 1 reported them to the hub (comma
+   * separated digests): stage 2 reports them too, so that the configuration service chooses the
+   * same package.
    */
   static final String P_FAILED_SET = "weasis.bootstrap.failed";
 

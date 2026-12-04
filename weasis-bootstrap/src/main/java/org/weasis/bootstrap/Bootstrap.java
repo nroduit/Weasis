@@ -413,7 +413,10 @@ public final class Bootstrap {
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("User-Agent", facts.userAgent(appVersion)); // NON-NLS
     headers.put("Weasis-Runtime-Modules", facts.modulesHeader()); // NON-NLS
-    sets.failedSha().ifPresent(sha -> headers.put("Weasis-Bootstrap-Failed", sha)); // NON-NLS
+    List<String> failed = sets.failedShas();
+    if (!failed.isEmpty()) {
+      headers.put("Weasis-Bootstrap-Failed", String.join(",", failed)); // NON-NLS
+    }
     String auth = System.getProperty("http.authorization"); // NON-NLS
     if (auth != null && !auth.isBlank()) {
       headers.put("Authorization", auth); // NON-NLS
@@ -519,7 +522,10 @@ public final class Bootstrap {
     if (choice.fallback() != null) {
       props.put(Contract.P_FALLBACK, choice.fallback());
     }
-    sets.failedSha().ifPresent(sha -> props.put(Contract.P_FAILED_SET, sha));
+    List<String> failed = sets.failedShas();
+    if (!failed.isEmpty()) {
+      props.put(Contract.P_FAILED_SET, String.join(",", failed));
+    }
     return props;
   }
 
