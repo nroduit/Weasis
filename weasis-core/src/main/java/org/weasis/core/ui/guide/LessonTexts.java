@@ -71,7 +71,7 @@ public final class LessonTexts {
   private static final Pattern DIRECTIVE =
       Pattern.compile("^\\s*@(section|hint)\\s+" + QUOTED); // NON-NLS
   private static final Pattern OPTION =
-      Pattern.compile("(--text|--title|--label)(\\s+|=)" + QUOTED); // NON-NLS
+      Pattern.compile("(--text|--title|--label|--choice)(\\s+|=)" + QUOTED); // NON-NLS
   private static final Pattern REFERENCE = Pattern.compile("\\$\\{[^}]+}");
 
   private LessonTexts() {}

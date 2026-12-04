@@ -198,6 +198,15 @@ public class ScriptCommands implements CommandExtension {
     @Since("5.0")
     String pace;
 
+    @Option(
+        names = "--assess",
+        description =
+            "With --guided, plays the script as an assessment: in a section, a failed check or a"
+                + " turn that ran out of time gets no hint, no second try and no demonstration;"
+                + " it is counted as not done and the run goes on with the next section.")
+    @Since("5.0")
+    boolean assess;
+
     @Option(names = "--brief", description = "Leave the body of each step out of the answer.")
     @Since("5.0")
     boolean brief;
@@ -254,6 +263,9 @@ public class ScriptCommands implements CommandExtension {
       List<ScriptRunner.Section> sections = ScriptRunner.sections(steps);
       ScriptRunner runner =
           runner().sections(fromSection, toSection == null ? Integer.MAX_VALUE : toSection);
+      if (assess && !guided) {
+        throw invalid("--assess goes with --guided: an assessment is played to a person");
+      }
       if (guided) {
         guide(runner, steps, sections, values, options);
         return;
@@ -312,7 +324,10 @@ public class ScriptCommands implements CommandExtension {
       } catch (IllegalStateException e) {
         throw new CommandFailure(CommandError.of(CommandError.NOT_APPLICABLE, e.getMessage()));
       }
-      runner.guided(session);
+      runner.guided(session).assess(assess);
+      if (assess) {
+        session.assess();
+      }
       CommandContext caller = CommandContext.current();
       Thread.ofPlatform()
           .daemon()

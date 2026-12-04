@@ -31,6 +31,12 @@ public record ScriptStep(int line, Kind kind, String variable, String text) {
     /** What a guided run tells the person when the expectation or the wait above it fails. */
     HINT,
     /**
+     * Opens the demonstration of a section: the lines below, to the next section, are played only
+     * when the person asks to be shown after a failed check; the text is the number of failures
+     * from which that is offered, or empty.
+     */
+    SHOW,
+    /**
      * Closes the last section: the lines below are played whatever sections a run is limited to.
      */
     END
@@ -42,6 +48,10 @@ public record ScriptStep(int line, Kind kind, String variable, String text) {
 
   public boolean isSection() {
     return kind == Kind.SECTION;
+  }
+
+  public boolean isShow() {
+    return kind == Kind.SHOW;
   }
 
   public boolean isHint() {

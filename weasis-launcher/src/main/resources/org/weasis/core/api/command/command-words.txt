@@ -30,4 +30,5 @@ skipped
 rate pointer duration ms sweep samples ping pong cine
 below bottom shown
 distance external exclude
-shown holds reading title dim pulse guided pace section sections stopped restarts choices lesson lessons asked topic
+shown holds reading title dim pulse guided pace section sections stopped restarts choices lesson lessons asked topic choice answer
+ point nearest inside overlap touches assess started ended weasis score try helped done outcome failures

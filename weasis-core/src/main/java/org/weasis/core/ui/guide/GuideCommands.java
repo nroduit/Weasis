@@ -64,7 +64,9 @@ import picocli.CommandLine.Option;
       GuideCommands.Clear.class,
       GuideCommands.Info.class,
       GuideCommands.Answer.class,
+      GuideCommands.Ask.class,
       GuideCommands.Lessons.class,
+      GuideCommands.Result.class,
       GuideCommands.Run.class
     })
 @Since("5.0")
@@ -410,7 +412,8 @@ public class GuideCommands implements CommandExtension {
         .field(
             "state", // NON-NLS
             String.class,
-            "none (no guided run), working, hold, turn (the person acts), failed or finished")
+            "none (no guided run), working, hold, turn (the person acts), ask (a question is on"
+                + " screen), failed or finished")
         .field("script", String.class, "file name of the guided script") // NON-NLS
         .field("section", int.class, "index of the section being played, from 1") // NON-NLS
         .field("sections", int.class, "number of sections of the script") // NON-NLS
@@ -437,6 +440,52 @@ public class GuideCommands implements CommandExtension {
     @Override
     protected void run() {
       print(barJson());
+    }
+  }
+
+  @Command(
+      name = "result",
+      description =
+          "Returns how the last quiz that ended in this instance went: the script, the mode, the"
+              + " score, and each checked section with its outcome and the answers given to its"
+              + " questions. It says nothing of who played it and nothing of the images. The"
+              + " person saves the same document from the guide bar when the quiz ends.")
+  @Since("5.0")
+  static class Result extends AbstractVerb implements Returns {
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("kind", String.class, "weasis-quiz-result") // NON-NLS
+          .field("version", int.class, "the version of this document") // NON-NLS
+          .field("script", String.class, "the file name of the script") // NON-NLS
+          .field("mode", String.class, "learning or assessment") // NON-NLS
+          .field("started", String.class, "when the run began, ISO 8601") // NON-NLS
+          .field("ended", String.class, "when it ended, ISO 8601") // NON-NLS
+          .field("weasis", String.class, "the version of Weasis") // NON-NLS
+          .field("score", "object", "the count of sections by outcome") // NON-NLS
+          .field("score.firstTry", int.class, "passed with no failed check") // NON-NLS
+          .field("score.helped", int.class, "passed after a failed check") // NON-NLS
+          .field("score.shown", int.class, "the demonstration was played") // NON-NLS
+          .field("score.notDone", int.class, "left without passing") // NON-NLS
+          .field("sections", "array", "the checked sections, in order") // NON-NLS
+          .field("sections[].section", int.class, "the section, from 1") // NON-NLS
+          .field("sections[].title", String.class, "its title") // NON-NLS
+          .field(
+              "sections[].outcome", String.class, "first-try, helped, shown or not-done") // NON-NLS
+          .field("sections[].failures", int.class, "the checks that failed in it") // NON-NLS
+          .field("sections[].answers", "array", "the answers given to its questions") // NON-NLS
+          .build();
+    }
+
+    @Override
+    protected void run() {
+      QuizResult last = GuideService.lastResult();
+      if (last == null) {
+        throw new CommandFailure(
+            CommandError.of(CommandError.NOT_APPLICABLE, "No quiz has ended in this instance yet"));
+      }
+      print(last.toJson().toString());
     }
   }
 
@@ -515,6 +564,15 @@ public class GuideCommands implements CommandExtension {
     @Since("5.0")
     String pace;
 
+    @Option(
+        names = "--assess",
+        description =
+            "Plays the lesson as an assessment: a failed check gets no hint, no second try and no"
+                + " demonstration, it is counted and the run goes on. The person is told so on"
+                + " the card before the run.")
+    @Since("5.0")
+    boolean assess;
+
     @Override
     public ResultSchema result() {
       return ResultSchema.of()
@@ -557,17 +615,85 @@ public class GuideCommands implements CommandExtension {
       javax.swing.SwingUtilities.invokeLater(
           () ->
               GuidedScriptStarter.run(
-                  GuiUtils.getUICore().getApplicationWindow(), found, link, pace));
-      print(lessonJson(found).add("asked", link).build().toString()); // NON-NLS
+                  GuiUtils.getUICore().getApplicationWindow(),
+                  found,
+                  link,
+                  new GuidedScriptStarter.How(pace, assess)));
+      print(lessonJson(found).add("asked", link || assess).build().toString()); // NON-NLS
     }
   }
 
-  /** The buttons of the bar a caller can press. */
-  enum Choice {
-    next,
-    restart,
-    stop,
-    close
+  @Command(
+      name = "ask",
+      description =
+          "Asks the person a question in the bar of a guided run, with one button per choice, and"
+              + " returns the choice pressed: a step of a quiz, whose answer a script keeps in a"
+              + " variable and checks with @expect. It waits until the person answers or stops the"
+              + " run. Refused when no guided run is on screen.")
+  @Since("5.0")
+  static class Ask extends AbstractVerb implements Returns {
+
+    @Option(
+        names = "--text",
+        required = true,
+        paramLabel = "<text>",
+        description = "The question, plain text, 500 characters at most.")
+    String text;
+
+    @Option(
+        names = "--title",
+        paramLabel = "<text>",
+        description = "A short line in bold above the question.")
+    String title;
+
+    @Option(
+        names = "--choice",
+        required = true,
+        paramLabel = "<text>",
+        description = "A possible answer, 60 characters at most; given two to six times.")
+    List<String> choices;
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field(
+              "answer", // NON-NLS
+              int.class,
+              "index of the choice pressed, from 1; 0 when the person stopped the run")
+          .field("text", String.class, "the choice pressed, empty when none") // NON-NLS
+          .build();
+    }
+
+    @Override
+    protected void run() {
+      if (choices.size() < 2 || choices.size() > 6) {
+        throw new CommandFailure(
+            CommandError.of(CommandError.USAGE, "A question has two to six --choice"));
+      }
+      if (text.length() > 500 || choices.stream().anyMatch(c -> c.isBlank() || c.length() > 60)) {
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.USAGE, "The question has 500 characters at most, a choice 1 to 60"));
+      }
+      if (GraphicsEnvironment.isHeadless() || !GuideService.get().isGuiding()) {
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.NOT_APPLICABLE,
+                "guide:ask is a step of a guided script, and no guided run is on screen"));
+      }
+      int answer;
+      try {
+        answer = GuideService.get().ask(title, text, choices);
+      } catch (IllegalStateException e) {
+        throw new CommandFailure(CommandError.of(CommandError.NOT_APPLICABLE, e.getMessage()));
+      }
+      print(
+          Json.createObjectBuilder()
+              .add("answer", answer) // NON-NLS
+              .add("text", answer > 0 ? choices.get(answer - 1) : "") // NON-NLS
+              .build()
+              .toString());
+    }
   }
 
   @Command(
@@ -575,17 +701,20 @@ public class GuideCommands implements CommandExtension {
       description =
           "Presses a button of the guide bar, as the person at the screen would, for a presenter"
               + " who paces a guided run from another device: next goes on (or skips a wait),"
-              + " restart plays the section again, stop ends the run, close removes the bar of a"
-              + " run that has ended. Refused when the bar does not offer that choice now, see"
+              + " restart plays the section again, show plays the demonstration of a section whose"
+              + " check failed, a number answers the question on screen, stop ends the run, close"
+              + " removes the bar of a run that has ended. Refused when the bar does not offer that choice now, see"
               + " 'guide:info'.")
   @Since("5.0")
   static class Answer extends AbstractVerb implements Returns {
 
     @picocli.CommandLine.Parameters(
         index = "0",
-        paramLabel = "<next|restart|stop|close>",
-        description = "next, restart, stop, close.")
-    Choice choice;
+        paramLabel = "<choice>",
+        description =
+            "next, restart, show (the demonstration, after a failed check), stop, close, or the"
+                + " number of a choice of the question on screen.")
+    String choice;
 
     @Override
     public ResultSchema result() {
@@ -596,7 +725,7 @@ public class GuideCommands implements CommandExtension {
     protected void run() {
       boolean pressed =
           !GraphicsEnvironment.isHeadless()
-              && GuiExecutor.invokeAndRethrow(() -> GuideService.get().answer(choice.name()));
+              && GuiExecutor.invokeAndRethrow(() -> GuideService.get().answer(choice));
       if (!pressed) {
         throw new CommandFailure(
             CommandError.of(

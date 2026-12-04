@@ -110,6 +110,14 @@ public final class GuideService implements ScriptGuide {
 
   private GuideService() {}
 
+  /** The result of the last quiz that ended in this instance, kept after its bar is closed. */
+  private static volatile QuizResult lastResult;
+
+  /** The result of the last quiz that ended in this instance, or null. */
+  public static QuizResult lastResult() {
+    return lastResult;
+  }
+
   public static GuideService get() {
     return INSTANCE;
   }
@@ -157,6 +165,21 @@ public final class GuideService implements ScriptGuide {
   public boolean answer(String choice) {
     Run current = run;
     return current != null && current.press(choice);
+  }
+
+  /**
+   * Asks the person a question in the bar of the guided run, with one button per choice, and waits
+   * for the answer. Off the event dispatch thread.
+   *
+   * @return the index of the choice pressed, from 1, or 0 when the person stopped the run
+   * @throws IllegalStateException when no guided run is on screen
+   */
+  public int ask(String title, String text, List<String> choices) {
+    Run current = run;
+    if (current == null || current.finished) {
+      throw new IllegalStateException("No guided run is on screen");
+    }
+    return current.ask(title, text, List.copyOf(choices));
   }
 
   /**
@@ -291,6 +314,7 @@ public final class GuideService implements ScriptGuide {
     WORKING,
     HOLD,
     TURN,
+    ASK,
     FAILED,
     FINISHED
   }
@@ -484,6 +508,119 @@ public final class GuideService implements ScriptGuide {
     }
 
     @Override
+    public Choice failed(String message, String hint, boolean canRestart, boolean canShow) {
+      showable = canShow;
+      try {
+        return failed(message, hint, canRestart);
+      } finally {
+        showable = false;
+      }
+    }
+
+    @Override
+    public void score(int first, int helped, int shown, int missed) {
+      scoreText = Messages.format("Guide.score", first, helped, shown, missed);
+    }
+
+    private final java.time.Instant started = java.time.Instant.now();
+
+    /** The result of the run once it told it, for the button that saves it; null before. */
+    private volatile QuizResult result;
+
+    @Override
+    public void results(List<ScriptGuide.SectionResult> sections, boolean assessment) {
+      if (sections.isEmpty()) {
+        return;
+      }
+      result =
+          new QuizResult(
+              label,
+              assessment,
+              started,
+              java.time.Instant.now(),
+              org.weasis.core.api.gui.util.AppProperties.WEASIS_VERSION,
+              List.copyOf(sections));
+      lastResult = result;
+    }
+
+    /** Asks where, with the file chooser of the system, and writes the result there. */
+    private void saveResult() {
+      QuizResult document = result;
+      if (document == null) {
+        return;
+      }
+      Window window = GuiUtils.getUICore().getApplicationWindow();
+      String name = label.replaceFirst("\\.[^.]+$", "") + "-result.json"; // NON-NLS
+      com.formdev.flatlaf.util.SystemFileChooser chooser =
+          new com.formdev.flatlaf.util.SystemFileChooser();
+      chooser.setSelectedFile(new java.io.File(name));
+      if (chooser.showSaveDialog(window)
+          != com.formdev.flatlaf.util.SystemFileChooser.APPROVE_OPTION) {
+        return;
+      }
+      java.nio.file.Path file = chooser.getSelectedFile().toPath();
+      try {
+        java.nio.file.Files.writeString(
+            file, document.toJson().toString(), java.nio.charset.StandardCharsets.UTF_8);
+        notice(window, Messages.format("Guide.result_saved", file.getFileName()), 4000);
+      } catch (java.io.IOException | RuntimeException e) {
+        javax.swing.JOptionPane.showMessageDialog(
+            window,
+            Messages.format("Guide.result_failed", String.valueOf(e.getMessage())),
+            Messages.getString("Guide.header"),
+            javax.swing.JOptionPane.ERROR_MESSAGE);
+      }
+    }
+
+    /** The question of the script: the choices as buttons, the run held until one is pressed. */
+    int ask(String title, String text, List<String> choices) {
+      captionHolds = false;
+      if (finished || stopping) {
+        return 0;
+      }
+      CompletableFuture<Integer> waiting = new CompletableFuture<>();
+      asking = waiting;
+      GuiExecutor.execute(
+          () -> {
+            mode = Mode.ASK;
+            askChoices = choices;
+            clearCaption(false);
+            bar.setTitle(title);
+            bar.setText(text);
+            render();
+          });
+      try {
+        return waiting.get();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return 0;
+      } catch (ExecutionException e) {
+        return 0;
+      } finally {
+        asking = null;
+        GuiExecutor.execute(
+            () -> {
+              if (mode == Mode.ASK) {
+                mode = Mode.WORKING;
+                askChoices = List.of();
+                bar.setTitle(null);
+                bar.setText(null);
+                render();
+              }
+            });
+      }
+    }
+
+    /** Whether the failure on screen offers the demonstration of the section. */
+    private volatile boolean showable;
+
+    /** How the checked sections went, shown when the run ends; null with none. */
+    private volatile String scoreText;
+
+    private volatile CompletableFuture<Integer> asking;
+    private List<String> askChoices = List.of();
+
+    @Override
     public void notRestored(List<String> what) {
       if (what == null || what.isEmpty()) {
         return;
@@ -515,11 +652,13 @@ public final class GuideService implements ScriptGuide {
             String title = null;
             if (stoppedByPerson) {
               title = Messages.getString("Guide.stopped");
-            } else if (ok) {
+            } else if (ok || scoreText != null) {
+              // a quiz ends as a quiz does, with its score, when a task was left without passing:
+              // the person saw why when they went on
               title = Messages.getString("Guide.finished");
             }
             bar.setTitle(title);
-            bar.setText(title == null ? message : null);
+            bar.setText(title == null ? message : scoreText);
             render();
           });
     }
@@ -580,6 +719,15 @@ public final class GuideService implements ScriptGuide {
       if (choice == Choice.STOP) {
         stoppedByPerson = true;
       }
+      CompletableFuture<Integer> question = asking;
+      if (question != null) {
+        if (choice == Choice.STOP) {
+          // the question ends unanswered and the engine reads the stop at its next question
+          stopping = true;
+          question.complete(0);
+        }
+        return;
+      }
       CompletableFuture<Choice> waiting = hold;
       if (waiting != null) {
         waiting.complete(choice);
@@ -628,12 +776,24 @@ public final class GuideService implements ScriptGuide {
 
     static final String NEXT = "next"; // NON-NLS
     static final String RESTART = "restart"; // NON-NLS
+    static final String SHOW = "show"; // NON-NLS
     static final String STOP = "stop"; // NON-NLS
     static final String CLOSE = "close"; // NON-NLS
 
+    /** True for an assessment: a section is played once, so the bar offers no restart. */
+    private volatile boolean assessing;
+
+    @Override
+    public void assess() {
+      assessing = true;
+      GuiExecutor.execute(this::render);
+    }
+
     private boolean offersRestart() {
-      return mode != Mode.WORKING
+      return !assessing
+          && mode != Mode.WORKING
           && mode != Mode.FINISHED
+          && mode != Mode.ASK
           && section > 0
           && (mode != Mode.FAILED || restartable);
     }
@@ -643,11 +803,18 @@ public final class GuideService implements ScriptGuide {
       if (mode == Mode.FINISHED) {
         choices.add(CLOSE);
       } else {
-        if (mode != Mode.WORKING) {
+        if (mode == Mode.ASK) {
+          for (int i = 1; i <= askChoices.size(); i++) {
+            choices.add(String.valueOf(i));
+          }
+        } else if (mode != Mode.WORKING) {
           choices.add(NEXT);
         }
         if (offersRestart()) {
           choices.add(RESTART);
+        }
+        if (mode == Mode.FAILED && showable) {
+          choices.add(SHOW);
         }
         choices.add(STOP);
       }
@@ -671,10 +838,20 @@ public final class GuideService implements ScriptGuide {
       switch (choice) {
         case NEXT -> answer(Choice.NEXT);
         case RESTART -> answer(Choice.RESTART);
+        case SHOW -> answer(Choice.SHOW);
+        case "1", "2", "3", "4", "5", "6" -> chosen(Integer.parseInt(choice)); // NON-NLS
         case STOP -> answer(Choice.STOP);
         default -> close();
       }
       return true;
+    }
+
+    /** The person pressed a choice of the question. */
+    private void chosen(int index) {
+      CompletableFuture<Integer> question = asking;
+      if (question != null) {
+        question.complete(index);
+      }
     }
 
     private static String keyText(String id) {
@@ -685,7 +862,11 @@ public final class GuideService implements ScriptGuide {
 
     /** The header and the buttons the bar shows in its present state. */
     private void render() {
-      StringBuilder head = new StringBuilder(header(label));
+      StringBuilder head =
+          new StringBuilder(
+              assessing
+                  ? Messages.getString("Guide.assessment") + " — " + label // NON-NLS
+                  : header(label));
       if (section > 0 && section <= sections.size()) {
         head.append("  ·  ") // NON-NLS
             .append(Messages.format("Guide.counter", section, sections.size()))
@@ -703,6 +884,9 @@ public final class GuideService implements ScriptGuide {
       List<JComponent> row = new ArrayList<>();
       primary = null;
       if (mode == Mode.FINISHED) {
+        if (result != null) {
+          row.add(GuidePane.button(Messages.getString("Guide.result_save"), this::saveResult));
+        }
         primary = GuidePane.button(Messages.common("close"), this::close);
         row.add(primary);
       } else {
@@ -710,6 +894,18 @@ public final class GuideService implements ScriptGuide {
         stop.setToolTipText(keyText(ShortcutManager.ID_GUIDE_STOP));
         row.add(stop);
         boolean held = mode != Mode.WORKING;
+        if (mode == Mode.ASK) {
+          for (int i = 0; i < askChoices.size(); i++) {
+            int index = i + 1;
+            row.add(GuidePane.button(askChoices.get(i), () -> chosen(index)));
+          }
+          bar.setButtons(row);
+          overlay.refresh();
+          return;
+        }
+        if (mode == Mode.FAILED && showable) {
+          row.add(GuidePane.button(Messages.getString("Guide.show_me"), () -> answer(Choice.SHOW)));
+        }
         if (offersRestart()) {
           row.add(
               GuidePane.button(

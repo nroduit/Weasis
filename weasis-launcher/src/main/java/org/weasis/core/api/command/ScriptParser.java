@@ -53,6 +53,14 @@ public final class ScriptParser {
   public static final String HINT = "@hint"; // NON-NLS
 
   /**
+   * Opens the demonstration of a section: {@code @show}, or {@code @show 2} to offer it from the
+   * second failed check only. The lines below it, to the next section or to {@code @end}, show the
+   * right way; a guided run plays them when the person asks for it after a failed check and then
+   * plays the section again, any other run skips them.
+   */
+  public static final String SHOW = "@show"; // NON-NLS
+
+  /**
    * Closes the last section: {@code @end}. The lines below it put things back (a rollback, a clear)
    * and are played like the lines above the first section, whatever sections the run is limited to;
    * a guided run does not play them again with the section.
@@ -103,6 +111,10 @@ public final class ScriptParser {
     }
     if (text.equals(END) || text.startsWith(END + " ")) {
       return new ScriptStep(line, ScriptStep.Kind.END, null, text.substring(END.length()).strip());
+    }
+    if (text.equals(SHOW) || text.startsWith(SHOW + " ")) {
+      return new ScriptStep(
+          line, ScriptStep.Kind.SHOW, null, text.substring(SHOW.length()).strip());
     }
     if (text.startsWith(HINT)) {
       return new ScriptStep(

@@ -111,6 +111,19 @@ public final class ScriptRunner {
   /** The bar of a guided run, or null for a run that waits for nobody. */
   private ScriptGuide.Session session;
 
+  /** True when the guided run is an assessment: a failed check is counted and the run goes on. */
+  private boolean assess;
+
+  /**
+   * Plays the guided run as an assessment: in a section, a failed check or a turn that ran out of
+   * time gets no hint, no second try and no demonstration; it is counted as not done and the run
+   * goes on with the next section.
+   */
+  public ScriptRunner assess(boolean assess) {
+    this.assess = assess;
+    return this;
+  }
+
   /** The sections a run is limited to, counted from 1; the lines before the first always run. */
   private int fromSection = 1;
 
@@ -259,6 +272,35 @@ public final class ScriptRunner {
         }
         continue;
       }
+      if (step.isShow()) {
+        int opened = -1;
+        for (int k = i - 1; k >= 0 && opened < 0; k--) {
+          if (steps.get(k).isEnd()) {
+            break;
+          }
+          if (steps.get(k).isSection()) {
+            opened = k;
+          }
+        }
+        if (opened < 0) {
+          problems.add("line " + step.line() + ": @show is the demonstration of a section");
+        } else {
+          List<ScriptStep> above = steps.subList(opened + 1, i);
+          if (above.stream().anyMatch(ScriptStep::isShow)) {
+            problems.add("line " + step.line() + ": a section has one @show");
+          }
+          if (above.stream().noneMatch(s -> s.isExpectation() || s.isWait())) {
+            problems.add("line " + step.line() + ": @show comes after a check (@expect or @wait)");
+          }
+        }
+        if (!text.isEmpty() && !text.matches("[1-9]\\d?")) { // NON-NLS
+          problems.add("line " + step.line() + ": @show takes a number of failures, or nothing");
+        }
+        if (i + 1 == steps.size() || steps.get(i + 1).isSection() || steps.get(i + 1).isEnd()) {
+          problems.add("line " + step.line() + ": the demonstration has no line");
+        }
+        continue;
+      }
       if (step.isHint()) {
         if (text.isEmpty()) {
           problems.add("line " + step.line() + ": a hint has a text: @hint \"<text>\"");
@@ -363,9 +405,30 @@ public final class ScriptRunner {
     int sectionResults = 0;
     ScriptValues sectionValues = null;
     String sectionCheckpoint = null;
+    Outcome outcome = null;
+    boolean showing = false;
     for (int i = 0; i < steps.size(); i++) {
       ScriptStep step = steps.get(i);
       int number = i + 1;
+      if (showing && (step.isSection() || step.isEnd())) {
+        // the demonstration is over: the person does it themselves, from the start of the section
+        showing = false;
+        if (sectionCheckpoint != null) {
+          session.notRestored(rollbackTo(sectionCheckpoint));
+        }
+        values.restore(sectionValues);
+        while (results.size() > sectionResults) {
+          results.removeLast();
+        }
+        watermark = manager.eventBus().lastSequence();
+        section--;
+        i = sectionStep - 1;
+        continue;
+      }
+      if ((step.isSection() || step.isEnd()) && sectionStep >= 0 && i != sectionStep) {
+        scored(steps, sectionStep, outcome);
+        outcome = null;
+      }
       if (step.isSection()) {
         section++;
       } else if (step.isEnd()) {
@@ -380,6 +443,11 @@ public final class ScriptRunner {
           || (section > 0 && (section < fromSection || section > toSection))) {
         continue;
       }
+      if (step.isShow() && !showing) {
+        // the checks passed, or nobody asked: the demonstration is not played
+        i = boundary(steps, i) - 1;
+        continue;
+      }
       if (first) {
         openTransaction(options);
       }
@@ -388,6 +456,10 @@ public final class ScriptRunner {
       }
       first = false;
       if (step.isSection()) {
+        if (i != sectionStep) {
+          // a new section, not the same one played again: its count starts
+          outcome = new Outcome();
+        }
         sectionStep = i;
         sectionResults = results.size();
         sectionValues = values.snapshot();
@@ -401,19 +473,62 @@ public final class ScriptRunner {
       if (session != null && result.isOk() && step.kind() == ScriptStep.Kind.COMMAND) {
         drawn(result);
       }
+      if (session != null && result.isOk() && step.isCommand() && !showing) {
+        answered(step, values, outcome);
+      }
       if (session != null) {
         ScriptGuide.Choice choice = pending;
         if (choice == null) {
-          choice =
-              result.isOk()
-                  ? (step.isCommand() ? session.settle(waitFollows(steps, i)) : null)
-                  : session.failed(why(result), hintOf(steps, i, values), sectionStep >= 0);
+          if (result.isOk()) {
+            choice = step.isCommand() ? session.settle(waitFollows(steps, i)) : null;
+          } else if (assess && sectionStep >= 0 && (step.isExpectation() || step.isWait())) {
+            // an assessment: nobody is asked, the task is not done and the next one comes
+            if (outcome != null) {
+              outcome.failures++;
+              outcome.missed = true;
+            }
+            i = boundary(steps, i) - 1;
+            continue;
+          } else {
+            int show = showing || sectionStep < 0 ? -1 : showOf(steps, sectionStep);
+            if (outcome != null && !showing) {
+              outcome.failures++;
+            }
+            boolean canShow =
+                show >= 0 && outcome != null && outcome.failures >= showFrom(steps.get(show));
+            choice =
+                show >= 0
+                    ? session.failed(why(result), hintOf(steps, i, values), true, canShow)
+                    : session.failed(why(result), hintOf(steps, i, values), sectionStep >= 0);
+            if (choice == ScriptGuide.Choice.SHOW && show >= 0) {
+              outcome.shown = true;
+              showing = true;
+              i = show;
+              continue;
+            }
+            if (choice == ScriptGuide.Choice.NEXT && outcome != null && !showing) {
+              outcome.missed = true;
+            }
+          }
+        } else if (choice == ScriptGuide.Choice.NEXT && step.isWait() && outcome != null) {
+          // the person skipped their turn
+          outcome.missed = true;
         }
         if (choice == ScriptGuide.Choice.STOP) {
           stopped = true;
           break;
         }
-        if (choice == ScriptGuide.Choice.RESTART && sectionStep >= 0) {
+        if (choice == ScriptGuide.Choice.NEXT
+            && !result.isOk()
+            && step.isExpectation()
+            && sectionStep >= 0
+            && !showing) {
+          // the person goes on without passing: what follows the check in the section tells the
+          // answer was right, or checks it further, and is not for them
+          i = boundary(steps, i) - 1;
+          continue;
+        }
+        if (choice == ScriptGuide.Choice.RESTART && sectionStep >= 0 && !assess) {
           if (sectionCheckpoint != null) {
             session.notRestored(rollbackTo(sectionCheckpoint));
           }
@@ -447,6 +562,13 @@ public final class ScriptRunner {
       }
     }
     if (session != null) {
+      if (sectionStep >= 0 && !stopped) {
+        scored(steps, sectionStep, outcome);
+      }
+      if (firstTry + helped + shown + missed > 0) {
+        session.score(firstTry, helped, shown, missed);
+        session.results(List.copyOf(sectionOutcomes), assess);
+      }
       finished(results, options);
       // the person is looking at the display: it is put back only when the caller asked for it
       if (results.stream().anyMatch(r -> !r.isOk())
@@ -516,7 +638,11 @@ public final class ScriptRunner {
                 .put("status", bad == null ? CommandResult.OK : bad.status()) // NON-NLS
                 .put("failed", (int) failures) // NON-NLS
                 .put("stopped", stopped) // NON-NLS
-                .put("restarts", restarts)); // NON-NLS
+                .put("restarts", restarts) // NON-NLS
+                .put("firstTry", firstTry) // NON-NLS
+                .put("helped", helped) // NON-NLS
+                .put("shown", shown) // NON-NLS
+                .put("missed", missed)); // NON-NLS
   }
 
   private static final String ANNOTATE = "view2d:annotate"; // NON-NLS
@@ -572,6 +698,117 @@ public final class ScriptRunner {
   }
 
   /** True when the line after {@code index} waits for an event: the caption stays for it. */
+  /** How a checked section went, kept while the section is played, again or not. */
+  private static final class Outcome {
+    int failures;
+    boolean shown;
+    boolean missed;
+    final List<ScriptGuide.Answer> answers = new ArrayList<>();
+  }
+
+  /** The checked sections of the run, in the order they ended. */
+  private final List<ScriptGuide.SectionResult> sectionOutcomes = new ArrayList<>();
+
+  /** The command that asks the person a question, whose answers a result keeps. */
+  private static final String ASK = "guide:ask"; // NON-NLS
+
+  /** Keeps the answer a question of the section just got, read from the variable it was put in. */
+  private static void answered(ScriptStep step, ScriptValues values, Outcome outcome) {
+    if (outcome == null || step.variable() == null || !step.text().startsWith(ASK)) {
+      return;
+    }
+    try {
+      List<String> argv = tokens(values.substitute(step.text()));
+      int at = argv.indexOf("--text"); // NON-NLS
+      String question = at >= 0 && at + 1 < argv.size() ? argv.get(at + 1) : "";
+      outcome.answers.add(
+          new ScriptGuide.Answer(
+              question,
+              values.substitute("${" + step.variable() + ".answer}"), // NON-NLS
+              values.substitute("${" + step.variable() + ".text}"))); // NON-NLS
+    } catch (RuntimeException e) {
+      // an answer that cannot be read is left out of the result; the run is not concerned
+    }
+  }
+
+  /** The counts of the checked sections of the run, by how they ended. */
+  private int firstTry;
+
+  private int helped;
+  private int shown;
+  private int missed;
+
+  /** Counts the section that ends, when it has a check above its demonstration. */
+  private void scored(List<ScriptStep> steps, int sectionStep, Outcome outcome) {
+    if (outcome == null || session == null) {
+      return;
+    }
+    boolean checked = false;
+    for (int i = sectionStep + 1; i < steps.size(); i++) {
+      ScriptStep step = steps.get(i);
+      if (step.isSection() || step.isEnd() || step.isShow()) {
+        break;
+      }
+      checked |= step.isExpectation() || step.isWait();
+    }
+    if (!checked) {
+      return;
+    }
+    String how;
+    if (outcome.shown) {
+      shown++;
+      how = "shown"; // NON-NLS
+    } else if (outcome.missed) {
+      missed++;
+      how = "not-done"; // NON-NLS
+    } else if (outcome.failures > 0) {
+      helped++;
+      how = "helped"; // NON-NLS
+    } else {
+      firstTry++;
+      how = "first-try"; // NON-NLS
+    }
+    int line = steps.get(sectionStep).line();
+    Section section =
+        sections(steps).stream().filter(s -> s.line() == line).findFirst().orElse(null);
+    sectionOutcomes.add(
+        new ScriptGuide.SectionResult(
+            section == null ? sectionOutcomes.size() + 1 : section.index(),
+            section == null ? "" : section.title(),
+            how,
+            outcome.failures,
+            List.copyOf(outcome.answers)));
+  }
+
+  /** The index of the next section or of {@code @end} after a step, or the number of steps. */
+  private static int boundary(List<ScriptStep> steps, int from) {
+    for (int i = from + 1; i < steps.size(); i++) {
+      if (steps.get(i).isSection() || steps.get(i).isEnd()) {
+        return i;
+      }
+    }
+    return steps.size();
+  }
+
+  /** The index of the demonstration of the section that starts at a step, or -1. */
+  private static int showOf(List<ScriptStep> steps, int sectionStep) {
+    for (int i = sectionStep + 1; i < boundary(steps, sectionStep); i++) {
+      if (steps.get(i).isShow()) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The number of failed checks from which a demonstration is offered: 1 unless it says more. */
+  private static int showFrom(ScriptStep show) {
+    try {
+      return show.text().isEmpty() ? 1 : Math.max(1, Integer.parseInt(show.text()));
+    } catch (NumberFormatException e) {
+      return 1;
+    }
+  }
+
   private static boolean waitFollows(List<ScriptStep> steps, int index) {
     return index + 1 < steps.size() && steps.get(index + 1).isWait();
   }
@@ -679,6 +916,10 @@ public final class ScriptRunner {
     if (step.isHint()) {
       return new StepResult(
           number, step.line(), ScriptParser.HINT, CommandResult.OK, elapsed(start), "", "");
+    }
+    if (step.isShow()) {
+      return new StepResult(
+          number, step.line(), ScriptParser.SHOW, CommandResult.OK, elapsed(start), "", "");
     }
     if (step.isEnd()) {
       return new StepResult(

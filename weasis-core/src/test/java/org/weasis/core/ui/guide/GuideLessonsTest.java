@@ -9,9 +9,11 @@
  */
 package org.weasis.core.ui.guide;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -127,6 +129,27 @@ class GuideLessonsTest {
     assertTrue(GuideLessons.needsImage(List.of("# Title", "# @needs image", "guide:show")));
     assertFalse(GuideLessons.needsImage(List.of("# Title", "guide:show", "# @needs image")));
     assertFalse(GuideLessons.needsImage(List.of("# Title")));
+  }
+
+  @Test
+  void theDataOfALessonIsAManifestOrAnArchiveOverHttpsOnly() {
+    java.net.URI manifest =
+        GuideLessons.data(List.of("# Title", "# @data https://example.org/demo/set.xml"));
+    java.net.URI archive =
+        GuideLessons.data(List.of("# Title", "# @data https://example.org/demo/SET.ZIP"));
+    assertAll(
+        () -> assertEquals("example.org", manifest.getHost()),
+        () -> assertFalse(GuideLessons.isArchive(manifest)),
+        () -> assertTrue(GuideLessons.isArchive(archive)),
+        () -> assertNull(GuideLessons.data(List.of("# Title"))),
+        () -> assertNull(GuideLessons.data(List.of("# @data http://example.org/set.xml"))),
+        () -> assertNull(GuideLessons.data(List.of("# @data file:///tmp/set.xml"))),
+        () -> assertNull(GuideLessons.data(List.of("# @data https://example.org/run.weasis"))),
+        () -> assertNull(GuideLessons.data(List.of("# @data not an address"))),
+        // only the opening comments count
+        () ->
+            assertNull(
+                GuideLessons.data(List.of("guide:show", "# @data https://example.org/set.xml"))));
   }
 
   @Test

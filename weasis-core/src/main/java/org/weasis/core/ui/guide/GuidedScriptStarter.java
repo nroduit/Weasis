@@ -12,11 +12,13 @@ package org.weasis.core.ui.guide;
 import com.formdev.flatlaf.util.SystemFileChooser;
 import com.formdev.flatlaf.util.SystemFileChooser.FileNameExtensionFilter;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -145,7 +147,7 @@ public final class GuidedScriptStarter {
     item.setToolTipText(title);
     // the id of the entry is the name of the lesson, whatever the language of its title
     item.putClientProperty(org.weasis.core.ui.editor.ActionEntry.SLUG_PROPERTY, lesson.name());
-    item.addActionListener(e -> run(parent, lesson, false, null));
+    item.addActionListener(e -> run(parent, lesson, false, How.DEFAULT));
     return item;
   }
 
@@ -157,6 +159,34 @@ public final class GuidedScriptStarter {
    * @param pace manual or auto, null for the default
    */
   public static void run(Component parent, GuideLessons.Lesson lesson, boolean ask, String pace) {
+    run(parent, lesson, ask, new How(pace, false));
+  }
+
+  /**
+   * How a run is played.
+   *
+   * @param pace manual or auto, null for the default
+   * @param assess true for an assessment: no hint, no second try, no demonstration
+   */
+  public record How(String pace, boolean assess) {
+    static final How DEFAULT = new How(null, false);
+
+    How learning() {
+      return new How(pace, false);
+    }
+  }
+
+  /** Starts a lesson as {@link #run(Component, GuideLessons.Lesson, boolean, String)} does. */
+  public static void run(Component parent, GuideLessons.Lesson lesson, boolean ask, How pace) {
+    // the card first: the person agrees to the lesson before anything is fetched for it
+    if ((ask || pace.assess()) && !agreed(parent, lesson, pace.assess())) {
+      return;
+    }
+    URI data = GuideLessons.data(lesson);
+    if (data != null) {
+      runWithData(parent, lesson, data, ask, pace);
+      return;
+    }
     if (!GuideLessons.needsImage(lesson)) {
       runChecked(parent, lesson, ask, pace);
       return;
@@ -178,6 +208,81 @@ public final class GuidedScriptStarter {
             });
   }
 
+  /** How long the images of a lesson may take to come, in seconds. */
+  private static final int DATA_TIMEOUT = 300;
+
+  /**
+   * A lesson that names public images: the person is asked before anything is fetched, the images
+   * are loaded and waited for, then the lesson starts and opens what it wants of them.
+   */
+  private static void runWithData(
+      Component parent, GuideLessons.Lesson lesson, URI data, boolean ask, How pace) {
+    Object[] options = {Messages.getString("Guide.download"), Messages.getString("Guide.cancel")};
+    int answer =
+        JOptionPane.showOptionDialog(
+            parent,
+            Messages.format("Guide.data_ask", lesson.title(), data.getHost()),
+            Messages.getString("Guide.data_title"),
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            options,
+            options[0]);
+    CommandManager manager = CommandManager.current();
+    if (answer != 0 || manager == null) {
+      return;
+    }
+    List<String> argv =
+        List.of(
+            "dicom:load", // NON-NLS
+            GuideLessons.isArchive(data) ? "--zip" : "--manifest", // NON-NLS
+            data.toString(),
+            "--wait", // NON-NLS
+            "all", // NON-NLS
+            "--timeout", // NON-NLS
+            String.valueOf(DATA_TIMEOUT),
+            "--json"); // NON-NLS
+    Cursor before = parent == null ? null : parent.getCursor();
+    if (parent != null) {
+      parent.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+    }
+    Thread.ofVirtual()
+        .name("lesson-data") // NON-NLS
+        .start(
+            () -> {
+              CommandResult result = manager.run(argv, CommandOrigin.LAUNCH_ARGS);
+              if (result.isOk()) {
+                shown();
+              }
+              SwingUtilities.invokeLater(
+                  () -> {
+                    if (parent != null) {
+                      parent.setCursor(before);
+                    }
+                    if (result.isOk()) {
+                      runChecked(parent, lesson, ask, pace);
+                    } else {
+                      LOGGER.warn("Images of the lesson {} not loaded: {}", data, result.error());
+                      failed(parent, result.error().strip());
+                    }
+                  });
+            });
+  }
+
+  /**
+   * Waits a little for the viewer to show what was just loaded, when it opens a study by itself:
+   * the lesson then arranges a display that is settled, not one that the opening changes under it.
+   */
+  private static void shown() {
+    try {
+      for (int i = 0; i < 25 && !imageOpen(); i++) {
+        Thread.sleep(200);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
   /** The lesson that shows how to open images, offered when a lesson needs one. */
   static final String OPEN_IMAGES = "open-images"; // NON-NLS
 
@@ -192,7 +297,7 @@ public final class GuidedScriptStarter {
   }
 
   /** Says the lesson needs an image, and offers the lesson that shows how to open one. */
-  private static void needsImage(Component parent, GuideLessons.Lesson lesson, String pace) {
+  private static void needsImage(Component parent, GuideLessons.Lesson lesson, How pace) {
     GuideLessons.Lesson open = GuideLessons.find(OPEN_IMAGES, true).orElse(null);
     String text = Messages.format("Guide.needs_image", lesson.title());
     String title = Messages.getString("Guide.needs_title");
@@ -212,15 +317,12 @@ public final class GuidedScriptStarter {
             options,
             options[0]);
     if (answer == 0) {
-      runChecked(parent, open, false, pace);
+      runChecked(parent, open, false, pace.learning());
     }
   }
 
   private static void runChecked(
-      Component parent, GuideLessons.Lesson lesson, boolean ask, String pace) {
-    if (ask && !agreed(parent, lesson)) {
-      return;
-    }
+      Component parent, GuideLessons.Lesson lesson, boolean ask, How pace) {
     Path script;
     try {
       script = GuideLessons.file(lesson);
@@ -232,14 +334,19 @@ public final class GuidedScriptStarter {
   }
 
   /** The card of a lesson started by a link: what it is, whose it is, and that nothing stays. */
-  private static boolean agreed(Component parent, GuideLessons.Lesson lesson) {
+  private static boolean agreed(Component parent, GuideLessons.Lesson lesson, boolean assess) {
     String source =
         Messages.getString(
             lesson.source() == GuideLessons.Source.PACKAGED
                 ? "Guide.card_packaged" // NON-NLS
                 : "Guide.card_site"); // NON-NLS
     String text =
-        lesson.title() + "\n\n" + source + "\n" + Messages.getString("Guide.card_restore");
+        lesson.title()
+            + "\n\n"
+            + source
+            + "\n"
+            + (assess ? Messages.getString("Guide.card_assess") + "\n" : "")
+            + Messages.getString("Guide.card_restore");
     Object[] options = {Messages.getString("Guide.start"), Messages.getString("Guide.cancel")};
     int answer =
         JOptionPane.showOptionDialog(
@@ -383,10 +490,10 @@ public final class GuidedScriptStarter {
    * @param picked true for a file the person picked, kept with the recent scripts
    */
   static void open(Component parent, Path script, boolean picked) {
-    open(parent, script, picked, null);
+    open(parent, script, picked, How.DEFAULT);
   }
 
-  static void open(Component parent, Path script, boolean picked, String pace) {
+  static void open(Component parent, Path script, boolean picked, How pace) {
     WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
     List<String> names;
     List<ScriptStep> steps;
@@ -552,7 +659,7 @@ public final class GuidedScriptStarter {
   }
 
   /** Starts the guided run off the event dispatch thread; a refusal is shown to the person. */
-  static void start(Component parent, Path script, Map<String, String> values, String pace) {
+  static void start(Component parent, Path script, Map<String, String> values, How pace) {
     CommandManager manager = CommandManager.current();
     if (manager == null) {
       failed(parent, "The commands are not started yet");
@@ -560,9 +667,12 @@ public final class GuidedScriptStarter {
     }
     List<String> argv =
         new ArrayList<>(List.of("script:run", "--guided", "--file", script.toString())); // NON-NLS
-    if (pace != null) {
+    if (pace.assess()) {
+      argv.add("--assess"); // NON-NLS
+    }
+    if (pace.pace() != null) {
       argv.add("--pace"); // NON-NLS
-      argv.add(pace);
+      argv.add(pace.pace());
     }
     values.forEach(
         (name, value) -> {

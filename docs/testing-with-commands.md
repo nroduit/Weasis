@@ -50,12 +50,26 @@ Every text it shows (its title, the titles of its sections, its captions, its hi
 The key of an entry comes from the name of the lesson and from the English text, so a caption that is reworded gets a new key and its old translation is never shown; a reference of the script (`${g.value:1}`) is `{0}`, `{1}`… in the entry.
 The file is one Transifex resource (`weasis-lessons`), packaged with the translations of the core; when a lesson is started its texts are replaced by those of the language of the interface, and a text with no translation stays in English.
 The opening comments of a lesson may also hold `# @topic <name>`, the sub-menu of *Help > Show me* it is listed under (`getting-started`, `display`, `measure`, `compare`, `export`, or a name of the site, shown as written), and `# @tool <tool-id>`, the tool panel it is about; `guide:lessons` returns both.
+A lesson becomes a quiz with three things.
+`$a = guide:ask --text "<question>" --choice "<A>" --choice "<B>"` shows a question in the guide bar with one button per choice (two to six) and returns `{"answer": <index from 1>, "text": <the choice>}`, which `@expect ${a.answer} == 2` checks; an expected word is written without quotes (`== import`).
+`@show`, after the checks and the hint of a section, opens its demonstration: the lines down to the next `@section` or `@end` are skipped by a run that passes, and played when the person presses *Show me* on a failed check (`@show 2` offers it from the second failure only); the section is then played again, so the person does it themselves.
+When the run ends the bar gives the score of the checked sections (first try, after help, shown, not done), and `script:run.finished` carries the four counts; a caller answers a question with `guide:answer <index>` and asks for the demonstration with `guide:answer show`.
 A caption points at a button of the icon bar of a side with `--action stripe/<id>` (`stripe/import`, `stripe/retrieve`…, listed by `ui:actions --filter stripe/`).
 A lesson that works on the image shown says so with the line `# @needs image` in its opening comments: started with no image open, it does not run; a dialog says an image is needed and offers the lesson `open-images`, which shows where images are opened from and waits until one is shown.
 A packaged lesson takes no parameter, plays on what is open, and puts the display back in its closing lines (`@end`, then `state:rollback`); the build checks this, runs `script:check` on each lesson against a live instance, and plays the tour of the window to its end.
 What a guided run drew in the images with `view2d:annotate` is removed when the person closes the bar, unless the run was started with `--keep`; `view2d:clear-ai --id` removes chosen graphics.
 In a run that is not guided the captions draw nothing and nothing holds, so a lesson is also a check: `skills/weasis/scenarios/guided-lesson.weasis` is an example.
 A site closes the captions to remote callers with `weasis.commands.remote.namespaces=*,-guide`; a `weasis://` link never reaches them.
+
+A quiz can set a task on an image.
+A value is checked with a tolerance: `@expect ${m.measurements[key=length].value} ~ 50 +- 1`.
+A place is checked with `view2d:match`, which compares the last graphic the person drew with a reference in image pixels (`--point x,y`, `--rect x,y,w,h` or `--polygon …`) and returns numbers for `@expect`: `distance` and `nearest` (from the center and from the closest vertex of the graphic, in the unit of the viewer), `inside`, `touches` (a vertex is in the region), `overlap` (two areas, from 0 to 1), the `measurements` of the graphic, and `target.image` for "on the right image".
+The graphics that commands draw, on the layer `AI`, are not taken for the answer of the person: a demonstration draws the reference with `view2d:measure`.
+A lesson names the public images it works on with `# @data <https address of a manifest or of a ZIP of DICOM files>` in its opening comments: the person is asked before the download, the images are loaded, and the lesson opens the series it wants with `dicom:open --series`.
+When the person goes on after a failed check, the rest of the section is skipped: the lines that follow a check may say that the answer was right.
+The same quiz is played as an assessment with `guide:run --lesson <name> --assess` (or `script:run --guided --assess`): the person is told so on a card before the run, the bar offers no *Restart*, and in a section a failed check or a turn that ran out of time gets no hint, no second try and no demonstration; it counts as not done and the next section comes.
+When a quiz ends, the bar offers *Save the result…*, which writes how it went to a file the person chooses; `guide:result` returns the same JSON document for the last quiz that ended: the script, the mode, the times, the score, and each checked section with its outcome (`first-try`, `helped`, `shown`, `not-done`), its failed checks and the answers given to its questions.
+The document says nothing of who played the quiz and nothing of the images.
 
 ## The smoke suite
 

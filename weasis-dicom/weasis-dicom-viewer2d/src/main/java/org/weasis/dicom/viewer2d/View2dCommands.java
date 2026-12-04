@@ -19,6 +19,8 @@ import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
+import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -32,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -188,6 +191,7 @@ import picocli.CommandLine.TypeConversionException;
       View2dCommands.Measure.class,
       View2dCommands.Annotate.class,
       View2dCommands.Graphics.class,
+      View2dCommands.Match.class,
       View2dCommands.ClearAi.class
     })
 public class View2dCommands implements CommandExtension {
@@ -3002,6 +3006,191 @@ public class View2dCommands implements CommandExtension {
         return "graphic"; // NON-NLS
       }
       return "three-points-circle".equals(name) ? "circle" : name; // NON-NLS
+    }
+  }
+
+  /** The reference a graphic is compared with: one of a point, a rectangle, a polygon. */
+  static class Reference {
+    @Option(
+        names = "--point",
+        paramLabel = "<image-point>",
+        description = "A point in image pixels: the place to mark.")
+    ImagePoint point;
+
+    @Option(
+        names = "--rect",
+        paramLabel = "<image-rect>",
+        description = "A rectangle in image pixels: the region to find or to outline.")
+    ImageRect rect;
+
+    @Option(
+        names = "--polygon",
+        paramLabel = "<image-polygon>",
+        description = "A region as polygon vertices in image pixels (three at least).")
+    ImagePolygon polygon;
+  }
+
+  @Command(
+      name = "match",
+      description =
+          "Compares a graphic of the view with a reference point or region and returns how far "
+              + "and how much they agree: the distance of its center and of its closest vertex, "
+              + "whether one is inside the other or touches it, and how much two areas overlap, with the measured values of the graphic. What a lesson "
+              + "checks when it asks the person to mark a place or to outline a region. With no "
+              + "--graphic it takes the last graphic that a command did not draw. It changes "
+              + "nothing.")
+  @Since("5.0")
+  static class Match extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("target", "object", "the view, the pane and the image shown") // NON-NLS
+          .field("graphic", GraphicId.class, "the graphic compared") // NON-NLS
+          .field("type", String.class, "its type") // NON-NLS
+          .field("center", "array", "the center of its bounds, in image pixels") // NON-NLS
+          .field(
+              "distance",
+              double.class,
+              "from that center to the reference point, or to the center of the reference "
+                  + "region, in the spatial unit of the viewer") // NON-NLS
+          .field("nearest", double.class, "from its closest vertex to the same point") // NON-NLS
+          .field("unit", String.class, "UCUM code of the unit of both distances") // NON-NLS
+          .field("distancePixels", double.class, "the distance in image pixels") // NON-NLS
+          .field("nearestPixels", double.class, "the nearest in image pixels") // NON-NLS
+          .field(
+              "inside",
+              boolean.class,
+              "true when the center of the graphic is in the reference region; with a reference "
+                  + "point, true when the point is in the area of the graphic") // NON-NLS
+          .field(
+              "touches",
+              boolean.class,
+              "with a reference region: true when a vertex of the graphic is in it, as the end "
+                  + "of a line or the tip of an arrow that points at it") // NON-NLS
+          .field(
+              "overlap",
+              double.class,
+              "for an area graphic and a reference region: the area in common over the area of "
+                  + "both together, from 0 to 1") // NON-NLS
+          .field(
+              "measurements",
+              "array",
+              "the measured values of the graphic, as 'graphics' gives them: key, name, value, "
+                  + "unit") // NON-NLS
+          .build();
+    }
+
+    @Mixin ViewOptions target;
+
+    @ArgGroup(exclusive = true, multiplicity = "1")
+    Reference reference;
+
+    @Option(
+        names = "--graphic",
+        paramLabel = "<graphic-id>",
+        description =
+            "The graphic to compare, from 'graphics' or from the event graphic:completed "
+                + "(default: the last one that a command did not draw).")
+    GraphicId graphicId;
+
+    @Override
+    protected void run() {
+      if (reference.polygon != null && reference.polygon.points().size() < 3) {
+        throw invalid("--polygon needs at least three x,y pairs");
+      }
+      String body =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.withImage();
+                DefaultView2d<DicomImageElement> view = resolved.view();
+                Graphic graphic = graphic(view);
+                List<Point2D> vertices =
+                    graphic.getPts().stream().filter(Objects::nonNull).toList();
+                if (vertices.isEmpty()) {
+                  throw new IllegalArgumentException("The graphic has no point yet");
+                }
+                boolean area = graphic instanceof GraphicArea;
+                GraphicMatch match =
+                    reference.point != null
+                        ? GraphicMatch.toPoint(
+                            graphic.getShape(),
+                            area,
+                            vertices,
+                            new Point2D.Double(reference.point.x(), reference.point.y()))
+                        : GraphicMatch.toRegion(graphic.getShape(), area, vertices, region());
+                var adapter = view.getMeasurableLayer().getMeasurementAdapter(spatialUnit());
+                double ratio = adapter == null ? 1 : adapter.calibrationRatio();
+                JsonObjectBuilder o =
+                    Json.createObjectBuilder()
+                        .add(
+                            "target",
+                            ViewDisplayState.target(resolved.container(), view)) // NON-NLS
+                        .add("graphic", graphic.getUuid()) // NON-NLS
+                        .add("type", Graphics.typeName(graphic)) // NON-NLS
+                        .add(
+                            "center", // NON-NLS
+                            Json.createArrayBuilder()
+                                .add(match.center().getX())
+                                .add(match.center().getY()))
+                        .add("distance", match.distance() * ratio) // NON-NLS
+                        .add("nearest", match.nearest() * ratio) // NON-NLS
+                        .add("unit", adapter == null ? "px" : adapter.unit()) // NON-NLS
+                        .add("distancePixels", match.distance()) // NON-NLS
+                        .add("nearestPixels", match.nearest()) // NON-NLS
+                        .add("inside", match.inside()); // NON-NLS
+                if (match.touches() != null) {
+                  o.add("touches", match.touches()); // NON-NLS
+                }
+                if (match.overlap() != null) {
+                  o.add("overlap", match.overlap()); // NON-NLS
+                }
+                var measurable = view.getMeasurableLayer();
+                Unit spatial = spatialUnit();
+                o.add(
+                    "measurements", // NON-NLS
+                    measurementsJson(
+                        Measurement.computingAll(
+                            () -> graphic.computeMeasurements(measurable, true, spatial)),
+                        spatial,
+                        measurable.getPixelValueUnit(),
+                        calibrationOf(view)));
+                return o.build().toString();
+              });
+      print(body);
+    }
+
+    private Shape region() {
+      if (reference.rect != null) {
+        ImageRect r = reference.rect;
+        return new Rectangle2D.Double(r.x(), r.y(), r.width(), r.height());
+      }
+      Path2D path = new Path2D.Double();
+      List<Point2D> points = reference.polygon.points();
+      path.moveTo(points.getFirst().getX(), points.getFirst().getY());
+      points.stream().skip(1).forEach(p -> path.lineTo(p.getX(), p.getY()));
+      path.closePath();
+      return path;
+    }
+
+    private Graphic graphic(DefaultView2d<DicomImageElement> view) {
+      List<Graphic> all = view.getGraphicManager().getAllGraphics();
+      if (graphicId != null) {
+        return all.stream()
+            .filter(g -> graphicId.value().equals(g.getUuid()))
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    CommandFailure.unknownHandle(
+                        "Unknown graphic id: " + graphicId, "view2d:graphics")); // NON-NLS
+      }
+      return all.reversed().stream()
+          .filter(g -> g.getLayer() == null || !AI_LAYER_NAME.equals(g.getLayer().getName()))
+          .findFirst()
+          .orElseThrow(
+              () ->
+                  new IllegalArgumentException(
+                      "No graphic drawn by the person in this view: draw one, or name one with "
+                          + "--graphic"));
     }
   }
 }

@@ -1,0 +1,59 @@
+# Quiz: measure, mark and find on a test image
+# @topic measure
+# @tool measure
+# @data https://nroduit.github.io/demo-archive/demo/pixel-spacing.xml
+# Three tasks on a public test pattern, checked with a tolerance, with a hint and a demonstration
+# when the answer is not right. The display is put back at the end; the sample images stay loaded.
+$cp = state:checkpoint --label "before the quiz on measuring"
+$img = dicom:open --series 1.3.6.1.4.1.5962.1.3.65535.103.1239106253.3783.0
+view2d:grid --panes 1
+workspace:panel --side TOOLS --slot TOP --tool measure
+guide:show --pane 1 --text "This is a test image: a scale bar near the bottom, and text that says what its measured width means. The three tasks are on it."
+
+@section "Measure the bar"
+guide:show --tool measure --text "Pick the line tool here."
+guide:show --pane 1 --text "Your turn: measure the whole bar, from its left end to its right end."
+@wait graphic:completed --timeout 300
+@hint "No line yet: pick the line tool in the panel, then drag along the bar."
+$g = view2d:match --rect 145,398,220,22
+@expect ${g.inside} == true
+@hint "That line is not on the bar. The bar is near the bottom of the image."
+@expect ${g.measurements[key=length].value} ~ 50 +- 1
+@hint "Your line measures ${g.measurements[key=length].value:1} mm, and the bar is 50 mm long. Start exactly on its left end and release on its right end."
+guide:show --text "Right: ${g.measurements[key=length].value:1} mm, for a bar of 50 mm."
+@show
+guide:show --pane 1 --at 155,409 --to 355,409 --text "Press on the left end of the bar, drag to the right end, and release."
+$d1 = view2d:measure --type LINE --points 155,409,355,409
+guide:show --pane 1 --text "This line measures ${d1.measurements[key=length].value:1} mm. It is taken away: now draw yours."
+
+@section "Mark the middle"
+guide:show --tool measure --text "Pick the line tool again: it is put down after each drawing."
+guide:show --pane 1 --text "Your turn: draw a line of any length that ends on the middle tick of the bar."
+@wait graphic:completed --timeout 300
+@hint "Nothing drawn yet: pick the line tool in the panel, then drag on the image."
+$m = view2d:match --point 255,409
+@expect ${m.nearest} < 2
+@hint "The end of your line is ${m.nearest:1} mm from the middle tick. Count the ticks: the middle one is the sixth."
+guide:show --text "Right: your line ends ${m.nearest:1} mm from the middle tick."
+@show
+guide:show --pane 1 --at 255,409 --text "The middle tick is here."
+$d2 = view2d:measure --type LINE --points 255,370,255,409
+guide:show --pane 1 --text "A line that ends on it. It is taken away: now draw yours."
+
+@section "Find what it means"
+guide:show --pane 1 --text "The text of the image says what each measured width means. Find the line of text for the width you measured."
+guide:show --tool measure --text "Pick the line tool once more."
+guide:show --pane 1 --text "Your turn: draw a line that ends on that line of text."
+@wait graphic:completed --timeout 300
+@hint "Nothing drawn yet: pick the line tool in the panel, then drag on the image."
+$r = view2d:match --rect 22,180,456,18
+@expect ${r.touches} == true
+@hint "Not that one. You measured 50 mm: look for the line of text that starts with 50 mm, and end your line on it."
+guide:show --text "Right: a width of 50 mm means that the calibrated spacing is used."
+@show
+guide:show --pane 1 --at 60,189 --text "This line of text starts with 50 mm."
+$d3 = view2d:measure --type LINE --points 20,225,40,192
+guide:show --pane 1 --text "A line that ends on it. It is taken away: now draw yours."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

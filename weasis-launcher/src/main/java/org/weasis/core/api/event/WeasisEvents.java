@@ -93,6 +93,10 @@ public final class WeasisEvents {
             .field("failed", int.class, "steps that failed")
             .field("stopped", boolean.class, "whether the person stopped it")
             .field("restarts", int.class, "sections played again")
+            .field("firstTry", int.class, "checked sections passed with no failed check")
+            .field("helped", int.class, "checked sections passed after a failed check")
+            .field("shown", int.class, "checked sections whose demonstration was played")
+            .field("missed", int.class, "checked sections the person went on without passing")
             .build());
   }
 }

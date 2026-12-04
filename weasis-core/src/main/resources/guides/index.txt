@@ -1,5 +1,7 @@
 measure-a-distance.weasis
 open-images.weasis
+quiz-first-steps.weasis
+quiz-measure-and-mark.weasis
 retrieve-from-an-archive.weasis
 run-a-script.weasis
 scroll-a-series.weasis

@@ -13,12 +13,15 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -247,6 +250,43 @@ public final class GuideLessons {
 
   static boolean needsImage(List<String> lines) {
     return "image".equals(header(lines, "needs")); // NON-NLS
+  }
+
+  /**
+   * The public images a lesson works on, named in its opening comments by {@code @data}: the
+   * address of a WADO manifest or of a ZIP archive of DICOM files. Null when the lesson names none,
+   * or names something else than such an address over https.
+   */
+  public static URI data(Lesson lesson) {
+    try {
+      List<String> lines =
+          lesson.file() != null
+              ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
+              : packagedLines(lesson.name() + SUFFIX);
+      return data(lines);
+    } catch (IOException | RuntimeException e) {
+      return null;
+    }
+  }
+
+  static URI data(List<String> lines) {
+    String value = header(lines, "data"); // NON-NLS
+    if (value.isEmpty()) {
+      return null;
+    }
+    try {
+      URI uri = new URI(value);
+      String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+      boolean known = path.endsWith(".xml") || path.endsWith(".zip"); // NON-NLS
+      return "https".equals(uri.getScheme()) && uri.getHost() != null && known ? uri : null;
+    } catch (URISyntaxException e) {
+      return null;
+    }
+  }
+
+  /** True when the data of a lesson is a ZIP archive, false when it is a manifest. */
+  static boolean isArchive(URI data) {
+    return data.getPath().toLowerCase(Locale.ROOT).endsWith(".zip"); // NON-NLS
   }
 
   public static Path file(Lesson lesson) throws IOException {

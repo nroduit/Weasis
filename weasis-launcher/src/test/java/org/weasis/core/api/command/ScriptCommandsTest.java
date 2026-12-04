@@ -563,10 +563,43 @@ class ScriptCommandsTest {
     }
 
     @Override
+    public void assess() {
+      told.add("assess");
+    }
+
+    @Override
+    public void results(List<ScriptGuide.SectionResult> sections, boolean assessment) {
+      sections.forEach(
+          r ->
+              told.add(
+                  "result "
+                      + r.index()
+                      + " "
+                      + r.title()
+                      + " "
+                      + r.outcome()
+                      + " "
+                      + r.failures()));
+      told.add("results assessment " + assessment);
+    }
+
+    @Override
     public Choice failed(String message, String hint, boolean canRestart) {
       told.add("failed " + message + " | " + hint + " | " + canRestart);
       Choice choice = onFailure.poll();
       return choice == null ? Choice.NEXT : choice;
+    }
+
+    @Override
+    public Choice failed(String message, String hint, boolean canRestart, boolean canShow) {
+      told.add("failed " + message + " | " + hint + " | " + canRestart + " | show " + canShow);
+      Choice choice = onFailure.poll();
+      return choice == null ? Choice.NEXT : choice;
+    }
+
+    @Override
+    public void score(int first, int helped, int shown, int missed) {
+      told.add("score " + first + " " + helped + " " + shown + " " + missed);
     }
 
     @Override
@@ -920,5 +953,176 @@ class ScriptCommandsTest {
     } finally {
       CommandManager.setScriptGuide(null);
     }
+  }
+
+  @Test
+  void anAssessmentCountsAFailedCheckAndGoesOnWithoutAsking(@TempDir Path dir) throws Exception {
+    Path script =
+        write(
+            dir,
+            "assess.weasis",
+            "@section \"Wrong\"\n"
+                + "$a = math:add --a 2 --b 2\n"
+                + "@expect ${a.sum} == 5\n"
+                + "@hint \"Two and two.\"\n"
+                + "@expect ${a.sum} == 6\n"
+                + "@show\n"
+                + "math:add --a 20 --b 20\n"
+                + "@section \"Right\"\n"
+                + "$b = math:add --a 1 --b 1\n"
+                + "@expect ${b.sum} == 2\n");
+    RecordingGuide guide = new RecordingGuide();
+    RecordingBoundary boundary = new RecordingBoundary();
+    CommandManager.setStateBoundary(boundary);
+    CommandManager.setScriptGuide(guide);
+    try {
+      CommandManager manager = manager();
+      CommandResult result =
+          manager.run(
+              List.of("script:run", "--guided", "--assess", "--file", script.toString()),
+              CommandOrigin.REMOTE);
+      assertTrue(result.isOk(), result.error() + result.body());
+      assertTrue(guide.await(), "the run did not end: " + guide.told);
+      String told = String.join("\n", guide.told);
+      CommandResult plain =
+          manager.run(
+              List.of("script:run", "--assess", "--file", script.toString()), CommandOrigin.REMOTE);
+      assertAll(
+          () -> assertTrue(guide.told.contains("assess"), told),
+          () -> assertEquals(0, guide.told.stream().filter(t -> t.startsWith("failed")).count()),
+          () -> assertEquals(1, guide.told.stream().filter("section 1 Wrong"::equals).count()),
+          () -> assertEquals(1, guide.told.stream().filter("section 2 Right"::equals).count()),
+          () -> assertTrue(told.contains("score 1 0 0 1"), told),
+          () -> assertTrue(guide.told.contains("result 1 Wrong not-done 1"), told),
+          () -> assertTrue(guide.told.contains("result 2 Right first-try 0"), told),
+          () -> assertTrue(guide.told.contains("results assessment true"), told),
+          () -> assertFalse(plain.isOk(), "an assessment is a guided run"));
+    } finally {
+      CommandManager.setScriptGuide(null);
+      CommandManager.setStateBoundary(null);
+    }
+  }
+
+  @Test
+  void goingOnAfterAFailedCheckLeavesTheRestOfTheSection(@TempDir Path dir) throws Exception {
+    Path script =
+        write(
+            dir,
+            "missed.weasis",
+            "@section \"Wrong\"\n"
+                + "$a = math:add --a 2 --b 2\n"
+                + "@expect ${a.sum} == 5\n"
+                + "@expect ${a.sum} == 6\n"
+                + "@section \"Next\"\n"
+                + "$b = math:add --a 1 --b 1\n"
+                + "@expect ${b.sum} == 2\n");
+    RecordingGuide guide = new RecordingGuide();
+    guide.onFailure.add(ScriptGuide.Choice.NEXT);
+    RecordingBoundary boundary = new RecordingBoundary();
+    CommandManager.setStateBoundary(boundary);
+    CommandManager.setScriptGuide(guide);
+    try {
+      CommandResult result =
+          manager()
+              .run(
+                  List.of("script:run", "--guided", "--file", script.toString()),
+                  CommandOrigin.REMOTE);
+      assertTrue(result.isOk(), result.error() + result.body());
+      assertTrue(guide.await(), "the run did not end: " + guide.told);
+      String told = String.join("\n", guide.told);
+      assertAll(
+          // the second check of the section is not played
+          () -> assertEquals(1, guide.told.stream().filter(t -> t.startsWith("failed")).count()),
+          () -> assertEquals(1, guide.told.stream().filter("section 2 Next"::equals).count()),
+          () -> assertTrue(told.contains("score 1 0 0 1"), told));
+    } finally {
+      CommandManager.setScriptGuide(null);
+      CommandManager.setStateBoundary(null);
+    }
+  }
+
+  @Test
+  void aDemonstrationIsPlayedOnlyWhenAskedThenTheSectionAgainAndTheRunIsScored(@TempDir Path dir)
+      throws Exception {
+    Path script =
+        write(
+            dir,
+            "quiz.weasis",
+            "@section \"Right\"\n"
+                + "$a = math:add --a 1 --b 1\n"
+                + "@expect ${a.sum} == 2\n"
+                + "@show\n"
+                + "math:add --a 10 --b 10\n"
+                + "@section \"Wrong\"\n"
+                + "$b = math:add --a 2 --b 2\n"
+                + "@expect ${b.sum} == 5\n"
+                + "@hint \"Two and two.\"\n"
+                + "@show 2\n"
+                + "math:add --a 20 --b 20\n"
+                + "@section \"No check\"\n"
+                + "math:add --a 3 --b 3\n"
+                + "@end\n"
+                + "math:add --a 4 --b 4\n");
+    RecordingGuide guide = new RecordingGuide();
+    // first failure: try again; second: show me; third (after the demonstration): go on
+    guide.onFailure.add(ScriptGuide.Choice.RESTART);
+    guide.onFailure.add(ScriptGuide.Choice.SHOW);
+    guide.onFailure.add(ScriptGuide.Choice.NEXT);
+    RecordingBoundary boundary = new RecordingBoundary();
+    CommandManager.setStateBoundary(boundary);
+    CommandManager.setScriptGuide(guide);
+    try {
+      CommandManager manager = manager();
+      CommandResult result =
+          manager.run(
+              List.of("script:run", "--guided", "--file", script.toString()), CommandOrigin.REMOTE);
+      assertTrue(result.isOk(), result.error() + result.body());
+      assertTrue(guide.await(), "the run did not end: " + guide.told);
+      String told = String.join("\n", guide.told);
+      List<String> failures = guide.told.stream().filter(t -> t.startsWith("failed")).toList();
+      assertAll(
+          () -> assertEquals(3, failures.size(), told),
+          () -> assertTrue(failures.get(0).endsWith("| true | show false"), told),
+          () -> assertTrue(failures.get(1).endsWith("| true | show true"), told),
+          () -> assertEquals(3, guide.told.stream().filter("section 2 Wrong"::equals).count()),
+          () -> assertEquals(1, guide.told.stream().filter("section 1 Right"::equals).count()),
+          () -> assertEquals(1, guide.told.stream().filter("section 3 No check"::equals).count()),
+          // one first try, none helped, one shown, none missed; the section with no check is not
+          // counted
+          () -> assertTrue(told.contains("score 1 0 1 0"), told));
+    } finally {
+      CommandManager.setScriptGuide(null);
+      CommandManager.setStateBoundary(null);
+    }
+  }
+
+  @Test
+  void aPlainRunSkipsADemonstrationAndTheCheckSaysWhereOneMayBe(@TempDir Path dir)
+      throws IOException {
+    Path script =
+        write(
+            dir,
+            "plain.weasis",
+            "@section \"One\"\n"
+                + "$a = math:add --a 1 --b 1\n"
+                + "@expect ${a.sum} == 2\n"
+                + "@show\n"
+                + "nothing:here\n"
+                + "@end\n");
+    CommandResult ran =
+        manager().run(List.of("script:run", "--file", script.toString()), CommandOrigin.REMOTE);
+    assertTrue(ran.isOk(), ran.error() + ran.body());
+    assertFalse(ran.body().contains("nothing:here"), ran.body());
+
+    List<String> problems =
+        new ScriptRunner(manager(), CommandOrigin.LAUNCH_ARGS)
+            .check(
+                ScriptParser.parse(
+                    "@show\nmath:add --a 1 --b 1\n@section \"S\"\nmath:add --a 1 --b 1\n@show\n"));
+    String all = String.join("\n", problems);
+    assertAll(
+        () -> assertTrue(all.contains("@show is the demonstration of a section"), all),
+        () -> assertTrue(all.contains("@show comes after a check"), all),
+        () -> assertTrue(all.contains("the demonstration has no line"), all));
   }
 }

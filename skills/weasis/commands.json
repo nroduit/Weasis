@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.49",
+  "apiVersion": "2.50",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -2732,21 +2732,15 @@
       "verbs": [
         {
           "name": "answer",
-          "description": "Presses a button of the guide bar, as the person at the screen would, for a presenter who paces a guided run from another device: next goes on (or skips a wait), restart plays the section again, stop ends the run, close removes the bar of a run that has ended. Refused when the bar does not offer that choice now, see 'guide:info'.",
+          "description": "Presses a button of the guide bar, as the person at the screen would, for a presenter who paces a guided run from another device: next goes on (or skips a wait), restart plays the section again, show plays the demonstration of a section whose check failed, a number answers the question on screen, stop ends the run, close removes the bar of a run that has ended. Refused when the bar does not offer that choice now, see 'guide:info'.",
           "since": "5.0",
-          "usage": "guide:answer [-h] [--json] <next|restart|stop|close>",
+          "usage": "guide:answer [-h] [--json] <choice>",
           "parameters": [
             {
-              "label": "<next|restart|stop|close>",
-              "type": "enum",
+              "label": "<choice>",
+              "type": "string",
               "arity": "1",
-              "description": "next, restart, stop, close.",
-              "values": [
-                "next",
-                "restart",
-                "stop",
-                "close"
-              ]
+              "description": "next, restart, show (the demonstration, after a failed check), stop, close, or the number of a choice of the question on screen."
             }
           ],
           "options": [
@@ -2766,7 +2760,7 @@
               {
                 "name": "state",
                 "type": "string",
-                "description": "none (no guided run), working, hold, turn (the person acts), failed or finished"
+                "description": "none (no guided run), working, hold, turn (the person acts), ask (a question is on screen), failed or finished"
               },
               {
                 "name": "script",
@@ -2797,6 +2791,69 @@
                 "name": "choices",
                 "type": "string[]",
                 "description": "what guide:answer takes now"
+              }
+            ]
+          }
+        },
+        {
+          "name": "ask",
+          "description": "Asks the person a question in the bar of a guided run, with one button per choice, and returns the choice pressed: a step of a quiz, whose answer a script keeps in a variable and checks with @expect. It waits until the person answers or stops the run. Refused when no guided run is on screen.",
+          "since": "5.0",
+          "usage": "guide:ask [-h] [--json] --text=<text> [--title=<text>] --choice=<text> [--choice=<text>]...",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--choice"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "A possible answer, 60 characters at most; given two to six times."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--text"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "The question, plain text, 500 characters at most."
+            },
+            {
+              "names": [
+                "--title"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "A short line in bold above the question."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "answer",
+                "type": "integer",
+                "description": "index of the choice pressed, from 1; 0 when the person stopped the run"
+              },
+              {
+                "name": "text",
+                "type": "string",
+                "description": "the choice pressed, empty when none"
               }
             ]
           }
@@ -2843,7 +2900,7 @@
               {
                 "name": "state",
                 "type": "string",
-                "description": "none (no guided run), working, hold, turn (the person acts), failed or finished"
+                "description": "none (no guided run), working, hold, turn (the person acts), ask (a question is on screen), failed or finished"
               },
               {
                 "name": "script",
@@ -2932,12 +2989,136 @@
           }
         },
         {
+          "name": "result",
+          "description": "Returns how the last quiz that ended in this instance went: the script, the mode, the score, and each checked section with its outcome and the answers given to its questions. It says nothing of who played it and nothing of the images. The person saves the same document from the guide bar when the quiz ends.",
+          "since": "5.0",
+          "usage": "guide:result [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "description": "weasis-quiz-result"
+              },
+              {
+                "name": "version",
+                "type": "integer",
+                "description": "the version of this document"
+              },
+              {
+                "name": "script",
+                "type": "string",
+                "description": "the file name of the script"
+              },
+              {
+                "name": "mode",
+                "type": "string",
+                "description": "learning or assessment"
+              },
+              {
+                "name": "started",
+                "type": "string",
+                "description": "when the run began, ISO 8601"
+              },
+              {
+                "name": "ended",
+                "type": "string",
+                "description": "when it ended, ISO 8601"
+              },
+              {
+                "name": "weasis",
+                "type": "string",
+                "description": "the version of Weasis"
+              },
+              {
+                "name": "score",
+                "type": "object",
+                "description": "the count of sections by outcome"
+              },
+              {
+                "name": "score.firstTry",
+                "type": "integer",
+                "description": "passed with no failed check"
+              },
+              {
+                "name": "score.helped",
+                "type": "integer",
+                "description": "passed after a failed check"
+              },
+              {
+                "name": "score.shown",
+                "type": "integer",
+                "description": "the demonstration was played"
+              },
+              {
+                "name": "score.notDone",
+                "type": "integer",
+                "description": "left without passing"
+              },
+              {
+                "name": "sections",
+                "type": "array",
+                "description": "the checked sections, in order"
+              },
+              {
+                "name": "sections[].section",
+                "type": "integer",
+                "description": "the section, from 1"
+              },
+              {
+                "name": "sections[].title",
+                "type": "string",
+                "description": "its title"
+              },
+              {
+                "name": "sections[].outcome",
+                "type": "string",
+                "description": "first-try, helped, shown or not-done"
+              },
+              {
+                "name": "sections[].failures",
+                "type": "integer",
+                "description": "the checks that failed in it"
+              },
+              {
+                "name": "sections[].answers",
+                "type": "array",
+                "description": "the answers given to its questions"
+              }
+            ]
+          }
+        },
+        {
           "name": "run",
           "description": "Starts a lesson of 'guide:lessons' by its name, as a guided run that the person at the screen paces from the guide bar; the call answers at once. This is the one guide verb a weasis:// link may call: a link starts only a lesson packaged with Weasis or shipped by the site, never a file of the user, and the person is asked first on a card that says what the lesson is and where it comes from.",
           "since": "5.0",
-          "usage": "guide:run [-h] [--json] --lesson=<lesson-name> [--pace=<pace>]",
+          "usage": "guide:run [-h] [--assess] [--json] --lesson=<lesson-name> [--pace=<pace>]",
           "parameters": [],
           "options": [
+            {
+              "names": [
+                "--assess"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Plays the lesson as an assessment: a failed check gets no hint, no second try and no demonstration, it is counted and the run goes on. The person is told so on the card before the run.",
+              "since": "5.0"
+            },
             {
               "names": [
                 "--json"
@@ -6710,13 +6891,24 @@
           "name": "run",
           "description": "Runs every command of the file and answers one JSON object per step, then a summary. A line is a command ('$name = cmd' keeps its answer under the name), '@expect <ref> <op> <value>', '@wait <event-glob> --timeout s', or '@fails cmd', a command that must be refused: the step passes on the refusal and keeps the error as its body. '@section \"<title>\"' opens a section and '@hint \"<text>\"' explains the @expect or the @wait above it; '@end' closes the last section, and the lines below it are played whatever sections the run is limited to. With --guided the run is shown to the person at the screen: each caption of 'guide:show' holds it until they go on, a @wait is their turn, a failing step asks them whether to try the section again; the call answers at once and the event script:run.finished carries the result.",
           "since": "5.0",
-          "usage": "script:run [-h] [--brief] [--guided] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--from-section=<n>] [--pace=<pace>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--to-section=<n>] [--set=<name=value>]...",
+          "usage": "script:run [-h] [--assess] [--brief] [--guided] [--json] [--keep] [--keep-going] [--rollback] [--delay=<ms>] --file=<input-path> [--from=<n>] [--from-section=<n>] [--pace=<pace>] [--report=<output-path>] [--step-timeout=<s>] [--timeout=<s>] [--to=<n>] [--to-section=<n>] [--set=<name=value>]...",
           "needs": [
             "file-read",
             "file-write"
           ],
           "parameters": [],
           "options": [
+            {
+              "names": [
+                "--assess"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "With --guided, plays the script as an assessment: in a section, a failed check or a turn that ran out of time gets no hint, no second try and no demonstration; it is counted as not done and the run goes on with the next section.",
+              "since": "5.0"
+            },
             {
               "names": [
                 "--brief"
@@ -6950,6 +7142,26 @@
               "name": "restarts",
               "type": "integer",
               "description": "sections played again"
+            },
+            {
+              "name": "firstTry",
+              "type": "integer",
+              "description": "checked sections passed with no failed check"
+            },
+            {
+              "name": "helped",
+              "type": "integer",
+              "description": "checked sections passed after a failed check"
+            },
+            {
+              "name": "shown",
+              "type": "integer",
+              "description": "checked sections whose demonstration was played"
+            },
+            {
+              "name": "missed",
+              "type": "integer",
+              "description": "checked sections the person went on without passing"
             }
           ]
         },
@@ -10201,6 +10413,166 @@
               "description": "View id from 'workspace:list' (default: the selected view)."
             }
           ]
+        },
+        {
+          "name": "match",
+          "description": "Compares a graphic of the view with a reference point or region and returns how far and how much they agree: the distance of its center and of its closest vertex, whether one is inside the other or touches it, and how much two areas overlap, with the measured values of the graphic. What a lesson checks when it asks the person to mark a place or to outline a region. With no --graphic it takes the last graphic that a command did not draw. It changes nothing.",
+          "since": "5.0",
+          "usage": "view2d:match [-h] [--json] [--graphic=<graphic-id>] [--pane=<pane-index>] [--view=<view-id>] (--point=<image-point> | --polygon=<image-polygon> | --rect=<image-rect>)",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--graphic"
+              ],
+              "label": "<graphic-id>",
+              "type": "graphic-id",
+              "arity": "1",
+              "required": false,
+              "description": "The graphic to compare, from 'graphics' or from the event graphic:completed (default: the last one that a command did not draw)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--point"
+              ],
+              "label": "<image-point>",
+              "type": "image-point",
+              "arity": "1",
+              "required": true,
+              "description": "A point in image pixels: the place to mark.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--polygon"
+              ],
+              "label": "<image-polygon>",
+              "type": "image-polygon",
+              "arity": "1",
+              "required": true,
+              "description": "A region as polygon vertices in image pixels (three at least).",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--rect"
+              ],
+              "label": "<image-rect>",
+              "type": "image-rect",
+              "arity": "1",
+              "required": true,
+              "description": "A rectangle in image pixels: the region to find or to outline.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "target",
+                "type": "object",
+                "description": "the view, the pane and the image shown"
+              },
+              {
+                "name": "graphic",
+                "type": "graphic-id",
+                "description": "the graphic compared"
+              },
+              {
+                "name": "type",
+                "type": "string",
+                "description": "its type"
+              },
+              {
+                "name": "center",
+                "type": "array",
+                "description": "the center of its bounds, in image pixels"
+              },
+              {
+                "name": "distance",
+                "type": "number",
+                "description": "from that center to the reference point, or to the center of the reference region, in the spatial unit of the viewer"
+              },
+              {
+                "name": "nearest",
+                "type": "number",
+                "description": "from its closest vertex to the same point"
+              },
+              {
+                "name": "unit",
+                "type": "string",
+                "description": "UCUM code of the unit of both distances"
+              },
+              {
+                "name": "distancePixels",
+                "type": "number",
+                "description": "the distance in image pixels"
+              },
+              {
+                "name": "nearestPixels",
+                "type": "number",
+                "description": "the nearest in image pixels"
+              },
+              {
+                "name": "inside",
+                "type": "boolean",
+                "description": "true when the center of the graphic is in the reference region; with a reference point, true when the point is in the area of the graphic"
+              },
+              {
+                "name": "touches",
+                "type": "boolean",
+                "description": "with a reference region: true when a vertex of the graphic is in it, as the end of a line or the tip of an arrow that points at it"
+              },
+              {
+                "name": "overlap",
+                "type": "number",
+                "description": "for an area graphic and a reference region: the area in common over the area of both together, from 0 to 1"
+              },
+              {
+                "name": "measurements",
+                "type": "array",
+                "description": "the measured values of the graphic, as 'graphics' gives them: key, name, value, unit"
+              }
+            ]
+          }
         },
         {
           "name": "measure",
@@ -14793,6 +15165,26 @@
             "name": "restarts",
             "type": "integer",
             "description": "sections played again"
+          },
+          {
+            "name": "firstTry",
+            "type": "integer",
+            "description": "checked sections passed with no failed check"
+          },
+          {
+            "name": "helped",
+            "type": "integer",
+            "description": "checked sections passed after a failed check"
+          },
+          {
+            "name": "shown",
+            "type": "integer",
+            "description": "checked sections whose demonstration was played"
+          },
+          {
+            "name": "missed",
+            "type": "integer",
+            "description": "checked sections the person went on without passing"
           }
         ]
       },
@@ -15270,6 +15662,7 @@
       "consumedBy": [
         "measure:calibrate",
         "view2d:clear-ai",
+        "view2d:match",
         "view2d:stats"
       ]
     },
@@ -15307,6 +15700,7 @@
       "consumedBy": [
         "guide:show",
         "view2d:annotate",
+        "view2d:match",
         "wsi:goto"
       ]
     },
@@ -15318,6 +15712,7 @@
       "producedBy": [],
       "consumedBy": [
         "redact:add",
+        "view2d:match",
         "view2d:measure",
         "view2d:stats"
       ]
@@ -15331,6 +15726,7 @@
       "consumedBy": [
         "image:compare",
         "redact:add",
+        "view2d:match",
         "view2d:stats"
       ]
     },
@@ -15452,6 +15848,7 @@
         "view2d:flip",
         "view2d:fusion",
         "view2d:graphics",
+        "view2d:match",
         "view2d:measure",
         "view2d:pan",
         "view2d:preset",
@@ -15659,6 +16056,7 @@
         "view2d:graphics",
         "view2d:grid",
         "view2d:hang",
+        "view2d:match",
         "view2d:measure",
         "view2d:pan",
         "view2d:preset",
