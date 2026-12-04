@@ -28,6 +28,7 @@ import org.weasis.core.ui.model.graphic.imp.area.PolygonGraphic;
 import org.weasis.core.ui.model.graphic.imp.line.FreehandGraphic;
 import org.weasis.core.ui.model.graphic.imp.line.PolylineGraphic;
 import org.weasis.core.ui.model.layer.LayerType;
+import org.weasis.core.ui.model.utils.Draggable;
 import org.weasis.core.ui.model.utils.bean.AdvancedShape;
 import org.weasis.core.ui.util.MouseEventDouble;
 
@@ -153,5 +154,70 @@ class PathConversionTest {
     polyline.getPts().add(2, new Point2D.Double(40, 40));
     assertFalse(polyline.closeOnFirstPoint(click(11, 11)));
     assertEquals(4, polyline.getPts().size());
+  }
+
+  private static PolylineGraphic finishedSquare() throws Exception {
+    PolylineGraphic polyline = new PolylineGraphic();
+    polyline.buildGraphic(
+        List.of(
+            new Point2D.Double(10, 10),
+            new Point2D.Double(60, 10),
+            new Point2D.Double(60, 60),
+            new Point2D.Double(10, 60)));
+    return polyline;
+  }
+
+  @Test
+  void dragging_an_end_of_a_finished_path_onto_the_other_end_shows_the_closing_preview()
+      throws Exception {
+    for (int end : new int[] {3, 0}) {
+      PolylineGraphic polyline = finishedSquare();
+      Point2D other = polyline.getPts().get(end == 0 ? 3 : 0);
+      Draggable drag = polyline.createResizeDrag(end);
+      drag.startDrag(click(polyline.getPts().get(end).getX(), polyline.getPts().get(end).getY()));
+      drag.drag(click(30, 40));
+      assertFalse(polyline.getShape() instanceof AdvancedShape);
+      drag.drag(click(other.getX() + 1, other.getY() + 1));
+      assertTrue(polyline.getShape() instanceof AdvancedShape, "end " + end);
+      // Without a view the path cannot be replaced, so the release ends as a plain resize
+      drag.completeDrag(click(other.getX() + 1, other.getY() + 1));
+      assertAll(
+          () -> assertEquals(4, polyline.getPts().size()),
+          () -> assertFalse(polyline.getShape() instanceof AdvancedShape));
+    }
+  }
+
+  @Test
+  void dragging_an_inner_vertex_or_a_short_path_never_proposes_closing() throws Exception {
+    PolylineGraphic square = finishedSquare();
+    Draggable inner = square.createResizeDrag(1);
+    inner.startDrag(click(60, 10));
+    inner.drag(click(11, 11));
+    assertFalse(square.getShape() instanceof AdvancedShape);
+
+    PolylineGraphic corner = new PolylineGraphic();
+    corner.buildGraphic(
+        List.of(
+            new Point2D.Double(10, 10), new Point2D.Double(60, 10), new Point2D.Double(60, 60)));
+    Draggable end = corner.createResizeDrag(2);
+    end.startDrag(click(60, 60));
+    end.drag(click(11, 11));
+    assertFalse(corner.getShape() instanceof AdvancedShape);
+  }
+
+  @Test
+  void dragging_an_end_of_a_finished_freehand_trace_onto_its_start_shows_the_closing_preview()
+      throws Exception {
+    FreehandGraphic freehand = new FreehandGraphic();
+    freehand.buildGraphic(
+        List.of(
+            new Point2D.Double(10, 10),
+            new Point2D.Double(60, 10),
+            new Point2D.Double(60, 60),
+            new Point2D.Double(10, 60)));
+    Draggable drag = freehand.createResizeDrag(3);
+    drag.startDrag(click(10, 60));
+    drag.drag(click(11, 11));
+    assertTrue(freehand.getShape() instanceof AdvancedShape);
   }
 }

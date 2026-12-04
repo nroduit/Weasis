@@ -58,6 +58,9 @@ public class PolylineGraphic extends AbstractDragGraphic {
     MEASUREMENT_LIST.add(LINE_LENGTH);
   }
 
+  /** End vertex dragged on a finished path, which may close it on the other end. */
+  private int draggedEnd = UNDEFINED;
+
   public PolylineGraphic() {
     super(POINTS_NUMBER);
   }
@@ -68,7 +71,14 @@ public class PolylineGraphic extends AbstractDragGraphic {
 
   @Override
   public Draggable createResizeDrag(Integer i) {
-    return isGraphicComplete() ? super.createResizeDrag(i) : new ClosingDragSequence(this, i);
+    draggedEnd = UNDEFINED;
+    if (!isGraphicComplete()) {
+      return new ClosingDragSequence(this, i);
+    }
+    if (i != null && (i == 0 || i == pts.size() - 1)) {
+      return new EndClosingDragSequence(this, i);
+    }
+    return super.createResizeDrag(i);
   }
 
   /** True when the cursor is on the first handle, at the handle size of the view. */
@@ -78,13 +88,46 @@ public class PolylineGraphic extends AbstractDragGraphic {
 
   /** True when the cursor is within {@code factor} handle sizes of the first point. */
   public boolean isNearFirstPoint(MouseEventDouble mouseEvent, double factor) {
-    if (mouseEvent == null || pts.isEmpty() || pts.getFirst() == null) {
+    return !pts.isEmpty() && isNearPoint(pts.getFirst(), mouseEvent, factor);
+  }
+
+  private boolean isNearPoint(Point2D point, MouseEventDouble mouseEvent, double factor) {
+    if (mouseEvent == null || point == null) {
       return false;
     }
     AffineTransform transform = getAffineTransform(mouseEvent);
     double scale = transform == null ? 1 : GeomUtil.extractScalingFactor(transform);
-    return pts.getFirst().distance(mouseEvent.getImageCoordinates())
-        <= HANDLE_SIZE * 1.5 * factor / scale;
+    return point.distance(mouseEvent.getImageCoordinates()) <= HANDLE_SIZE * 1.5 * factor / scale;
+  }
+
+  /**
+   * True while an end vertex of a finished path is dragged onto the other end, where releasing
+   * closes the path. The dragged vertex then merges with the other end, so the polygon needs three
+   * vertices left.
+   */
+  protected boolean isClosingByEnd(MouseEventDouble mouseEvent) {
+    int size = pts.size();
+    if (!isGraphicComplete() || size < 4 || (draggedEnd != 0 && draggedEnd != size - 1)) {
+      return false;
+    }
+    return isNearPoint(pts.get(draggedEnd == 0 ? size - 1 : 0), mouseEvent, 1.0);
+  }
+
+  /**
+   * The segment that would close the path, from the last vertex of the path proper to the vertex it
+   * would join, or {@code null} when releasing or clicking now does not close it.
+   */
+  private Point2D[] closingSegment(MouseEventDouble mouseEvent) {
+    if (isClosingPreview(mouseEvent)) {
+      return new Point2D[] {previewTail(), pts.getFirst()};
+    }
+    if (isClosingByEnd(mouseEvent)) {
+      int last = pts.size() - 1;
+      return draggedEnd == 0
+          ? new Point2D[] {pts.get(1), pts.get(last)}
+          : new Point2D[] {pts.get(last - 1), pts.getFirst()};
+    }
+    return null;
   }
 
   /** True while drawing when releasing or clicking now would close the path. */
@@ -111,11 +154,12 @@ public class PolylineGraphic extends AbstractDragGraphic {
       }
       path.lineTo(pt.getX(), pt.getY());
     }
-    if (!isClosingPreview(mouseEvent)) {
+    Point2D[] closing = closingSegment(mouseEvent);
+    if (closing == null || closing[0] == null || closing[1] == null) {
       return path;
     }
-    Point2D start = first.get();
-    Point2D tail = previewTail();
+    Point2D tail = closing[0];
+    Point2D start = closing[1];
     AdvancedShape preview = new AdvancedShape(this, 3);
     preview.addShape(path);
     // The closing segment and the ring are not part of the path yet: they answer "click here and
@@ -157,6 +201,65 @@ public class PolylineGraphic extends AbstractDragGraphic {
     }
     mouseEvent.consume();
     return true;
+  }
+
+  /**
+   * Closes a finished path into a polygon when its dragged end vertex was released on the other
+   * end: that vertex merges with the other end and the polyline is replaced by a polygon.
+   */
+  private boolean closeOnOtherEnd(int end, MouseEventDouble mouseEvent) {
+    ViewCanvas<?> view = getDefaultView2d(mouseEvent);
+    if (view == null || end < 0 || end >= pts.size()) {
+      return false;
+    }
+    pts.remove(end);
+    setPointNumber(pts.size());
+    setResizeOrMoving(Boolean.FALSE);
+    buildShape(mouseEvent);
+    try {
+      PathConversion.replace(view, this, PathConversion.close(this));
+    } catch (InvalidShapeException e) {
+      return false;
+    }
+    mouseEvent.consume();
+    return true;
+  }
+
+  /** Resizing from an end vertex, plus closing the path when it is released on the other end. */
+  private static final class EndClosingDragSequence extends DefaultDragSequence {
+
+    private final PolylineGraphic polyline;
+    private final int end;
+    private boolean moved;
+
+    EndClosingDragSequence(PolylineGraphic polyline, int end) {
+      super(polyline, end);
+      this.polyline = polyline;
+      this.end = end;
+    }
+
+    @Override
+    public void startDrag(MouseEventDouble mouseEvent) {
+      polyline.draggedEnd = end;
+      super.startDrag(mouseEvent);
+    }
+
+    @Override
+    public void drag(MouseEventDouble mouseEvent) {
+      moved = true;
+      super.drag(mouseEvent);
+    }
+
+    @Override
+    public Boolean completeDrag(MouseEventDouble mouseEvent) {
+      // A click without a drag never closes, even on a path whose two ends are close
+      boolean close = moved && mouseEvent != null && polyline.isClosingByEnd(mouseEvent);
+      polyline.draggedEnd = UNDEFINED;
+      if (close && polyline.closeOnOtherEnd(end, mouseEvent)) {
+        return Boolean.TRUE;
+      }
+      return super.completeDrag(mouseEvent);
+    }
   }
 
   /** The default drawing sequence, plus closing the path on a click on its first point. */

@@ -657,7 +657,8 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
           newCursor = cursorSet.getHandCursor();
 
         } else {
-          if (dragGraph.getHandlePointIndex(mouseEvt) >= 0) {
+          if (dragGraph.getHandlePointIndex(mouseEvt) >= 0
+              || MidpointHandles.hitTest(dragGraph, mouseEvt) >= 0) {
             newCursor = cursorSet.getEditCursor();
           } else {
             newCursor = cursorSet.getMoveCursor();
