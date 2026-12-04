@@ -1495,6 +1495,11 @@
                 "name": "warnings",
                 "type": "array",
                 "description": "what the view decided while opening, with -y"
+              },
+              {
+                "name": "external",
+                "type": "string",
+                "description": "for a document handed to an application of the system: 'opened', or 'refused' when weasis.external.open keeps it inside"
               }
             ]
           }

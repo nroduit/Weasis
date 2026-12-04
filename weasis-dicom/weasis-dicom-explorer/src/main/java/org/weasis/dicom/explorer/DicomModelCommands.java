@@ -60,6 +60,7 @@ import org.weasis.core.api.command.Returns;
 import org.weasis.core.api.command.Since;
 import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.explorer.ObservableEvent;
+import org.weasis.core.api.gui.util.ExternalOpen;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.AnonymizationAction;
@@ -1203,6 +1204,11 @@ final class DicomModelCommands {
               boolean.class,
               "true once the view finished building its content, with --wait") // NON-NLS
           .field("warnings", "array", "what the view decided while opening, with -y") // NON-NLS
+          .field(
+              "external", // NON-NLS
+              String.class,
+              "for a document handed to an application of the system: 'opened', or 'refused' when"
+                  + " weasis.external.open keeps it inside")
           .build();
     }
 
@@ -1270,7 +1276,9 @@ final class DicomModelCommands {
       }
       PromptPolicy policy =
           CommandContext.current().assumeYes() ? PromptPolicy.ACCEPT : PromptPolicy.ASK;
+      ExternalOpen.Counts before = ExternalOpen.counts();
       String view = GuiExecutor.invokeAndRethrow(() -> open(policy));
+      ExternalOpen.Counts after = ExternalOpen.counts();
       SeriesViewer<?> viewer = view == null ? null : seriesViewer(view);
       boolean waited = wait.isWaiting() && viewer != null;
       if (waited) {
@@ -1280,6 +1288,12 @@ final class DicomModelCommands {
         JsonObjectBuilder json =
             Json.createObjectBuilder()
                 .add("target", GuiExecutor.invokeAndRethrow(() -> targetJson(view, viewer)));
+        // a document without a viewer of its own goes to an application of the system, or stays
+        if (after.refused() > before.refused()) {
+          json.add("external", "refused"); // NON-NLS
+        } else if (after.opened() > before.opened()) {
+          json.add("external", "opened"); // NON-NLS
+        }
         if (viewer != null) {
           Map<String, Object> report = new TreeMap<>(viewer.openReport());
           if (waited) {

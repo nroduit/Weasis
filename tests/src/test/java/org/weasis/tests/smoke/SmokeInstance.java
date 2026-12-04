@@ -106,6 +106,22 @@ public final class SmokeInstance implements AutoCloseable {
     }
   }
 
+  /** A folder holding an {@code xdg-open} that only writes its argument in a log. */
+  private Path standInFolder() throws IOException {
+    Path bin = xdg.resolve("bin"); // NON-NLS
+    Path standIn = bin.resolve("xdg-open"); // NON-NLS
+    if (!Files.exists(standIn)) {
+      Files.createDirectories(bin);
+      Files.writeString(
+          standIn,
+          "#!/bin/sh\necho \"$*\" >> \"" // NON-NLS
+              + xdg.resolve("opened-externally.log") // NON-NLS
+              + "\"\n");
+      standIn.toFile().setExecutable(true);
+    }
+    return bin;
+  }
+
   private Answer client(Map<String, String> env, List<String> args, int timeoutSeconds)
       throws IOException, InterruptedException {
     List<String> command = new ArrayList<>();
@@ -124,6 +140,12 @@ public final class SmokeInstance implements AutoCloseable {
     builder.environment().put("XDG_CACHE_HOME", xdg.resolve("cache").toString()); // NON-NLS
     builder.environment().put("XDG_STATE_HOME", xdg.resolve("state").toString()); // NON-NLS
     builder.environment().remove("WAYLAND_DISPLAY"); // NON-NLS
+    // Nothing leaves for an application of the session (a PDF viewer, a browser): a stand-in
+    // xdg-open comes first on the path, and the session bus is out of reach
+    builder.environment().remove("DBUS_SESSION_BUS_ADDRESS"); // NON-NLS
+    builder
+        .environment()
+        .merge("PATH", standInFolder().toString(), (old, own) -> own + File.pathSeparator + old);
     builder.environment().putAll(env);
     Path out = Files.createTempFile(xdg, "client-", ".out"); // NON-NLS
     Path err = Files.createTempFile(xdg, "client-", ".err"); // NON-NLS

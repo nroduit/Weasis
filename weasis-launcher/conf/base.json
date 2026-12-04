@@ -672,6 +672,13 @@
       "category": "UI"
     },
     {
+      "code": "weasis.external.open",
+      "value": "all",
+      "description": "What may be handed to an application of the system: 'all' (documents such as an encapsulated PDF, folders and web links), 'links' (web links only: the help, the sign-in page of a server) or 'none'",
+      "type": "A",
+      "category": "GENERAL"
+    },
+    {
       "code": "weasis.export.dicom",
       "value": "true",
       "description": "Show the DICOM export menu and the export, CD/DVD export and send tools of the explorer side",

@@ -842,7 +842,7 @@ public class GuiUtils {
   }
 
   public static void openInDefaultBrowser(Component parent, URI uri) {
-    if (uri != null) {
+    if (uri != null && ExternalOpen.allowsLink(parent, uri)) {
       if (SystemInfo.isLinux) {
         openInLinuxBrowser(parent, uri);
       } else if (Desktop.isDesktopSupported()) {
@@ -865,7 +865,7 @@ public class GuiUtils {
   }
 
   public static void openSystemExplorer(Component parent, Path path) {
-    if (path != null) {
+    if (path != null && ExternalOpen.allowsDocument(parent, path)) {
       if (SystemInfo.isLinux) {
         openCommand(parent, "xdg-open", path.toString()); // NON-NLS
       } else if (Desktop.isDesktopSupported()

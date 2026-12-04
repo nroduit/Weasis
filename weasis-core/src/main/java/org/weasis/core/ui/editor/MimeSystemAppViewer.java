@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import javax.swing.JMenu;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.gui.util.ExternalOpen;
 import org.weasis.core.api.gui.util.StartupActivation;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
@@ -40,7 +41,7 @@ public abstract class MimeSystemAppViewer implements SeriesViewer<MediaElement> 
   }
 
   public static void startAssociatedProgramFromLinux(Path path) {
-    if (path != null && Files.isReadable(path)) {
+    if (path != null && Files.isReadable(path) && ExternalOpen.allowsDocument(null, path)) {
       try {
         ProcessBuilder builder =
             new ProcessBuilder("xdg-open", path.toString()) // NON-NLS
@@ -61,7 +62,7 @@ public abstract class MimeSystemAppViewer implements SeriesViewer<MediaElement> 
   }
 
   public static void startAssociatedProgramFromDesktop(final Desktop desktop, Path path) {
-    if (path != null && Files.isReadable(path)) {
+    if (path != null && Files.isReadable(path) && ExternalOpen.allowsDocument(null, path)) {
       try {
         desktop.open(path.toFile());
       } catch (IOException e) {

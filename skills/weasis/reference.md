@@ -373,6 +373,7 @@ Produces: `view-id`
 | target.imageCount | integer | images of the series |
 | ready | boolean | true once the view finished building its content, with --wait |
 | warnings | array | what the view decided while opening, with -y |
+| external | string | for a document handed to an application of the system: 'opened', or 'refused' when weasis.external.open keeps it inside |
 
 ### dicom:tag (since 5.0)
 

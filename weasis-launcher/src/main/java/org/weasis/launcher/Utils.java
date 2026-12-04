@@ -105,6 +105,11 @@ public class Utils {
   }
 
   public static void openInDefaultBrowser(URL url) {
+    // weasis.external.open=none: nothing leaves for an application of the system
+    if ("none".equalsIgnoreCase(System.getProperty("weasis.external.open"))) { // NON-NLS
+      LOGGER.info("Not opened in the browser of the system (weasis.external.open=none): {}", url);
+      return;
+    }
     if (url != null) {
       if (SystemInfo.isLinux) {
         openInLinuxBrowser(url);
