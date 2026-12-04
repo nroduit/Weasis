@@ -19,6 +19,8 @@ import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
+import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.provenance.Provenance;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 import org.weasis.core.util.StringUtil;
@@ -91,6 +93,14 @@ public record ObjectDescriptor(
         null);
   }
 
+  /**
+   * Set on a series before it is opened for one of its objects ({@code dicom:open --object}, the
+   * rows of the explorer): the tool of that object reads it to show itself with the object loaded,
+   * then clears it.
+   */
+  public static final TagW REQUESTED_OBJECT =
+      new TagW("RequestedObject", TagType.OBJECT); // NON-NLS
+
   public ObjectDescriptor {
     Objects.requireNonNull(kind);
     referencedSeriesUIDs =
@@ -102,6 +112,26 @@ public record ObjectDescriptor(
   /** True when the object references the given image series. */
   public boolean references(String seriesInstanceUID) {
     return seriesInstanceUID != null && referencedSeriesUIDs.contains(seriesInstanceUID);
+  }
+
+  /**
+   * The same description with other referenced series, for an object that refers through another.
+   */
+  public ObjectDescriptor withReferencedSeries(Set<String> series) {
+    return new ObjectDescriptor(
+        kind,
+        modality,
+        label,
+        date,
+        creator,
+        studyUID,
+        seriesUID,
+        sopInstanceUID,
+        series,
+        referencedImages,
+        parts,
+        icon,
+        provenance);
   }
 
   /**

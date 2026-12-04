@@ -19,6 +19,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.KOSpecialElement;
+import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.main.ThumbnailMouseAndKeyAdapter;
@@ -73,6 +74,9 @@ public final class ItemActions {
     }
     if (item.element() instanceof PRSpecialElement pr) {
       first.setTag(REQUESTED_PR, pr);
+    } else {
+      // the tool of the object (RT, segmentation) shows itself with it
+      first.setTag(ObjectDescriptor.REQUESTED_OBJECT, item.element());
     }
     ThumbnailMouseAndKeyAdapter.openSeriesInDefaultPlugin(first, model);
     return first;

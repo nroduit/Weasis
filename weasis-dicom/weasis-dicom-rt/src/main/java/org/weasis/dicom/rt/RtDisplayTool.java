@@ -36,6 +36,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JViewport;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.SwingWorker.StateValue;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -55,10 +56,12 @@ import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.dialog.PropertiesDialog;
 import org.weasis.core.ui.docking.PluginTool;
+import org.weasis.core.ui.docking.SidePanel;
 import org.weasis.core.ui.docking.Slot;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerListener;
@@ -79,6 +82,7 @@ import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.HiddenSeriesManager;
+import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.SpecialElementRegion;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.seg.LazyContourLoader;
@@ -122,6 +126,7 @@ public class RtDisplayTool extends PluginTool implements SeriesViewerListener, S
   private final JScrollPane rootPane = new JScrollPane();
   private final JTabbedPane tabbedPane = new JTabbedPane();
   private final JButton btnLoad = new JButton(Messages.getString("load.rt"));
+  private boolean showWhenLoaded;
 
   private final JComboBox<StructureSet> comboRtStructureSet = new JComboBox<>();
   private final JComboBox<Plan> comboRtPlan = new JComboBox<>();
@@ -514,6 +519,18 @@ public class RtDisplayTool extends PluginTool implements SeriesViewerListener, S
       // Update GUI (initSlider is called inside updateCanvas)
       updateCanvas(EventManager.getInstance().getSelectedViewPane());
       updateCurrentContainer();
+      if (showWhenLoaded) {
+        showWhenLoaded = false;
+        showInSlot();
+      }
+    }
+  }
+
+  /** Brings the tool to the top slot of its side, as a click on its stripe icon would. */
+  private void showInSlot() {
+    SidePanel side = UICore.getInstance().getSidePanel(getRole());
+    if (side != null) {
+      side.open(getToolId(), Slot.TOP);
     }
   }
 
@@ -1261,6 +1278,17 @@ public class RtDisplayTool extends PluginTool implements SeriesViewerListener, S
     btnLoad.setEnabled(empty || reload);
     this.rtSet = set;
     updateCanvas(viewCanvas);
+    // the series was opened for one of its RT objects: show the tool with the objects loaded
+    if (series.getTagValue(ObjectDescriptor.REQUESTED_OBJECT) instanceof RtSpecialElement) {
+      series.setTag(ObjectDescriptor.REQUESTED_OBJECT, null);
+      if (btnLoad.isEnabled()) {
+        // shown once loaded: the shell is still placing the tools of the view that opens
+        showWhenLoaded = true;
+        loadData();
+      } else {
+        SwingUtilities.invokeLater(this::showInSlot);
+      }
+    }
   }
 
   private List<RtSpecialElement> getRTSpecialElements(String seriesUID) {
