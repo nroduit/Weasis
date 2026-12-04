@@ -216,7 +216,7 @@ public class ScriptCommands implements CommandExtension {
             report.value().toAbsolutePath().getParent() == null
                 ? Path.of(".")
                 : report.value().toAbsolutePath().getParent());
-        Files.writeString(report.value(), junit(results), StandardCharsets.UTF_8);
+        Files.writeString(report.value(), junit(steps, results), StandardCharsets.UTF_8);
         ScriptRunner.wrote(report.value());
       }
       results.stream()
@@ -295,8 +295,64 @@ public class ScriptCommands implements CommandExtension {
       return out.toString();
     }
 
+    /** How much of an answer a failed step keeps in the report. */
+    private static final int REPORT_ANSWER_MAX = 4000;
+
+    private static final java.util.regex.Pattern REFERENCE =
+        java.util.regex.Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)"); // NON-NLS
+
+    /**
+     * What a reader needs to understand a failed step without running it again: the line as
+     * written, and the answers it looked at (the answers of the steps an expectation refers to, as
+     * the caller received them).
+     */
+    private static String context(
+        ScriptRunner.StepResult failed,
+        List<ScriptStep> steps,
+        List<ScriptRunner.StepResult> results) {
+      ScriptStep source =
+          steps.stream().filter(step -> step.line() == failed.line()).findFirst().orElse(null);
+      if (source == null) {
+        return "";
+      }
+      StringBuilder text = new StringBuilder(source.text());
+      java.util.regex.Matcher reference = REFERENCE.matcher(source.text());
+      java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+      while (reference.find()) {
+        seen.add(reference.group(1));
+      }
+      for (String name : seen) {
+        // the last step before this one that binds the name
+        ScriptStep bound = null;
+        for (ScriptStep step : steps) {
+          if (step.line() < failed.line() && name.equals(step.variable())) {
+            bound = step;
+          }
+        }
+        if (bound == null) {
+          continue;
+        }
+        int line = bound.line();
+        results.stream()
+            .filter(result -> result.line() == line && result.body() != null)
+            .reduce((first, last) -> last)
+            .ifPresent(
+                result ->
+                    text.append("\n$")
+                        .append(name)
+                        .append(" (line ")
+                        .append(line)
+                        .append(") = ")
+                        .append(
+                            result.body().length() > REPORT_ANSWER_MAX
+                                ? result.body().substring(0, REPORT_ANSWER_MAX) + "..."
+                                : result.body()));
+      }
+      return text.toString();
+    }
+
     /** One test case per step, the script as the suite, so any CI shows the run. */
-    private String junit(List<ScriptRunner.StepResult> results) {
+    private String junit(List<ScriptStep> steps, List<ScriptRunner.StepResult> results) {
       long failed = results.stream().filter(result -> !result.isOk()).count();
       StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
       xml.append("<testsuite name=\"")
@@ -319,7 +375,9 @@ public class ScriptCommands implements CommandExtension {
         } else {
           xml.append(">\n    <failure message=\"")
               .append(escape(result.error()))
-              .append("\"/>\n  </testcase>\n");
+              .append("\">")
+              .append(escape(context(result, steps, results)))
+              .append("</failure>\n  </testcase>\n");
         }
       }
       return xml.append("</testsuite>\n").toString();

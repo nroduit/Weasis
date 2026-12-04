@@ -818,7 +818,7 @@ Loading and closing of plain images (non-DICOM) in the default viewer.
 
 Compares two image files pixel by pixel and returns how far apart they are: the number of pixels that differ, their share, and the largest and mean channel difference.
 
-Usage: `image:compare [-h] [--json] --a=<input-path> --b=<input-path> [--tolerance=<n>]`
+Usage: `image:compare [-h] [--json] --a=<input-path> --b=<input-path> [--mask=<input-path>] [--region=<image-rect>] [--tolerance=<n>] [--exclude=<image-rect>]...`
 
 Needs: file read
 
@@ -826,7 +826,10 @@ Needs: file read
 |---|---|---|---|
 | --a | input-path |  | First image. (since 5.0) |
 | --b | input-path |  | Second image. (since 5.0) |
+| --exclude | image-rect |  | Leaves this rectangle out, such as a corner whose text changes with the date or the version; repeatable. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+| --mask | input-path |  | A picture of the same size: only the pixels that are not black in it are compared. (since 5.0) |
+| --region | image-rect |  | Compares inside this rectangle of the pictures only, in their pixels. (since 5.0) |
 | --tolerance | integer | 0 | Channel difference below which two pixels count as equal, 0 to 255 (default: 0). (since 5.0) |
 
 ### image:list (since 5.0)
@@ -3341,7 +3344,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:tag, view2d:export-cine, view2d:scroll |
 | image-point | a point in image pixels, origin at the top-left corner of the image |  | view2d:annotate, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:measure, view2d:stats |
-| image-rect | a rectangle in image pixels: x,y,width,height |  | redact:add, view2d:stats |
+| image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:stats |
 | input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, view2d:hang, workspace:load |
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |

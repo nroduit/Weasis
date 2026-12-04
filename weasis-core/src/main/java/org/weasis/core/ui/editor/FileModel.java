@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.CommandExtension;
 import org.weasis.core.api.command.CommandFailure;
+import org.weasis.core.api.command.ImageRect;
 import org.weasis.core.api.command.InputPath;
 import org.weasis.core.api.command.RemoteUrl;
 import org.weasis.core.api.command.Renamed;
@@ -218,6 +219,30 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
     @Since("5.0")
     int tolerance;
 
+    @Option(
+        names = "--region",
+        paramLabel = "<image-rect>",
+        description = "Compares inside this rectangle of the pictures only, in their pixels.")
+    @Since("5.0")
+    ImageRect region;
+
+    @Option(
+        names = "--exclude",
+        paramLabel = "<image-rect>",
+        description =
+            "Leaves this rectangle out, such as a corner whose text changes with the date or the"
+                + " version; repeatable.")
+    @Since("5.0")
+    List<ImageRect> ignore;
+
+    @Option(
+        names = "--mask",
+        paramLabel = "<input-path>",
+        description =
+            "A picture of the same size: only the pixels that are not black in it are compared.")
+    @Since("5.0")
+    InputPath mask;
+
     @Override
     protected void run() throws IOException {
       if (tolerance < 0 || tolerance > 255) {
@@ -225,6 +250,18 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
       }
       BufferedImage a = read(first.value());
       BufferedImage b = read(second.value());
+      BufferedImage only = mask == null ? null : read(mask.value());
+      if (only != null && (only.getWidth() != a.getWidth() || only.getHeight() != a.getHeight())) {
+        throw invalid(
+            "--mask is "
+                + only.getWidth()
+                + " x "
+                + only.getHeight()
+                + ", the first image "
+                + a.getWidth()
+                + " x "
+                + a.getHeight());
+      }
       JsonObjectBuilder json =
           Json.createObjectBuilder()
               .add("a", first.value().toAbsolutePath().toString()) // NON-NLS
@@ -241,11 +278,50 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
                 .toString());
         return;
       }
-      print(json.addAll(difference(a, b, tolerance)).build().toString());
+      boolean[] compared = compared(a.getWidth(), a.getHeight(), region, ignore, only);
+      long pixels = 0;
+      for (boolean in : compared) {
+        if (in) {
+          pixels++;
+        }
+      }
+      if (pixels == 0) {
+        throw invalid("--region, --exclude and --mask leave no pixel to compare");
+      }
+      print(json.addAll(difference(a, b, tolerance, compared, pixels)).build().toString());
     }
 
-    /** The per-pixel difference of two images of the same size, over the three colour channels. */
-    private static JsonObjectBuilder difference(BufferedImage a, BufferedImage b, int tolerance) {
+    /** Which pixels take part: inside the region, outside the ignored rectangles, in the mask. */
+    static boolean[] compared(
+        int width, int height, ImageRect region, List<ImageRect> ignore, BufferedImage mask) {
+      boolean[] in = new boolean[width * height];
+      java.awt.Rectangle all = new java.awt.Rectangle(0, 0, width, height);
+      java.awt.Rectangle inside =
+          region == null ? all : region.toRectangle().getBounds().intersection(all);
+      for (int y = Math.max(0, inside.y); y < inside.y + inside.height; y++) {
+        for (int x = Math.max(0, inside.x); x < inside.x + inside.width; x++) {
+          in[y * width + x] = mask == null || (mask.getRGB(x, y) & 0xFFFFFF) != 0;
+        }
+      }
+      if (ignore != null) {
+        for (ImageRect rect : ignore) {
+          java.awt.Rectangle out = rect.toRectangle().getBounds().intersection(all);
+          for (int y = out.y; y < out.y + out.height; y++) {
+            for (int x = out.x; x < out.x + out.width; x++) {
+              in[y * width + x] = false;
+            }
+          }
+        }
+      }
+      return in;
+    }
+
+    /**
+     * The per-pixel difference of two images of the same size, over the three colour channels and
+     * the pixels that take part.
+     */
+    private static JsonObjectBuilder difference(
+        BufferedImage a, BufferedImage b, int tolerance, boolean[] compared, long pixels) {
       long different = 0;
       long sum = 0;
       int max = 0;
@@ -253,6 +329,9 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
       int height = a.getHeight();
       for (int y = 0; y < height; y++) {
         for (int x = 0; x < width; x++) {
+          if (!compared[y * width + x]) {
+            continue;
+          }
           int left = a.getRGB(x, y);
           int right = b.getRGB(x, y);
           int channels =
@@ -268,12 +347,12 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
           }
         }
       }
-      long pixels = (long) width * height;
       return Json.createObjectBuilder()
           .add("equal", different == 0) // NON-NLS
           .add("sameSize", true) // NON-NLS
           .add("width", width) // NON-NLS
           .add("height", height) // NON-NLS
+          .add("comparedPixels", pixels) // NON-NLS
           .add("differentPixels", different) // NON-NLS
           .add(
               "differentPixelsPercent", // NON-NLS

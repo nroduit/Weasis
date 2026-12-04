@@ -3260,7 +3260,7 @@
           "name": "compare",
           "description": "Compares two image files pixel by pixel and returns how far apart they are: the number of pixels that differ, their share, and the largest and mean channel difference.",
           "since": "5.0",
-          "usage": "image:compare [-h] [--json] --a=<input-path> --b=<input-path> [--tolerance=<n>]",
+          "usage": "image:compare [-h] [--json] --a=<input-path> --b=<input-path> [--mask=<input-path>] [--region=<image-rect>] [--tolerance=<n>] [--exclude=<image-rect>]...",
           "needs": [
             "file-read"
           ],
@@ -3296,6 +3296,17 @@
             },
             {
               "names": [
+                "--exclude"
+              ],
+              "label": "<image-rect>",
+              "type": "image-rect",
+              "arity": "1",
+              "required": false,
+              "description": "Leaves this rectangle out, such as a corner whose text changes with the date or the version; repeatable.",
+              "since": "5.0"
+            },
+            {
+              "names": [
                 "--json"
               ],
               "label": "",
@@ -3303,6 +3314,31 @@
               "arity": "0",
               "required": false,
               "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--mask"
+              ],
+              "label": "<input-path>",
+              "type": "input-path",
+              "arity": "1",
+              "required": false,
+              "description": "A picture of the same size: only the pixels that are not black in it are compared.",
+              "needs": [
+                "file-read"
+              ],
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--region"
+              ],
+              "label": "<image-rect>",
+              "type": "image-rect",
+              "arity": "1",
+              "required": false,
+              "description": "Compares inside this rectangle of the pictures only, in their pixels.",
+              "since": "5.0"
             },
             {
               "names": [
@@ -13926,6 +13962,7 @@
       "handle": false,
       "producedBy": [],
       "consumedBy": [
+        "image:compare",
         "redact:add",
         "view2d:stats"
       ]

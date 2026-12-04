@@ -276,14 +276,18 @@ class ScriptCommandsTest {
 
   @Test
   void aReportIsWrittenForTheContinuousIntegration(@TempDir Path dir) throws IOException {
-    Path script = write(dir, "report.weasis", "math:add --a 1 --b 1\n@expect 1 == 2\n");
+    Path script =
+        write(dir, "report.weasis", "$sum = math:add --a 1 --b 1\n@expect ${sum.sum} == 3\n");
     Path report = dir.resolve("report.xml");
     run(script, "--keep-going", "--report", report.toString());
     String xml = Files.readString(report);
     assertAll(
         () -> assertTrue(xml.contains("<testsuite name=\"report.weasis\""), xml),
         () -> assertTrue(xml.contains("failures=\"1\""), xml),
-        () -> assertTrue(xml.contains("<failure message="), xml));
+        () -> assertTrue(xml.contains("<failure message="), xml),
+        // the failed line as written and the answer it looked at
+        () -> assertTrue(xml.contains(">${sum.sum} == 3"), xml),
+        () -> assertTrue(xml.contains("$sum (line 1) = {"), xml));
   }
 
   @Test

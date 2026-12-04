@@ -92,6 +92,30 @@ class ImageCompareTest {
   }
 
   @Test
+  void aRegionAnIgnoredRectangleOrAMaskLeavesTheTextOut(@TempDir Path dir) throws IOException {
+    // ten white dots on the first row of b only, as an overlay text would be
+    Path a = image(dir, "a.png", 20, 10, Color.BLACK, 0);
+    Path b = image(dir, "b.png", 20, 10, Color.BLACK, 10);
+    BufferedImage only = new BufferedImage(20, 10, BufferedImage.TYPE_3BYTE_BGR);
+    var g = only.createGraphics();
+    g.setColor(Color.WHITE);
+    g.fillRect(0, 5, 20, 5);
+    g.dispose();
+    Path mask = dir.resolve("mask.png");
+    ImageIO.write(only, "png", mask.toFile());
+    JsonObject ignored = compare(a, b, "--exclude", "0,0,10,1");
+    JsonObject half = compare(a, b, "--exclude", "0,0,5,1");
+    assertAll(
+        () -> assertTrue(compare(a, b, "--region", "0,1,20,9").getBoolean("equal")),
+        () -> assertEquals(180, compare(a, b, "--region", "0,1,20,9").getInt("comparedPixels")),
+        () -> assertTrue(ignored.getBoolean("equal")),
+        () -> assertEquals(190, ignored.getInt("comparedPixels")),
+        () -> assertEquals(5, half.getInt("differentPixels")),
+        () -> assertTrue(compare(a, b, "--mask", mask.toString()).getBoolean("equal")),
+        () -> assertEquals(100, compare(a, b, "--mask", mask.toString()).getInt("comparedPixels")));
+  }
+
+  @Test
   void twoSizesNeverMatch(@TempDir Path dir) throws IOException {
     Path a = image(dir, "a.png", 8, 8, Color.BLACK, 0);
     Path b = image(dir, "b.png", 9, 8, Color.BLACK, 0);
