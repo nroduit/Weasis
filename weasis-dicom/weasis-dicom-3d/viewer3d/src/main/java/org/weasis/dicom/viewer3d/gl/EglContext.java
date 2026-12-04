@@ -360,6 +360,10 @@ public final class EglContext implements GlContext {
       }
     }
     if (software != null) {
+      // Trying the other displays bound their contexts to this thread, or left it with none
+      // (opening one makes it current, destroying one releases the thread): the context kept
+      // aside is no longer the current one, and every GL call would fail without a word.
+      software.makeCurrent();
       return software;
     }
     throw failure != null
