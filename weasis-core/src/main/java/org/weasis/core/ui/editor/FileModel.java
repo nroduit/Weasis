@@ -45,6 +45,9 @@ import org.weasis.core.api.net.NetworkUtil;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.util.FileUtil;
+import org.weasis.opencv.data.ImageCV;
+import org.weasis.opencv.op.ImageContentHash;
+import org.weasis.opencv.op.ImageConversion;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -243,6 +246,17 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
     @Since("5.0")
     InputPath mask;
 
+    @Option(
+        names = "--distance",
+        description =
+            "Also answers 'distance': how far apart the two pictures are by each image hash"
+                + " (average, perceptual, blockMean, blockMeanOverlap, colorMoment, marrHildreth,"
+                + " radialVariance), 0 for the same content and growing with the difference. It"
+                + " judges a lossy picture, where a pixel count would fail; a small local defect"
+                + " can leave it at 0, so the pixel count stays the strict check.")
+    @Since("5.0")
+    boolean distance;
+
     @Override
     protected void run() throws IOException {
       if (tolerance < 0 || tolerance > 255) {
@@ -288,7 +302,76 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
       if (pixels == 0) {
         throw invalid("--region, --exclude and --mask leave no pixel to compare");
       }
-      print(json.addAll(difference(a, b, tolerance, compared, pixels)).build().toString());
+      json.addAll(difference(a, b, tolerance, compared, pixels));
+      if (distance) {
+        json.add("distance", distances(a, b, compared)); // NON-NLS
+      }
+      print(json.build().toString());
+    }
+
+    /**
+     * The distance of the two pictures by each hash of {@link ImageContentHash}, over the pixels
+     * that take part: the others are black in both, and the pictures are cut to the rectangle that
+     * holds the compared ones, so that a small region is not lost in a large black field.
+     */
+    static JsonObjectBuilder distances(BufferedImage a, BufferedImage b, boolean[] compared) {
+      int width = a.getWidth();
+      int height = a.getHeight();
+      java.awt.Rectangle box = null;
+      for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+          if (compared[y * width + x]) {
+            if (box == null) {
+              box = new java.awt.Rectangle(x, y, 1, 1);
+            } else {
+              box.add(new java.awt.Rectangle(x, y, 1, 1));
+            }
+          }
+        }
+      }
+      JsonObjectBuilder json = Json.createObjectBuilder();
+      ImageCV left = ImageConversion.toMat(kept(a, compared, box));
+      ImageCV right = ImageConversion.toMat(kept(b, compared, box));
+      try {
+        for (ImageContentHash hash : ImageContentHash.values()) {
+          double value = hash.compare(left, right);
+          // The radial variance hash answers a correlation, 1 for the same content: turned
+          // round, so that every entry is a distance.
+          json.add(
+              DISTANCE_NAMES.get(hash),
+              JsonUtil.decimal(
+                  (float) (hash == ImageContentHash.RADIAL_VARIANCE ? 1.0 - value : value)));
+        }
+      } finally {
+        left.release();
+        right.release();
+      }
+      return json;
+    }
+
+    private static final java.util.Map<ImageContentHash, String> DISTANCE_NAMES =
+        java.util.Map.of(
+            ImageContentHash.AVERAGE, "average", // NON-NLS
+            ImageContentHash.PHASH, "perceptual", // NON-NLS
+            ImageContentHash.MARR_HILDRETH, "marrHildreth", // NON-NLS
+            ImageContentHash.RADIAL_VARIANCE, "radialVariance", // NON-NLS
+            ImageContentHash.BLOCK_MEAN_ZERO, "blockMean", // NON-NLS
+            ImageContentHash.BLOCK_MEAN_ONE, "blockMeanOverlap", // NON-NLS
+            ImageContentHash.COLOR_MOMENT, "colorMoment"); // NON-NLS
+
+    /** The compared part of a picture as three bytes per pixel, the rest black. */
+    private static BufferedImage kept(
+        BufferedImage image, boolean[] compared, java.awt.Rectangle box) {
+      BufferedImage out = new BufferedImage(box.width, box.height, BufferedImage.TYPE_3BYTE_BGR);
+      int width = image.getWidth();
+      for (int y = 0; y < box.height; y++) {
+        for (int x = 0; x < box.width; x++) {
+          int sx = box.x + x;
+          int sy = box.y + y;
+          out.setRGB(x, y, compared[sy * width + sx] ? image.getRGB(sx, sy) : 0);
+        }
+      }
+      return out;
     }
 
     /** Which pixels take part: inside the region, outside the ignored rectangles, in the mask. */

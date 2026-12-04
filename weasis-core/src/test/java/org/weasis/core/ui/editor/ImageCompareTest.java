@@ -125,4 +125,44 @@ class ImageCompareTest {
         () -> assertFalse(body.getBoolean("sameSize")),
         () -> assertEquals(9, body.getInt("otherWidth")));
   }
+
+  @Test
+  void theHashDistancesAreZeroForTheSamePictureAndGrowWithTheDifference(@TempDir Path dir)
+      throws IOException {
+    try {
+      org.weasis.opencv.natives.NativeLibrary.loadLibraryFromLibraryName();
+    } catch (RuntimeException | LinkageError e) {
+      org.junit.jupiter.api.Assumptions.abort("No OpenCV library on this machine: " + e);
+    }
+    Path a = gradient(dir, "a.png", false);
+    Path same = gradient(dir, "same.png", false);
+    Path other = gradient(dir, "other.png", true);
+
+    JsonObject none = compare(a, same);
+    assertFalse(none.containsKey("distance"), "asked for only");
+
+    JsonObject equal = compare(a, same, "--distance").getJsonObject("distance");
+    assertEquals(7, equal.size());
+    assertEquals(0.0, equal.getJsonNumber("average").doubleValue());
+    assertEquals(0.0, equal.getJsonNumber("perceptual").doubleValue());
+    assertEquals(0.0, equal.getJsonNumber("blockMean").doubleValue());
+
+    JsonObject far = compare(a, other, "--distance").getJsonObject("distance");
+    assertTrue(far.getJsonNumber("average").doubleValue() > 0, far.toString());
+    assertTrue(far.getJsonNumber("perceptual").doubleValue() > 0, far.toString());
+  }
+
+  /** A horizontal ramp, or the same ramp turned upside down in its left half. */
+  private static Path gradient(Path dir, String name, boolean altered) throws IOException {
+    BufferedImage image = new BufferedImage(64, 64, BufferedImage.TYPE_3BYTE_BGR);
+    for (int y = 0; y < 64; y++) {
+      for (int x = 0; x < 64; x++) {
+        int v = altered && x < 32 ? 255 - y * 4 : x * 4;
+        image.setRGB(x, y, new Color(v, v, v).getRGB());
+      }
+    }
+    Path file = dir.resolve(name);
+    ImageIO.write(image, "png", file.toFile());
+    return file;
+  }
 }

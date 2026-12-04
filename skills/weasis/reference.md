@@ -818,7 +818,7 @@ Loading and closing of plain images (non-DICOM) in the default viewer.
 
 Compares two image files pixel by pixel and returns how far apart they are: the number of pixels that differ, their share, and the largest and mean channel difference.
 
-Usage: `image:compare [-h] [--json] --a=<input-path> --b=<input-path> [--mask=<input-path>] [--region=<image-rect>] [--tolerance=<n>] [--exclude=<image-rect>]...`
+Usage: `image:compare [-h] [--distance] [--json] --a=<input-path> --b=<input-path> [--mask=<input-path>] [--region=<image-rect>] [--tolerance=<n>] [--exclude=<image-rect>]...`
 
 Needs: file read
 
@@ -826,6 +826,7 @@ Needs: file read
 |---|---|---|---|
 | --a | input-path |  | First image. (since 5.0) |
 | --b | input-path |  | Second image. (since 5.0) |
+| --distance | boolean |  | Also answers 'distance': how far apart the two pictures are by each image hash (average, perceptual, blockMean, blockMeanOverlap, colorMoment, marrHildreth, radialVariance), 0 for the same content and growing with the difference. It judges a lossy picture, where a pixel count would fail; a small local defect can leave it at 0, so the pixel count stays the strict check. (since 5.0) |
 | --exclude | image-rect |  | Leaves this rectangle out, such as a corner whose text changes with the date or the version; repeatable. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --mask | input-path |  | A picture of the same size: only the pixels that are not black in it are compared. (since 5.0) |

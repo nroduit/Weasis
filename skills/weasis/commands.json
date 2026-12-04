@@ -3260,7 +3260,7 @@
           "name": "compare",
           "description": "Compares two image files pixel by pixel and returns how far apart they are: the number of pixels that differ, their share, and the largest and mean channel difference.",
           "since": "5.0",
-          "usage": "image:compare [-h] [--json] --a=<input-path> --b=<input-path> [--mask=<input-path>] [--region=<image-rect>] [--tolerance=<n>] [--exclude=<image-rect>]...",
+          "usage": "image:compare [-h] [--distance] [--json] --a=<input-path> --b=<input-path> [--mask=<input-path>] [--region=<image-rect>] [--tolerance=<n>] [--exclude=<image-rect>]...",
           "needs": [
             "file-read"
           ],
@@ -3292,6 +3292,17 @@
               "needs": [
                 "file-read"
               ],
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--distance"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Also answers 'distance': how far apart the two pictures are by each image hash (average, perceptual, blockMean, blockMeanOverlap, colorMoment, marrHildreth, radialVariance), 0 for the same content and growing with the difference. It judges a lossy picture, where a pixel count would fail; a small local defect can leave it at 0, so the pixel count stays the strict check.",
               "since": "5.0"
             },
             {
