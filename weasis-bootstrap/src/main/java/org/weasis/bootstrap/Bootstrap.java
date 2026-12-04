@@ -13,10 +13,8 @@ import java.awt.GraphicsEnvironment;
 import java.awt.SplashScreen;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.cert.Certificate;
 import java.time.Duration;
 import java.time.Instant;
@@ -435,9 +433,12 @@ public final class Bootstrap {
       System.setProperty("http.authorization", source.authorization()); // NON-NLS
     }
     try {
-      byte[] json = new Http(headers()).fetch(uri);
+      Http remoteHttp = new Http(headers());
+      byte[] json = remoteHttp.fetch(uri);
       PackageConfig config = PackageConfig.parse(json, source.codebaseUrl());
-      Path file = writeConfigCache(uri, json);
+      // Stage 2 checks the signature beside the cached file, not beside the remote one
+      byte[] signature = remoteHttp.fetchIfPresent(ConfigCache.signatureUri(uri));
+      Path file = writeConfigCache(uri, json, signature);
       return new Fetched(mergeExtended(config, source, http), uri, file);
     } catch (IOException | RuntimeException e) {
       BootLog.note("configuration unreachable: " + e.getMessage()); // NON-NLS
@@ -485,27 +486,14 @@ public final class Bootstrap {
    * The configuration stage 2 reads instead of fetching again; the temp directory when the cache is
    * degraded.
    */
-  private Path writeConfigCache(URI uri, byte[] json) {
-    String name =
-        Integrity.sha256(uri.toString().getBytes(StandardCharsets.UTF_8)).substring(0, 16)
-            + ".json"; // NON-NLS
-    for (Path dir :
+  private Path writeConfigCache(URI uri, byte[] json, byte[] signature) {
+    return ConfigCache.write(
         List.of(
-            cacheDir.resolve("config"),
-            Path.of(System.getProperty("java.io.tmpdir"), "weasis-bootstrap"))) { // NON-NLS
-      try {
-        Files.createDirectories(dir);
-        Path tmp = dir.resolve(name + ".part-" + ProcessHandle.current().pid()); // NON-NLS
-        Files.write(tmp, json);
-        Path file = dir.resolve(name);
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        return file;
-      } catch (IOException e) {
-        BootLog.note(
-            "configuration cache not writable in " + dir + ": " + e.getMessage()); // NON-NLS
-      }
-    }
-    return null;
+            cacheDir.resolve("config"), // NON-NLS
+            Path.of(System.getProperty("java.io.tmpdir"), "weasis-bootstrap")), // NON-NLS
+        uri,
+        json,
+        signature);
   }
 
   private Map<String, String> stage2Properties(Choice choice, Fetched remote) {

@@ -52,6 +52,18 @@ class Http {
     }
   }
 
+  /**
+   * Fetches a small document that may be absent, such as the signature of a configuration: one
+   * attempt, null when it cannot be read.
+   */
+  byte[] fetchIfPresent(URI uri) {
+    try {
+      return fetchOnce(uri);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
   private byte[] fetchOnce(URI uri) throws IOException {
     URLConnection connection = open(uri, READ_MS);
     try (InputStream in = connection.getInputStream()) {
