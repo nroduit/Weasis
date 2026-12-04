@@ -32,6 +32,11 @@ public enum Capability {
    * lets the image leave Weasis without a redaction.
    */
   PIXEL_ATTEST,
+  /**
+   * Writes DICOM objects or their images to files: whole series with the identity of the patient,
+   * unless a profile masks them.
+   */
+  EXPORT_DICOM,
   /** Stops the application, which ends every other caller's session too. */
   SHUTDOWN,
   /** Observes the application through the event stream or the ring buffer of recent events. */

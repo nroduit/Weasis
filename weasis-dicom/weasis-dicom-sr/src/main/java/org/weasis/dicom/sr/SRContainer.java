@@ -306,6 +306,16 @@ public class SRContainer extends DicomViewerPlugin implements PropertyChangeList
     }
   }
 
+  /** The series shown: the view has no image pane to tell it. */
+  @Override
+  @SuppressWarnings("unchecked")
+  public List<MediaSeries<DicomImageElement>> getOpenSeries() {
+    Series<?> series = getSeries();
+    return series == null
+        ? List.of()
+        : List.of((MediaSeries<DicomImageElement>) (MediaSeries<?>) series);
+  }
+
   public Series<?> getSeries() {
     if (srview != null) {
       return srview.getSeries();

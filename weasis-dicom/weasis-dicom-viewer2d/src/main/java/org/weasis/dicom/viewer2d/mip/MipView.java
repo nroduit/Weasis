@@ -110,7 +110,7 @@ public class MipView extends View2d {
 
   private final Path viewCacheDir = createViewCacheDir();
 
-  private Thread process;
+  private volatile Thread process;
 
   private volatile DicomImageElement centerImage; // NOSONAR volatile only guarantees visibility
   private volatile int currentIndex = 0;
@@ -258,6 +258,13 @@ public class MipView extends View2d {
 
   public boolean isProcessRunning() {
     return process != null;
+  }
+
+  /** The build is over once its result is displayed, unless a newer build replaced it. */
+  private synchronized void buildFinished(Thread build) {
+    if (process == build) {
+      process = null;
+    }
   }
 
   protected synchronized void stopCurrentProcess() {
@@ -411,7 +418,12 @@ public class MipView extends View2d {
         dicoms.clear();
         AuditLog.logError(LOGGER, t, "Mip rendering error"); // NON-NLS
       } finally {
-        GuiExecutor.execute(() -> view.handleMipResult(dicoms, ser));
+        Thread build = Thread.currentThread();
+        GuiExecutor.execute(
+            () -> {
+              view.handleMipResult(dicoms, ser);
+              view.buildFinished(build);
+            });
       }
     };
   }

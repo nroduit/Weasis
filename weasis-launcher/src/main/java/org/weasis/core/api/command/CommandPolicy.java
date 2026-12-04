@@ -51,7 +51,8 @@ public record CommandPolicy(
     boolean pixelAttestAllowed,
     boolean locked,
     EventRules events,
-    boolean remoteCheckpoint) {
+    boolean remoteCheckpoint,
+    boolean dicomExportAllowed) {
 
   /** The seven-part policy with the default event rules, for the callers that predate them. */
   public CommandPolicy(
@@ -97,6 +98,30 @@ public record CommandPolicy(
         locked,
         events,
         true);
+  }
+
+  /** The nine-part policy with the DICOM export closed, for the callers that predate it. */
+  public CommandPolicy(
+      RemotePolicy remote,
+      FileRules files,
+      NetworkRules network,
+      boolean assumeYesAllowed,
+      boolean shutdownAllowed,
+      boolean pixelAttestAllowed,
+      boolean locked,
+      EventRules events,
+      boolean remoteCheckpoint) {
+    this(
+        remote,
+        files,
+        network,
+        assumeYesAllowed,
+        shutdownAllowed,
+        pixelAttestAllowed,
+        locked,
+        events,
+        remoteCheckpoint,
+        false);
   }
 
   /** Prefix of the system properties that override one key each. */
@@ -274,6 +299,7 @@ public record CommandPolicy(
         .endObject(); // NON-NLS
     out.name("shutdown").value(shutdownAllowed); // NON-NLS
     out.name("pixelsAttest").value(pixelAttestAllowed); // NON-NLS
+    out.name("dicomExport").value(dicomExportAllowed); // NON-NLS
     out.name("events").beginObject().name("enabled").value(events.enabled()); // NON-NLS
     out.name("namespaces").beginArray(); // NON-NLS
     events.namespaces().stream().sorted().forEach(out::value);
@@ -443,11 +469,19 @@ public record CommandPolicy(
         flag(lookup, "pixels.attest", false), // NON-NLS
         flag(lookup, "locked", false), // NON-NLS
         events,
-        flag(lookup, "remote.checkpoint", true)); // NON-NLS
+        flag(lookup, "remote.checkpoint", true), // NON-NLS
+        flag(lookup, "dicom.export", false)); // NON-NLS
   }
 
-  /** The same policy with the checkpoint before a remote batch on or off. */
-  public CommandPolicy withRemoteCheckpoint(boolean on) {
+  /** The same policy with every part given: what the methods below change one part of. */
+  private CommandPolicy with(
+      FileRules files,
+      NetworkRules network,
+      boolean shutdownAllowed,
+      boolean pixelAttestAllowed,
+      EventRules events,
+      boolean remoteCheckpoint,
+      boolean dicomExportAllowed) {
     return new CommandPolicy(
         remote,
         files,
@@ -457,20 +491,54 @@ public record CommandPolicy(
         pixelAttestAllowed,
         locked,
         events,
-        on);
+        remoteCheckpoint,
+        dicomExportAllowed);
+  }
+
+  /** The same policy with the export of DICOM files by a remote caller allowed or refused. */
+  public CommandPolicy withDicomExport(boolean allowed) {
+    return with(
+        files, network, shutdownAllowed, pixelAttestAllowed, events, remoteCheckpoint, allowed);
+  }
+
+  /** The same policy with the checkpoint before a remote batch on or off. */
+  public CommandPolicy withRemoteCheckpoint(boolean on) {
+    return with(
+        files, network, shutdownAllowed, pixelAttestAllowed, events, on, dicomExportAllowed);
   }
 
   /** The same policy with other event rules. */
   public CommandPolicy withEvents(EventRules rules) {
-    return new CommandPolicy(
-        remote,
+    return with(
         files,
         network,
-        assumeYesAllowed,
         shutdownAllowed,
         pixelAttestAllowed,
-        locked,
-        rules);
+        rules,
+        remoteCheckpoint,
+        dicomExportAllowed);
+  }
+
+  /**
+   * What refuses a configured node (an archive, a printer) as the peer of a remote caller, or empty
+   * when it may be reached. The verb that names a node carries no URL the static check could read,
+   * so it asks here with the host of the node: when the instance lists the hosts it allows, the
+   * node must be one of them. An empty list allows every configured node.
+   *
+   * @param write true for a verb that sends (the write hosts), false for one that fetches
+   */
+  public Optional<Refusal> checkNode(CommandOrigin origin, String host, boolean write) {
+    if (origin != CommandOrigin.REMOTE || host == null || host.isBlank()) {
+      return Optional.empty();
+    }
+    Set<String> allowed = write ? network.writeHosts() : network.readHosts();
+    String name = host.trim();
+    if (!allowed.isEmpty() && allowed.stream().noneMatch(pattern -> matches(pattern, name))) {
+      return refuse(
+          write ? "network.writeHosts" : "network.readHosts", // NON-NLS
+          name + " is not among the hosts this instance allows");
+    }
+    return Optional.empty();
   }
 
   /**
@@ -496,40 +564,38 @@ public record CommandPolicy(
 
   /** The same policy with other file rules, for a configuration step or a test. */
   public CommandPolicy withFiles(FileRules rules) {
-    return new CommandPolicy(
-        remote,
+    return with(
         rules,
         network,
-        assumeYesAllowed,
         shutdownAllowed,
         pixelAttestAllowed,
-        locked,
-        events);
+        events,
+        remoteCheckpoint,
+        dicomExportAllowed);
   }
 
   /** The same policy with other network rules. */
   public CommandPolicy withNetwork(NetworkRules rules) {
-    return new CommandPolicy(
-        remote,
+    return with(
         files,
         rules,
-        assumeYesAllowed,
         shutdownAllowed,
         pixelAttestAllowed,
-        locked,
-        events);
+        events,
+        remoteCheckpoint,
+        dicomExportAllowed);
   }
 
   /** The same policy with stopping the application allowed or refused. */
   public CommandPolicy withShutdown(boolean allowed) {
-    return new CommandPolicy(
-        remote, files, network, assumeYesAllowed, allowed, pixelAttestAllowed, locked, events);
+    return with(
+        files, network, allowed, pixelAttestAllowed, events, remoteCheckpoint, dicomExportAllowed);
   }
 
   /** The same policy with pixel attestation by a remote caller allowed or refused. */
   public CommandPolicy withPixelAttest(boolean allowed) {
-    return new CommandPolicy(
-        remote, files, network, assumeYesAllowed, shutdownAllowed, allowed, locked, events);
+    return with(
+        files, network, shutdownAllowed, allowed, events, remoteCheckpoint, dicomExportAllowed);
   }
 
   /**
@@ -559,6 +625,14 @@ public record CommandPolicy(
     Optional<Refusal> shutdown = checkShutdown(request);
     if (shutdown.isPresent()) {
       return shutdown;
+    }
+    if (request.needs(Capability.EXPORT_DICOM) && !dicomExportAllowed) {
+      return refuse(
+          "dicom.export", // NON-NLS
+          "writing the DICOM files or the images of a study is closed to remote callers; an"
+              + " instance that lets them export sets "
+              + PROPERTY_PREFIX
+              + "dicom.export=allow");
     }
     Optional<Refusal> network = checkNetwork(request);
     if (network.isPresent()) {

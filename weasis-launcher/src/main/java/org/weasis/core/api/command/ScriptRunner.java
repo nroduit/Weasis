@@ -627,13 +627,14 @@ public final class ScriptRunner {
   }
 
   /**
-   * A script never runs or checks a script; 'script:pause' paces one and 'script:file' reads what a
-   * step wrote, both are plain steps.
+   * A script never runs or checks a script; 'script:pause' paces one, 'script:file' reads what a
+   * step wrote and 'script:link' tries one command as a link would: the three are plain steps.
    */
   private static boolean nestedScript(String command) {
     return command.startsWith("script:") // NON-NLS
         && !command.equals("script:pause") // NON-NLS
-        && !command.equals("script:file"); // NON-NLS
+        && !command.equals("script:file") // NON-NLS
+        && !command.equals("script:link"); // NON-NLS
   }
 
   private static boolean expired(long start, Options options) {

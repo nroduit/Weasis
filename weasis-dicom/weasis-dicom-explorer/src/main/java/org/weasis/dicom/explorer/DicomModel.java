@@ -183,6 +183,11 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   @Override
   public List<Term> getTerms() {
     return List.of(
+        Term.of("connect", "the opening of an association with a DICOM node"), // NON-NLS
+        Term.of("syntax", "a DICOM transfer syntax, by UID or by name"), // NON-NLS
+        Term.of("quality", "the quality of a lossy compression, from 1 to 100"), // NON-NLS
+        Term.of("dicomdir", "the DICOMDIR file that indexes a folder of DICOM files"), // NON-NLS
+        Term.of("cd", "the layout of a disc: a DICOMDIR and a DICOM folder"), // NON-NLS
         Term.of("requested", "how many series a download request covered"), // NON-NLS
         Term.of("started", "how many downloads a request started"), // NON-NLS
         Term.of(

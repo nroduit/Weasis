@@ -28,6 +28,7 @@ import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.View2d;
 
 /**
@@ -48,7 +49,7 @@ public class CurvedMprView extends View2d {
         new ViewButton(
             this::showPanoramicSettingsPopup,
             ResourceUtil.getIcon(OtherIcon.VIEW_SETTING).derive(24, 24),
-            "Panoramic settings"); // NON-NLS
+            Messages.getString("CurvedMprView.settings"));
     settings.setVisible(true);
     settings.setPosition(
         GridBagConstraints.NORTHEAST); // absolute side: a button drawn in the image corner
@@ -135,13 +136,17 @@ public class CurvedMprView extends View2d {
     addHeightSlider(panel, pixelMm, unitLabel, resetActions);
     addStepSlider(panel, pixelMm, unitLabel, resetActions);
 
-    JButton reset = new JButton("Reset to defaults"); // NON-NLS
+    JButton reset = new JButton(Messages.getString("CurvedMpr.reset"));
     reset.addActionListener(e -> resetActions.forEach(Runnable::run));
     panel.add(reset, "align trailing"); // NON-NLS
 
     JPopupMenu popup = new JPopupMenu();
     popup.add(panel);
     popup.show(invoker, x, y);
+  }
+
+  private static String heightText(double mm, String unitLabel) {
+    return Messages.format("CurvedMprView.height", "%.1f".formatted(mm), unitLabel); // NON-NLS
   }
 
   /**
@@ -161,11 +166,11 @@ public class CurvedMprView extends View2d {
     int sliderInit = Math.clamp((int) Math.round(current * scale), sliderMin, sliderMax);
 
     JSlider slider = GuiUtils.createSlider(sliderMin, sliderMax, sliderInit, 4);
-    JLabel label = new JLabel("Height: %.1f %s".formatted(current, unitLabel)); // NON-NLS
+    JLabel label = new JLabel(heightText(current, unitLabel));
     slider.addChangeListener(
         e -> {
           double mm = slider.getValue() / (double) scale;
-          label.setText("Height: %.1f %s".formatted(mm, unitLabel)); // NON-NLS
+          label.setText(heightText(mm, unitLabel));
           if (!slider.getValueIsAdjusting()) {
             curvedMprAxis.setWidthMm(mm);
           }
@@ -208,7 +213,9 @@ public class CurvedMprView extends View2d {
           double mm = slider.getValue() / (double) scale;
           double arcLength = curvedMprAxis.getTotalArcLengthMm();
           int samples = mm > 0 ? (int) Math.ceil(arcLength / mm) : 0;
-          label.setText("Step: %.2f %s (%d samples)".formatted(mm, unitLabel, samples)); // NON-NLS
+          label.setText(
+              Messages.format(
+                  "CurvedMprView.step", "%.2f".formatted(mm), unitLabel, samples)); // NON-NLS
         };
     updateLabel.run();
     slider.addChangeListener(

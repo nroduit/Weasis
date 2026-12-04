@@ -254,7 +254,7 @@ class SettingsPackageTest {
   }
 
   @Test
-  void a_file_whose_checksum_does_not_match_is_skipped(@TempDir Path dir) throws IOException {
+  void a_package_with_an_altered_file_is_refused_whole(@TempDir Path dir) throws IOException {
     Path good = dir.resolve("user.zip");
     SettingsPackage.write(good, Layer.USER, false, source(dir).env());
     Map<String, byte[]> files = SettingsPackage.readZip(good);
@@ -262,10 +262,22 @@ class SettingsPackageTest {
     Path tampered = zip(dir.resolve("tampered.zip"), files);
     Install b = new Install(dir.resolve("b"));
 
-    Plan plan = SettingsPackage.importPackage(tampered, Mode.MERGE, false, b.env(), b.root);
+    IOException refused =
+        assertThrows(
+            IOException.class,
+            () -> SettingsPackage.importPackage(tampered, Mode.MERGE, false, b.env(), b.root));
+    files.put("documents/extra.json", "{}".getBytes(StandardCharsets.UTF_8));
+    files.put("documents/" + PRESETS, SettingsPackage.readZip(good).get("documents/" + PRESETS));
+    Path added = zip(dir.resolve("added.zip"), files);
     assertAll(
-        () -> assertTrue(plan.errors().stream().anyMatch(e -> e.contains("checksum"))),
-        () -> assertFalse(Files.exists(b.userDocs.resolve(PRESETS))));
+        () -> assertTrue(refused.getMessage().contains("checksum")),
+        () -> assertFalse(Files.exists(b.userDocs.resolve(PRESETS))),
+        // nothing else of the package was imported either
+        () -> assertNull(b.user.group("weasis-core").get("weasis.theme", null)),
+        () ->
+            assertThrows(
+                IOException.class,
+                () -> SettingsPackage.importPackage(added, Mode.MERGE, true, b.env(), b.root)));
   }
 
   @Test

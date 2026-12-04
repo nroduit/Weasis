@@ -136,6 +136,44 @@ class ObjectDescriptorTest {
   }
 
   @Test
+  void two_presentation_states_of_one_series_keep_their_own_references() throws URISyntaxException {
+    String prSeries = UIDUtils.createUID();
+    String firstImages = UIDUtils.createUID();
+    String secondImages = UIDUtils.createUID();
+    Attributes first = base("PR", UID.GrayscaleSoftcopyPresentationStateStorage);
+    first.setString(Tag.SeriesInstanceUID, VR.UI, prSeries);
+    item(first, Tag.ReferencedSeriesSequence).setString(Tag.SeriesInstanceUID, VR.UI, firstImages);
+    Attributes second = base("PR", UID.GrayscaleSoftcopyPresentationStateStorage);
+    second.setString(Tag.SeriesInstanceUID, VR.UI, prSeries);
+    item(second, Tag.ReferencedSeriesSequence)
+        .setString(Tag.SeriesInstanceUID, VR.UI, secondImages);
+    // what the index holds once both objects are loaded: each image series points at the PR series
+    HiddenSeriesManager index = HiddenSeriesManager.getInstance();
+    index.reference2Series.put(firstImages, new java.util.HashSet<>(Set.of(prSeries)));
+    index.reference2Series.put(secondImages, new java.util.HashSet<>(Set.of(prSeries)));
+    DicomSpecialElement one = element(first);
+    DicomSpecialElement two = element(second);
+    try {
+      // a state alone in its series: the index completes what the object names
+      index.series2Elements.put(prSeries, Set.of((HiddenSpecialElement) one));
+      assertEquals(
+          Set.of(firstImages, secondImages), ObjectDescriptor.describe(one).referencedSeriesUIDs());
+      // two states in the series: each keeps its own references
+      index.series2Elements.put(
+          prSeries, Set.of((HiddenSpecialElement) one, (HiddenSpecialElement) two));
+      ObjectDescriptor a = ObjectDescriptor.describe(one);
+      ObjectDescriptor b = ObjectDescriptor.describe(two);
+      assertAll(
+          () -> assertEquals(Set.of(firstImages), a.referencedSeriesUIDs()),
+          () -> assertEquals(Set.of(secondImages), b.referencedSeriesUIDs()));
+    } finally {
+      index.reference2Series.remove(firstImages);
+      index.reference2Series.remove(secondImages);
+      index.series2Elements.remove(prSeries);
+    }
+  }
+
+  @Test
   void segmentation_counts_its_segments_and_referenced_instances() throws URISyntaxException {
     String refSeries = UIDUtils.createUID();
     Attributes seg = base("SEG", UID.SegmentationStorage);

@@ -20,6 +20,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.mpr.MprView;
 import org.weasis.dicom.viewer2d.mpr.Volume;
 
@@ -60,15 +61,17 @@ public final class CrossSectionDialog {
                 "fillx, ins 8lp, wrap 2", // NON-NLS
                 "[align trailing][grow, fill, 80lp::]", // NON-NLS
                 "[]6lp[]6lp[]")); // NON-NLS
-    panel.add(new JLabel("Slab width (%s)".formatted(unitLabel) + StringUtil.COLON)); // NON-NLS
+    panel.add(
+        new JLabel(Messages.format("CrossSectionDialog.width", unitLabel) + StringUtil.COLON));
     panel.add(widthSpinner);
-    panel.add(new JLabel("Slab height (%s)".formatted(unitLabel) + StringUtil.COLON)); // NON-NLS
+    panel.add(
+        new JLabel(Messages.format("CrossSectionDialog.height", unitLabel) + StringUtil.COLON));
     panel.add(heightSpinner);
     panel.add(
-        new JLabel("Spacing between cuts (%s)".formatted(unitLabel) + StringUtil.COLON)); // NON-NLS
+        new JLabel(Messages.format("CrossSectionDialog.spacing", unitLabel) + StringUtil.COLON));
     panel.add(spacingSpinner);
 
-    JButton reset = new JButton("Reset to defaults"); // NON-NLS
+    JButton reset = new JButton(Messages.getString("CurvedMpr.reset"));
     reset.addActionListener(
         e -> {
           widthSpinner.setValue(defaults.widthMm());
@@ -81,7 +84,7 @@ public final class CrossSectionDialog {
         JOptionPane.showConfirmDialog(
             GuiUtils.getUICore().getApplicationWindow(),
             panel,
-            "Build Cross-Sectional Slices", // NON-NLS
+            Messages.getString("build.cross.sectional"),
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE);
     if (result != JOptionPane.OK_OPTION) {

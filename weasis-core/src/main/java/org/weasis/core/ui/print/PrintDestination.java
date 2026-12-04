@@ -59,6 +59,11 @@ public interface PrintDestination {
   /** The page the destination prints on this paper: its own printable area as margins. */
   PageSpec pageSpec(Paper paper, PageSpec.Orientation orientation, Color background, Color border);
 
+  /** The network host the pages are sent to, for a destination that is a node; empty otherwise. */
+  default Optional<String> host() {
+    return Optional.empty();
+  }
+
   /** The resolution the destination prints at, when it is known before the job starts. */
   OptionalInt resolutionDpi();
 

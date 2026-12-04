@@ -81,7 +81,6 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   private static final String P_LAST_FORMAT = "last.format"; // NON-NLS
   private static final String P_CABRERA = "cabrera"; // NON-NLS
   private static final String P_CALIBRATION = "calibration.pulse"; // NON-NLS
-  private static final String P_FILTER_BASELINE = "filter.baseline"; // NON-NLS
   private static final String P_FILTER_LOWPASS = "filter.lowpass"; // NON-NLS
   private static final String P_FILTER_NOTCH = "filter.notch"; // NON-NLS
   private static final String P_FILTER_HIGHPASS = "filter.highpass"; // NON-NLS
@@ -305,11 +304,6 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       formatName = p.get(P_LAST_FORMAT, null);
       this.cabrera = p.getBoolean(P_CABRERA, false);
       this.calibrationPulse = p.getBoolean(P_CALIBRATION, true);
-      this.filter =
-          new SignalFilter(
-              p.getBoolean(P_FILTER_BASELINE, false),
-              p.getDouble(P_FILTER_LOWPASS, 0),
-              p.getDouble(P_FILTER_NOTCH, 0));
     }
     this.qtcFormula = QtcFormula.of(Settings.get(WaveSettings.QTC_FORMULA));
     this.paperTone = WavePalette.Tone.of(Settings.get(WaveSettings.PAPER_TONE));
@@ -543,7 +537,6 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       p.putBoolean(P_CALIBRATION, calibrationPulse);
       if (waveLayoutManager != null) {
         storeScale(profile);
-        storeFilter(profile, filter);
         storeTypeFilters(profile);
         storePaging(profile);
       }
@@ -570,18 +563,6 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     String plugInId = GuiUtils.getUICore().getPluginManager().getPluginId(this.getClass());
     Preferences prefs = BundlePreferences.getDefaultPreferences(plugInId);
     return prefs == null ? null : prefs.node(PREFERENCE_NODE);
-  }
-
-  /** The filters last chosen for the cardiac profiles; the traces have theirs by channel type. */
-  private SignalFilter loadFilter(WaveProfile profile) {
-    Preferences p = preferences();
-    if (p == null || !profile.hasEcgTools()) {
-      return SignalFilter.NONE;
-    }
-    return new SignalFilter(
-        p.getBoolean(P_FILTER_BASELINE, false),
-        p.getDouble(P_FILTER_LOWPASS, 0),
-        p.getDouble(P_FILTER_NOTCH, 0));
   }
 
   /** The filters of each channel type for the profile: the last chosen, or the defaults. */
@@ -617,16 +598,6 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       p.putDouble(P_FILTER_HIGHPASS + suffix, entry.getValue().highPassHz());
       p.putDouble(P_FILTER_LOWPASS + suffix, entry.getValue().lowPassHz());
       p.putDouble(P_FILTER_NOTCH + suffix, entry.getValue().notchHz());
-    }
-  }
-
-  private void storeFilter(WaveProfile profile, SignalFilter filter) {
-    Preferences p = preferences();
-    if (p != null && profile.hasEcgTools()) {
-      String suffix = filterKeySuffix(profile);
-      p.putBoolean(P_FILTER_BASELINE + suffix, filter.baseline());
-      p.putDouble(P_FILTER_LOWPASS + suffix, filter.lowPassHz());
-      p.putDouble(P_FILTER_NOTCH + suffix, filter.notchHz());
     }
   }
 
@@ -673,6 +644,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
 
   private void displayECG(DicomSpecialElement media) throws Exception {
     removeAll();
+    DicomSpecialElement shown = this.currentElement;
     this.currentElement = media;
     if (media == null) {
       return;
@@ -748,6 +720,11 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
       scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
 
+      // An ECG is never shown filtered unless asked for this recording: the speed, the amplitude
+      // and the lead order stay, the filters do not (a group of the same recording keeps them)
+      if (media != shown) {
+        this.filter = SignalFilter.NONE;
+      }
       // The scales stay from one object to the next of the same kind
       boolean keep = previous == profile;
       double speed = keep ? waveLayoutManager.getSpeed() : WaveLayoutManager.AUTO_SPEED;
@@ -759,10 +736,8 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         this.traceSensitivity = AUTO_SENSITIVITY;
         // Each kind of recording has its filters: the last ones chosen for it, or its defaults
         if (previous != null) {
-          storeFilter(previous, filter);
           storeTypeFilters(previous);
         }
-        this.filter = loadFilter(profile);
         loadTypeFilters();
         if (previous != null) {
           storePaging(previous);

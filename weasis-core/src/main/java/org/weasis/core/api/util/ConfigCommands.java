@@ -25,7 +25,9 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.Capability;
 import org.weasis.core.api.command.CommandContext;
+import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandExtension;
+import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandManager;
 import org.weasis.core.api.command.InputPath;
 import org.weasis.core.api.command.Needs;
@@ -65,6 +67,7 @@ import picocli.CommandLine.Parameters;
       ConfigCommands.Export.class,
       ConfigCommands.Catalog.class,
       ConfigCommands.Setting.class,
+      ConfigCommands.SetValue.class,
       ConfigCommands.Pack.class,
       ConfigCommands.Unpack.class,
       ConfigCommands.Sync.class,
@@ -239,6 +242,97 @@ public class ConfigCommands implements CommandExtension {
               .orElseThrow(() -> invalid("No declared setting " + key + ", see config:catalog"));
       print(describe(setting).toString());
     }
+  }
+
+  /** Keys a remote caller never sets: they decide what a remote caller may do. */
+  static final String COMMANDS_PREFIX = "weasis.commands."; // NON-NLS
+
+  /**
+   * Stores or removes the value of one declared setting for the user or the workstation, by the
+   * scope of the setting.
+   */
+  @Command(
+      name = "set",
+      description =
+          "Sets a declared setting for the user (or the workstation, by its scope) and returns it"
+              + " as config:setting does; --reset removes the stored value, so that the site value"
+              + " or the default applies again. Refused for a site setting, for a key the site"
+              + " locks, and, for a remote caller, for a secret and for the settings that govern"
+              + " the commands.")
+  @Since("5.0")
+  static class SetValue extends AbstractVerb {
+    @Parameters(
+        index = "0",
+        paramLabel = "<key>",
+        description = "Key of the setting, as listed by config:catalog.")
+    String key;
+
+    @Parameters(
+        index = "1",
+        arity = "0..1",
+        paramLabel = "<value>",
+        description = "The value, written as config:setting prints it.")
+    String value;
+
+    @Option(names = "--reset", description = "Remove the stored value.")
+    boolean reset;
+
+    @Override
+    protected void run() {
+      var setting =
+          SettingCatalog.find(key)
+              .orElseThrow(() -> invalid("No declared setting " + key + ", see config:catalog"));
+      if (reset == (value != null)) {
+        throw invalid("Give a value or --reset, one of them");
+      }
+      store(setting, value, CommandContext.current().isRemote());
+      print(describe(setting).toString());
+    }
+  }
+
+  /**
+   * Stores the text as the value of the setting, or removes the stored value when the text is null.
+   *
+   * @throws CommandFailure when the value is not of the type of the setting, or the change is
+   *     refused
+   */
+  static <T> void store(
+      org.weasis.core.api.setting.Setting<T> setting, String text, boolean remote) {
+    if (remote && (setting.secret() || setting.key().startsWith(COMMANDS_PREFIX))) {
+      throw refused(setting.key() + " is not set by a remote caller");
+    }
+    if (setting.scope() == org.weasis.core.api.setting.Scope.SITE) {
+      throw refused(setting.key() + " is a site setting: the site configuration sets it");
+    }
+    if (Settings.isLocked(setting)) {
+      throw refused(setting.key() + " is locked by the site");
+    }
+    if (text == null) {
+      Settings.reset(setting);
+      return;
+    }
+    T parsed =
+        setting
+            .type()
+            .parse(text)
+            .orElseThrow(
+                () ->
+                    new CommandFailure(
+                        CommandError.of(
+                            CommandError.INVALID_VALUE,
+                            setting.key()
+                                + " is a "
+                                + setting.type().name()
+                                + (setting.type().values().isEmpty()
+                                    ? ""
+                                    : " among " + setting.type().values())
+                                + ", not "
+                                + text)));
+    Settings.set(setting, parsed);
+  }
+
+  private static CommandFailure refused(String message) {
+    return new CommandFailure(CommandError.of(CommandError.REFUSED_BY_POLICY, message));
   }
 
   /**

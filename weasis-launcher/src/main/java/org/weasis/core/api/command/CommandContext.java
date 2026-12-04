@@ -36,6 +36,7 @@ public final class CommandContext {
   private final CommandOrigin origin;
   private final boolean assumeYes;
   private final CommandPolicy policy;
+  private final CommandOrigin onBehalfOf;
   private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
   private volatile CommandError error;
   private final List<String> notices = Collections.synchronizedList(new ArrayList<>());
@@ -49,9 +50,24 @@ public final class CommandContext {
   }
 
   public CommandContext(CommandOrigin origin, boolean assumeYes, CommandPolicy policy) {
+    this(origin, assumeYes, policy, null);
+  }
+
+  /**
+   * @param onBehalfOf the origin of the caller that asked to run the command under this origin (a
+   *     link command tried from a script), or null: its rules apply as well
+   */
+  public CommandContext(
+      CommandOrigin origin, boolean assumeYes, CommandPolicy policy, CommandOrigin onBehalfOf) {
     this.origin = Objects.requireNonNull(origin);
     this.assumeYes = assumeYes;
     this.policy = Objects.requireNonNull(policy);
+    this.onBehalfOf = onBehalfOf;
+  }
+
+  /** The origin of the caller that asked to run the command under {@link #origin()}, or null. */
+  public CommandOrigin onBehalfOf() {
+    return onBehalfOf;
   }
 
   /** Whether a command is running on this thread. */

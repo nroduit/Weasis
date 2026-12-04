@@ -149,7 +149,10 @@ public class PluginCommands implements CommandExtension {
         .field("version", String.class, "plugin version") // NON-NLS
         .field("source", String.class, "package, site or user") // NON-NLS
         .field("tier", String.class, "core, verified, site or unverified") // NON-NLS
-        .field("state", String.class, "started, disabled, refused, candidate or failed") // NON-NLS
+        .field(
+            "state",
+            String.class,
+            "started, disabled, refused, candidate, failed, or imported (since this start)") // NON-NLS
         .field("file", String.class, "the jar") // NON-NLS
         .field("sha256", String.class, "the digest of the jar, when computed") // NON-NLS
         .field("publisherKeyId", String.class, "the key that signed it") // NON-NLS
@@ -215,7 +218,11 @@ public class PluginCommands implements CommandExtension {
     }
   }
 
-  @Command(name = "info", description = "One plugin of the manifest, by id.")
+  @Command(
+      name = "info",
+      description =
+          "One plugin by id: from the manifest of this start, or, for a user plugin imported since,"
+              + " from the registry with the state 'imported'.")
   @Since("5.0")
   static class Info extends Verb {
     @Parameters(paramLabel = "<plugin-id>", description = "The plugin id, from 'list'.")
@@ -223,14 +230,45 @@ public class PluginCommands implements CommandExtension {
 
     @Override
     protected void run() {
-      LoadedPlugin plugin =
-          LoadedPlugins.current()
-              .byId(id)
+      Optional<LoadedPlugin> plugin = LoadedPlugins.current().byId(id);
+      if (plugin.isPresent()) {
+        print(json(plugin.get()).build().toString());
+        return;
+      }
+      // imported since this start: known to the registry, not yet to the manifest
+      UserPluginRegistry.Entry entry =
+          imported(id)
               .orElseThrow(
                   () ->
                       new CommandFailure(
                           CommandError.of(CommandError.UNKNOWN_HANDLE, "Unknown plugin: " + id)));
-      print(json(plugin).build().toString());
+      JsonObjectBuilder json = Json.createObjectBuilder().add("id", entry.id()); // NON-NLS
+      if (entry.version() != null) {
+        json.add("version", entry.version()); // NON-NLS
+      }
+      json.add("source", "user") // NON-NLS
+          .add("tier", entry.tier() == null ? "" : entry.tier()) // NON-NLS
+          .add("state", entry.enabled() ? "imported" : "disabled") // NON-NLS
+          .add("file", entry.file()); // NON-NLS
+      if (entry.sha256() != null) {
+        json.add("sha256", entry.sha256()); // NON-NLS
+      }
+      if (entry.publisherKeyId() != null && !entry.publisherKeyId().isBlank()) {
+        json.add("publisherKeyId", entry.publisherKeyId()); // NON-NLS
+      }
+      print(
+          json.add("capabilities", Json.createArrayBuilder()) // NON-NLS
+              .add("reason", "imported since this start: loaded at the next one") // NON-NLS
+              .build()
+              .toString());
+    }
+
+    private static Optional<UserPluginRegistry.Entry> imported(String id) {
+      try {
+        return registry().byId(id);
+      } catch (CommandFailure e) {
+        return Optional.empty();
+      }
     }
 
     @Override

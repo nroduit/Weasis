@@ -11,7 +11,9 @@ package org.weasis.dicom.explorer;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +23,7 @@ import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.Test;
 import org.weasis.dicom.ref.AnatomicRegion;
+import org.weasis.dicom.ref.AnatomyJson;
 import org.weasis.dicom.ref.BodyPart;
 import org.weasis.dicom.ref.RegionGroup;
 
@@ -40,6 +43,22 @@ class SeriesAnatomyTest {
             assertNull(
                 DicomModelCommands.normalized(null, "NOT-A-PART"),
                 "an unknown term stays unknown")); // NON-NLS
+  }
+
+  @Test
+  void aLocalBodyPartTermIsKeptAsReadAndFailsNothing() {
+    Attributes dcm = new Attributes();
+    dcm.setString(Tag.BodyPartExamined, VR.CS, "GENOU_D"); // NON-NLS
+    AnatomicRegion read = AnatomicRegion.read(dcm);
+    AnatomicRegion region = DicomModelCommands.normalized(read, "GENOU_D"); // NON-NLS
+    assertAll(
+        () -> assertSame(read, region, "a term the tables do not know stays as read"),
+        () -> assertEquals("GENOU_D", region.getRegion().getLegacyCode()), // NON-NLS
+        () -> assertTrue(AnatomyJson.toJson(region, null).containsKey("groups")), // NON-NLS
+        () ->
+            assertFalse(
+                DicomModelCommands.anatomySelector("CHEST").matches(region), // NON-NLS
+                "no group filter keeps it"));
   }
 
   @Test

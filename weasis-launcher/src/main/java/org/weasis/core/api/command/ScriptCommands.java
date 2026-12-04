@@ -33,6 +33,7 @@ import picocli.CommandLine.Option;
       ScriptCommands.Run.class,
       ScriptCommands.Check.class,
       ScriptCommands.Pause.class,
+      ScriptCommands.Link.class,
       ScriptCommands.FileInfo.class
     })
 public class ScriptCommands implements CommandExtension {
@@ -444,6 +445,67 @@ public class ScriptCommands implements CommandExtension {
         Thread.currentThread().interrupt();
       }
       print(new JsonWriter().beginObject().name("waited").value(seconds).endObject().toString());
+    }
+  }
+
+  @Command(
+      name = "link",
+      description =
+          "Runs one command as a weasis:// link would run it, and answers what it got: whether it"
+              + " ran, its status, and the code and the policy key of a refusal. The command leaves"
+              + " its line in the audit file as a real link does. A refusal is an answer, not a"
+              + " failure, so a script asserts on it. The rules of the caller hold as well.")
+  @Since("5.0")
+  static class Link extends AbstractVerb implements Returns {
+
+    @Option(
+        names = "--command",
+        required = true,
+        paramLabel = "<text>",
+        description = "The command, written as after the $ of a link: 'dicom:unload --all'.")
+    @Since("5.0")
+    String command;
+
+    @Override
+    protected void run() {
+      CommandOrigin caller = CommandContext.current().origin();
+      if (caller == CommandOrigin.URI) {
+        throw new IllegalStateException("A weasis:// link does not try a link");
+      }
+      CommandManager manager = ((ScriptCommands) spec.parent().userObject()).manager;
+      CommandManager.LinkOutcome outcome = manager.runAsLink(command, caller);
+      JsonWriter out =
+          new JsonWriter()
+              .beginObject()
+              .name("command") // NON-NLS
+              .value(command)
+              .name("ran") // NON-NLS
+              .value(outcome.result().isOk())
+              .name("status") // NON-NLS
+              .value(outcome.result().status());
+      CommandError error = outcome.error();
+      if (error != null) {
+        out.name("code").value(error.code()).name("message").value(error.message()); // NON-NLS
+        out.optional("policy", error.policy()); // NON-NLS
+      }
+      String body = outcome.result().body().strip();
+      if (!body.isEmpty()) {
+        out.name("output").value(body); // NON-NLS
+      }
+      print(out.endObject().toString());
+    }
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("command", String.class, "The command tried.") // NON-NLS
+          .field("ran", boolean.class, "Whether a link may run it and it succeeded.") // NON-NLS
+          .field("status", int.class, "Its status: 0, or 6 for a refusal.") // NON-NLS
+          .field("code", String.class, "The error code, such as refused-by-policy.") // NON-NLS
+          .field("message", String.class, "The message of the refusal or the failure.") // NON-NLS
+          .field("policy", String.class, "The policy key that refused, when one did.") // NON-NLS
+          .field("output", String.class, "What the command printed.") // NON-NLS
+          .build();
     }
   }
 

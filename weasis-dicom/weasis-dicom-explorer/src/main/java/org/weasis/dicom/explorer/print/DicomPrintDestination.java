@@ -79,6 +79,11 @@ public final class DicomPrintDestination implements PrintDestination {
   }
 
   @Override
+  public Optional<String> host() {
+    return Optional.ofNullable(node.getHostname());
+  }
+
+  @Override
   public String id() {
     return ID_PREFIX + node.getAeTitle() + "@" + node.getHostname() + ":" + node.getPort();
   }

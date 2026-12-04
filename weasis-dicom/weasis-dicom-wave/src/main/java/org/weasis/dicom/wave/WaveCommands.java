@@ -52,6 +52,8 @@ import picocli.CommandLine.Option;
       WaveCommands.Scale.class,
       WaveCommands.Filter.class,
       WaveCommands.GoTo.class,
+      WaveCommands.MontageVerb.class,
+      WaveCommands.Events.class,
       WaveCommands.CaliperVerb.class,
       WaveCommands.Summary.class,
       WaveCommands.Compare.class,
@@ -74,6 +76,7 @@ public class WaveCommands implements CommandExtension {
         Term.of(
             "sensitivity", "the voltage scale of traces, in microvolts per millimeter"), // NON-NLS
         Term.of("baseline", "the slow wander of an ECG a display filter removes"), // NON-NLS
+        Term.of("highpass", "a display filter that removes the frequencies below its cut-off"),
         Term.of("lowpass", "a display filter that removes the frequencies above its cut-off"),
         Term.of("notch", "a display filter that removes the mains frequency"), // NON-NLS
         Term.of("qtc", "the QT interval corrected for the heart rate by a named formula"),
@@ -195,9 +198,19 @@ public class WaveCommands implements CommandExtension {
           .add("pageSeconds", round(view.getPageSeconds())) // NON-NLS
           .add("sensitivity", round(view.getTraceSensitivity())) // NON-NLS
           .add("rows", view.getVisibleRows()); // NON-NLS
-      if (view.getMontage() != null) {
-        display.add("montage", view.getMontage().name()); // NON-NLS
+      display.add(
+          "montage", view.getMontage() == null ? "none" : montageId(view.getMontage())); // NON-NLS
+      if (view.isMontageApplicable()) {
+        JsonArrayBuilder montages = Json.createArrayBuilder().add("none"); // NON-NLS
+        view.getMontages().forEach(m -> montages.add(montageId(m)));
+        display.add("montages", montages); // NON-NLS
       }
+      JsonObjectBuilder filters = Json.createObjectBuilder();
+      for (ChannelType type : view.getChannelTypes()) {
+        filters.add(typeId(type), filter(view.getFilter(type)));
+      }
+      display.add("filters", filters); // NON-NLS
+      display.add("events", view.getEvents().size()); // NON-NLS
     } else {
       double pxPerMm = view.getPixelPerMm();
       display
@@ -234,6 +247,41 @@ public class WaveCommands implements CommandExtension {
       array.add(lead.getDisplayTitle());
     }
     return array;
+  }
+
+  /** The name a command gives a channel type: eeg, seeg, eog, emg, ecg, other. */
+  static String typeId(ChannelType type) {
+    return type.name().toLowerCase(Locale.ROOT);
+  }
+
+  static ChannelType typeOf(String id) {
+    for (ChannelType type : ChannelType.values()) {
+      if (typeId(type).equalsIgnoreCase(id.trim())) {
+        return type;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The name a command gives a montage: a fixed one for the montages Weasis builds, whatever the
+   * language of the interface, and its own name for a montage of the user.
+   */
+  static String montageId(Montage montage) {
+    String name = montage.name();
+    if (name.equals(Messages.getString("Montage.average"))) {
+      return "average"; // NON-NLS
+    }
+    if (name.equals(Messages.getString("Montage.double_banana"))) {
+      return "double-banana"; // NON-NLS
+    }
+    if (name.equals(Messages.getString("Montage.transverse"))) {
+      return "transverse"; // NON-NLS
+    }
+    if (name.equals(Messages.getString("Montage.seeg_bipolar"))) {
+      return "seeg-bipolar"; // NON-NLS
+    }
+    return name;
   }
 
   private static JsonObjectBuilder filter(SignalFilter f) {
@@ -422,6 +470,10 @@ public class WaveCommands implements CommandExtension {
         throw invalid("Give --on or --off, not both");
       }
       if (on || off) {
+        if (view.isTraceLayout()) {
+          throw new IllegalStateException(
+              "The recording is displayed as traces: it has no limb lead sequence");
+        }
         view.setCabrera(on);
       }
     }
@@ -494,9 +546,12 @@ public class WaveCommands implements CommandExtension {
   @Command(
       name = "filter",
       description =
-          "Sets the display filters of an ECG: the baseline wander removal, a low-pass and a mains"
-              + " notch, in Hz (0 removes one). The stored samples are never changed; the calipers"
-              + " are measured again. With no argument the display comes back unchanged.")
+          "Sets the display filters. Of an ECG: the baseline wander removal, a low-pass and a"
+              + " mains notch, in Hz (0 removes one); they hold for the recording shown, the next"
+              + " one opens unfiltered. Of traces (EEG, EMG...): a high-pass, a low-pass and a"
+              + " notch for the channels of --type, or of every type displayed. The stored"
+              + " samples are never changed; the calipers are measured again. With no argument"
+              + " the display comes back unchanged.")
   @Since("5.0")
   static class Filter extends DisplayVerb {
     @Option(names = "--baseline", description = "Remove the baseline wander.")
@@ -517,20 +572,43 @@ public class WaveCommands implements CommandExtension {
         description = "Mains frequency removed, 50 or 60 Hz, 0 for none.")
     Double notch;
 
+    @Option(
+        names = "--highpass",
+        paramLabel = "<number>",
+        description = "High-pass cut-off of traces in Hz, 0 for none.")
+    Double highPass;
+
+    @Option(
+        names = "--type",
+        paramLabel = "<channel-type>",
+        description =
+            "For traces, the channels the filters apply to: eeg, seeg, eog, emg, ecg or other"
+                + " (default: every type displayed).")
+    String type;
+
     @Override
     void apply(WaveView view) {
       if (baseline && noBaseline) {
         throw invalid("Give --baseline or --no-baseline, not both");
       }
-      if (!baseline && !noBaseline && lowPass == null && notch == null) {
+      if (!baseline && !noBaseline && lowPass == null && notch == null && highPass == null) {
+        if (type != null) {
+          throw invalid("--type names the channels a filter applies to: give a filter");
+        }
         return;
       }
-      if (view.isTraceLayout()) {
-        throw new IllegalStateException(
-            "The filters of traces are set by channel type in the viewer");
-      }
-      if ((lowPass != null && lowPass < 0) || (notch != null && notch < 0)) {
+      if ((lowPass != null && lowPass < 0)
+          || (notch != null && notch < 0)
+          || (highPass != null && highPass < 0)) {
         throw invalid("A frequency is 0 or positive");
+      }
+      if (view.isTraceLayout()) {
+        applyToTraces(view);
+        return;
+      }
+      if (highPass != null || type != null) {
+        throw new IllegalStateException(
+            "--highpass and --type apply to traces; an ECG has --baseline");
       }
       SignalFilter f = view.getFilter();
       if (baseline || noBaseline) {
@@ -544,28 +622,164 @@ public class WaveCommands implements CommandExtension {
       }
       view.setFilter(f);
     }
+
+    private void applyToTraces(WaveView view) {
+      if (baseline || noBaseline) {
+        throw new IllegalStateException("Traces have a --highpass, not a baseline removal");
+      }
+      List<ChannelType> types = view.getChannelTypes();
+      if (type != null) {
+        ChannelType one = typeOf(type);
+        if (one == null) {
+          throw invalid("--type is eeg, seeg, eog, emg, ecg or other, not " + type);
+        }
+        if (!types.contains(one)) {
+          throw new IllegalStateException(
+              "No channel of the type "
+                  + typeId(one)
+                  + " is displayed (displayed: "
+                  + types.stream().map(WaveCommands::typeId).toList()
+                  + ")");
+        }
+        types = List.of(one);
+      }
+      for (ChannelType t : types) {
+        SignalFilter f = view.getFilter(t);
+        if (highPass != null) {
+          f = f.withHighPass(highPass);
+        }
+        if (lowPass != null) {
+          f = f.withLowPass(lowPass);
+        }
+        if (notch != null) {
+          f = f.withNotch(notch);
+        }
+        view.setFilter(t, f);
+      }
+    }
   }
 
   @Command(
       name = "goto",
       description =
           "Shows a time of the recording: the view scrolls so that it starts at --time, or shows"
-              + " the page of 10 s holding it in a paper format in columns.")
+              + " the page of 10 s holding it in a paper format in columns; --event shows an"
+              + " event of 'wave:events', a tenth of the view before its start.")
   @Since("5.0")
   static class GoTo extends DisplayVerb {
     @Option(
         names = "--time",
-        required = true,
         paramLabel = "<number>",
         description = "Seconds from the start of the recording.")
-    double time;
+    Double time;
+
+    @Option(
+        names = "--event",
+        paramLabel = "<n>",
+        description = "Index of an event from 'wave:events', counting from 1.")
+    Integer event;
 
     @Override
     void apply(WaveView view) {
+      if ((time == null) == (event == null)) {
+        throw invalid("Give --time or --event, one of them");
+      }
+      if (event != null) {
+        if (event < 1 || event > view.getEvents().size()) {
+          throw invalid(
+              "--event is between 1 and " + view.getEvents().size() + ", see wave:events");
+        }
+        view.goToEvent(event - 1);
+        return;
+      }
       if (time < 0 || time > view.getSeconds()) {
         throw invalid("--time is between 0 and the length of the recording");
       }
       view.scrollToSeconds(time);
+    }
+  }
+
+  @Command(
+      name = "montage",
+      description =
+          "Displays a referential EEG through a montage: 'none' for the channels as recorded,"
+              + " 'average', 'double-banana', 'transverse', 'seeg-bipolar', or a montage of the"
+              + " user by its name; the state lists those that apply (display.montages). With no"
+              + " argument the display comes back unchanged.")
+  @Since("5.0")
+  static class MontageVerb extends DisplayVerb {
+    @Option(
+        names = "--set",
+        paramLabel = "<name>",
+        description = "The montage to display, or none.")
+    String set;
+
+    @Override
+    void apply(WaveView view) {
+      if (set == null) {
+        return;
+      }
+      if (!view.isMontageApplicable()) {
+        throw new IllegalStateException(
+            "A montage applies to a referential EEG displayed as traces");
+      }
+      if ("none".equalsIgnoreCase(set.trim())) { // NON-NLS
+        view.setMontage(null);
+        return;
+      }
+      List<Montage> montages = view.getMontages();
+      Montage chosen =
+          montages.stream()
+              .filter(m -> montageId(m).equalsIgnoreCase(set.trim()))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      invalid(
+                          "No montage "
+                              + set
+                              + " for this recording (none, "
+                              + String.join(
+                                  ", ", montages.stream().map(WaveCommands::montageId).toList())
+                              + ")"));
+      view.setMontage(chosen);
+    }
+  }
+
+  @Command(
+      name = "events",
+      description =
+          "Lists the events of the displayed recording in time order: the annotations of the"
+              + " waveform and those of a structured report that refers to it, each with its"
+              + " index for 'wave:goto --event', its start and end in seconds and its label.")
+  @Since("5.0")
+  static class Events extends AbstractVerb {
+    @Mixin ViewerOptions target;
+
+    @Override
+    protected void run() {
+      print(
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                WaveView view = target.resolve().getWaveView();
+                JsonArrayBuilder events = Json.createArrayBuilder();
+                int index = 1;
+                for (WaveEvent e : view.getEvents()) {
+                  JsonObjectBuilder json =
+                      Json.createObjectBuilder()
+                          .add("index", index++) // NON-NLS
+                          .add("start", round(e.start())) // NON-NLS
+                          .add("end", round(e.end())); // NON-NLS
+                  if (e.label() != null) {
+                    json.add("label", e.label()); // NON-NLS
+                  }
+                  events.add(json.add("external", e.external())); // NON-NLS
+                }
+                return Json.createObjectBuilder()
+                    .add("count", view.getEvents().size()) // NON-NLS
+                    .add("events", events) // NON-NLS
+                    .build()
+                    .toString();
+              }));
     }
   }
 

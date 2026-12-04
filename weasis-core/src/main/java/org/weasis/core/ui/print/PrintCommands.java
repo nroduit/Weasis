@@ -793,6 +793,13 @@ public class PrintCommands implements CommandExtension {
                 refusal -> {
                   throw new CommandFailure(CommandError.refused(refusal));
                 });
+        destination
+            .host()
+            .flatMap(host -> context.policy().checkNode(context.origin(), host, true))
+            .ifPresent(
+                refusal -> {
+                  throw new CommandFailure(CommandError.refused(refusal));
+                });
       }
       JsonObjectBuilder json = describe(job, destination);
       pdf(destination).ifPresent(f -> json.add("file", f.toString())); // NON-NLS

@@ -51,6 +51,7 @@ import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.util.MathUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.geometry.GeometryOfSlice;
+import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.opencv.data.ImageCV;
 import org.weasis.opencv.data.PlanarImage;
 
@@ -535,7 +536,7 @@ public abstract sealed class Volume<T extends Number, A>
         GuiExecutor.execute(
             () -> {
               pb.setMaximum(newMax);
-              pb.setString("Normalizing volume…"); // NON-NLS
+              pb.setString(Messages.getString("Volume.normalizing"));
             });
       } else {
         baseValue = 0;

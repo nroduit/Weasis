@@ -1244,10 +1244,10 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
       if (graphic instanceof PolylineGraphic polyline && graphic.isGraphicComplete()) {
         LOGGER.info("Adding Curved MPR menu item in buildGraphicContextMenu");
         popupMenu.addSeparator();
-        JMenuItem curvedMprItem = new JMenuItem("Build Panoramic View"); // NON-NLS
+        JMenuItem curvedMprItem = new JMenuItem(Messages.getString("build.panoramic.view"));
         curvedMprItem.addActionListener(e -> openCurvedMprFromPolyline(polyline));
         popupMenu.add(curvedMprItem);
-        JMenuItem crossSectionsItem = new JMenuItem("Build Cross-Sectional Slices"); // NON-NLS
+        JMenuItem crossSectionsItem = new JMenuItem(Messages.getString("build.cross.sectional"));
         crossSectionsItem.addActionListener(e -> openCrossSectionsFromPolyline(polyline));
         popupMenu.add(crossSectionsItem);
       }

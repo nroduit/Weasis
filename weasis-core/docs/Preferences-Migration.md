@@ -158,7 +158,8 @@ reference resolved when the package was written:
 `config:pack` returns the missing ones. An import warns about each reference found neither in the
 package nor on the target machine, without blocking the import.
 
-An import checks the manifest and the checksums, plans every file (entries or values added,
+An import checks the manifest and the checksums, and refuses the whole package when a file was
+altered, is missing or is not listed. It then plans every file (entries or values added,
 replaced, unchanged, or skipped because the site locks them) and, unless it is a dry run, saves a
 backup package of the current settings in `<prefDir>/backups/` before applying: documents merged
 by entry id or replaced whole, settings groups merged by key or replaced whole, launch values

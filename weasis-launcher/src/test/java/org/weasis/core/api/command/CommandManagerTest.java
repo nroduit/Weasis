@@ -12,6 +12,7 @@ package org.weasis.core.api.command;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -470,6 +471,52 @@ class CommandManagerTest {
         () -> assertEquals(CommandAudit.Mode.FULL, CommandAudit.Mode.of(" full ")),
         () -> assertEquals(64, CommandAudit.sessionLabel("x".repeat(200)).length()),
         () -> assertEquals("", CommandAudit.sessionLabel(null)));
+  }
+
+  /** A script tries a command as a link would run it, and reads the refusal as an answer. */
+  @Test
+  void aCommandTriedAsALinkGetsTheLinkRulesAndTheRulesOfItsCaller(@TempDir Path dir)
+      throws Exception {
+    CommandAudit audit = new CommandAudit(dir, true);
+    CommandManager open = manager(RemotePolicy.allowAll(), audit, new MathExtension());
+    CommandManager.LinkOutcome closedToLinks =
+        open.runAsLink("math:add --a 1", CommandOrigin.LAUNCH_ARGS);
+    System.setProperty(org.weasis.pref.LinkCommands.P_SCOPES, "math,local");
+    CommandManager.LinkOutcome ran;
+    CommandManager.LinkOutcome closedToTheCaller;
+    CommandManager.LinkOutcome openToTheConsole;
+    try {
+      ran = open.runAsLink("math:add --a 1 --b 2", CommandOrigin.REMOTE);
+      CommandManager both =
+          manager(
+              RemotePolicy.allowAll(),
+              CommandAudit.disabled(),
+              new MathExtension(),
+              new LocalOnlyExtension());
+      closedToTheCaller = both.runAsLink("local:x", CommandOrigin.REMOTE);
+      openToTheConsole = both.runAsLink("local:x", CommandOrigin.LAUNCH_ARGS);
+    } finally {
+      System.clearProperty(org.weasis.pref.LinkCommands.P_SCOPES);
+    }
+    List<String> lines;
+    try (var files = Files.list(dir)) {
+      lines = Files.readAllLines(files.toList().getFirst());
+    }
+    CommandManager.LinkOutcome ranOutcome = ran;
+    CommandManager.LinkOutcome callerOutcome = closedToTheCaller;
+    CommandManager.LinkOutcome consoleOutcome = openToTheConsole;
+    assertAll(
+        () -> assertEquals(CommandResult.FORBIDDEN, closedToLinks.result().status()),
+        () -> assertEquals(CommandError.REFUSED_BY_POLICY, closedToLinks.error().code()),
+        () -> assertEquals(org.weasis.pref.LinkCommands.P_SCOPES, closedToLinks.error().policy()),
+        () -> assertTrue(ranOutcome.result().isOk()),
+        () -> assertNull(ranOutcome.error()),
+        // a remote caller gets nothing through a link that it would not get itself
+        () -> assertEquals(CommandResult.FORBIDDEN, callerOutcome.result().status()),
+        () -> assertEquals("remote.namespaces", callerOutcome.error().policy()),
+        () -> assertTrue(consoleOutcome.result().isOk()),
+        () -> assertEquals(2, lines.size(), "the refused try and the one that ran"),
+        () -> assertTrue(lines.get(0).contains("\"origin\":\"URI\""), lines.get(0)));
   }
 
   /** What a link ran and what it was refused both leave a line: its author is not at the desk. */

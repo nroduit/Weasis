@@ -649,7 +649,8 @@ public final class SettingsPackage {
    * Plans the import of a package and, unless {@code dryRun}, applies it after writing a backup
    * package of the layers it touches into {@code backupFolder}.
    *
-   * @throws IOException when the package cannot be read or is not a Weasis settings package
+   * @throws IOException when the package cannot be read, is not a Weasis settings package, or does
+   *     not match its manifest (a file altered, missing or added)
    */
   public static Plan importPackage(
       Path zip, Mode mode, boolean dryRun, Environment env, Path backupFolder) throws IOException {
@@ -664,19 +665,26 @@ public final class SettingsPackage {
           "A site package is not imported: its config folder goes into the resources package");
     }
 
-    List<String> errors = new ArrayList<>();
+    // a package that is not what its manifest says is refused whole: nothing of it is imported
+    List<String> altered = new ArrayList<>();
     Map<String, byte[]> verified = new LinkedHashMap<>();
     for (Entry entry : manifest.entries()) {
       byte[] bytes = files.remove(entry.path());
       if (bytes == null) {
-        errors.add(entry.path() + ": listed in the manifest, missing from the package");
+        altered.add(entry.path() + ": listed in the manifest, missing from the package");
       } else if (!sha256(bytes).equals(entry.sha256())) {
-        errors.add(entry.path() + ": checksum does not match, file skipped");
+        altered.add(entry.path() + ": checksum does not match");
       } else {
         verified.put(entry.path(), bytes);
       }
     }
-    files.keySet().forEach(p -> errors.add(p + ": not listed in the manifest, file skipped"));
+    files.keySet().forEach(p -> altered.add(p + ": not listed in the manifest"));
+    if (!altered.isEmpty()) {
+      throw new IOException(
+          "The package was altered since it was written, nothing is imported: "
+              + String.join("; ", altered));
+    }
+    List<String> errors = new ArrayList<>();
 
     Path backup = null;
     boolean touchesMachine =

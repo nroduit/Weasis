@@ -196,8 +196,13 @@ public record ObjectDescriptor(
         parts = sequenceSize(dicom, Tag.StructureSetROISequence);
       }
     }
-    // What the index learnt from the object, for plugins that register references themselves
-    referenced.addAll(HiddenSeriesManager.getReferencedSeries(seriesUID));
+    // What the index learnt from the object: a plugin registers references itself, and an object
+    // may name its images in another way than the sequences read above. The index knows the series
+    // of the object, not the object: when that series holds several objects (a presentation state
+    // per image), it would give each of them the references of all the others
+    if (referenced.isEmpty() || !sharesItsSeries(seriesUID)) {
+      referenced.addAll(HiddenSeriesManager.getReferencedSeries(seriesUID));
+    }
 
     return new ObjectDescriptor(
         kind,
@@ -326,6 +331,16 @@ public record ObjectDescriptor(
       return ObjectKind.PRESENTATION_STATE;
     }
     return ObjectKind.fromModality(modality);
+  }
+
+  /** True when the series of the object holds other objects too. */
+  private static boolean sharesItsSeries(String seriesUID) {
+    if (seriesUID == null) {
+      return false;
+    }
+    Set<HiddenSpecialElement> objects =
+        HiddenSeriesManager.getInstance().series2Elements.get(seriesUID);
+    return objects != null && objects.size() > 1;
   }
 
   /**

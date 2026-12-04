@@ -225,8 +225,12 @@ public final class CommandModel {
    */
   private static int runWithinPolicy(CommandLine.ParseResult parseResult) {
     CommandContext context = CommandContext.current();
-    Optional<CommandPolicy.Refusal> refusal =
-        context.policy().check(context.origin(), request(parseResult));
+    CommandPolicy.Request request = request(parseResult);
+    Optional<CommandPolicy.Refusal> refusal = context.policy().check(context.origin(), request);
+    if (refusal.isEmpty() && context.onBehalfOf() != null) {
+      // tried under another origin for a caller: the rules of the caller hold as well
+      refusal = context.policy().check(context.onBehalfOf(), request);
+    }
     if (refusal.isPresent()) {
       context.setError(CommandError.refused(refusal.get()));
       parseResult.commandSpec().commandLine().getErr().println(refusal.get().message());

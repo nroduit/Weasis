@@ -77,7 +77,7 @@ public class CommandManager {
    * additive changes (a verb, an option, a JSON key), the major with breaking ones. A verb or an
    * option is never removed within a major; a renamed one keeps its old name as a deprecated alias.
    */
-  public static final String API_VERSION = "2.44"; // NON-NLS
+  public static final String API_VERSION = "2.47"; // NON-NLS
 
   /** Namespace of the event verbs and of the audit lines of the event stream. */
   public static final String EVENTS = "events"; // NON-NLS
@@ -403,6 +403,44 @@ public class CommandManager {
 
   /** Runs {@code argv}; {@code assumeYes} answers yes to the confirmations the verb would ask. */
   public CommandResult run(List<String> argv, CommandOrigin origin, boolean assumeYes) {
+    return run(argv, origin, assumeYes, null, null);
+  }
+
+  /** What a command got when it ran as a {@code weasis://} link would run it. */
+  public record LinkOutcome(CommandResult result, CommandError error) {}
+
+  /**
+   * Runs one command as a {@code weasis://} link would: under the link rules, with its line in the
+   * audit file, so that a script can check what a link may do without a browser. The rules of the
+   * caller hold as well: a remote caller gets nothing through this that it would not get itself.
+   *
+   * @param caller the origin of whoever asks
+   * @return the result of the command and, when it did not run, the error with its code and policy
+   */
+  public LinkOutcome runAsLink(String commandString, CommandOrigin caller) {
+    java.util.concurrent.atomic.AtomicReference<CommandError> error =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    if (commandString == null || commandString.isBlank()) {
+      return new LinkOutcome(
+          CommandResult.usage("Empty command"),
+          CommandError.of(CommandError.USAGE, "Empty command"));
+    }
+    CommandResult result =
+        run(
+            Arrays.asList(parseCommandString(commandString)),
+            CommandOrigin.URI,
+            false,
+            caller,
+            error);
+    return new LinkOutcome(result, error.get());
+  }
+
+  private CommandResult run(
+      List<String> argv,
+      CommandOrigin origin,
+      boolean assumeYes,
+      CommandOrigin onBehalfOf,
+      java.util.concurrent.atomic.AtomicReference<CommandError> described) {
     if (argv == null || argv.isEmpty()) {
       return CommandResult.usage("Empty command");
     }
@@ -414,57 +452,55 @@ public class CommandManager {
     String namespace = resolve(target.namespace());
     CommandExtension extension = commands.get(namespace);
     if (extension == null) {
+      CommandError unknown =
+          CommandError.of(
+              CommandError.UNKNOWN_COMMAND,
+              "Unknown command namespace '"
+                  + target.namespace()
+                  + "'. Available: "
+                  + namespaceNames());
+      describe(described, unknown);
       return traced(
           origin,
           target.namespace(),
           target,
-          failed(
-              origin,
-              CommandResult.USAGE,
-              CommandError.of(
-                  CommandError.UNKNOWN_COMMAND,
-                  "Unknown command namespace '"
-                      + target.namespace()
-                      + "'. Available: "
-                      + namespaceNames()),
-              target.namespace()));
+          failed(origin, CommandResult.USAGE, unknown, target.namespace()));
     }
-    if (origin == CommandOrigin.REMOTE && !isRemotable(namespace, extension)) {
+    if ((origin == CommandOrigin.REMOTE || onBehalfOf == CommandOrigin.REMOTE)
+        && !isRemotable(namespace, extension)) {
+      CommandError closed =
+          new CommandError(
+              CommandError.REFUSED_BY_POLICY,
+              "Namespace '" + target.namespace() + "' is not available from a remote origin",
+              null,
+              null,
+              null,
+              "remote.namespaces", // NON-NLS
+              List.of());
+      describe(described, closed);
       return traced(
           origin,
           namespace,
           target,
-          failed(
-              origin,
-              CommandResult.FORBIDDEN,
-              new CommandError(
-                  CommandError.REFUSED_BY_POLICY,
-                  "Namespace '" + target.namespace() + "' is not available from a remote origin",
-                  null,
-                  null,
-                  null,
-                  "remote.namespaces", // NON-NLS
-                  List.of()),
-              namespace + ":" + target.verb()));
+          failed(origin, CommandResult.FORBIDDEN, closed, namespace + ":" + target.verb()));
     }
 
     if (origin == CommandOrigin.URI && !org.weasis.pref.LinkCommands.isAllowed(namespace)) {
       LOGGER.warn("Refuse the command {}:{} from a link", namespace, target.verb());
+      CommandError closed =
+          new CommandError(
+              CommandError.REFUSED_BY_POLICY,
+              "Namespace '"
+                  + target.namespace()
+                  + "' is not available from a weasis:// link or a configuration service",
+              null,
+              null,
+              null,
+              org.weasis.pref.LinkCommands.P_SCOPES,
+              List.of());
+      describe(described, closed);
       CommandResult refused =
-          failed(
-              origin,
-              CommandResult.FORBIDDEN,
-              new CommandError(
-                  CommandError.REFUSED_BY_POLICY,
-                  "Namespace '"
-                      + target.namespace()
-                      + "' is not available from a weasis:// link or a configuration service",
-                  null,
-                  null,
-                  null,
-                  org.weasis.pref.LinkCommands.P_SCOPES,
-                  List.of()),
-              namespace + ":" + target.verb());
+          failed(origin, CommandResult.FORBIDDEN, closed, namespace + ":" + target.verb());
       // whoever wrote the link is not at the workstation: the site reads what it tried here
       audit.record(origin, namespace, target.verb(), target.args(), refused, 0);
       return refused;
@@ -476,7 +512,7 @@ public class CommandManager {
     }
     // A confirmation answers a question of the viewer, never a question of the policy
     boolean yes = assumeYes && (policy.assumeYesAllowed() || origin != CommandOrigin.REMOTE);
-    CommandContext context = new CommandContext(origin, yes, policy);
+    CommandContext context = new CommandContext(origin, yes, policy, onBehalfOf);
     long start = System.nanoTime();
     CommandResult result;
     try {
@@ -488,6 +524,13 @@ public class CommandManager {
       result = CommandResult.error(e.getMessage() == null ? e.toString() : e.getMessage());
     }
     result = result.withFiles(context.files());
+    if (!result.isOk()) {
+      describe(
+          described,
+          context.error() != null
+              ? context.error()
+              : CommandError.of(codeOf(result.status()), firstLine(result.error())));
+    }
     if (origin == CommandOrigin.REMOTE) {
       // The caller learns the current spelling without its command breaking (decision of 5.0).
       if (!namespace.equals(target.namespace())) {
@@ -613,6 +656,13 @@ public class CommandManager {
   /** The audit of the remote calls: what it writes is a choice of the configuration. */
   public CommandAudit audit() {
     return audit;
+  }
+
+  private static void describe(
+      java.util.concurrent.atomic.AtomicReference<CommandError> described, CommandError error) {
+    if (described != null) {
+      described.set(error);
+    }
   }
 
   /** An error the manager itself produces, rendered the way the origin reads errors. */

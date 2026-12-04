@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.44, protocol 2, application development.
+Command API 2.47, protocol 2, application development.
 
 ## color
 
@@ -138,6 +138,22 @@ Usage: `config:reload [-h] [--json]`
 |---|---|---|---|
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 
+### config:set (since 5.0)
+
+Sets a declared setting for the user (or the workstation, by its scope) and returns it as config:setting does; --reset removes the stored value, so that the site value or the default applies again. Refused for a site setting, for a key the site locks, and, for a remote caller, for a secret and for the settings that govern the commands.
+
+Usage: `config:set [-h] [--json] [--reset] <key> [<value>]`
+
+| Parameter | Type | Description |
+|---|---|---|
+| <key> | string | Key of the setting, as listed by config:catalog. |
+| <value> | string | The value, written as config:setting prints it. |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --reset | boolean |  | Remove the stored value. |
+
 ### config:setting
 
 The value of a declared setting, where it comes from and whether it is locked.
@@ -216,6 +232,40 @@ Usage: `dicom:echo [-h] [--json] [--aet=<aet>] --node=<node> [--timeout=<seconds
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --node | string |  | The node: its id, its description or its AE title, from the DICOM nodes. |
 | --timeout | integer | 10 | Connect and accept time-out (default: 10). |
+
+### dicom:export (since 5.0)
+
+Writes loaded studies or series to a folder, as the export page does: the DICOM files as they are or transcoded to --syntax, with a DICOMDIR (--dicomdir) or laid out for a disc (--cd), packed in a zip file (--format zip), or the images as JPEG, JPEG XL, PNG, TIFF or JPEG 2000 files. The files carry the identity of the patient: a remote caller needs the dicom.export policy of the instance, and a weasis:// link never exports. Returns the count and the size of what was written.
+
+Usage: `dicom:export [-h] [--all] [--cd] [--dicomdir] [--force] [--json] [--format=<export-format>] [--masking=<masking-profile-id>] --out=<output-path> [--quality=<n>] [--syntax=<transfer-syntax>] [--series=<series-uid>]... [--study=<study-uid>]...`
+
+Needs: file write, export dicom
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --all | boolean |  | Export every loaded study. |
+| --cd | boolean |  | Lay the files out for a disc: a DICOMDIR and a DICOM folder. |
+| --dicomdir | boolean |  | Write a DICOMDIR at the root; the folders are then named by identifiers, not by the names of the patient and the study. |
+| --force | boolean |  | With --syntax, transcode the files already compressed too (default: only the uncompressed ones). |
+| --format | enum | dicom | dicom, zip (DICOM files with a DICOMDIR in a zip file), jpeg, jxl, png, tiff or jp2 (default: dicom). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --masking | string |  | With an image format, identity masking profile applied to the folder names (default: none). |
+| --out | output-path |  | The folder to write into, or the zip file with --format zip. |
+| --quality | integer |  | Quality of a lossy compression, from 1 to 100 (default: 85). |
+| --series | series-uid | [] | Series Instance UID, or series id, to export; may be repeated. |
+| --study | study-uid | [] | Study Instance UID to export; may be repeated. |
+| --syntax | string |  | Transfer syntax of the DICOM files written, by UID or by name such as JPEG2000_LOSSLESS (default: the one of each file). |
+
+| Result | Type | Description |
+|---|---|---|
+| out | string | the folder or the zip file written |
+| format | string | the format written |
+| series | integer | series exported |
+| files | integer | files written under the folder, the DICOMDIR included |
+| size | integer | their total size in bytes |
+| dicomdir | boolean | whether a DICOMDIR was written |
+| syntax | string | the transfer syntax asked for, by UID |
+| syntaxes | array | the transfer syntaxes of the files written, by UID: the writer keeps a file it cannot transcode as it is |
 
 ### dicom:info (since 5.0)
 
@@ -374,6 +424,51 @@ Produces: `view-id`
 | ready | boolean | true once the view finished building its content, with --wait |
 | warnings | array | what the view decided while opening, with -y |
 | external | string | for a document handed to an application of the system: 'opened', or 'refused' when weasis.external.open keeps it inside |
+
+### dicom:retrieve (since 5.0)
+
+Retrieves a study, or one of its series, from a configured DICOM node with a C-GET and loads it in the explorer. The node is named as for 'dicom:echo'; a remote caller needs the network.read policy of the instance. Returns how many files came and whether the archive sent them all ('complete'; what came is loaded even so, with the message of the archive), then what the load reports, as 'dicom:load' does.
+
+Usage: `dicom:retrieve [-h] [--json] [--wait[=<wait-level>]] [--aet=<aet>] [--connect-timeout=<seconds>] --node=<node> [--series=<series-uid>] --study=<study-uid> [--timeout=<seconds>]`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --aet | string |  | Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE). |
+| --connect-timeout | integer | 10 | Connect and accept time-out of the association (default: 10). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --node | string |  | The archive: its id, its description or its AE title, from the DICOM nodes. |
+| --series | series-uid |  | Series Instance UID, to retrieve this series only. |
+| --study | study-uid |  | Study Instance UID to retrieve. |
+| --timeout | integer | 600 | Give up waiting after this long (default: 600). (since 5.0) |
+| --wait | enum | none | Answer when the loading reaches this point: none, first-series or all (default: none, or all when the option carries no value). (since 5.0) |
+
+### dicom:send (since 5.0)
+
+Stores loaded studies or series on a configured DICOM node (C-STORE), as the send page does: the files as they are, with the presentation states of the graphics drawn. The objects carry the identity of the patient: a remote caller needs the network.write policy of the instance, and a weasis:// link never sends. Returns how many files were stored.
+
+Usage: `dicom:send [-h] [--all] [--json] [--aet=<aet>] --node=<node> [--timeout=<seconds>] [--series=<series-uid>]... [--study=<study-uid>]...`
+
+Needs: network write, send dicom
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --aet | string |  | Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE). |
+| --all | boolean |  | Send every loaded study. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --node | string |  | The storage node: its id, its description or its AE title, from the DICOM nodes. |
+| --series | series-uid | [] | Series Instance UID, or series id, to send; may be repeated. |
+| --study | study-uid | [] | Study Instance UID to send; may be repeated. |
+| --timeout | integer | 10 | Connect and accept time-out (default: 10). |
+
+| Result | Type | Description |
+|---|---|---|
+| node | object | the node: id, description, aet, host, port |
+| aet | string | the calling AE title used |
+| series | integer | series sent |
+| files | integer | files stored |
+| size | integer | their total size in bytes |
 
 ### dicom:tag (since 5.0)
 
@@ -1081,7 +1176,7 @@ Needs: file read
 | version | string | plugin version |
 | source | string | package, site or user |
 | tier | string | core, verified, site or unverified |
-| state | string | started, disabled, refused, candidate or failed |
+| state | string | started, disabled, refused, candidate, failed, or imported (since this start) |
 | file | string | the jar |
 | sha256 | string | the digest of the jar, when computed |
 | publisherKeyId | string | the key that signed it |
@@ -1131,7 +1226,7 @@ Usage: `plugins:enable [-h] [--json] <plugin-id>`
 
 ### plugins:info (since 5.0)
 
-One plugin of the manifest, by id.
+One plugin by id: from the manifest of this start, or, for a user plugin imported since, from the registry with the state 'imported'.
 
 Usage: `plugins:info [-h] [--json] <plugin-id>`
 
@@ -1149,7 +1244,7 @@ Usage: `plugins:info [-h] [--json] <plugin-id>`
 | version | string | plugin version |
 | source | string | package, site or user |
 | tier | string | core, verified, site or unverified |
-| state | string | started, disabled, refused, candidate or failed |
+| state | string | started, disabled, refused, candidate, failed, or imported (since this start) |
 | file | string | the jar |
 | sha256 | string | the digest of the jar, when computed |
 | publisherKeyId | string | the key that signed it |
@@ -1480,6 +1575,27 @@ Needs: file read
 | size | integer | Bytes of the file, or of every file under the folder. |
 | sha256 | string | Hexadecimal SHA-256 of the file; absent for a folder. |
 | files | integer | Number of files under the folder, at any depth; absent for a file. |
+
+### script:link (since 5.0)
+
+Runs one command as a weasis:// link would run it, and answers what it got: whether it ran, its status, and the code and the policy key of a refusal. The command leaves its line in the audit file as a real link does. A refusal is an answer, not a failure, so a script asserts on it. The rules of the caller hold as well.
+
+Usage: `script:link [-h] [--json] --command=<text>`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --command | string |  | The command, written as after the $ of a link: 'dicom:unload --all'. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| command | string | The command tried. |
+| ran | boolean | Whether a link may run it and it succeeded. |
+| status | integer | Its status: 0, or 6 for a refusal. |
+| code | string | The error code, such as refused-by-policy. |
+| message | string | The message of the refusal or the failure. |
+| policy | string | The policy key that refused, when one did. |
+| output | string | What the command printed. |
 
 ### script:pause (since 5.0)
 
@@ -2455,6 +2571,20 @@ Usage: `view2d:scroll [-h] [--json] [--pane=<pane-index>] [--view=<view-id>] [--
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
+### view2d:slab (since 5.0)
+
+Shows a pane through a thick slab, as the Slab menu does: a projection (mip, minip or mean) over a thickness in mm around the current image of a stack or the plane of an MPR view; 'none' comes back to plain slices. Waits until the slab is built and returns the display state of the pane with its slab; with no argument the state is returned unchanged.
+
+Usage: `view2d:slab [-h] [--json] [--mode=<slab-mode>] [--pane=<pane-index>] [--thickness=<mm>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --mode | enum |  | none, mip, minip or mean (default: mip when a thickness is given). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --thickness | number |  | Thickness of the slab in mm, rounded to whole images or voxels (default: the current one, or 10 mm). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
 ### view2d:sort (since 5.0)
 
 Orders the images of the stack a pane shows, by a sort key and a direction, and returns the display state ('sort', 'inverseStack'); with no argument the state is returned unchanged. 'slice-position' orders along the positive patient axis whatever the acquisition direction (feet to head for an axial stack, right to left, front to back), so --inverse true reads head to feet.
@@ -2699,6 +2829,17 @@ Usage: `wave:compare [-h] [--json] [--later] [--view=<view-id>]`
 | --later | boolean |  | Accept a later ECG when the patient has none before. |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
+### wave:events (since 5.0)
+
+Lists the events of the displayed recording in time order: the annotations of the waveform and those of a structured report that refers to it, each with its index for 'wave:goto --event', its start and end in seconds and its label.
+
+Usage: `wave:events [-h] [--json] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
 ### wave:export (since 5.0)
 
 Writes what a waveform viewer shows, the kind following the extension of --out: the page of the leads with its patient header as .pdf (vector, at the paper scale), .png or .jpg; the intervals and every caliper as a .csv table; the intervals as a DICOM Structured Report (.dcm, TID 3700 ECG Report with the global measurements and the QTc of the reference formula).
@@ -2716,17 +2857,19 @@ Needs: file write
 
 ### wave:filter (since 5.0)
 
-Sets the display filters of an ECG: the baseline wander removal, a low-pass and a mains notch, in Hz (0 removes one). The stored samples are never changed; the calipers are measured again. With no argument the display comes back unchanged.
+Sets the display filters. Of an ECG: the baseline wander removal, a low-pass and a mains notch, in Hz (0 removes one); they hold for the recording shown, the next one opens unfiltered. Of traces (EEG, EMG...): a high-pass, a low-pass and a notch for the channels of --type, or of every type displayed. The stored samples are never changed; the calipers are measured again. With no argument the display comes back unchanged.
 
-Usage: `wave:filter [-h] [--baseline] [--json] [--no-baseline] [--lowpass=<number>] [--notch=<number>] [--view=<view-id>]`
+Usage: `wave:filter [-h] [--baseline] [--json] [--no-baseline] [--highpass=<number>] [--lowpass=<number>] [--notch=<number>] [--type=<channel-type>] [--view=<view-id>]`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --baseline | boolean |  | Remove the baseline wander. |
+| --highpass | number |  | High-pass cut-off of traces in Hz, 0 for none. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --lowpass | number |  | Low-pass cut-off in Hz, 0 for none. |
 | --no-baseline | boolean |  | Keep the baseline as recorded. |
 | --notch | number |  | Mains frequency removed, 50 or 60 Hz, 0 for none. |
+| --type | string |  | For traces, the channels the filters apply to: eeg, seeg, eog, emg, ecg or other (default: every type displayed). |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### wave:format (since 5.0)
@@ -2744,14 +2887,15 @@ Usage: `wave:format [-h] [--json] [--page=<number>] [--set=<format>] [--view=<vi
 
 ### wave:goto (since 5.0)
 
-Shows a time of the recording: the view scrolls so that it starts at --time, or shows the page of 10 s holding it in a paper format in columns.
+Shows a time of the recording: the view scrolls so that it starts at --time, or shows the page of 10 s holding it in a paper format in columns; --event shows an event of 'wave:events', a tenth of the view before its start.
 
-Usage: `wave:goto [-h] [--json] --time=<number> [--view=<view-id>]`
+Usage: `wave:goto [-h] [--json] [--event=<n>] [--time=<number>] [--view=<view-id>]`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| --event | integer |  | Index of an event from 'wave:events', counting from 1. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
-| --time | number | 0.0 | Seconds from the start of the recording. |
+| --time | number |  | Seconds from the start of the recording. |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### wave:info (since 5.0)
@@ -2763,6 +2907,18 @@ Usage: `wave:info [-h] [--json] [--view=<view-id>]`
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### wave:montage (since 5.0)
+
+Displays a referential EEG through a montage: 'none' for the channels as recorded, 'average', 'double-banana', 'transverse', 'seeg-bipolar', or a montage of the user by its name; the state lists those that apply (display.montages). With no argument the display comes back unchanged.
+
+Usage: `wave:montage [-h] [--json] [--set=<name>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --set | string |  | The montage to display, or none. |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### wave:scale (since 5.0)
@@ -3350,18 +3506,18 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
-| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
+| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
 | screen-rect | a rectangle in screen pixels: x,y,width,height |  | workspace:detach |
 | screen-role | the role a screen plays in the window model |  | hp:apply, workspace:detach, workspace:move, workspace:screens |
-| series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:download, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:tag, dicom:unload, explorer:reveal, explorer:select, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
+| series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:retrieve, dicom:send, dicom:tag, dicom:unload, explorer:reveal, explorer:select, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
-| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:interest, dicom:objects, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, state:export, state:restore, subtraction:list |
+| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:export, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 
@@ -3380,6 +3536,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | canvas | the pixel space of a pane after zoom, pan, rotation and flip |  |
 | capture | the pixels of a pane, a layout or a window written to an image file |  |
 | catalog | the tasks a server offers |  |
+| cd | the layout of a disc: a DICOMDIR and a DICOM folder |  |
 | cell | one image place of a printed page or of a protocol layout |  |
 | channel | the notification channel of a UPS-RS server |  |
 | checkpoint | a saved display state a transaction can roll back to |  |
@@ -3388,9 +3545,11 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | code | the value of a task code |  |
 | color map | a named mapping of the pixel values to colors applied to a pane |  |
 | companion | a tool or action that serves an explorer and is shown with its family |  |
+| connect | the opening of an association with a DICOM node |  |
 | current | the study being read, as opposed to a prior |  |
 | destination | where a print job goes: a system printer, a DICOM printer or a file |  |
 | device entry | a saved set of redaction regions matched by the attributes of a device | template |
+| dicomdir | the DICOMDIR file that indexes a folder of DICOM files |  |
 | document | a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers |  |
 | download | transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol | fetch |
 | downloading | how many downloads were already running when the request came |  |
@@ -3402,6 +3561,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | graphic | any drawn object on a pane (measurement, annotation, region) with a graphic id | shape |
 | grid | the arrangement of panes inside a view; a grid size is written <rows>x<cols> everywhere (2x3 is two rows of three): grid ids, tiles of a viewport, cells of a printed page |  |
 | handle | an id a verb returns and another verb accepts; never invented by the caller |  |
+| highpass | a display filter that removes the frequencies below its cut-off |  |
 | image | one displayable item of a series: an instance, or one frame of a multiframe instance |  |
 | job | a print job: the pages prepared for a destination |  |
 | later | a waveform acquired after the displayed one |  |
@@ -3437,6 +3597,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | protocol | a hanging protocol: the rules that hang a study, with its display sets and steps |  |
 | provenance | where a derived value comes from: the providers, objects and calibration behind it |  |
 | qtc | the QT interval corrected for the heart rate by a named formula |  |
+| quality | the quality of a lossy compression, from 1 to 100 |  |
 | ready | a workitem completed with results to open |  |
 | reason | why something was done or refused, as the why panel and the refusals say it |  |
 | recording | the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes |  |
@@ -3458,9 +3619,11 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | started | how many downloads a request started |  |
 | step | one reading step of a protocol, or one line of a script |  |
 | study | the DICOM study as loaded in the explorer model |  |
+| syntax | a DICOM transfer syntax, by UID or by name |  |
 | tab group | a set of views shown as tabs in one area of a window | container, dock |
 | target | the view and pane a command resolved, echoed in every result bound to a view |  |
 | task | what a workitem asks for: a code, its scheme and its meaning |  |
+| thickness | the depth of a thick slab around its center, in millimeters |  |
 | tid offset | time interval differencing: the number of frames between a frame and its mask |  |
 | tile | one square of a level of a slide |  |
 | tool | a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view |  |

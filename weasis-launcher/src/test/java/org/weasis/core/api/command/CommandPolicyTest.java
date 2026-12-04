@@ -240,6 +240,55 @@ class CommandPolicyTest {
                     .pixelAttestAllowed()));
   }
 
+  /** A node named by a verb has no URL: its host is checked against the lists when they are set. */
+  @Test
+  void aNodeOfARemoteCallerMustBeAmongTheHostsWhenTheInstanceListsThem() {
+    CommandPolicy open = CommandPolicy.defaults();
+    CommandPolicy listed =
+        CommandPolicy.from(
+            Map.of("network.writeHosts", "pacs.example.org, *.imaging.example.org")::get,
+            RemotePolicy.allowAll());
+    assertAll(
+        () -> assertTrue(open.checkNode(CommandOrigin.REMOTE, "anywhere", true).isEmpty()),
+        () ->
+            assertTrue(listed.checkNode(CommandOrigin.REMOTE, "pacs.example.org", true).isEmpty()),
+        () ->
+            assertTrue(
+                listed.checkNode(CommandOrigin.REMOTE, "a.imaging.example.org", true).isEmpty()),
+        () ->
+            assertEquals(
+                "network.writeHosts",
+                listed.checkNode(CommandOrigin.REMOTE, "127.0.0.1", true).orElseThrow().key()),
+        // the list of the hosts to send to says nothing of those to fetch from
+        () -> assertTrue(listed.checkNode(CommandOrigin.REMOTE, "127.0.0.1", false).isEmpty()),
+        () -> assertTrue(listed.checkNode(CommandOrigin.LAUNCH_ARGS, "127.0.0.1", true).isEmpty()),
+        () -> assertTrue(listed.checkNode(CommandOrigin.REMOTE, null, true).isEmpty()));
+  }
+
+  /** Exporting DICOM files takes the identity out: closed to a remote caller unless opened. */
+  @Test
+  void theDicomExportIsClosedToARemoteCallerUnlessTheInstanceOpensIt() {
+    CommandPolicy policy = CommandPolicy.defaults();
+    Request export = Request.of(Capability.EXPORT_DICOM);
+    CommandPolicy opened =
+        CommandPolicy.from(Map.of("dicom.export", "allow")::get, RemotePolicy.allowAll());
+    assertAll(
+        () -> assertFalse(policy.dicomExportAllowed()),
+        () ->
+            assertEquals(
+                "dicom.export", policy.check(CommandOrigin.REMOTE, export).orElseThrow().key()),
+        () -> assertTrue(policy.check(CommandOrigin.LAUNCH_ARGS, export).isEmpty()),
+        () -> assertTrue(opened.dicomExportAllowed()),
+        () -> assertTrue(opened.check(CommandOrigin.REMOTE, export).isEmpty()),
+        // a change of another part keeps the export and the checkpoint as they were
+        () -> assertTrue(opened.withShutdown(false).dicomExportAllowed()),
+        () ->
+            assertFalse(
+                opened.withRemoteCheckpoint(false).withPixelAttest(true).remoteCheckpoint()),
+        () ->
+            assertFalse(policy.withDicomExport(true).withDicomExport(false).dicomExportAllowed()));
+  }
+
   @Test
   void theCommandLineStaysOpen() {
     CommandPolicy policy = CommandPolicy.defaults();

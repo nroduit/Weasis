@@ -34,7 +34,7 @@ import org.weasis.dicom.viewer2d.mpr.MprView;
 public abstract sealed class Slab permits Slab.Stack, Slab.Mip, Slab.Mpr {
 
   /** The thickness given to a slab turned on from a pane without one. */
-  static final double DEFAULT_MM = 10.0;
+  public static final double DEFAULT_MM = 10.0;
 
   /** The thicknesses offered as shortcuts, in mm. */
   static final List<Double> PRESETS_MM = List.of(5.0, 10.0, 20.0, 40.0);

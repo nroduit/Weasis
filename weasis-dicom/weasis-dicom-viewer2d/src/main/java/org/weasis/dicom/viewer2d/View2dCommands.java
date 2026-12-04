@@ -145,6 +145,8 @@ import org.weasis.dicom.explorer.SeriesUid;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
 import org.weasis.dicom.viewer2d.fusion.FusionOp;
 import org.weasis.dicom.viewer2d.fusion.FusionState;
+import org.weasis.dicom.viewer2d.mip.MipView;
+import org.weasis.dicom.viewer2d.mip.Slab;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.ITypeConverter;
@@ -179,6 +181,7 @@ import picocli.CommandLine.TypeConversionException;
       View2dCommands.Preset.class,
       View2dCommands.Rotate.class,
       View2dCommands.Flip.class,
+      View2dCommands.SlabVerb.class,
       View2dCommands.Capture.class,
       View2dCommands.ExportCine.class,
       View2dCommands.Stats.class,
@@ -189,6 +192,13 @@ import picocli.CommandLine.TypeConversionException;
     })
 public class View2dCommands implements CommandExtension {
   private static final Logger LOGGER = LoggerFactory.getLogger(View2dCommands.class);
+
+  @Override
+  public List<org.weasis.core.api.command.Term> getTerms() {
+    return List.of(
+        org.weasis.core.api.command.Term.of(
+            "thickness", "the depth of a thick slab around its center, in millimeters")); // NON-NLS
+  }
 
   @Override
   public String getNamespace() {
@@ -508,7 +518,20 @@ public class View2dCommands implements CommandExtension {
     void apply(Target target) {
       SliderChangeListener zoom = action(ActionW.ZOOM);
       if (choice.set != null) {
-        zoom.setRealValue(choice.set.value());
+        // Sent as given, within the range: the steps of the slider would round it (2 into 2.005)
+        double scale =
+            Math.clamp(
+                choice.set.value(),
+                zoom.toModelValue(zoom.getSliderMin()),
+                zoom.toModelValue(zoom.getSliderMax()));
+        zoom.setRealValue(scale, false);
+        target
+            .container()
+            .getEventManager()
+            .firePropertyChange(
+                ActionW.SYNCH.cmd(),
+                null,
+                new SynchEvent(target.view(), ActionW.ZOOM.cmd(), scale));
       } else if (choice.fit != null) {
         // A fit is not a slider value: the view computes it, so it goes straight to the pane.
         target
@@ -2365,6 +2388,136 @@ public class View2dCommands implements CommandExtension {
         int half = on ? 180 : -180;
         rotation.setSliderValue(new Degrees(rotation.getSliderValue() + half).value());
       }
+    }
+  }
+
+  /** The projection of a thick slab, as the Slab menu names them. */
+  enum SlabMode {
+    NONE(MipView.Type.NONE),
+    MIP(MipView.Type.MAX),
+    MINIP(MipView.Type.MIN),
+    MEAN(MipView.Type.MEAN);
+
+    final MipView.Type type;
+
+    SlabMode(MipView.Type type) {
+      this.type = type;
+    }
+
+    static SlabMode of(MipView.Type type) {
+      return Arrays.stream(values()).filter(m -> m.type == type).findFirst().orElse(NONE);
+    }
+
+    @Override
+    public String toString() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+  }
+
+  @Command(
+      name = "slab",
+      description =
+          "Shows a pane through a thick slab, as the Slab menu does: a projection (mip, minip or"
+              + " mean) over a thickness in mm around the current image of a stack or the plane of"
+              + " an MPR view; 'none' comes back to plain slices. Waits until the slab is built and"
+              + " returns the display state of the pane with its slab; with no argument the state"
+              + " is returned unchanged.")
+  @Since("5.0")
+  static class SlabVerb extends AbstractVerb {
+    private static final long BUILD_TIMEOUT_MS = 120_000;
+
+    @Mixin ViewOptions target;
+
+    @Option(
+        names = "--mode",
+        paramLabel = "<slab-mode>",
+        description = "none, mip, minip or mean (default: mip when a thickness is given).")
+    SlabMode mode;
+
+    @Option(
+        names = "--thickness",
+        paramLabel = "<mm>",
+        description =
+            "Thickness of the slab in mm, rounded to whole images or voxels (default: the current"
+                + " one, or 10 mm).")
+    Double thickness;
+
+    @Override
+    protected void run() {
+      if (thickness != null && thickness <= 0) {
+        throw invalid("--thickness is positive");
+      }
+      if (mode == SlabMode.NONE && thickness != null) {
+        throw invalid("--thickness has no meaning with --mode none");
+      }
+      boolean change = mode != null || thickness != null;
+      Slab[] applied = new Slab[1];
+      Target[] resolved = new Target[1];
+      GuiExecutor.invokeAndRethrow(
+          () -> {
+            resolved[0] = target.resolve();
+            if (change) {
+              focus(resolved[0]);
+            }
+            Slab slab =
+                Slab.of(resolved[0].view())
+                    .orElseThrow(
+                        () ->
+                            new IllegalStateException(
+                                "The pane cannot show a slab: it needs a series of at least "
+                                    + DefaultView2d.MINIMAL_IMAGES_FOR_3D
+                                    + " images that make a volume"));
+            if (change) {
+              MipView.Type type =
+                  mode != null ? mode.type : slab.isOn() ? slab.type() : MipView.Type.MAX;
+              int extent =
+                  thickness != null
+                      ? slab.extentOf(thickness)
+                      : slab.isOn() ? slab.extent() : slab.extentOf(Slab.DEFAULT_MM);
+              slab = slab.apply(type, extent);
+            }
+            applied[0] = slab;
+            return null;
+          });
+      // a stack builds its slab in the background: the answer describes the picture, not a promise
+      if (applied[0].view() instanceof MipView mip) {
+        long limit = System.currentTimeMillis() + BUILD_TIMEOUT_MS;
+        while (mip.isProcessRunning() && System.currentTimeMillis() < limit) {
+          try {
+            Thread.sleep(50);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            break;
+          }
+        }
+      }
+      JsonObject state =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Slab slab = applied[0];
+                JsonObjectBuilder body =
+                    Json.createObjectBuilder(
+                        ViewDisplayState.of(resolved[0].container(), slab.view()));
+                return body.add(
+                        "slab", // NON-NLS
+                        Json.createObjectBuilder()
+                            .add("on", slab.isOn()) // NON-NLS
+                            .add("mode", SlabMode.of(slab.type()).toString()) // NON-NLS
+                            .add("thicknessMm", round2(slab.millimeters())) // NON-NLS
+                            .add("extent", slab.extent()) // NON-NLS
+                            .add("maxExtent", slab.maxExtent())) // NON-NLS
+                    .build();
+              });
+      print(
+          isJson()
+              ? state.toString()
+              : ViewDisplayState.text(state)
+                  + " slab="
+                  + (applied[0].isOn() ? applied[0].summary() : "none")); // NON-NLS
+    }
+
+    private static double round2(double v) {
+      return Math.round(v * 100.0) / 100.0;
     }
   }
 

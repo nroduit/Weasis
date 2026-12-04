@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.44",
+  "apiVersion": "2.47",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -466,6 +466,48 @@
           ]
         },
         {
+          "name": "set",
+          "description": "Sets a declared setting for the user (or the workstation, by its scope) and returns it as config:setting does; --reset removes the stored value, so that the site value or the default applies again. Refused for a site setting, for a key the site locks, and, for a remote caller, for a secret and for the settings that govern the commands.",
+          "since": "5.0",
+          "usage": "config:set [-h] [--json] [--reset] <key> [<value>]",
+          "parameters": [
+            {
+              "label": "<key>",
+              "type": "string",
+              "arity": "1",
+              "description": "Key of the setting, as listed by config:catalog."
+            },
+            {
+              "label": "<value>",
+              "type": "string",
+              "arity": "0..1",
+              "description": "The value, written as config:setting prints it."
+            }
+          ],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--reset"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Remove the stored value."
+            }
+          ]
+        },
+        {
           "name": "setting",
           "description": "The value of a declared setting, where it comes from and whether it is locked.",
           "usage": "config:setting [-h] [--json] <key>",
@@ -694,6 +736,198 @@
               "description": "Connect and accept time-out (default: 10)."
             }
           ]
+        },
+        {
+          "name": "export",
+          "description": "Writes loaded studies or series to a folder, as the export page does: the DICOM files as they are or transcoded to --syntax, with a DICOMDIR (--dicomdir) or laid out for a disc (--cd), packed in a zip file (--format zip), or the images as JPEG, JPEG XL, PNG, TIFF or JPEG 2000 files. The files carry the identity of the patient: a remote caller needs the dicom.export policy of the instance, and a weasis:// link never exports. Returns the count and the size of what was written.",
+          "since": "5.0",
+          "usage": "dicom:export [-h] [--all] [--cd] [--dicomdir] [--force] [--json] [--format=<export-format>] [--masking=<masking-profile-id>] --out=<output-path> [--quality=<n>] [--syntax=<transfer-syntax>] [--series=<series-uid>]... [--study=<study-uid>]...",
+          "needs": [
+            "file-write",
+            "export-dicom"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--all"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Export every loaded study."
+            },
+            {
+              "names": [
+                "--cd"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Lay the files out for a disc: a DICOMDIR and a DICOM folder."
+            },
+            {
+              "names": [
+                "--dicomdir"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Write a DICOMDIR at the root; the folders are then named by identifiers, not by the names of the patient and the study."
+            },
+            {
+              "names": [
+                "--force"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "With --syntax, transcode the files already compressed too (default: only the uncompressed ones)."
+            },
+            {
+              "names": [
+                "--format"
+              ],
+              "label": "<export-format>",
+              "type": "enum",
+              "values": [
+                "dicom",
+                "zip",
+                "jpeg",
+                "jxl",
+                "png",
+                "tiff",
+                "jp2"
+              ],
+              "arity": "1",
+              "required": false,
+              "default": "dicom",
+              "description": "dicom, zip (DICOM files with a DICOMDIR in a zip file), jpeg, jxl, png, tiff or jp2 (default: dicom)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--masking"
+              ],
+              "label": "<masking-profile-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "With an image format, identity masking profile applied to the folder names (default: none)."
+            },
+            {
+              "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": true,
+              "description": "The folder to write into, or the zip file with --format zip.",
+              "needs": [
+                "file-write"
+              ]
+            },
+            {
+              "names": [
+                "--quality"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Quality of a lossy compression, from 1 to 100 (default: 85)."
+            },
+            {
+              "names": [
+                "--series"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": false,
+              "default": "[]",
+              "description": "Series Instance UID, or series id, to export; may be repeated."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": false,
+              "default": "[]",
+              "description": "Study Instance UID to export; may be repeated."
+            },
+            {
+              "names": [
+                "--syntax"
+              ],
+              "label": "<transfer-syntax>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Transfer syntax of the DICOM files written, by UID or by name such as JPEG2000_LOSSLESS (default: the one of each file)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "out",
+                "type": "string",
+                "description": "the folder or the zip file written"
+              },
+              {
+                "name": "format",
+                "type": "string",
+                "description": "the format written"
+              },
+              {
+                "name": "series",
+                "type": "integer",
+                "description": "series exported"
+              },
+              {
+                "name": "files",
+                "type": "integer",
+                "description": "files written under the folder, the DICOMDIR included"
+              },
+              {
+                "name": "size",
+                "type": "integer",
+                "description": "their total size in bytes"
+              },
+              {
+                "name": "dicomdir",
+                "type": "boolean",
+                "description": "whether a DICOMDIR was written"
+              },
+              {
+                "name": "syntax",
+                "type": "string",
+                "description": "the transfer syntax asked for, by UID"
+              },
+              {
+                "name": "syntaxes",
+                "type": "array",
+                "description": "the transfer syntaxes of the files written, by UID: the writer keeps a file it cannot transcode as it is"
+              }
+            ]
+          }
         },
         {
           "name": "info",
@@ -1500,6 +1734,223 @@
                 "name": "external",
                 "type": "string",
                 "description": "for a document handed to an application of the system: 'opened', or 'refused' when weasis.external.open keeps it inside"
+              }
+            ]
+          }
+        },
+        {
+          "name": "retrieve",
+          "description": "Retrieves a study, or one of its series, from a configured DICOM node with a C-GET and loads it in the explorer. The node is named as for 'dicom:echo'; a remote caller needs the network.read policy of the instance. Returns how many files came and whether the archive sent them all ('complete'; what came is loaded even so, with the message of the archive), then what the load reports, as 'dicom:load' does.",
+          "since": "5.0",
+          "usage": "dicom:retrieve [-h] [--json] [--wait[=<wait-level>]] [--aet=<aet>] [--connect-timeout=<seconds>] --node=<node> [--series=<series-uid>] --study=<study-uid> [--timeout=<seconds>]",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--aet"
+              ],
+              "label": "<aet>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE)."
+            },
+            {
+              "names": [
+                "--connect-timeout"
+              ],
+              "label": "<seconds>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "10",
+              "description": "Connect and accept time-out of the association (default: 10)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--node"
+              ],
+              "label": "<node>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "The archive: its id, its description or its AE title, from the DICOM nodes."
+            },
+            {
+              "names": [
+                "--series"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": false,
+              "description": "Series Instance UID, to retrieve this series only."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": true,
+              "description": "Study Instance UID to retrieve."
+            },
+            {
+              "names": [
+                "--timeout"
+              ],
+              "label": "<seconds>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "600",
+              "description": "Give up waiting after this long (default: 600).",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--wait"
+              ],
+              "label": "<wait-level>",
+              "type": "enum",
+              "values": [
+                "none",
+                "first-series",
+                "all"
+              ],
+              "arity": "0..1",
+              "required": false,
+              "default": "none",
+              "description": "Answer when the loading reaches this point: none, first-series or all (default: none, or all when the option carries no value).",
+              "since": "5.0"
+            }
+          ]
+        },
+        {
+          "name": "send",
+          "description": "Stores loaded studies or series on a configured DICOM node (C-STORE), as the send page does: the files as they are, with the presentation states of the graphics drawn. The objects carry the identity of the patient: a remote caller needs the network.write policy of the instance, and a weasis:// link never sends. Returns how many files were stored.",
+          "since": "5.0",
+          "usage": "dicom:send [-h] [--all] [--json] [--aet=<aet>] --node=<node> [--timeout=<seconds>] [--series=<series-uid>]... [--study=<study-uid>]...",
+          "needs": [
+            "network-write",
+            "send-dicom"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--aet"
+              ],
+              "label": "<aet>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE)."
+            },
+            {
+              "names": [
+                "--all"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Send every loaded study."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--node"
+              ],
+              "label": "<node>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "The storage node: its id, its description or its AE title, from the DICOM nodes."
+            },
+            {
+              "names": [
+                "--series"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": false,
+              "default": "[]",
+              "description": "Series Instance UID, or series id, to send; may be repeated."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": false,
+              "default": "[]",
+              "description": "Study Instance UID to send; may be repeated."
+            },
+            {
+              "names": [
+                "--timeout"
+              ],
+              "label": "<seconds>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "10",
+              "description": "Connect and accept time-out (default: 10)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "node",
+                "type": "object",
+                "description": "the node: id, description, aet, host, port"
+              },
+              {
+                "name": "aet",
+                "type": "string",
+                "description": "the calling AE title used"
+              },
+              {
+                "name": "series",
+                "type": "integer",
+                "description": "series sent"
+              },
+              {
+                "name": "files",
+                "type": "integer",
+                "description": "files stored"
+              },
+              {
+                "name": "size",
+                "type": "integer",
+                "description": "their total size in bytes"
               }
             ]
           }
@@ -4221,7 +4672,7 @@
               {
                 "name": "state",
                 "type": "string",
-                "description": "started, disabled, refused, candidate or failed"
+                "description": "started, disabled, refused, candidate, failed, or imported (since this start)"
               },
               {
                 "name": "file",
@@ -4348,7 +4799,7 @@
         },
         {
           "name": "info",
-          "description": "One plugin of the manifest, by id.",
+          "description": "One plugin by id: from the manifest of this start, or, for a user plugin imported since, from the registry with the state 'imported'.",
           "since": "5.0",
           "usage": "plugins:info [-h] [--json] <plugin-id>",
           "parameters": [
@@ -4396,7 +4847,7 @@
               {
                 "name": "state",
                 "type": "string",
-                "description": "started, disabled, refused, candidate or failed"
+                "description": "started, disabled, refused, candidate, failed, or imported (since this start)"
               },
               {
                 "name": "file",
@@ -5675,6 +6126,75 @@
                 "name": "files",
                 "type": "integer",
                 "description": "Number of files under the folder, at any depth; absent for a file."
+              }
+            ]
+          }
+        },
+        {
+          "name": "link",
+          "description": "Runs one command as a weasis:// link would run it, and answers what it got: whether it ran, its status, and the code and the policy key of a refusal. The command leaves its line in the audit file as a real link does. A refusal is an answer, not a failure, so a script asserts on it. The rules of the caller hold as well.",
+          "since": "5.0",
+          "usage": "script:link [-h] [--json] --command=<text>",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--command"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "The command, written as after the $ of a link: 'dicom:unload --all'.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "command",
+                "type": "string",
+                "description": "The command tried."
+              },
+              {
+                "name": "ran",
+                "type": "boolean",
+                "description": "Whether a link may run it and it succeeded."
+              },
+              {
+                "name": "status",
+                "type": "integer",
+                "description": "Its status: 0, or 6 for a refusal."
+              },
+              {
+                "name": "code",
+                "type": "string",
+                "description": "The error code, such as refused-by-policy."
+              },
+              {
+                "name": "message",
+                "type": "string",
+                "description": "The message of the refusal or the failure."
+              },
+              {
+                "name": "policy",
+                "type": "string",
+                "description": "The policy key that refused, when one did."
+              },
+              {
+                "name": "output",
+                "type": "string",
+                "description": "What the command printed."
               }
             ]
           }
@@ -9714,6 +10234,71 @@
           ]
         },
         {
+          "name": "slab",
+          "description": "Shows a pane through a thick slab, as the Slab menu does: a projection (mip, minip or mean) over a thickness in mm around the current image of a stack or the plane of an MPR view; 'none' comes back to plain slices. Waits until the slab is built and returns the display state of the pane with its slab; with no argument the state is returned unchanged.",
+          "since": "5.0",
+          "usage": "view2d:slab [-h] [--json] [--mode=<slab-mode>] [--pane=<pane-index>] [--thickness=<mm>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--mode"
+              ],
+              "label": "<slab-mode>",
+              "type": "enum",
+              "values": [
+                "none",
+                "mip",
+                "minip",
+                "mean"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "none, mip, minip or mean (default: mip when a thickness is given)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--thickness"
+              ],
+              "label": "<mm>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Thickness of the slab in mm, rounded to whole images or voxels (default: the current one, or 10 mm)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
           "name": "sort",
           "description": "Orders the images of the stack a pane shows, by a sort key and a direction, and returns the display state ('sort', 'inverseStack'); with no argument the state is returned unchanged. 'slice-position' orders along the positive patient axis whatever the acquisition direction (feet to head for an axial stack, right to left, front to back), so --inverse true reads head to feet.",
           "since": "5.0",
@@ -10888,6 +11473,35 @@
           ]
         },
         {
+          "name": "events",
+          "description": "Lists the events of the displayed recording in time order: the annotations of the waveform and those of a structured report that refers to it, each with its index for 'wave:goto --event', its start and end in seconds and its label.",
+          "since": "5.0",
+          "usage": "wave:events [-h] [--json] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
           "name": "export",
           "description": "Writes what a waveform viewer shows, the kind following the extension of --out: the page of the leads with its patient header as .pdf (vector, at the paper scale), .png or .jpg; the intervals and every caliper as a .csv table; the intervals as a DICOM Structured Report (.dcm, TID 3700 ECG Report with the global measurements and the QTc of the reference formula).",
           "since": "5.0",
@@ -10944,9 +11558,9 @@
         },
         {
           "name": "filter",
-          "description": "Sets the display filters of an ECG: the baseline wander removal, a low-pass and a mains notch, in Hz (0 removes one). The stored samples are never changed; the calipers are measured again. With no argument the display comes back unchanged.",
+          "description": "Sets the display filters. Of an ECG: the baseline wander removal, a low-pass and a mains notch, in Hz (0 removes one); they hold for the recording shown, the next one opens unfiltered. Of traces (EEG, EMG...): a high-pass, a low-pass and a notch for the channels of --type, or of every type displayed. The stored samples are never changed; the calipers are measured again. With no argument the display comes back unchanged.",
           "since": "5.0",
-          "usage": "wave:filter [-h] [--baseline] [--json] [--no-baseline] [--lowpass=<number>] [--notch=<number>] [--view=<view-id>]",
+          "usage": "wave:filter [-h] [--baseline] [--json] [--no-baseline] [--highpass=<number>] [--lowpass=<number>] [--notch=<number>] [--type=<channel-type>] [--view=<view-id>]",
           "parameters": [],
           "options": [
             {
@@ -10958,6 +11572,16 @@
               "arity": "0",
               "required": false,
               "description": "Remove the baseline wander."
+            },
+            {
+              "names": [
+                "--highpass"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "High-pass cut-off of traces in Hz, 0 for none."
             },
             {
               "names": [
@@ -10998,6 +11622,16 @@
               "arity": "1",
               "required": false,
               "description": "Mains frequency removed, 50 or 60 Hz, 0 for none."
+            },
+            {
+              "names": [
+                "--type"
+              ],
+              "label": "<channel-type>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "For traces, the channels the filters apply to: eeg, seeg, eog, emg, ecg or other (default: every type displayed)."
             },
             {
               "names": [
@@ -11062,11 +11696,21 @@
         },
         {
           "name": "goto",
-          "description": "Shows a time of the recording: the view scrolls so that it starts at --time, or shows the page of 10 s holding it in a paper format in columns.",
+          "description": "Shows a time of the recording: the view scrolls so that it starts at --time, or shows the page of 10 s holding it in a paper format in columns; --event shows an event of 'wave:events', a tenth of the view before its start.",
           "since": "5.0",
-          "usage": "wave:goto [-h] [--json] --time=<number> [--view=<view-id>]",
+          "usage": "wave:goto [-h] [--json] [--event=<n>] [--time=<number>] [--view=<view-id>]",
           "parameters": [],
           "options": [
+            {
+              "names": [
+                "--event"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Index of an event from 'wave:events', counting from 1."
+            },
             {
               "names": [
                 "--json"
@@ -11084,8 +11728,7 @@
               "label": "<number>",
               "type": "number",
               "arity": "1",
-              "required": true,
-              "default": "0.0",
+              "required": false,
               "description": "Seconds from the start of the recording."
             },
             {
@@ -11116,6 +11759,45 @@
               "arity": "0",
               "required": false,
               "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "montage",
+          "description": "Displays a referential EEG through a montage: 'none' for the channels as recorded, 'average', 'double-banana', 'transverse', 'seeg-bipolar', or a montage of the user by its name; the state lists those that apply (display.montages). With no argument the display comes back unchanged.",
+          "since": "5.0",
+          "usage": "wave:montage [-h] [--json] [--set=<name>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--set"
+              ],
+              "label": "<name>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "The montage to display, or none."
             },
             {
               "names": [
@@ -14047,6 +14729,7 @@
       "consumedBy": [
         "config:catalog",
         "config:pack",
+        "dicom:export",
         "hp:export",
         "measure:export",
         "measure:profile",
@@ -14101,6 +14784,7 @@
         "view2d:reset",
         "view2d:rotate",
         "view2d:scroll",
+        "view2d:slab",
         "view2d:sort",
         "view2d:stats",
         "view2d:undo",
@@ -14184,10 +14868,13 @@
       ],
       "consumedBy": [
         "dicom:download",
+        "dicom:export",
         "dicom:info",
         "dicom:interest",
         "dicom:objects",
         "dicom:open",
+        "dicom:retrieve",
+        "dicom:send",
         "dicom:tag",
         "dicom:unload",
         "explorer:reveal",
@@ -14224,8 +14911,11 @@
       ],
       "consumedBy": [
         "dicom:download",
+        "dicom:export",
         "dicom:interest",
         "dicom:objects",
+        "dicom:retrieve",
+        "dicom:send",
         "dicom:unload",
         "explorer:filter",
         "hp:apply",
@@ -14300,6 +14990,7 @@
         "view2d:reset",
         "view2d:rotate",
         "view2d:scroll",
+        "view2d:slab",
         "view2d:sort",
         "view2d:stats",
         "view2d:sync",
@@ -14312,11 +15003,13 @@
         "wave:cabrera",
         "wave:caliper",
         "wave:compare",
+        "wave:events",
         "wave:export",
         "wave:filter",
         "wave:format",
         "wave:goto",
         "wave:info",
+        "wave:montage",
         "wave:scale",
         "wave:summary",
         "workspace:close",
@@ -14401,6 +15094,10 @@
       "definition": "the tasks a server offers"
     },
     {
+      "term": "cd",
+      "definition": "the layout of a disc: a DICOMDIR and a DICOM folder"
+    },
+    {
       "term": "cell",
       "definition": "one image place of a printed page or of a protocol layout"
     },
@@ -14433,6 +15130,10 @@
       "definition": "a tool or action that serves an explorer and is shown with its family"
     },
     {
+      "term": "connect",
+      "definition": "the opening of an association with a DICOM node"
+    },
+    {
       "term": "current",
       "definition": "the study being read, as opposed to a prior"
     },
@@ -14446,6 +15147,10 @@
       "avoid": [
         "template"
       ]
+    },
+    {
+      "term": "dicomdir",
+      "definition": "the DICOMDIR file that indexes a folder of DICOM files"
     },
     {
       "term": "document",
@@ -14496,6 +15201,10 @@
     {
       "term": "handle",
       "definition": "an id a verb returns and another verb accepts; never invented by the caller"
+    },
+    {
+      "term": "highpass",
+      "definition": "a display filter that removes the frequencies below its cut-off"
     },
     {
       "term": "image",
@@ -14647,6 +15356,10 @@
       "definition": "the QT interval corrected for the heart rate by a named formula"
     },
     {
+      "term": "quality",
+      "definition": "the quality of a lossy compression, from 1 to 100"
+    },
+    {
       "term": "ready",
       "definition": "a workitem completed with results to open"
     },
@@ -14742,6 +15455,10 @@
       "definition": "the DICOM study as loaded in the explorer model"
     },
     {
+      "term": "syntax",
+      "definition": "a DICOM transfer syntax, by UID or by name"
+    },
+    {
       "term": "tab group",
       "definition": "a set of views shown as tabs in one area of a window",
       "avoid": [
@@ -14756,6 +15473,10 @@
     {
       "term": "task",
       "definition": "what a workitem asks for: a code, its scheme and its meaning"
+    },
+    {
+      "term": "thickness",
+      "definition": "the depth of a thick slab around its center, in millimeters"
     },
     {
       "term": "tid offset",

@@ -13,8 +13,13 @@ import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import jakarta.json.JsonReader;
 import java.beans.PropertyChangeListener;
 import java.io.IOException;
+import java.io.StringReader;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
@@ -36,11 +41,13 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.ElementDictionary;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
+import org.dcm4che3.net.Status;
 import org.dcm4che3.util.TagUtils;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.Capability;
@@ -51,6 +58,7 @@ import org.weasis.core.api.command.ImageIndex;
 import org.weasis.core.api.command.InputPath;
 import org.weasis.core.api.command.ListOptions;
 import org.weasis.core.api.command.Needs;
+import org.weasis.core.api.command.OutputPath;
 import org.weasis.core.api.command.PaneIndex;
 import org.weasis.core.api.command.Produces;
 import org.weasis.core.api.command.RemoteUrl;
@@ -60,12 +68,14 @@ import org.weasis.core.api.command.Returns;
 import org.weasis.core.api.command.Since;
 import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.explorer.ObservableEvent;
+import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.ExternalOpen;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.AnonymizationAction;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.ImageElement;
+import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -75,6 +85,7 @@ import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.provenance.Provenance;
 import org.weasis.core.api.util.JsonUtil;
+import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.editor.PromptPolicy;
@@ -86,6 +97,7 @@ import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
+import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomMediaIO;
@@ -94,6 +106,10 @@ import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TransferSyntax;
+import org.weasis.dicom.codec.utils.DicomResource;
+import org.weasis.dicom.explorer.exp.CommandExport;
+import org.weasis.dicom.explorer.exp.LocalExport;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.Interest;
 import org.weasis.dicom.explorer.items.InterestSource;
@@ -107,6 +123,14 @@ import org.weasis.dicom.explorer.pref.node.DicomEcho;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.op.CGet;
+import org.weasis.dicom.op.CStore;
+import org.weasis.dicom.param.AdvancedParams;
+import org.weasis.dicom.param.ConnectOptions;
+import org.weasis.dicom.param.DicomNode;
+import org.weasis.dicom.param.DicomParam;
+import org.weasis.dicom.param.DicomProgress;
+import org.weasis.dicom.param.DicomState;
 import org.weasis.dicom.ref.AnatomicBuilder;
 import org.weasis.dicom.ref.AnatomicRegion;
 import org.weasis.dicom.ref.AnatomyJson;
@@ -129,6 +153,9 @@ import picocli.CommandLine.TypeConversionException;
       DicomModelCommands.Load.class,
       DicomModelCommands.LoadDicomWeb.class,
       DicomModelCommands.Unload.class,
+      DicomModelCommands.Export.class,
+      DicomModelCommands.Send.class,
+      DicomModelCommands.Retrieve.class,
       DicomModelCommands.ListStudies.class,
       DicomModelCommands.Open.class,
       DicomModelCommands.Info.class,
@@ -581,6 +608,512 @@ final class DicomModelCommands {
     }
   }
 
+  /** What an export writes. */
+  enum ExportFormat {
+    DICOM(LocalExport.Format.DICOM),
+    ZIP(LocalExport.Format.DICOM_ZIP),
+    JPEG(LocalExport.Format.JPEG),
+    JXL(LocalExport.Format.JPEG_XL),
+    PNG(LocalExport.Format.PNG),
+    TIFF(LocalExport.Format.TIFF),
+    JP2(LocalExport.Format.JP2);
+
+    final LocalExport.Format format;
+
+    ExportFormat(LocalExport.Format format) {
+      this.format = format;
+    }
+
+    @Override
+    public String toString() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+  }
+
+  @Command(
+      name = "export",
+      description =
+          "Writes loaded studies or series to a folder, as the export page does: the DICOM files"
+              + " as they are or transcoded to --syntax, with a DICOMDIR (--dicomdir) or laid out"
+              + " for a disc (--cd), packed in a zip file (--format zip), or the images as JPEG,"
+              + " JPEG XL, PNG, TIFF or JPEG 2000 files. The files carry the identity of the"
+              + " patient: a remote caller needs the dicom.export policy of the instance, and a"
+              + " weasis:// link never exports. Returns the count and the size of what was written.")
+  @Since("5.0")
+  @Needs({Capability.FILE_WRITE, Capability.EXPORT_DICOM})
+  static class Export extends Verb implements Returns {
+    @Option(names = "--all", description = "Export every loaded study.")
+    boolean all;
+
+    @Option(
+        names = "--study",
+        paramLabel = "<study-uid>",
+        description = "Study Instance UID to export; may be repeated.")
+    List<StudyUid> studies = new ArrayList<>();
+
+    @Option(
+        names = "--series",
+        paramLabel = "<series-uid>",
+        description = "Series Instance UID, or series id, to export; may be repeated.")
+    List<SeriesUid> series = new ArrayList<>();
+
+    @Option(
+        names = "--out",
+        required = true,
+        paramLabel = "<output-path>",
+        description = "The folder to write into, or the zip file with --format zip.")
+    OutputPath out;
+
+    @Option(
+        names = "--format",
+        paramLabel = "<export-format>",
+        defaultValue = "dicom",
+        description =
+            "dicom, zip (DICOM files with a DICOMDIR in a zip file), jpeg, jxl, png, tiff or jp2"
+                + " (default: ${DEFAULT-VALUE}).")
+    ExportFormat format;
+
+    @Option(
+        names = "--syntax",
+        paramLabel = "<transfer-syntax>",
+        description =
+            "Transfer syntax of the DICOM files written, by UID or by name such as"
+                + " JPEG2000_LOSSLESS (default: the one of each file).")
+    String syntax;
+
+    @Option(
+        names = "--quality",
+        paramLabel = "<n>",
+        description = "Quality of a lossy compression, from 1 to 100 (default: 85).")
+    Integer quality;
+
+    @Option(
+        names = "--force",
+        description =
+            "With --syntax, transcode the files already compressed too (default: only the"
+                + " uncompressed ones).")
+    boolean force;
+
+    @Option(
+        names = "--dicomdir",
+        description =
+            "Write a DICOMDIR at the root; the folders are then named by identifiers, not by the"
+                + " names of the patient and the study.")
+    boolean dicomdir;
+
+    @Option(
+        names = "--cd",
+        description = "Lay the files out for a disc: a DICOMDIR and a DICOM folder.")
+    boolean cd;
+
+    @Option(
+        names = "--masking",
+        paramLabel = "<masking-profile-id>",
+        description =
+            "With an image format, identity masking profile applied to the folder names"
+                + " (default: none).")
+    String masking;
+
+    @Override
+    protected void run() throws IOException {
+      if (!all && studies.isEmpty() && series.isEmpty()) {
+        throw invalid("Give --all or at least one study or series");
+      }
+      boolean dicom = format == ExportFormat.DICOM || format == ExportFormat.ZIP;
+      if (!dicom && (syntax != null || force || dicomdir || cd)) {
+        throw invalid("--syntax, --force, --dicomdir and --cd belong to the DICOM formats");
+      }
+      if (dicom && masking != null) {
+        throw invalid("--masking applies to the image formats");
+      }
+      if (quality != null && (quality < 1 || quality > 100)) {
+        throw invalid("--quality is between 1 and 100");
+      }
+      if (force && syntax == null) {
+        throw invalid("--force needs --syntax");
+      }
+      Properties options = new Properties();
+      TransferSyntax ts = TransferSyntax.NONE;
+      if (syntax != null) {
+        try {
+          ts = CommandExport.syntax(syntax);
+        } catch (IllegalArgumentException e) {
+          throw invalid(e.getMessage());
+        }
+      }
+      options.setProperty(LocalExport.DICOM_TSUID, ts.name());
+      options.setProperty(LocalExport.DICOM_ONLY_RAW, Boolean.toString(!force));
+      options.setProperty(LocalExport.DICOM_NEW_UID, Boolean.FALSE.toString());
+      options.setProperty(LocalExport.INC_DICOMDIR, Boolean.toString(dicomdir || cd));
+      options.setProperty(LocalExport.CD_COMPATIBLE, Boolean.toString(cd));
+      options.setProperty(LocalExport.KEEP_INFO_DIR, Boolean.TRUE.toString());
+      if (quality != null) {
+        options.setProperty(LocalExport.IMG_QUALITY, quality.toString());
+        options.setProperty(LocalExport.IMG_JXL_QUALITY, quality.toString());
+      }
+      if (masking != null) {
+        if (MaskingModelRegistry.getInstance().profile(masking).isEmpty()) {
+          throw invalid("Unknown masking profile: " + masking);
+        }
+        options.setProperty(LocalExport.IMG_MASKING_PROFILE, masking);
+      }
+      DicomModel model = parent.model;
+      List<MediaSeries<?>> selected =
+          GuiExecutor.invokeAndRethrow(() -> selection(model, all, studies, series));
+      Path target = out.toAbsolutePath();
+      if (format == ExportFormat.ZIP ? Files.isDirectory(target) : Files.isRegularFile(target)) {
+        throw invalid(
+            format == ExportFormat.ZIP
+                ? "--out is a zip file with --format zip, not a folder"
+                : "--out is a folder");
+      }
+      CommandExport.Written written =
+          CommandExport.export(model, selected, format.format, target, options);
+      CommandContext.current().addFile(written.out());
+      JsonObjectBuilder json =
+          Json.createObjectBuilder()
+              .add("out", written.out().toString()) // NON-NLS
+              .add("format", format.toString()) // NON-NLS
+              .add("series", written.series()) // NON-NLS
+              .add("files", written.files()) // NON-NLS
+              .add("size", written.bytes()); // NON-NLS
+      if (dicom) {
+        json.add("dicomdir", written.dicomDir() || format == ExportFormat.ZIP); // NON-NLS
+        if (ts != TransferSyntax.NONE) {
+          json.add("syntax", ts.getTransferSyntaxUID()); // NON-NLS
+        }
+        JsonArrayBuilder found = Json.createArrayBuilder();
+        written.syntaxes().forEach(found::add);
+        if (format == ExportFormat.DICOM) {
+          json.add("syntaxes", found); // NON-NLS
+        }
+      }
+      JsonObject body = json.build();
+      print(
+          isJson()
+              ? body.toString()
+              : written.files() + " files, " + written.bytes() + " bytes in " + written.out());
+    }
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("out", String.class, "the folder or the zip file written") // NON-NLS
+          .field("format", String.class, "the format written") // NON-NLS
+          .field("series", int.class, "series exported") // NON-NLS
+          .field("files", int.class, "files written under the folder, the DICOMDIR included")
+          .field("size", long.class, "their total size in bytes") // NON-NLS
+          .field("dicomdir", boolean.class, "whether a DICOMDIR was written") // NON-NLS
+          .field("syntax", String.class, "the transfer syntax asked for, by UID") // NON-NLS
+          .field(
+              "syntaxes",
+              "array",
+              "the transfer syntaxes of the files written, by UID: the writer keeps a file it"
+                  + " cannot transcode as it is") // NON-NLS
+          .build();
+    }
+  }
+
+  /** The series named, and those of the studies named; an unknown handle selects nothing. */
+  static List<MediaSeries<?>> selection(
+      DicomModel model, boolean all, List<StudyUid> studies, List<SeriesUid> series) {
+    Set<MediaSeries<?>> selected = new LinkedHashSet<>();
+    List<MediaSeriesGroup> studyNodes = new ArrayList<>();
+    if (all) {
+      for (MediaSeriesGroup patient : StudyContents.patientsOf(model)) {
+        studyNodes.addAll(StudyContents.studiesOf(model, patient));
+      }
+    }
+    for (StudyUid uid : studies) {
+      studyNodes.add(findStudy(model, uid.value()));
+    }
+    for (MediaSeriesGroup study : studyNodes) {
+      for (MediaSeriesGroup item : model.getChildren(study)) {
+        if (item instanceof MediaSeries<?> s) {
+          selected.add(s);
+        }
+      }
+    }
+    for (SeriesUid uid : series) {
+      selected.add(findSeries(model, uid.value()));
+    }
+    return List.copyOf(selected);
+  }
+
+  /** The answer part that names a node. */
+  private static JsonObjectBuilder nodeJson(DefaultDicomNode node) {
+    return Json.createObjectBuilder()
+        .add("id", String.valueOf(node.getId())) // NON-NLS
+        .add("description", String.valueOf(node.getDescription())) // NON-NLS
+        .add("aet", node.getAeTitle()) // NON-NLS
+        .add("host", String.valueOf(node.getHostname())) // NON-NLS
+        .add("port", node.getPort()); // NON-NLS
+  }
+
+  private static DefaultDicomNode node(String name) {
+    return DicomEcho.findNode(name)
+        .orElseThrow(
+            () ->
+                CommandFailure.unknownHandle(
+                    "Unknown node: " + name, "the DICOM node preferences")); // NON-NLS
+  }
+
+  /** Refuses a node whose host the instance does not list for a remote caller. */
+  private static void allowed(DefaultDicomNode node, boolean write) {
+    CommandContext context = CommandContext.current();
+    context
+        .policy()
+        .checkNode(context.origin(), node.getHostname(), write)
+        .ifPresent(
+            refusal -> {
+              throw new CommandFailure(CommandError.refused(refusal));
+            });
+  }
+
+  private static AdvancedParams association(DefaultDicomNode node, int timeoutSeconds) {
+    AdvancedParams params = new AdvancedParams();
+    ConnectOptions connect = new ConnectOptions();
+    connect.setConnectTimeout(Math.max(1, timeoutSeconds) * 1000);
+    connect.setAcceptTimeout(Math.max(1, timeoutSeconds) * 1000);
+    params.setConnectOptions(connect);
+    try {
+      node.applyTls(params);
+    } catch (IOException e) {
+      throw new CommandFailure(CommandError.of(CommandError.NOT_APPLICABLE, e.getMessage()));
+    }
+    return params;
+  }
+
+  private static List<Path> filesUnder(Path folder) throws IOException {
+    try (Stream<Path> walk = Files.walk(folder)) {
+      return walk.filter(Files::isRegularFile).sorted().toList();
+    }
+  }
+
+  @Command(
+      name = "send",
+      description =
+          "Stores loaded studies or series on a configured DICOM node (C-STORE), as the send"
+              + " page does: the files as they are, with the presentation states of the graphics"
+              + " drawn. The objects carry the identity of the patient: a remote caller needs"
+              + " the network.write policy of the instance, and a weasis:// link never sends."
+              + " Returns how many files were stored.")
+  @Since("5.0")
+  @Needs({Capability.NETWORK_WRITE, Capability.SEND_DICOM})
+  static class Send extends Verb implements Returns {
+    @Option(names = "--all", description = "Send every loaded study.")
+    boolean all;
+
+    @Option(
+        names = "--study",
+        paramLabel = "<study-uid>",
+        description = "Study Instance UID to send; may be repeated.")
+    List<StudyUid> studies = new ArrayList<>();
+
+    @Option(
+        names = "--series",
+        paramLabel = "<series-uid>",
+        description = "Series Instance UID, or series id, to send; may be repeated.")
+    List<SeriesUid> series = new ArrayList<>();
+
+    @Option(
+        names = "--node",
+        required = true,
+        paramLabel = "<node>",
+        description =
+            "The storage node: its id, its description or its AE title, from the DICOM nodes.")
+    String node;
+
+    @Option(
+        names = "--aet",
+        paramLabel = "<aet>",
+        description =
+            "Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE).")
+    String aet;
+
+    @Option(
+        names = "--timeout",
+        paramLabel = "<seconds>",
+        defaultValue = "10",
+        description = "Connect and accept time-out (default: ${DEFAULT-VALUE}).")
+    int timeout;
+
+    @Override
+    protected void run() throws IOException {
+      if (!all && studies.isEmpty() && series.isEmpty()) {
+        throw invalid("Give --all or at least one study or series");
+      }
+      DefaultDicomNode target = node(node);
+      allowed(target, true);
+      DicomModel model = parent.model;
+      List<MediaSeries<?>> selected =
+          GuiExecutor.invokeAndRethrow(() -> selection(model, all, studies, series));
+      String calling = aet == null ? DicomEcho.defaultCallingAet() : aet.trim();
+      AdvancedParams params = association(target, timeout);
+      // what the send page stores: the files written as an export would write them
+      Path folder =
+          FileUtil.createTempDir(
+              AppProperties.buildAccessibleTempDirectory("tmp", "send")); // NON-NLS
+      try {
+        Properties options = new Properties();
+        options.setProperty(LocalExport.DICOM_TSUID, TransferSyntax.NONE.name());
+        options.setProperty(LocalExport.INC_DICOMDIR, Boolean.FALSE.toString());
+        options.setProperty(LocalExport.KEEP_INFO_DIR, Boolean.FALSE.toString());
+        CommandExport.Written written =
+            CommandExport.export(model, selected, LocalExport.Format.DICOM, folder, options);
+        List<String> files = filesUnder(folder).stream().map(Path::toString).toList();
+        DicomState state =
+            CStore.process(
+                params, new DicomNode(calling), target.getDicomNode(), files, new DicomProgress());
+        if (state.getStatus() != Status.Success) {
+          String message =
+              state.getMessage() == null ? state.getErrorMessage() : state.getMessage();
+          throw new CommandFailure(
+              CommandError.of(
+                  CommandError.FAILED, "Send to " + target.getAeTitle() + " failed: " + message));
+        }
+        JsonObject body =
+            Json.createObjectBuilder()
+                .add("node", nodeJson(target)) // NON-NLS
+                .add("aet", calling) // NON-NLS
+                .add("series", written.series()) // NON-NLS
+                .add("files", files.size()) // NON-NLS
+                .add("size", written.bytes()) // NON-NLS
+                .build();
+        print(
+            isJson()
+                ? body.toString()
+                : files.size() + " files stored on " + target.getAeTitle()); // NON-NLS
+      } finally {
+        FileUtil.delete(folder);
+      }
+    }
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("node", "object", "the node: id, description, aet, host, port") // NON-NLS
+          .field("aet", String.class, "the calling AE title used") // NON-NLS
+          .field("series", int.class, "series sent") // NON-NLS
+          .field("files", int.class, "files stored") // NON-NLS
+          .field("size", long.class, "their total size in bytes") // NON-NLS
+          .build();
+    }
+  }
+
+  @Command(
+      name = "retrieve",
+      description =
+          "Retrieves a study, or one of its series, from a configured DICOM node with a C-GET"
+              + " and loads it in the explorer. The node is named as for 'dicom:echo'; a remote"
+              + " caller needs the network.read policy of the instance. Returns how many files"
+              + " came and whether the archive sent them all ('complete'; what came is loaded"
+              + " even so, with the message of the archive), then what the load reports, as"
+              + " 'dicom:load' does.")
+  @Since("5.0")
+  @Needs(Capability.NETWORK_READ)
+  static class Retrieve extends Verb {
+    @Option(
+        names = "--node",
+        required = true,
+        paramLabel = "<node>",
+        description = "The archive: its id, its description or its AE title, from the DICOM nodes.")
+    String node;
+
+    @Option(
+        names = "--study",
+        required = true,
+        paramLabel = "<study-uid>",
+        description = "Study Instance UID to retrieve.")
+    StudyUid study;
+
+    @Option(
+        names = "--series",
+        paramLabel = "<series-uid>",
+        description = "Series Instance UID, to retrieve this series only.")
+    SeriesUid series;
+
+    @Option(
+        names = "--aet",
+        paramLabel = "<aet>",
+        description =
+            "Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE).")
+    String aet;
+
+    @Option(
+        names = "--connect-timeout",
+        paramLabel = "<seconds>",
+        defaultValue = "10",
+        description = "Connect and accept time-out of the association (default: ${DEFAULT-VALUE}).")
+    int connectTimeout;
+
+    @Mixin WaitOptions wait;
+
+    @Override
+    protected void run() throws IOException {
+      DefaultDicomNode target = node(node);
+      allowed(target, false);
+      String calling = aet == null ? DicomEcho.defaultCallingAet() : aet.trim();
+      AdvancedParams params = association(target, connectTimeout);
+      Path folder =
+          FileUtil.createTempDir(
+              AppProperties.buildAccessibleTempDirectory("tmp", "qr")); // NON-NLS
+      List<DicomParam> keys = new ArrayList<>();
+      keys.add(new DicomParam(Tag.QueryRetrieveLevel, series == null ? "STUDY" : "SERIES"));
+      keys.add(new DicomParam(Tag.StudyInstanceUID, study.value()));
+      if (series != null) {
+        keys.add(new DicomParam(Tag.SeriesInstanceUID, series.value()));
+      }
+      URL sopClasses = null;
+      var resource = ResourceUtil.getResource(DicomResource.CGET_SOP_UID);
+      if (resource.canRead()) {
+        sopClasses = resource.toURI().toURL();
+      }
+      DicomState state =
+          CGet.process(
+              params,
+              new DicomNode(calling),
+              target.getDicomNode(),
+              new DicomProgress(),
+              folder,
+              sopClasses,
+              keys.toArray(new DicomParam[0]));
+      List<Path> files = filesUnder(folder);
+      boolean complete = state.getStatus() == Status.Success;
+      String message = state.getMessage() == null ? state.getErrorMessage() : state.getMessage();
+      if (files.isEmpty()) {
+        FileUtil.delete(folder);
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.FAILED,
+                "Retrieve from "
+                    + target.getAeTitle()
+                    + " failed: "
+                    + (complete ? "no object came" : message)));
+      }
+      String report =
+          loadReport(
+              parent.model,
+              parent.model.getCommand(
+                  List.of(folder.toString()), List.of(), List.of(), List.of(), List.of(), false),
+              wait);
+      try (JsonReader reader = Json.createReader(new StringReader(report))) {
+        JsonObjectBuilder json =
+            Json.createObjectBuilder()
+                .add("node", nodeJson(target)) // NON-NLS
+                .add("callingAet", calling) // NON-NLS
+                .add("files", files.size()) // NON-NLS
+                .add("complete", complete); // NON-NLS
+        if (!complete) {
+          // some objects did not come: what came is loaded, and the caller is told
+          json.add("message", String.valueOf(message)); // NON-NLS
+        }
+        reader.readObject().forEach(json::add);
+        print(json.build().toString());
+      }
+    }
+  }
+
   @Command(
       name = "unload",
       aliases = "close",
@@ -825,7 +1358,8 @@ final class DicomModelCommands {
     if (region != null && region.getRegion() != null) {
       String code = region.getRegion().getCodeValue();
       part = AnatomicBuilder.getBodyPartFromRetiredSrtCode(code);
-      if (part == null) {
+      // a term the tables do not know (a local Body Part Examined) is a region without a code
+      if (part == null && code != null) {
         part = AnatomicBuilder.getBodyPartFromCode(code);
       }
     }

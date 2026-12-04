@@ -24,7 +24,7 @@ answers that the command is unknown, try the path of the platform:
 | Windows | `C:\Program Files\Weasis\weasis-cli.exe` |
 | Development | `java -cp weasis-launcher.jar org.weasis.launcher.CommandClient` |
 
-This instance runs Weasis development with command API 2.44 and protocol
+This instance runs Weasis development with command API 2.47 and protocol
 2, and answers these namespaces: color, config, dicom, events, explorer, hp, image, measure, mpr, plugins, print, redact, script, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
 
 Check the connection first:
@@ -58,7 +58,7 @@ reading the whole reference: `help` to pick a namespace, `help <namespace>` to p
 `help <namespace>:<verb>` before running it. (In a terminal the same levels are browsed
 interactively; from an agent they print.)
 
-The command API is versioned (`major.minor`, 2.44 here): new verbs and options only add, and a
+The command API is versioned (`major.minor`, 2.47 here): new verbs and options only add, and a
 verb or option is never removed within a major. Verbs marked *since 5.0* need Weasis 5;
 `weasis:info` reports `commandApiVersion` when you have to check. The spellings of Weasis 4 were
 dropped by this major, except the six lines a hospital portal writes (`dicom:get`, `dicom:rs`,
@@ -296,6 +296,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **canvas**: the pixel space of a pane after zoom, pan, rotation and flip
 - **capture**: the pixels of a pane, a layout or a window written to an image file
 - **catalog**: the tasks a server offers
+- **cd**: the layout of a disc: a DICOMDIR and a DICOM folder
 - **cell**: one image place of a printed page or of a protocol layout
 - **channel**: the notification channel of a UPS-RS server
 - **checkpoint**: a saved display state a transaction can roll back to
@@ -304,9 +305,11 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **code**: the value of a task code
 - **color map**: a named mapping of the pixel values to colors applied to a pane
 - **companion**: a tool or action that serves an explorer and is shown with its family
+- **connect**: the opening of an association with a DICOM node
 - **current**: the study being read, as opposed to a prior
 - **destination**: where a print job goes: a system printer, a DICOM printer or a file
 - **device entry**: a saved set of redaction regions matched by the attributes of a device (not template)
+- **dicomdir**: the DICOMDIR file that indexes a folder of DICOM files
 - **document**: a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers
 - **download**: transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol (not fetch)
 - **downloading**: how many downloads were already running when the request came
@@ -318,6 +321,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **graphic**: any drawn object on a pane (measurement, annotation, region) with a graphic id (not shape)
 - **grid**: the arrangement of panes inside a view; a grid size is written <rows>x<cols> everywhere (2x3 is two rows of three): grid ids, tiles of a viewport, cells of a printed page
 - **handle**: an id a verb returns and another verb accepts; never invented by the caller
+- **highpass**: a display filter that removes the frequencies below its cut-off
 - **image**: one displayable item of a series: an instance, or one frame of a multiframe instance
 - **job**: a print job: the pages prepared for a destination
 - **later**: a waveform acquired after the displayed one
@@ -353,6 +357,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **protocol**: a hanging protocol: the rules that hang a study, with its display sets and steps
 - **provenance**: where a derived value comes from: the providers, objects and calibration behind it
 - **qtc**: the QT interval corrected for the heart rate by a named formula
+- **quality**: the quality of a lossy compression, from 1 to 100
 - **ready**: a workitem completed with results to open
 - **reason**: why something was done or refused, as the why panel and the refusals say it
 - **recording**: the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes
@@ -374,9 +379,11 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **started**: how many downloads a request started
 - **step**: one reading step of a protocol, or one line of a script
 - **study**: the DICOM study as loaded in the explorer model
+- **syntax**: a DICOM transfer syntax, by UID or by name
 - **tab group**: a set of views shown as tabs in one area of a window (not container, dock)
 - **target**: the view and pane a command resolved, echoed in every result bound to a view
 - **task**: what a workitem asks for: a code, its scheme and its meaning
+- **thickness**: the depth of a thick slab around its center, in millimeters
 - **tid offset**: time interval differencing: the number of frames between a frame and its mask
 - **tile**: one square of a level of a slide
 - **tool**: a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view
