@@ -519,6 +519,7 @@ public final class Bootstrap {
     if (choice.fallback() != null) {
       props.put(Contract.P_FALLBACK, choice.fallback());
     }
+    sets.failedSha().ifPresent(sha -> props.put(Contract.P_FAILED_SET, sha));
     return props;
   }
 

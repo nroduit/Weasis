@@ -1019,6 +1019,9 @@ public class ConfigData {
         // The same facts as stage 1 reports, so that the service chooses the same package
         urlConnection.setRequestProperty(
             BootstrapContract.MODULES_HEADER, BootstrapContract.modulesHeader());
+        BootstrapContract.failedHeader(System.getProperty(BootstrapContract.P_FAILED_SET))
+            .ifPresent(
+                sha -> urlConnection.setRequestProperty(BootstrapContract.FAILED_HEADER, sha));
         urlConnection.setConnectTimeout(
             Integer.parseInt(System.getProperty("UrlConnectionTimeout", "3000"))); // NON-NLS
         urlConnection.setReadTimeout(

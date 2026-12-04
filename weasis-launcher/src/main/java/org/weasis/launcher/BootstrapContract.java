@@ -50,6 +50,9 @@ public final class BootstrapContract {
   public static final String P_T0 = "weasis.bootstrap.t0";
 
   /** The configuration stage 1 fetched, and the URI it came from. */
+  /** The launcher set that failed to start before READY, as stage 1 reported it to the hub. */
+  public static final String P_FAILED_SET = "weasis.bootstrap.failed";
+
   public static final String P_CONFIG_CACHE = "weasis.config.cache";
 
   public static final String P_CONFIG_CACHE_URI = "weasis.config.cache.uri";
@@ -167,6 +170,22 @@ public final class BootstrapContract {
    */
   public static String modulesHeader() {
     return String.join(",", new TreeSet<>(bootModules()));
+  }
+
+  /** The header a package server reads the launcher set that failed to start from. */
+  public static final String FAILED_HEADER = "Weasis-Bootstrap-Failed"; // NON-NLS
+
+  /**
+   * The value of {@value #FAILED_HEADER} when stage 1 reported one: the launcher asks the
+   * configuration service with the same facts as stage 1, the failed set included, so that it is
+   * served the same package. Only the digest prefix stage 1 writes is accepted.
+   *
+   * @param property the value of {@value #P_FAILED_SET}, may be null
+   */
+  public static Optional<String> failedHeader(String property) {
+    return property != null && property.matches("[0-9a-f]{12,64}") // NON-NLS
+        ? Optional.of(property)
+        : Optional.empty();
   }
 
   /** The modules of the runtime image, not only those resolved for this launch. */

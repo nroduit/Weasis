@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -59,5 +60,14 @@ class BootstrapContractTest {
         VersionFacts.parseModules(BootstrapContract.modulesHeader()).orElseThrow();
     assertTrue(modules.contains("java.base"));
     assertEquals(String.join(",", modules), BootstrapContract.modulesHeader());
+  }
+
+  /** The launcher reports the failed launcher set as stage 1 does, and nothing else. */
+  @Test
+  void theFailedSetIsReportedAsStage1WritesIt() {
+    assertEquals(Optional.of("abcdef123456"), BootstrapContract.failedHeader("abcdef123456"));
+    assertEquals(Optional.empty(), BootstrapContract.failedHeader(null));
+    assertEquals(Optional.empty(), BootstrapContract.failedHeader("abc"));
+    assertEquals(Optional.empty(), BootstrapContract.failedHeader("abcdef12345\r\nX: y"));
   }
 }
