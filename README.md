@@ -142,3 +142,7 @@ Whether you're reporting bugs, suggesting features, or seeking help, you can con
 ## License
 
 Weasis is dual-licensed under the [EPL 2.0](https://opensource.org/licenses/EPL-2.0) and [Apache 2.0](https://opensource.org/licenses/Apache-2.0).
+
+## Related MCP server
+
+- [NIH RxNorm Drug Terminology MCP](https://mcpstamp.com/free-servers/nih-rxnorm-drug-terminology-mcp/) lets AI agents look up standardized drug names, RxCUI identifiers, and drug classes without an API key.
