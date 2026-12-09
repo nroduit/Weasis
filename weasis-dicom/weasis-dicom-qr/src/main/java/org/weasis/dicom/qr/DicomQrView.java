@@ -10,8 +10,11 @@
 package org.weasis.dicom.qr;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.ActionListener;
 import java.awt.event.ItemEvent;
 import java.io.File;
@@ -33,19 +36,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.swing.ButtonGroup;
 import javax.swing.ComboBoxModel;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
-import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
-import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -230,9 +230,11 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private static final String LAST_RETRIEVE_TYPE = "lastRetrieveType";
   private static final String LAST_RETRIEVE_LIMIT = "lastRetrieveLimit";
   private static final String LAST_SEL_TEMPLATE = "lastSelTemplate";
+  private static final String PATIENT_FILTERS_EXPANDED = "patientFiltersExpanded";
+  private static final int PATIENT_BUTTON_MAX_WIDTH = 220;
   private final JComboBox<AbstractDicomNode> comboDestinationNode = new JComboBox<>();
   private final JComboBox<SearchParameters> templateComboBox = new JComboBox<>();
-  private final JTextField tfSearch = new JTextField(25);
+  private final JTextField tfSearch = new JTextField();
   private final JToggleButton fuzzyButton =
       new JToggleButton(ResourceUtil.getIcon(ActionIcon.FUZZY));
   private final JLabel searchWarning = new JLabel();
@@ -302,19 +304,16 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private final DatePicker startDatePicker = buildStudyDatePicker();
   private final DatePicker endDatePicker = buildStudyDatePicker();
   private final DatePicker birthDatePicker = buildDatePicker();
-  // Patient filters: null sex means no Patient's Sex matching key
-  private TagD.Sex patientSex;
-  private final DropDownButton patientButton =
-      new DropDownButton(
-          "search_patient", // NON-NLS
-          Messages.getString("DicomQrView.patient"),
-          GuiUtils.getDownArrowIcon(),
-          null) {
-        @Override
-        protected JPopupMenu getPopupMenu() {
-          return buildPatientMenu(this);
-        }
-      };
+  // Patient filters: a row under the text search, folded behind a button showing their values
+  // "Any" first, then the TagD.Sex values
+  private final JComboBox<Object> comboSex =
+      new JComboBox<>(
+          Stream.concat(
+                  Stream.of(Messages.getString("DicomQrView.sex_any")),
+                  Stream.of(TagD.Sex.values()))
+              .toArray());
+  private final JButton patientButton = new JButton();
+  private JPanel patientPanel;
   private final JComboBox<RetrieveType> comboDicomRetrieveType =
       new JComboBox<>(RetrieveType.values());
   private final JComboBox<AbstractDicomNode> comboCallingNode = new JComboBox<>();
@@ -523,7 +522,9 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
             endDatePicker.getEditor());
 
     comboTags.setMaximumRowCount(15);
-    GuiUtils.setPreferredWidth(comboTags, 230, 150);
+    // Narrower than its longest item: the popup list widens to fit the items, the tooltip has the
+    // full name of the selected one
+    GuiUtils.setPreferredWidth(comboTags, 170, 120);
 
     String buf =
         """
@@ -547,18 +548,12 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     tfSearch.putClientProperty(FlatClientProperties.TEXT_FIELD_TRAILING_COMPONENT, fuzzyButton);
     comboTags.addItemListener(_ -> updateFuzzyOption());
     updateFuzzyOption();
-    // Patient filters sit behind a drop-down next to the text search, their label shows them
-    birthDatePicker.setCloseAfterSelected(true);
-    birthDatePicker.addDateSelectionListener(_ -> updatePatientButton());
-    updatePatientButton();
-    JPanel textSearchPanel =
-        GuiUtils.getFlowLayoutPanel(
-            ITEM_SEPARATOR_SMALL,
-            ITEM_SEPARATOR,
-            comboTags,
-            tfSearch,
-            GuiUtils.boxHorizontalStrut(ITEM_SEPARATOR),
-            patientButton);
+    patientPanel = buildPatientPanel();
+    patientButton.setIcon(GuiUtils.getDownArrowIcon());
+    patientButton.addActionListener(_ -> setPatientPanelExpanded(!patientPanel.isVisible()));
+    setPatientPanelExpanded(
+        Boolean.parseBoolean(getPersistence().getProperty(PATIENT_FILTERS_EXPANDED)));
+    JPanel textSearchPanel = buildTextSearchPanel();
 
     JButton clearBtn = new JButton(Messages.getString("DicomQrView.clear"));
     clearBtn.setToolTipText(Messages.getString("DicomQrView.clear_search"));
@@ -628,15 +623,43 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
             templateComboBox);
     JPanel searchPanel =
         GuiUtils.getVerticalBoxLayoutPanel(
-            modalityAndDatePanel, textSearchPanel, templatePanel);
+            modalityAndDatePanel, textSearchPanel, patientPanel, templatePanel);
     searchPanel.setBorder(GuiUtils.getEmptyBorder(ITEM_SEPARATOR));
     return searchPanel;
   }
 
-  /** Fuzzy matching only applies to Person Name values (PS3.4 C.2.2.2.1.1). */
+  /**
+   * The text search row: the search field takes the space left and shrinks first, so that the row
+   * (and the patient button showing the filter values) never needs a horizontal scroll bar.
+   */
+  private JPanel buildTextSearchPanel() {
+    // No columns: JTextField would compute its preferred width from them and ignore this one
+    GuiUtils.setPreferredWidth(tfSearch, 160, 100);
+    int hGap = GuiUtils.getScaleLength(ITEM_SEPARATOR_SMALL);
+    int vGap = GuiUtils.getScaleLength(ITEM_SEPARATOR);
+    JPanel panel = new JPanel(new GridBagLayout());
+    GridBagConstraints c = new GridBagConstraints();
+    c.anchor = GridBagConstraints.LINE_START;
+    c.insets = new Insets(vGap, hGap, vGap, 0);
+    panel.add(comboTags, c);
+    c.weightx = 1.0;
+    c.fill = GridBagConstraints.HORIZONTAL;
+    panel.add(tfSearch, c);
+    c.weightx = 0.0;
+    c.fill = GridBagConstraints.NONE;
+    c.insets = new Insets(vGap, hGap + GuiUtils.getScaleLength(ITEM_SEPARATOR), vGap, hGap);
+    panel.add(patientButton, c);
+    return panel;
+  }
+
+  /**
+   * Fuzzy matching only applies to Person Name values (PS3.4 C.2.2.2.1.1). The tooltip gives the
+   * full name of the selected attribute, which can be cut in the combo box.
+   */
   private void updateFuzzyOption() {
     TagW tag = (TagW) comboTags.getSelectedItem();
     fuzzyButton.setEnabled(tag != null && tag.getType() == TagType.DICOM_PERSON_NAME);
+    comboTags.setToolTipText(tag == null ? null : tag.toString());
   }
 
   private boolean isFuzzyMatching() {
@@ -717,7 +740,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
             Stream.of(TagD.Sex.values())
                 .filter(s -> s.getValue().equals(values[0]))
                 .findFirst()
-                .ifPresent(this::setPatientSex);
+                .ifPresent(this::selectPatientSex);
           }
         } else if (dicomParam.getTag() == Tag.PatientBirthDate) {
           String[] values = dicomParam.getValues();
@@ -736,75 +759,104 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     }
   }
 
-  /**
-   * The patient filters as menu items: a combo box or a date editor inside the popup would close it
-   * when opening their own popup. The birth date calendar opens after this menu is closed.
-   */
-  private JPopupMenu buildPatientMenu(Component invoker) {
-    JPopupMenu menu = new JPopupMenu();
-    ButtonGroup group = new ButtonGroup();
-    JRadioButtonMenuItem any =
-        new JRadioButtonMenuItem(Messages.getString("DicomQrView.sex_any"), patientSex == null);
-    any.addActionListener(_ -> setPatientSex(null));
-    group.add(any);
-    menu.add(any);
-    for (TagD.Sex sex : TagD.Sex.values()) {
-      JRadioButtonMenuItem item = new JRadioButtonMenuItem(sex.toString(), sex == patientSex);
-      item.addActionListener(_ -> setPatientSex(sex));
-      group.add(item);
-      menu.add(item);
-    }
-    menu.addSeparator();
-    JMenuItem birthDate =
-        new JMenuItem(org.weasis.core.Messages.getString("TagCategory.BIRTH_DATE") + "...");
-    birthDate.addActionListener(
-        _ -> SwingUtilities.invokeLater(() -> birthDatePicker.showPopup(patientButton)));
-    menu.add(birthDate);
-    JMenuItem clearBirthDate = new JMenuItem(Messages.getString("DicomQrView.clear_birth_date"));
-    clearBirthDate.setEnabled(birthDatePicker.getSelectedDate() != null);
-    clearBirthDate.addActionListener(_ -> birthDatePicker.setSelectedDate(null));
-    menu.add(clearBirthDate);
-    menu.setInvoker(invoker);
-    return menu;
+  /** The sex choices and the birth date editor, which accepts a typed date like the study dates. */
+  private JPanel buildPatientPanel() {
+    comboSex.addItemListener(
+        e -> {
+          if (e.getStateChange() == ItemEvent.SELECTED) {
+            updatePatientButton();
+          }
+        });
+    birthDatePicker.setCloseAfterSelected(true);
+    birthDatePicker.addDateSelectionListener(_ -> updatePatientButton());
+    JTextField birthDateEditor = birthDatePicker.getEditor();
+    birthDateEditor.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+    JLabel sexLabel = new JLabel(Messages.getString("DicomQrView.patient_sex") + StringUtil.COLON);
+    sexLabel.setLabelFor(comboSex);
+    JLabel birthDateLabel =
+        new JLabel(org.weasis.core.Messages.getString("TagCategory.BIRTH_DATE") + StringUtil.COLON);
+    birthDateLabel.setLabelFor(birthDateEditor);
+    JPanel panel =
+        GuiUtils.getFlowLayoutPanel(
+            ITEM_SEPARATOR_SMALL,
+            ITEM_SEPARATOR,
+            sexLabel,
+            comboSex,
+            GuiUtils.boxHorizontalStrut(BLOCK_SEPARATOR),
+            birthDateLabel,
+            birthDateEditor);
+    panel.setToolTipText(Messages.getString("DicomQrView.patient_filter_tip"));
+    return panel;
   }
 
-  private void setPatientSex(TagD.Sex sex) {
-    patientSex = sex;
+  /** Shows or folds the patient filters row, and keeps the choice for the next opening. */
+  private void setPatientPanelExpanded(boolean expanded) {
+    patientPanel.setVisible(expanded);
+    getPersistence().setProperty(PATIENT_FILTERS_EXPANDED, String.valueOf(expanded));
+    updatePatientButton();
+    patientPanel.revalidate();
+    patientPanel.repaint();
+  }
+
+  /** The selected sex, or null for "Any" (no Patient's Sex matching key). */
+  private TagD.Sex getPatientSex() {
+    return comboSex.getSelectedItem() instanceof TagD.Sex sex ? sex : null;
+  }
+
+  private void selectPatientSex(TagD.Sex sex) {
+    if (sex == null) {
+      comboSex.setSelectedIndex(0);
+    } else {
+      comboSex.setSelectedItem(sex);
+    }
     updatePatientButton();
   }
 
   /**
-   * Shows that patient filters are active without their values, which would make the button grow:
-   * the label gets the number of filters and the accent color, the tooltip lists the values.
+   * When folded, the button shows the active patient filters so that they stay visible: their
+   * values in the accent color, cut to a maximum width that keeps the search row without a
+   * horizontal scroll bar (the tooltip has the full text). When unfolded, the row shows them and
+   * the button only has its title.
    */
   private void updatePatientButton() {
-    List<String> filters = new ArrayList<>(2);
-    if (patientSex != null) {
-      filters.add(
-          Messages.getString("DicomQrView.patient_sex")
-              + StringUtil.COLON_AND_SPACE
-              + patientSex);
+    List<String> values = new ArrayList<>(2);
+    TagD.Sex sex = getPatientSex();
+    if (sex != null) {
+      values.add(sex.toString());
     }
     LocalDate birthDate = birthDatePicker.getSelectedDate();
     if (birthDate != null) {
-      filters.add(
-          org.weasis.core.Messages.getString("TagCategory.BIRTH_DATE")
-              + StringUtil.COLON_AND_SPACE
-              + TagUtil.formatDateTime(birthDate));
+      values.add(TagUtil.formatDateTime(birthDate));
     }
-    String title = Messages.getString("DicomQrView.patient");
+    boolean expanded = patientPanel != null && patientPanel.isVisible();
+    patientButton.setIcon(expanded ? GuiUtils.getUpArrowIcon() : GuiUtils.getDownArrowIcon());
     String tip = Messages.getString("DicomQrView.patient_filter_tip");
-    if (filters.isEmpty()) {
-      patientButton.setText(title);
+    if (expanded || values.isEmpty()) {
+      patientButton.setText(Messages.getString("DicomQrView.patient_filters"));
       patientButton.setToolTipText(tip);
       patientButton.putClientProperty(FlatClientProperties.STYLE, null);
     } else {
-      patientButton.setText(title + " (" + filters.size() + ")");
+      // Only the values, as the title would push them past the maximum width
+      String text = String.join(", ", values);
+      patientButton.setText(text);
       patientButton.setToolTipText(
-          "<html><b>" + String.join("<br>", filters) + "</b><br><br>" + tip + "</html>"); // NON-NLS
+          "<html><b>"
+              + Messages.getString("DicomQrView.patient_filters")
+              + StringUtil.COLON_AND_SPACE
+              + text
+              + "</b><br><br>"
+              + tip
+              + "</html>"); // NON-NLS
       patientButton.putClientProperty(
           FlatClientProperties.STYLE, "foreground: $Component.accentColor"); // NON-NLS
     }
+    patientButton.setPreferredSize(null);
+    Dimension size = patientButton.getPreferredSize();
+    int maxWidth = GuiUtils.getScaleLength(PATIENT_BUTTON_MAX_WIDTH);
+    if (size.width > maxWidth) {
+      patientButton.setPreferredSize(new Dimension(maxWidth, size.height));
+    }
+    patientButton.revalidate();
   }
 
   private DatePicker buildStudyDatePicker() {
@@ -830,7 +882,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     groupMod.selectAll();
     startDatePicker.setSelectedDate(null);
     endDatePicker.setSelectedDate(null);
-    patientSex = null;
+    comboSex.setSelectedIndex(0);
     birthDatePicker.setSelectedDate(null);
     updatePatientButton();
     currentPeriod = null;
@@ -1147,8 +1199,9 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
       range = TagD.formatDicomDate(sDate) + "-" + TagD.formatDicomDate(eDate);
     }
     p.getParameters().add(new DicomParam(Tag.StudyDate, range));
-    if (patientSex != null) {
-      p.getParameters().add(new DicomParam(Tag.PatientSex, patientSex.getValue()));
+    TagD.Sex sex = getPatientSex();
+    if (sex != null) {
+      p.getParameters().add(new DicomParam(Tag.PatientSex, sex.getValue()));
     }
     LocalDate birthDate = birthDatePicker.getSelectedDate();
     if (birthDate != null) {
