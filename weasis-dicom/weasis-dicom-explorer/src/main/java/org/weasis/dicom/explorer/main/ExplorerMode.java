@@ -16,7 +16,15 @@ public enum ExplorerMode {
   /** Patient, study and series thumbnails in a column. */
   THUMBNAILS("thumbnails", "DicomExplorer.mode_thumbnails"), // NON-NLS
   /** One row per series and per non-image object, studies as group rows. */
-  LIST("list", "DicomExplorer.mode_list"); // NON-NLS
+  LIST("list", "DicomExplorer.mode_list"), // NON-NLS
+  /** A card per series (picture and facts) in a grid whose columns follow the width. */
+  CARDS("cards", "DicomExplorer.mode_cards"), // NON-NLS
+  /** A card per study; an opened study shows its series cards, beside the studies when wide. */
+  STUDIES("studies", "DicomExplorer.mode_studies"), // NON-NLS
+  /** The selected series in a large picture browsed with the pointer, the series cards below. */
+  PREVIEW("preview", "DicomExplorer.mode_preview"), // NON-NLS
+  /** One column per study, one row per kind of series matched across the studies. */
+  COMPARE("compare", "DicomExplorer.mode_compare"); // NON-NLS
 
   private final String id;
   private final String titleKey;

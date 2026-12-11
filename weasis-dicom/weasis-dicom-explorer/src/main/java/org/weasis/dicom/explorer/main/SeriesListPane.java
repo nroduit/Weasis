@@ -12,28 +12,18 @@ package org.weasis.dicom.explorer.main;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.datatransfer.Transferable;
-import java.awt.dnd.DragSource;
-import java.awt.dnd.DragSourceMotionListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
-import java.awt.event.InputEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
-import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -48,31 +38,20 @@ import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import net.miginfocom.swing.MigLayout;
 import org.dcm4che3.data.Tag;
-import org.weasis.core.api.gui.util.DragGhost;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.SeriesThumbnail;
-import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
-import org.weasis.core.ui.editor.image.SequenceHandler;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.AbstractKOSpecialElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.KOSpecialElement;
-import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
-import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.Messages;
-import org.weasis.dicom.explorer.items.DownloadState;
-import org.weasis.dicom.explorer.items.DownloadSummary;
-import org.weasis.dicom.explorer.items.ExplorerActions;
-import org.weasis.dicom.explorer.items.Interest;
 import org.weasis.dicom.explorer.items.ObjectItem;
-import org.weasis.dicom.explorer.items.SeriesBadge;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
 import org.weasis.dicom.explorer.wado.LoadSeries;
@@ -84,9 +63,7 @@ import org.weasis.dicom.explorer.wado.LoadSeries;
  * a double click or Enter opens, a right click shows the series context menu, and a series row is
  * dragged onto a view like a thumbnail.
  */
-public class SeriesListPane extends JPanel implements Scrollable {
-
-  private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm"); // NON-NLS
+public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
 
   /** One row of the table. */
   sealed interface Row permits StudyRow, SeriesRow, ObjectRow {}
@@ -136,7 +113,8 @@ public class SeriesListPane extends JPanel implements Scrollable {
     table.setBorder(BorderFactory.createEmptyBorder());
     // A series row is dragged like a thumbnail; files dropped on the list are imported
     table.setDragEnabled(true);
-    table.setTransferHandler(new RowTransferHandler());
+    table.setTransferHandler(
+        new SeriesDragHandler(this::draggedSeries, this::microThumbnail, () -> pressedRow = -1));
     TableColumnModel columns = table.getColumnModel();
     columns.getColumn(0).setPreferredWidth(GuiUtils.getScaleLength(44));
     columns.getColumn(0).setMaxWidth(GuiUtils.getScaleLength(70));
@@ -257,7 +235,13 @@ public class SeriesListPane extends JPanel implements Scrollable {
     }
   }
 
+  @Override
+  public JComponent component() {
+    return this;
+  }
+
   /** Rebuilds the rows from the model for the selected patient, applying the series filter. */
+  @Override
   public void refresh() {
     DicomModel model = explorer.getDataExplorerModel();
     MediaSeriesGroup patient = explorer.getSelectedPatient();
@@ -486,7 +470,7 @@ public class SeriesListPane extends JPanel implements Scrollable {
   }
 
   /** Opens what an object refers to: the key images of a KO, else its first loaded series. */
-  private void openObject(ObjectItem item, DicomModel model) {
+  static void openObject(ObjectItem item, DicomModel model) {
     if (item.element() instanceof KOSpecialElement ko) {
       MediaSeriesGroup patient = model.getParent(item.study(), DicomModel.patient);
       if (patient != null) {
@@ -509,74 +493,6 @@ public class SeriesListPane extends JPanel implements Scrollable {
             && rows.get(pressedRow) instanceof SeriesRow s
         ? s.item().series()
         : null;
-  }
-
-  /**
-   * Exports the series of the pressed row with the flavor the views accept, showing its thumbnail
-   * under the pointer in the glass pane as the thumbnails do; imports dropped DICOM files.
-   */
-  private final class RowTransferHandler extends SequenceHandler {
-    private final DragSourceMotionListener motion = e -> moveGhost(e.getLocation());
-    private Point ghostOffset;
-
-    RowTransferHandler() {
-      super(false, true);
-    }
-
-    @Override
-    public int getSourceActions(JComponent c) {
-      return COPY;
-    }
-
-    @Override
-    public Transferable createTransferable(JComponent c) {
-      return draggedSeries();
-    }
-
-    @Override
-    public void exportAsDrag(JComponent comp, InputEvent e, int action) {
-      DicomSeries series = draggedSeries();
-      Icon icon = series == null ? null : ghostIcon(series);
-      if (icon != null && e instanceof MouseEvent me) {
-        ghostOffset = new Point(icon.getIconWidth() / 2, icon.getIconHeight() / 2);
-        Point p = me.getPoint();
-        SwingUtilities.convertPointToScreen(p, comp);
-        // follows the pointer into every window of Weasis, viewer windows included
-        DragGhost.start(icon, ghostOffset, p);
-        DragSource.getDefaultDragSource().addDragSourceMotionListener(motion);
-      }
-      super.exportAsDrag(comp, e, action);
-    }
-
-    @Override
-    protected void exportDone(JComponent source, Transferable data, int action) {
-      DragSource.getDefaultDragSource().removeDragSourceMotionListener(motion);
-      if (ghostOffset != null) {
-        ghostOffset = null;
-        DragGhost.stop();
-      }
-      pressedRow = -1;
-    }
-
-    private void moveGhost(Point screen) {
-      if (ghostOffset != null) {
-        DragGhost.move(screen);
-      }
-    }
-
-    /** The series thumbnail when it is built, else the micro-thumbnail of the row. */
-    private Icon ghostIcon(DicomSeries series) {
-      if (series.getTagValue(TagW.Thumbnail) instanceof SeriesThumbnail thumbnail
-          && thumbnail.getIcon() != null) {
-        return thumbnail.getIcon();
-      }
-      return microThumbnail(series);
-    }
-
-    @Override
-    protected boolean dropFiles(List<Path> files) {
-      return DicomSeriesHandler.dropDicomFiles(files);
-    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -618,7 +534,7 @@ public class SeriesListPane extends JPanel implements Scrollable {
         case StudyRow st ->
             columnIndex == 2
                 ? (collapsed.contains(st.contents().studyUID()) ? "\u25B8 " : "\u25BE ")
-                    + studyText(st.study(), st.contents())
+                    + ItemTexts.studyText(explorer, st.study(), st.contents())
                 : "";
         case SeriesRow s -> seriesValue(s.item(), columnIndex);
         case ObjectRow o -> objectValue(o.item(), columnIndex);
@@ -629,16 +545,11 @@ public class SeriesListPane extends JPanel implements Scrollable {
   private String seriesValue(SeriesItem item, int column) {
     return switch (column) {
       case 0 -> StringUtil.getEmptyStringIfNull(item.modality());
-      case 1 ->
-          item.seriesNumber() == null
-              ? ""
-              : item.isSplit()
-                  ? item.seriesNumber() + "." + item.splitNumber()
-                  : String.valueOf(item.seriesNumber());
-      case 2 -> formatted(item.series(), Tag.SeriesDescription);
+      case 1 -> ItemTexts.number(item);
+      case 2 -> ItemTexts.formatted(item.series(), Tag.SeriesDescription);
       case 3 -> item.imageCount() > 0 ? String.valueOf(item.imageCount()) : "";
-      case 4 -> time(item.date());
-      case 5 -> flags(item);
+      case 4 -> ItemTexts.time(item.date());
+      case 5 -> String.join(" ", ItemTexts.flags(explorer, item));
       default -> "";
     };
   }
@@ -651,88 +562,10 @@ public class SeriesListPane extends JPanel implements Scrollable {
         int n = item.descriptor().referencedImages();
         yield n > 0 ? String.valueOf(n) : "";
       }
-      case 4 -> time(item.date());
+      case 4 -> ItemTexts.time(item.date());
       case 5 -> StringUtil.getEmptyStringIfNull(item.descriptor().creator());
       default -> "";
     };
-  }
-
-  private String flags(SeriesItem item) {
-    List<String> flags = new ArrayList<>();
-    int interest = Interest.of(item.series()).count();
-    if (interest > 0) {
-      flags.add("\u2605" + interest);
-    }
-    if (item.downloadState() != DownloadState.COMPLETE) {
-      flags.add(item.downloadState().getId());
-    }
-    if (explorer.rejectedVisibility() != RejectedVisibility.HIDDEN) {
-      int rejected = item.rejectedImageCount();
-      if (rejected > 0) {
-        flags.add(Messages.format("DicomExplorer.rejected_count", rejected));
-      }
-    }
-    String seriesUID = item.seriesUID();
-    for (ObjectKind kind : StudyContents.kindsReferencing(seriesUID)) {
-      flags.add(kind.getId().toUpperCase());
-    }
-    for (SeriesBadge badge : ExplorerActions.badges(item.series())) {
-      if (StringUtil.hasText(badge.label())) {
-        flags.add(badge.label());
-      }
-    }
-    return String.join(" ", flags);
-  }
-
-  private String studyText(MediaSeriesGroup study, StudyContents contents) {
-    String date = formatted(study, Tag.StudyDate);
-    String description = formatted(study, Tag.StudyDescription);
-    StringBuilder buf = new StringBuilder();
-    if (!date.isEmpty()) {
-      buf.append(date);
-    }
-    if (!description.isEmpty()) {
-      if (!buf.isEmpty()) {
-        buf.append(" - ");
-      }
-      buf.append(description);
-    }
-    if (buf.isEmpty()) {
-      // No date and no description: the identifiers a reader knows, never the UID
-      String id = formatted(study, Tag.StudyID);
-      if (id.isEmpty()) {
-        id = formatted(study, Tag.AccessionNumber);
-      }
-      buf.append(id.isEmpty() ? Messages.common("study") : id);
-    }
-    Map<ObjectKind, Integer> counts = contents.visibleCountByKind(explorer.isRejectionListed());
-    if (!counts.isEmpty()) {
-      buf.append("  (")
-          .append(
-              counts.entrySet().stream()
-                  .map(e -> e.getValue() + " " + FacetChipBar.kindLabel(e.getKey()))
-                  .collect(Collectors.joining(", ")))
-          .append(')');
-    }
-    DownloadSummary summary = DownloadSummary.of(contents);
-    if (!summary.isComplete()) {
-      buf.append("  \u2022  ")
-          .append(
-              Messages.format("StudyContentTool.downloaded", summary.complete(), summary.total()));
-    }
-    return buf.toString();
-  }
-
-  /** Masked and formatted value of a tag, empty when absent. */
-  private static String formatted(TagReadable taggable, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object masked = IdentityMask.maskValue(tag, taggable.getTagValue(tag));
-    String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
-    return StringUtil.hasText(text) ? text : "";
-  }
-
-  private static String time(LocalDateTime date) {
-    return date == null ? "" : TIME.format(date);
   }
 
   private boolean isRelated(Row row) {
@@ -781,7 +614,7 @@ public class SeriesListPane extends JPanel implements Scrollable {
       }
       String tip = null;
       if (r instanceof SeriesRow s) {
-        tip = formatted(s.item().series(), Tag.SeriesDescription);
+        tip = ItemTexts.formatted(s.item().series(), Tag.SeriesDescription);
       } else if (r instanceof ObjectRow o) {
         tip =
             o.item().descriptor().provenance() == null

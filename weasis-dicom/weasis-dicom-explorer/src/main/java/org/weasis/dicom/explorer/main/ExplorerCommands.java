@@ -361,7 +361,8 @@ public class ExplorerCommands implements CommandExtension {
         index = "0",
         arity = "0..1",
         paramLabel = "<explorer-mode>",
-        description = "thumbnails, list, or auto (forget the choice, let the rules decide).")
+        description =
+            "thumbnails, list, cards, studies, preview, compare, or auto (forget the choice, let the rules decide).")
     String mode;
 
     @Override

@@ -258,7 +258,7 @@ public class StudyStripPane extends JPanel {
    * The study date as the mask shows it: a shifted date keeps the intervals between studies, a
    * hidden date gives null.
    */
-  private static LocalDate maskedDate(MediaSeriesGroup study) {
+  static LocalDate maskedDate(MediaSeriesGroup study) {
     LocalDate date = dateOf(study);
     if (date == null) {
       return null;

@@ -2621,7 +2621,7 @@
               "label": "<explorer-mode>",
               "type": "string",
               "arity": "0..1",
-              "description": "thumbnails, list, or auto (forget the choice, let the rules decide)."
+              "description": "thumbnails, list, cards, studies, preview, compare, or auto (forget the choice, let the rules decide)."
             }
           ],
           "options": [

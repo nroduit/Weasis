@@ -598,7 +598,7 @@ Usage: `explorer:mode [-h] [--json] [<explorer-mode>]`
 
 | Parameter | Type | Description |
 |---|---|---|
-| <explorer-mode> | string | thumbnails, list, or auto (forget the choice, let the rules decide). |
+| <explorer-mode> | string | thumbnails, list, cards, studies, preview, compare, or auto (forget the choice, let the rules decide). |
 
 | Option | Type | Default | Description |
 |---|---|---|---|

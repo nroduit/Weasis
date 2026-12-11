@@ -138,7 +138,7 @@ public class DicomExplorer extends PluginTool
   private ExplorerMode mode = defaultMode;
   private final Map<MediaSeriesGroup, ExplorerMode> manualModes = new HashMap<>();
   private final javax.swing.Timer modeCheck = new javax.swing.Timer(300, _ -> applyAutomaticMode());
-  private SeriesListPane listPane;
+  private final Map<ExplorerMode, ExplorerBody> bodies = new EnumMap<>(ExplorerMode.class);
   private StudyStripPane stripPane;
   private final JButton displayModeButton = new JButton();
   private final javax.swing.Timer listRefresh = new javax.swing.Timer(150, _ -> refreshList());
@@ -430,7 +430,12 @@ public class DicomExplorer extends PluginTool
 
   ExplorerMode computeAutomaticMode() {
     MediaSeriesGroup patient = getSelectedPatient();
-    if (patient == null) {
+    if (patient == null
+        || defaultMode == ExplorerMode.CARDS
+        || defaultMode == ExplorerMode.STUDIES
+        || defaultMode == ExplorerMode.PREVIEW
+        || defaultMode == ExplorerMode.COMPARE) {
+      // The card modes follow the width themselves
       return defaultMode;
     }
     int viewportWidth = stableViewportWidth();
@@ -490,7 +495,7 @@ public class DicomExplorer extends PluginTool
     if (same) {
       return;
     }
-    thumbnailView.setViewportView(newMode == ExplorerMode.LIST ? getListPane() : selectedPatient);
+    thumbnailView.setViewportView(viewOf(newMode));
     if (newMode == ExplorerMode.THUMBNAILS) {
       adjustDockableWidth();
     }
@@ -516,9 +521,7 @@ public class DicomExplorer extends PluginTool
     GuiUtils.getUICore()
         .getSystemPreferences()
         .setProperty(DicomExplorerPrefView.LIST_DENSITY, density.getId());
-    if (listPane != null) {
-      listPane.applyDensity(density);
-    }
+    bodies.values().forEach(b -> b.applyDensity(density));
   }
 
   /** Whether the compact list shows the non-image objects as rows. */
@@ -535,17 +538,31 @@ public class DicomExplorer extends PluginTool
     refreshList();
   }
 
-  private SeriesListPane getListPane() {
-    if (listPane == null) {
-      listPane = new SeriesListPane(this);
-    }
-    return listPane;
+  /** The body of a mode built from the explorer model, created on first use. */
+  private ExplorerBody body(ExplorerMode m) {
+    return bodies.computeIfAbsent(
+        m,
+        k ->
+            switch (k) {
+              case LIST -> new SeriesListPane(this);
+              case CARDS -> new SeriesCardsPane(this);
+              case STUDIES -> new StudyCardsPane(this);
+              case PREVIEW -> new PreviewPane(this);
+              case COMPARE -> new ComparisonPane(this);
+              case THUMBNAILS -> throw new IllegalArgumentException("thumbnails have no body");
+            });
+  }
+
+  /** What the scroll pane shows for a mode: the thumbnail panes or the body of the mode. */
+  private JComponent viewOf(ExplorerMode m) {
+    return m == ExplorerMode.THUMBNAILS ? selectedPatient : body(m).component();
   }
 
   /** Rebuilds the compact list now, when it is the shown mode. */
   private void refreshList() {
-    if (mode == ExplorerMode.LIST && listPane != null) {
-      listPane.refresh();
+    ExplorerBody body = bodies.get(mode);
+    if (body != null) {
+      body.refresh();
     }
     refreshStrip();
   }
@@ -583,7 +600,7 @@ public class DicomExplorer extends PluginTool
 
   /** Rebuilds the compact list once the burst of model events settles. */
   private void scheduleListRefresh() {
-    if (mode == ExplorerMode.LIST) {
+    if (mode != ExplorerMode.THUMBNAILS) {
       listRefresh.restart();
     }
     modeCheck.restart();
@@ -675,9 +692,7 @@ public class DicomExplorer extends PluginTool
         }
       }
     }
-    if (listPane != null) {
-      listPane.repaint();
-    }
+    bodies.values().forEach(b -> b.component().repaint());
   }
 
   private static ExplorerMode readModePreference() {
@@ -768,7 +783,7 @@ public class DicomExplorer extends PluginTool
 
   private void setupInitialSize() {
     setDockableWidth(
-        mode == ExplorerMode.LIST
+        mode != ExplorerMode.THUMBNAILS
             ? LIST_MIN_WIDTH
             : computeThumbnailPanelWidth(SeriesThumbnail.getThumbnailSizeFromPreferences()));
   }
@@ -804,8 +819,8 @@ public class DicomExplorer extends PluginTool
 
   /** Re-applies the dock width from the actual laid-out study panes; a no-op if already correct. */
   private void adjustDockableWidth() {
-    if (mode == ExplorerMode.LIST) {
-      return; // the thumbnail column does not drive the width of the list
+    if (mode != ExplorerMode.THUMBNAILS) {
+      return; // the thumbnail column does not drive the width of the list or of the cards
     }
     int width = computeThumbnailPanelWidth(SeriesThumbnail.getThumbnailSizeFromPreferences());
     if (width != getDockableWidth()) {
@@ -1220,7 +1235,7 @@ public class DicomExplorer extends PluginTool
   private void setupThumbnailView() {
     thumbnailView.setBorder(BorderFactory.createEmptyBorder());
     thumbnailView.getVerticalScrollBar().setUnitIncrement(16);
-    thumbnailView.setViewportView(mode == ExplorerMode.LIST ? getListPane() : selectedPatient);
+    thumbnailView.setViewportView(viewOf(mode));
     thumbnailView.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
     thumbnailView.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     // Study panes keep their content width, so recompute their columns on viewport resize
@@ -2115,8 +2130,8 @@ public class DicomExplorer extends PluginTool
     }
     selectionList.clear();
     selectionList.add(series);
-    if (mode == ExplorerMode.LIST) {
-      getListPane().reveal(series);
+    if (mode != ExplorerMode.THUMBNAILS) {
+      body(mode).reveal(series);
     } else {
       SeriesPane pane = paneManager.getSeriesPane(series);
       if (pane != null) {
@@ -2190,9 +2205,7 @@ public class DicomExplorer extends PluginTool
     listRefresh.stop();
     modeCheck.stop();
     downloadRefresh.stop();
-    if (listPane != null) {
-      listPane.dispose();
-    }
+    bodies.values().forEach(ExplorerBody::dispose);
     if (model != null) {
       model.removePropertyChangeListener(this);
     }
