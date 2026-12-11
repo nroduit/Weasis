@@ -60,6 +60,12 @@ final class Contract {
   /** Opt-out of the AOT cache, read by stage 1 ({@code -Dweasis.aot.cache=false}). */
   static final String P_AOT = "weasis.aot.cache";
 
+  /**
+   * Packaging: records the AOT cache of stage 1 along a normal start, stage 2 replaced by a JVM
+   * that prints its version (see {@code createStage1AotCache} in {@code launch-options.sh}).
+   */
+  static final String P_RECORD_STAGE1 = "weasis.bootstrap.stage1.record";
+
   /** Overrides the JDK gate of {@code AOTClassLinking}. */
   static final String P_AOT_CLASSLINKING = "weasis.aot.classlinking";
 

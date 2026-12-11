@@ -24,11 +24,13 @@ if [ -z "$JDK_MODULES_BASE" ] ; then
 fi
 
 # Stage 1 is a tiny JVM: it checks the single instance, resolves the launcher set and spawns
-# stage 2 with the served options. Its splash is closed when stage 2 starts.
-stage1Options=("--java-options" "-XX:+UseSerialGC" \
-"--java-options" "-XX:TieredStopAtLevel=1" \
-"--java-options" "-Xshare:auto" \
-"--java-options" "-Xmx96m")
+# stage 2 with the served options. Its splash is closed when stage 2 starts. The JVM refuses
+# -Xshare (auto is the default) together with an AOT cache.
+stage1JvmOptions=("-XX:+UseSerialGC" "-XX:TieredStopAtLevel=1" "-Xmx96m")
+stage1Options=()
+for option in "${stage1JvmOptions[@]}"; do
+  stage1Options+=("--java-options" "$option")
+done
 
 case "$1" in
   macosx)
@@ -50,7 +52,10 @@ case "$1" in
   windows)
     JDK_MODULES="$JDK_MODULES_BASE,jdk.crypto.mscapi"
     customOptions=("--java-options" "-splash:\$APPDIR\resources\images\about-round.png")
-    commonOptions=("${stage1Options[@]}")
+    # The AOT cache of stage 1, recorded into the app image by createStage1AotCache. Not on Linux:
+    # the deb and rpm are built in one jpackage step, with no image to record it into, and a JVM
+    # whose cache file is missing prints errors on the terminal.
+    commonOptions=("${stage1Options[@]}" "--java-options" "-XX:AOTCache=\$APPDIR\bootstrap.aot")
     ;;
   linux)
     JDK_MODULES="$JDK_MODULES_BASE"
@@ -62,6 +67,41 @@ case "$1" in
     exit 1
     ;;
 esac
+
+# Records the AOT cache of stage 1 (Windows) into <app dir>/bootstrap.aot, with the runtime of the
+# app image and the stage-1 options, as the cache only serves the JVM that recorded it. The
+# bootstrap goes through a normal start, its folders in a temporary directory, with a JVM that
+# prints its version in place of stage 2 (weasis.bootstrap.stage1.record). The cache keeps working
+# when the image moves, as long as weasis-bootstrap.jar keeps its time stamp; otherwise the JVM
+# starts without it.
+# Usage: createStage1AotCache <app dir of the image> <bin/java of the image>
+createStage1AotCache() {
+  local appDir java=$2 jar aot tmpDir tmpArg status
+  appDir=$(cd "$1" && pwd) || return 1
+  jar="$appDir/weasis-bootstrap.jar"
+  aot="$appDir/bootstrap.aot"
+  # The cache holds the time stamp of the jar: a whole even second is kept by the 2-second time
+  # stamps of the MSI cabinet.
+  touch -d "@$(( $(date +%s) / 2 * 2 ))" "$jar" || return 1
+  tmpDir=$(mktemp -d)
+  tmpArg=$tmpDir
+  if command -v cygpath > /dev/null ; then
+    # Windows separators, as in the class path of the launcher: the JVM does not match a mixed
+    # path once the image has moved
+    jar=$(cygpath -w "$jar")
+    aot=$(cygpath -w "$aot")
+    tmpArg=$(cygpath -w "$tmpDir")
+  fi
+  "$java" "${stage1JvmOptions[@]}" "-XX:AOTCacheOutput=${aot}" -Djava.awt.headless=true \
+    "-Dweasis.path=${tmpArg}" -Dweasis.bootstrap.stage1.record=true \
+    -cp "$jar" org.weasis.bootstrap.Bootstrap
+  status=$?
+  rm -rf "$tmpDir"
+  if [ $status -ne 0 ] || [ ! -s "$aot" ] ; then
+    echo "ERROR: the AOT cache of stage 1 was not recorded into ${appDir}" >&2
+    return 1
+  fi
+}
 
 # Optional deployment options (configuration service URL, institutional defaults). The file is not
 # part of the public distribution: when it is absent, only the options above are applied. A

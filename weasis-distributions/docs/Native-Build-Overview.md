@@ -127,7 +127,12 @@ The GitHub release of a tag with a suffix is a pre-release whose body is `docs/r
 ## 7. The jpackage runtime and the AOT cache
 
 - `--jlink-options "--strip-debug --no-man-pages --no-header-files --generate-cds-archive"` replaces jpackage's defaults **on purpose**: the default set includes `--strip-native-commands`, but `bin/java` must remain because the bootstrap spawns `<runtime>/bin/java` for stage 2 and the AOT assembly phase (`-XX:AOTCacheOutput`) spawns it at JVM exit.
-- `--generate-cds-archive` ships a base CDS archive (`lib/server/classes.jsa`) that speeds up the stage-1 bootstrap JVM and the first (untrained) launch of stage 2.
+- `--generate-cds-archive` ships a base CDS archive (`lib/server/classes.jsa`) that speeds up the stage-1 bootstrap JVM where it has no AOT cache of its own, and the first (untrained) launch of stage 2.
+- On Windows the app image carries the AOT cache of stage 1 (`app/bootstrap.aot`), which the main launcher names (`-XX:AOTCache`).
+  `createStage1AotCache` of `launch-options.sh` records it after the app-image step, with the runtime of the image and the stage-1 options: the bootstrap goes through a normal start with a JVM printing its version in place of stage 2 (`weasis.bootstrap.stage1.record`).
+  The JVM refuses `-Xshare` together with an AOT cache, so the stage-1 options leave it to its default.
+  The cache keeps working when the image is installed elsewhere, as long as `weasis-bootstrap.jar` keeps its time stamp; a changed jar or a missing file leaves the JVM without it.
+  The Linux deb and rpm are built in one jpackage step, with no image to record it into, so they carry no stage-1 cache.
 
 ## 8. Files
 

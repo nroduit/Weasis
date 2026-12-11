@@ -341,6 +341,11 @@ jobs:
           --add-launcher "weasis-cli=${{ env.RES }}/weasis-cli-launcher.properties" \
           "${signArgs[@]}" "${customOptions[@]}" "${commonOptions[@]}"
 
+          if [ "$machine" = "windows" ] ; then
+            # The AOT cache of stage 1, recorded with the runtime of the image (launch-options.sh)
+            createStage1AotCache "${{ env.WEASIS_OUTPUT }}/${{ env.NAME }}/app" "${{ env.WEASIS_OUTPUT }}/${{ env.NAME }}/runtime/bin/java"
+          fi
+
           if [ "$machine" = "macosx" ] ; then
             APP_PATH="${{ env.WEASIS_OUTPUT }}/${{ env.NAME }}.app"
             echo "--- Verifying app bundle signature (deep + strict)"

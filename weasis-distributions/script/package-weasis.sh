@@ -324,6 +324,9 @@ if [ "$machine" != "linux" ] || [ "$PACKAGE" = "NO" ] ; then
   --main-jar weasis-bootstrap.jar --main-class org.weasis.bootstrap.Bootstrap --add-modules "$JDK_MODULES" \
   --add-launcher "${DICOMIZER_CONFIG}" --add-launcher "${CLI_CONFIG}" --resource-dir "$RES"  --app-version "$WEASIS_CLEAN_VERSION" \
   "${tmpArgs[@]}" --verbose "${signArgs[@]}" "${customOptions[@]}" "${commonOptions[@]}"
+  if [ "$machine" = "windows" ] ; then
+    createStage1AotCache "$IMAGE_PATH\\app" "$IMAGE_PATH\\runtime\\bin\\java" || die "Cannot record the AOT cache of stage 1"
+  fi
 fi
 
 

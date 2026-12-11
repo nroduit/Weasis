@@ -254,7 +254,7 @@ public final class Bootstrap {
     Path trainingErrors = trainingErrors(plan);
     Stage2.Outcome outcome =
         Stage2.run(
-            Stage2.command(javaHome, plan),
+            stage2Command(plan),
             true,
             // Once stage 2 runs: closing the splash loads AWT, which would delay its start
             Bootstrap::closeSplash,
@@ -642,6 +642,18 @@ public final class Bootstrap {
             + ")" // NON-NLS
             + (disabled ? ", cache disabled for this set" : "") // NON-NLS
             + (trainingErrors == null ? "" : ", see " + trainingErrors.getFileName())); // NON-NLS
+  }
+
+  /**
+   * The command of stage 2, or, when the packaging records the AOT cache of stage 1 ({@link
+   * Contract#P_RECORD_STAGE1}), a JVM that prints its version: the start up to there is the same.
+   */
+  private List<String> stage2Command(Stage2.Plan plan) {
+    List<String> command = Stage2.command(javaHome, plan);
+    if (Boolean.getBoolean(Contract.P_RECORD_STAGE1)) {
+      return List.of(javaHome.resolve("bin").resolve("java").toString(), "-version"); // NON-NLS
+    }
+    return command;
   }
 
   private static boolean usesAotCache(Stage2.Plan plan) {
