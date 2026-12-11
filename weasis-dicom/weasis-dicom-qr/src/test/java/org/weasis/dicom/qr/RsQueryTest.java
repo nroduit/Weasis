@@ -10,9 +10,13 @@
 package org.weasis.dicom.qr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.Test;
 import org.weasis.dicom.param.DicomParam;
 
@@ -43,5 +47,54 @@ class RsQueryTest {
     List<DicomParam> params = List.of(new DicomParam(Tag.PatientID, "123^^^HOSP"));
 
     assertEquals("00100020=123&00100021=HOSP", RsQuery.queryString(params, false));
+  }
+
+  @Test
+  void only_patient_sex_and_birth_date_are_checked_on_the_results() {
+    List<DicomParam> params =
+        List.of(
+            new DicomParam(Tag.PatientName, "DOE*"),
+            new DicomParam(Tag.PatientSex, "F"),
+            new DicomParam(Tag.PatientBirthDate, "19800102"),
+            new DicomParam(Tag.StudyDate, "20240101-"));
+
+    Attributes keys = RsQuery.clientSideMatchingKeys(params);
+
+    assertEquals(2, keys.size());
+    assertTrue(RsQuery.matchesClientSide(study("OTHER^NAME", "F", "19800102"), keys));
+    assertFalse(RsQuery.matchesClientSide(study("DOE^JANE", "M", "19800102"), keys));
+    assertFalse(RsQuery.matchesClientSide(study("DOE^JANE", "F", "19800103"), keys));
+  }
+
+  @Test
+  void results_without_the_value_are_kept() {
+    Attributes keys =
+        RsQuery.clientSideMatchingKeys(
+            List.of(new DicomParam(Tag.PatientSex, "M"), new DicomParam(Tag.PatientBirthDate)));
+
+    assertEquals(1, keys.size());
+    assertTrue(RsQuery.matchesClientSide(study("DOE^JOHN", null, null), keys));
+    assertTrue(RsQuery.matchesClientSide(study("DOE^JOHN", "M", null), keys));
+  }
+
+  @Test
+  void no_patient_filter_keeps_every_result() {
+    Attributes keys =
+        RsQuery.clientSideMatchingKeys(List.of(new DicomParam(Tag.PatientName, "DOE*")));
+
+    assertTrue(keys.isEmpty());
+    assertTrue(RsQuery.matchesClientSide(study("SMITH^ANN", "F", "19900101"), keys));
+  }
+
+  private static Attributes study(String name, String sex, String birthDate) {
+    Attributes item = new Attributes();
+    item.setString(Tag.PatientName, VR.PN, name);
+    if (sex != null) {
+      item.setString(Tag.PatientSex, VR.CS, sex);
+    }
+    if (birthDate != null) {
+      item.setString(Tag.PatientBirthDate, VR.DA, birthDate);
+    }
+    return item;
   }
 }
