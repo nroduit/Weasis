@@ -22,6 +22,7 @@ import java.io.Reader;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
@@ -87,6 +88,13 @@ public class ConfigData {
 
   public static final String P_WEASIS_RESOURCES_URL = "weasis.resources.url";
   public static final String F_RESOURCES = "resources"; // NON-NLS
+
+  /** The Maven repository of a development build, named by its configuration. */
+  static final String P_MAVEN_LOCAL_REPO = "maven.local.repo"; // NON-NLS
+
+  /** The Maven repository of a development build, as a Java option. */
+  static final String P_MAVEN_REPOSITORY = "maven.localRepository"; // NON-NLS
+
   public static final String F_ROOT_PLUGIN_FOLDER = "cache-plugins";
   public static final String F_PLUGIN_FOLDER = "plugins";
   public static final String F_LIB_FOLDER = "common-lib";
@@ -137,6 +145,9 @@ public class ConfigData {
           "weasis.tmp.dir", // NON-NLS
           ConfigData.P_WEASIS_PORTABLE_DIR,
           ConfigData.P_WEASIS_RESOURCES_URL,
+          // The plugins of a development build are loaded from this trusted folder
+          P_MAVEN_LOCAL_REPO,
+          P_MAVEN_REPOSITORY,
           // The statistics of the loaded series go to this URL
           "weasis.stat.url", // NON-NLS
           // The settings the administrator locks
@@ -213,6 +224,10 @@ public class ConfigData {
 
   private final List<String> arguments = new ArrayList<>();
   private boolean linkLaunch;
+
+  /** The Maven repository given as a Java option, read before the arguments of the launch. */
+  private String javaOptionMavenRepo;
+
   private boolean serviceCommands;
   private final Properties properties = new Properties();
 
@@ -237,6 +252,7 @@ public class ConfigData {
     LOGGER.info("Initialization of the launch configuration...");
     // The settings of the administrator, before the arguments: a link never overrides them
     SiteSettings.applyDefault();
+    javaOptionMavenRepo = System.getProperty(P_MAVEN_REPOSITORY);
 
     if (args != null) {
       for (int i = 0; i < args.length; i++) {
@@ -416,10 +432,10 @@ public class ConfigData {
   private void filterConfigProperties(AppPreferences preferences) {
     // Only required for dev purposes (running the app in IDE)
     String mvnRepo =
-        System.getProperty(
-            "maven.localRepository", preferences.getValue("maven.local.repo")); // NON-NLS
+        System.getProperty(P_MAVEN_REPOSITORY, preferences.getValue(P_MAVEN_LOCAL_REPO));
     if (mvnRepo != null) {
-      System.setProperty("maven.localRepository", Utils.adaptPathToUri(mvnRepo));
+      System.setProperty(P_MAVEN_REPOSITORY, Utils.adaptPathToUri(mvnRepo));
+      trustMavenRepository();
     }
 
     // Perform variable substitution for system properties and convert to dictionary.
@@ -1076,6 +1092,44 @@ public class ConfigData {
       }
     }
     return configParams;
+  }
+
+  /**
+   * A development launch from a link loads its plugins from the Maven repository, without listing
+   * it in {@link OriginPolicy#P_TRUSTED_ORIGINS}. Trusted only as named by the installation: the
+   * Java option {@link #P_MAVEN_REPOSITORY} or the installed configuration. A link cannot set them,
+   * and a remote configuration is not read here.
+   */
+  private void trustMavenRepository() {
+    OriginPolicy policy = OriginPolicy.get();
+    if (!policy.isEnabled()) {
+      return;
+    }
+    trustFolder(policy, javaOptionMavenRepo);
+    URI localURI = getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE);
+    if (localURI != null) {
+      AppPreferences local = new AppPreferences();
+      if (local.readJson(localURI)) {
+        trustFolder(policy, local.getValue(P_MAVEN_LOCAL_REPO));
+      }
+    }
+  }
+
+  /** Trusts an absolute folder: a relative one would depend on the working directory. */
+  private static void trustFolder(OriginPolicy policy, String folder) {
+    if (!Utils.hasText(folder)) {
+      return;
+    }
+    try {
+      Path path = Paths.get(folder.strip());
+      if (path.isAbsolute()) {
+        policy.trustFolder(path);
+        return;
+      }
+    } catch (InvalidPathException e) {
+      // Logged below
+    }
+    LOGGER.warn("Not an absolute folder, the Maven repository is not trusted: {}", folder);
   }
 
   /**

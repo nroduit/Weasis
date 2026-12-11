@@ -164,13 +164,13 @@ final class Origins {
 
   private boolean isLocalAllowed(URI uri) {
     try {
-      Path path = Path.of(uri).toAbsolutePath().normalize();
+      Path path = toPath(uri).toAbsolutePath().normalize();
       if (installDir != null && path.startsWith(installDir)) {
         return true;
       }
       for (String o : admin) {
         if (o.startsWith("file:") // NON-NLS
-            && path.startsWith(Path.of(URI.create(o)).toAbsolutePath().normalize())) {
+            && path.startsWith(toPath(URI.create(o)).toAbsolutePath().normalize())) {
           return true;
         }
       }
@@ -178,6 +178,21 @@ final class Origins {
       return false;
     }
     return false;
+  }
+
+  /**
+   * The path of a file URI, also in the opaque form {@code file:C:/dir/a.jar} of Windows; only an
+   * absolute one is accepted.
+   */
+  private static Path toPath(URI uri) {
+    if (!uri.isOpaque()) {
+      return Path.of(uri);
+    }
+    Path path = Path.of(uri.getSchemeSpecificPart());
+    if (!path.isAbsolute()) {
+      throw new IllegalArgumentException("Not an absolute path: " + uri);
+    }
+    return path;
   }
 
   static String origin(URI uri) {

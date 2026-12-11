@@ -42,7 +42,8 @@ import org.weasis.launcher.Messages;
  * port) listed by the Java option {@link #P_TRUSTED_ORIGINS}. Any other server is accepted only
  * when the user allows it; the answer "always" is kept in {@code trusted-origins.properties} of the
  * configuration folder of the user. A local file outside the installed package is refused unless an
- * administrator lists its folder.
+ * administrator lists its folder, or the installation names it as the Maven repository of a
+ * development build.
  *
  * <p>A launch that does not come from a link (command line, shortcut) is not restricted.
  */
@@ -84,6 +85,7 @@ public final class OriginPolicy {
   private final Path store;
   private final Function<String, Decision> prompt;
   private final Map<String, Boolean> decided = new HashMap<>();
+  private final Set<Path> trustedFolders = new LinkedHashSet<>();
 
   private OriginPolicy() {
     this.enabled = false;
@@ -154,6 +156,13 @@ public final class OriginPolicy {
 
   public boolean isEnabled() {
     return enabled;
+  }
+
+  /** Trusts a local folder named by the installation, never by a link. */
+  synchronized void trustFolder(Path folder) {
+    if (enabled && folder != null) {
+      trustedFolders.add(normalize(folder));
+    }
   }
 
   /**
@@ -230,17 +239,18 @@ public final class OriginPolicy {
   private boolean isLocalAllowed(URI uri) {
     Path path;
     try {
-      path = normalize(Path.of(uri));
+      path = normalize(toPath(uri));
     } catch (Exception e) {
       return false;
     }
-    if (installDir != null && path.startsWith(installDir)) {
+    if (installDir != null && path.startsWith(installDir)
+        || trustedFolders.stream().anyMatch(path::startsWith)) {
       return true;
     }
     for (String o : adminOrigins) {
       if (o.startsWith("file:")) { // NON-NLS
         try {
-          if (path.startsWith(normalize(Path.of(URI.create(o))))) {
+          if (path.startsWith(normalize(toPath(URI.create(o))))) {
             return true;
           }
         } catch (Exception e) {
@@ -249,6 +259,21 @@ public final class OriginPolicy {
       }
     }
     return false;
+  }
+
+  /**
+   * The path of a file URI. The configuration files also use the opaque form {@code
+   * file:C:/dir/a.jar}, which Felix accepts; only an absolute one is accepted here.
+   */
+  private static Path toPath(URI uri) {
+    if (!uri.isOpaque()) {
+      return Path.of(uri);
+    }
+    Path path = Path.of(uri.getSchemeSpecificPart());
+    if (!path.isAbsolute()) {
+      throw new IllegalArgumentException("Not an absolute path: " + uri);
+    }
+    return path;
   }
 
   private static URI toUri(String location) {
