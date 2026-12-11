@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,7 +32,9 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.Messages;
 import org.weasis.core.api.service.UICore;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredEntries;
 import org.weasis.core.api.util.LayeredEntries.Layer;
@@ -212,11 +215,11 @@ public final class ColorMapRegistry {
     site.clear();
     siteLocked.clear();
     ColorMapJson.Document siteDocument = loadSite();
-    site.addAll(siteDocument.maps());
+    siteDocument.maps().forEach(map -> site.add(displayed(map)));
     siteLocked.addAll(siteDocument.locked());
     ColorMapJson.Document user = loadUser();
     userMaps.clear();
-    user.maps().forEach(map -> userMaps.put(map.id(), map));
+    user.maps().forEach(map -> userMaps.put(map.id(), displayed(map)));
     favorites.clear();
     favorites.addAll(user.favorites());
     changed();
@@ -224,11 +227,41 @@ public final class ColorMapRegistry {
 
   private static List<ColorMap> loadBuiltIn() {
     try (InputStream in = ColorMapRegistry.class.getResourceAsStream(BUILTIN_RESOURCE)) {
-      return in == null ? List.of() : ColorMapJson.readAll(in);
+      return in == null
+          ? List.of()
+          : ColorMapJson.readAll(in).stream().map(ColorMapRegistry::translated).toList();
     } catch (IOException | RuntimeException e) {
       LOGGER.error("Cannot read built-in color maps", e);
       return List.of();
     }
+  }
+
+  /** A bundled map in its translated menu section; the English one stays in the document. */
+  private static ColorMap translated(ColorMap map) {
+    String category = map.category();
+    return category == null
+        ? map
+        : withCategory(
+            map,
+            BuiltInNames.translate(
+                BuiltInNames.COLOR_MAP_CATEGORY,
+                category,
+                category,
+                "ColorMap.category." + BuiltInNames.slug(category),
+                Messages::getString));
+  }
+
+  /** A map read from a site or user file, in the translated section when it names a bundled one. */
+  private static ColorMap displayed(ColorMap map) {
+    String category = map.category();
+    return withCategory(
+        map, BuiltInNames.display(BuiltInNames.COLOR_MAP_CATEGORY, category, category));
+  }
+
+  private static ColorMap withCategory(ColorMap map, String category) {
+    return Objects.equals(category, map.category())
+        ? map
+        : map.toBuilder().category(category).build();
   }
 
   private ColorMapJson.Document loadSite() {

@@ -1183,7 +1183,8 @@ public class WeasisWin {
     toolMenu.addPopupMenuListener();
     menuView.add(toolMenu);
 
-    DynamicMenu explorerMenu = new DynamicMenu("Explorer") { // NON-NLS
+    DynamicMenu explorerMenu =
+        new DynamicMenu(Messages.getString("WeasisWin.explorer")) {
 
           @Override
           public void popupMenuWillBecomeVisible() {

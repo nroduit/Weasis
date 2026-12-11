@@ -111,31 +111,52 @@ public class MprContainer extends DicomViewerPlugin
   }
 
   public static final MigLayoutModel view1 =
-      new MergedCellsBuilder(2, 2, "mpr1", "3 views (left merged)", MprView.class.getName())
+      new MergedCellsBuilder(
+              2,
+              2,
+              "mpr1", // NON-NLS
+              Messages.getString("MprContainer.left_merged"),
+              MprView.class.getName())
           .addMergedCell(0, 0, 1, 2)
           .addCell(0, 1)
           .addCell(1, 1)
           .build();
   protected static final MigLayoutModel view2 =
-      new MergedCellsBuilder(2, 2, "mpr2", "3 views (right merged)", MprView.class.getName())
+      new MergedCellsBuilder(
+              2,
+              2,
+              "mpr2", // NON-NLS
+              Messages.getString("MprContainer.right_merged"),
+              MprView.class.getName())
           .addCell(0, 0)
           .addMergedCell(0, 1, 1, 2)
           .addCell(1, 0)
           .build();
   protected static final MigLayoutModel view3 =
-      new MergedCellsBuilder(2, 2, "mpr3", "3 views (top merged)", MprView.class.getName())
+      new MergedCellsBuilder(
+              2,
+              2,
+              "mpr3", // NON-NLS
+              Messages.getString("MprContainer.top_merged"),
+              MprView.class.getName())
           .addMergedCell(0, 0, 2, 1)
           .addCell(1, 0)
           .addCell(1, 1)
           .build();
   public static final MigLayoutModel view4 =
-      new MergedCellsBuilder(2, 2, "mpr4", "3 views (bottom merged)", MprView.class.getName())
+      new MergedCellsBuilder(
+              2,
+              2,
+              "mpr4", // NON-NLS
+              Messages.getString("MprContainer.bottom_merged"),
+              MprView.class.getName())
           .addCell(0, 0)
           .addCell(0, 1)
           .addMergedCell(1, 0, 2, 1)
           .build();
   protected static final MigLayoutModel view5 =
-      new MigLayoutModel("mpr5", "3 horizontal views", 1, 3, MprView.class.getName());
+      new MigLayoutModel(
+          "mpr5", Messages.getString("MprContainer.horizontal"), 1, 3, MprView.class.getName());
   public static final MigLayoutModel VIEWS_2x2_mpr =
       new MigLayoutModel(
           "mpr2x2_vr", // NON-NLS
@@ -164,7 +185,7 @@ public class MprContainer extends DicomViewerPlugin
             new MigCell(3, curvedClass, "grow", 1, 1, 1, 1)); // CURVED
     return new MigLayoutModel(
         "mpr-curved",
-        "3 MPR + Curved",
+        Messages.getString("MprContainer.curved"),
         "wrap 2, ins 0, gap " + MigLayoutModel.DEFAULT_INTERCELL_GAP,
         "[grow,fill][grow,fill]",
         "[grow,fill][grow,fill]",

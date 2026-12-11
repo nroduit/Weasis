@@ -105,7 +105,7 @@ import org.weasis.core.util.StringUtil;
 public class MeasureTool extends PluginTool
     implements GraphicSelectionListener, SeriesViewerListener, Scrollable {
 
-  public static final String BUTTON_NAME = ActionW.DRAW + " & " + ActionW.MEASURE;
+  public static final String BUTTON_NAME = Messages.getString("MeasureTool.title");
   public static final String LABEL_PREF_NAME = Messages.getString("MeasureTool.lab_img");
   public static final ViewSetting viewSetting = new ViewSetting();
   public static final String TOOL_WIDTH_KEY = "weasis.measure.tool.width"; // NON-NLS

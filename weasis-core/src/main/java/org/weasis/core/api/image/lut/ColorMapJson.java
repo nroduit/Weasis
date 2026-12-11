@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.JsonExtends;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.opencv.op.lut.colormap.ColorMap;
@@ -122,7 +123,8 @@ public final class ColorMapJson {
     JsonObjectBuilder b = Json.createObjectBuilder();
     b.add(ID, map.id());
     b.add(NAME, map.name());
-    JsonUtil.addIfPresent(b, CATEGORY, map.category());
+    JsonUtil.addIfPresent(
+        b, CATEGORY, BuiltInNames.source(BuiltInNames.COLOR_MAP_CATEGORY, map.category()));
     if (!map.tags().isEmpty()) {
       JsonArrayBuilder tags = Json.createArrayBuilder();
       new TreeSet<>(map.tags()).forEach(tags::add);

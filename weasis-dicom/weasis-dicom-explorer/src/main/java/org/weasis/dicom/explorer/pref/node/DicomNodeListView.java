@@ -88,7 +88,7 @@ public class DicomNodeListView extends AbstractItemDialogPage {
 
   /** The description with where the node comes from, and whether the site locked it. */
   static String displayName(AbstractDicomNode node) {
-    String description = String.valueOf(node.getDescription());
+    String description = String.valueOf(node.getDisplayName());
     if (node.isLocal()) {
       return description;
     }

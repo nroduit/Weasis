@@ -229,9 +229,26 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
     this.description = description;
   }
 
+  /**
+   * The name shown to the user: the description, translated for the calling nodes provided with
+   * Weasis. The description itself is never translated because it can identify the node in the
+   * preferences.
+   */
+  public String getDisplayName() {
+    if (type == Type.DICOM_CALLING) {
+      if ("Default".equals(description)) { // NON-NLS
+        return Messages.getString("AbstractDicomNode.default");
+      }
+      if ("Default Query/Retrieve".equals(description)) { // NON-NLS
+        return Messages.getString("AbstractDicomNode.default_qr");
+      }
+    }
+    return description;
+  }
+
   @Override
   public String toString() {
-    return description;
+    return getDisplayName();
   }
 
   public TransferSyntax getTsuid() {
@@ -243,7 +260,7 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
   }
 
   public String getToolTips() {
-    return description;
+    return getDisplayName();
   }
 
   public Type getType() {

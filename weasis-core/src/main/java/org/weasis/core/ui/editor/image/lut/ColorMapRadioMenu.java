@@ -117,8 +117,11 @@ public class ColorMapRadioMenu extends GroupRadioMenu<ByteLut> {
     var user = new ArrayList<RadioMenuItem>();
 
     for (RadioMenuItem item : itemList) {
-      ColorMap map = item.getUserObject() instanceof ByteLut lut ? lut.source() : null;
-      item.setText(item.getUserObject().toString()); // items are reused: drop a former hint
+      ByteLut byteLut = item.getUserObject() instanceof ByteLut lut ? lut : null;
+      ColorMap map = byteLut == null ? null : byteLut.source();
+      // Items are reused: drop a former hint
+      item.setText(
+          byteLut == null ? item.getUserObject().toString() : LutNames.displayName(byteLut));
       if (map == null) {
         root.add(item);
         continue;

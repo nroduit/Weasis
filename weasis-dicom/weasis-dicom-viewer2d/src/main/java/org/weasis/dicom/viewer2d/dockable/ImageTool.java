@@ -39,6 +39,7 @@ import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
@@ -278,7 +279,7 @@ public class ImageTool extends PluginTool {
           .ifPresent(
               comboItem -> {
                 JLabel lutLabel = new JLabel(ActionW.LUT.getTitle() + StringUtil.COLON);
-                JComboBox<?> lutComboBox = comboItem.createCombo(140);
+                JComboBox<?> lutComboBox = LutNames.translate(comboItem.createCombo(140));
                 JPanel lutPanel = GuiUtils.getHorizontalBoxLayoutPanel(5, lutLabel, lutComboBox);
                 manager
                     .getAction(ActionW.INVERT_LUT)
@@ -374,7 +375,9 @@ public class ImageTool extends PluginTool {
         .ifPresent(
             a -> {
               JLabel label = new JLabel(Messages.getString("FusionTool.lut") + StringUtil.COLON);
-              fusionPanel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, a.createCombo(160)));
+              fusionPanel.add(
+                  GuiUtils.getHorizontalBoxLayoutPanel(
+                      5, label, LutNames.translate(a.createCombo(160))));
               fusionPanel.add(GuiUtils.boxVerticalStrut(gabY));
             });
 

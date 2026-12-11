@@ -136,6 +136,7 @@ A viewer feature usually touches a base class in `weasis-core` and its subclasse
 - **i18n**: every user-facing module has a `Messages.java` and `messages.properties` pair.
   Every user-visible string goes through it, never as a literal in the code.
   Properties files matching `messages*.properties` under `src/main/java/` are picked up as resources by `weasis-parent/pom.xml`.
+  The English files are in ASCII: write any other character as a Unicode escape (`\u2026`), because the Transifex resources have the ISO-8859-1 format; `PropertiesEncodingTest` of `weasis-launcher` fails the build otherwise.
   The translations come from the external `weasis-i18n-dist` artifact at distribution time (see `weasis-distributions/pom.xml`): never edit a non-English `messages_*.properties` file in this repository.
 - **DICOM and IHE conformance**: follow the DICOM standard (tag semantics, value representations, attribute types and conditions, IOD and module rules) and the IHE Radiology profiles Weasis implements:
   - **BIR** (Basic Image Review, RAD TF-1 §31 / TF-2 §4.16): image annotations, lossy compression and presentation state indications, the required viewing tools and their behavior.

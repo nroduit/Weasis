@@ -99,13 +99,22 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
           VIEWPORT_CLASS.getName());
   public static final MigLayoutModel VIEWS_2x2_f2 =
       new MergedCellsBuilder(
-              2, 2, "layout_c2x1", "3 views (right merged)", VIEWPORT_CLASS.getName())
+              2,
+              2,
+              "layout_c2x1", // NON-NLS
+              Messages.getString("ImageViewerPlugin.right_merged"),
+              VIEWPORT_CLASS.getName())
           .addCell(0, 0)
           .addMergedCell(0, 1, 1, 2)
           .addCell(1, 0)
           .build();
   public static final MigLayoutModel VIEWS_2_f1x2 =
-      new MergedCellsBuilder(2, 2, "layout_r1x2", "3 views (top merged)", VIEWPORT_CLASS.getName())
+      new MergedCellsBuilder(
+              2,
+              2,
+              "layout_r1x2", // NON-NLS
+              Messages.getString("ImageViewerPlugin.top_merged"),
+              VIEWPORT_CLASS.getName())
           .addMergedCell(0, 0, 2, 1)
           .addCell(1, 0)
           .addCell(1, 1)
