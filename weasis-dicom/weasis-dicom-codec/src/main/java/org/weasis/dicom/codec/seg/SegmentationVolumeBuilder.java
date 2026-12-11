@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.stream.IntStream;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
@@ -205,7 +206,7 @@ public final class SegmentationVolumeBuilder {
     // Second pass: stamp each mask frame into the canonical grid.
     // Detect upfront whether this SEG hits the OpenCV native 1-bit-decoder bug for widths that
     // are not a multiple of 8 (phantom column + bit-stream shift across rows). When affected,
-    // stampFrame will re-decode each frame from the raw Pixel Data bytes via
+    // decodeFrame will re-decode each frame from the raw Pixel Data bytes via
     // SegBinaryMaskWorkaround until the native fix ships.
     boolean binaryDecoderWorkaround = SegBinaryMaskWorkaround.isAffected(dicom);
     StampStats stats;
@@ -306,11 +307,8 @@ public final class SegmentationVolumeBuilder {
       String segUid,
       Attributes binaryDecoderWorkaroundDicom) {
     StampStats stats = new StampStats();
+    List<FrameTask> tasks = new ArrayList<>();
     for (int i = 0; i < frames.size(); i++) {
-      // Per-frame interrupt check: each iteration can decode a multi-MB DICOM mask and stamp
-      // it into the volume, so this is the natural cancellation point. Throwing
-      // CancellationException short-circuits the loop and lets the caller release the partially
-      // built volume.
       checkInterrupted();
       FrameSpatialInfo info = frames.get(i);
       if (info == null) continue;
@@ -320,28 +318,54 @@ public final class SegmentationVolumeBuilder {
 
       DicomImageElement maskElement = segSeries.getMedia(i, null, null);
       if (maskElement == null) continue;
-      stampFrame(
-          volume,
-          maskElement,
-          info,
-          declaredSegs,
-          isLabelMap,
-          segAttrs,
-          sizeX,
-          sizeY,
-          sizeZ,
-          origin,
-          axisX,
-          axisY,
-          axisZ,
-          colSpacing,
-          rowSpacing,
-          sliceSpacing,
-          minProj,
-          segUid,
-          stats,
-          binaryDecoderWorkaroundDicom,
-          i);
+      tasks.add(new FrameTask(i, info, declaredSegs, maskElement));
+    }
+
+    // Decoding dominates the build (each frame is read through its own reader and stream), so the
+    // frames are decoded in parallel batches, then stamped one by one in frame order on this
+    // thread: stamping stays single-threaded and the result deterministic. A batch is the
+    // cancellation point: throwing CancellationException short-circuits the loop and lets the
+    // caller release the partially built volume.
+    int batchSize = Math.max(4, 2 * SegBuildScheduler.frameDecodePool().getParallelism());
+    for (int start = 0; start < tasks.size(); start += batchSize) {
+      checkInterrupted();
+      List<FrameTask> batch = tasks.subList(start, Math.min(start + batchSize, tasks.size()));
+      long decodeStart = System.nanoTime();
+      DecodedFrame[] decoded =
+          decodeBatch(batch, sizeX, sizeY, segUid, binaryDecoderWorkaroundDicom);
+      stats.decodeNanos += System.nanoTime() - decodeStart;
+      try {
+        for (int k = 0; k < batch.size(); k++) {
+          FrameTask task = batch.get(k);
+          if (decoded[k] != null) {
+            stampFrame(
+                volume,
+                decoded[k].mask(),
+                task.info(),
+                task.declaredSegs(),
+                isLabelMap,
+                segAttrs,
+                sizeX,
+                sizeY,
+                sizeZ,
+                origin,
+                axisX,
+                axisY,
+                axisZ,
+                colSpacing,
+                rowSpacing,
+                sliceSpacing,
+                minProj,
+                stats);
+          }
+        }
+      } finally {
+        for (int k = 0; k < batch.size(); k++) {
+          if (decoded[k] != null) {
+            decoded[k].release(batch.get(k).element());
+          }
+        }
+      }
     }
     return stats;
   }
@@ -356,9 +380,98 @@ public final class SegmentationVolumeBuilder {
     return (segNum != null && segAttrs.containsKey(segNum)) ? List.of(segNum) : null;
   }
 
+  /** A mask frame to stamp: its index in the SEG, its geometry and its declared segments. */
+  private record FrameTask(
+      int index, FrameSpatialInfo info, List<Integer> declaredSegs, DicomImageElement element) {}
+
+  /**
+   * A decoded mask frame: {@code raw} as decoded (pinned in the image cache when {@code cached}),
+   * {@code mask} the same pixels aligned on the SEG's (Columns, Rows), possibly a transposed copy.
+   */
+  private record DecodedFrame(PlanarImage raw, boolean cached, PlanarImage mask) {
+    void release(DicomImageElement element) {
+      if (mask != raw) {
+        mask.release();
+      }
+      releaseRawMask(element, raw, cached);
+    }
+  }
+
+  /**
+   * Decodes the frames of a batch, in parallel on the decode pool of {@link SegBuildScheduler}
+   * unless the binary-decoder workaround applies (it reads the shared Pixel Data attribute, so it
+   * stays on the calling thread). An entry is {@code null} when its frame cannot be decoded.
+   */
+  private static DecodedFrame[] decodeBatch(
+      List<FrameTask> batch, int sizeX, int sizeY, String segUid, Attributes workaroundDicom) {
+    DecodedFrame[] decoded = new DecodedFrame[batch.size()];
+    if (workaroundDicom != null || batch.size() == 1) {
+      for (int k = 0; k < batch.size(); k++) {
+        decoded[k] = decodeFrame(batch.get(k), sizeX, sizeY, segUid, workaroundDicom);
+      }
+    } else {
+      // A parallel stream started from a task of the decode pool runs on that pool
+      SegBuildScheduler.frameDecodePool()
+          .submit(
+              () ->
+                  IntStream.range(0, batch.size())
+                      .parallel()
+                      .forEach(
+                          k -> decoded[k] = decodeFrame(batch.get(k), sizeX, sizeY, segUid, null)))
+          .join();
+    }
+    return decoded;
+  }
+
+  /**
+   * Decodes one mask frame. Never throws: a failure releases what was acquired and returns {@code
+   * null}, so a parallel batch never leaves a frame pinned behind.
+   */
+  private static DecodedFrame decodeFrame(
+      FrameTask task, int sizeX, int sizeY, String segUid, Attributes workaroundDicom) {
+    // OpenCV-native-decoder workaround: for BINARY SEGs whose width is not a multiple of 8 the
+    // native 1-bit decoder allocates width/8 bytes per row and reads past the end into
+    // uninitialised memory (phantom column + per-row bit-stream shift), and for some frames
+    // fails to decode at all (empty Mat, which makes findMinMaxValues log a spurious "Cannot
+    // read image" error). Re-decode the frame from the raw Pixel Data bytes BEFORE touching
+    // maskElement.getImage(), so the broken native decoder is never invoked for an affected
+    // SEG. Mirrors BasicContourLoader's handling for the 2D overlay contours.
+    DicomImageElement maskElement = task.element();
+    PlanarImage rawMask = null;
+    boolean cached = false;
+    try {
+      if (workaroundDicom != null) {
+        rawMask =
+            SegBinaryMaskWorkaround.reDecodeFrame(workaroundDicom, task.index(), sizeX, sizeY);
+      }
+      // A re-decoded frame is owned by this method; a cached one belongs to the shared native
+      // image cache and must stay pinned for as long as its pixels are read.
+      if (rawMask == null) {
+        cached = true;
+        rawMask = MaskFrames.acquire(maskElement);
+      }
+      if (rawMask == null || rawMask.width() <= 0 || rawMask.height() <= 0) {
+        releaseRawMask(maskElement, rawMask, cached);
+        return null;
+      }
+      // Re-align decoded mask to the SEG's declared (Columns, Rows) — handles the highdicom
+      // packed-bit binary SEG case where dcm4che delivers a non-square frame transposed.
+      PlanarImage maskImage = SegMaskOrientation.normalize(rawMask, sizeX, sizeY, segUid);
+      if (maskImage == null) {
+        releaseRawMask(maskElement, rawMask, cached);
+        return null;
+      }
+      return new DecodedFrame(rawMask, cached, maskImage);
+    } catch (RuntimeException e) {
+      LOGGER.warn("Cannot decode SEG frame {}", task.index(), e);
+      releaseRawMask(maskElement, rawMask, cached);
+      return null;
+    }
+  }
+
   private static void stampFrame(
       SegmentationVolume volume,
-      DicomImageElement maskElement,
+      PlanarImage maskImage,
       FrameSpatialInfo info,
       List<Integer> declaredSegs,
       boolean isLabelMap,
@@ -374,94 +487,50 @@ public final class SegmentationVolumeBuilder {
       double rowSpacing,
       double sliceSpacing,
       double minProj,
-      String segUid,
-      StampStats stats,
-      Attributes binaryDecoderWorkaroundDicom,
-      int frameIndex) {
-    // OpenCV-native-decoder workaround: for BINARY SEGs whose width is not a multiple of 8 the
-    // native 1-bit decoder allocates width/8 bytes per row and reads past the end into
-    // uninitialised memory (phantom column + per-row bit-stream shift), and for some frames
-    // fails to decode at all (empty Mat, which makes findMinMaxValues log a spurious "Cannot
-    // read image" error). Re-decode the frame from the raw Pixel Data bytes BEFORE touching
-    // maskElement.getImage(), so the broken native decoder is never invoked for an affected
-    // SEG. Mirrors BasicContourLoader's handling for the 2D overlay contours.
-    long decodeStart = System.nanoTime();
-    PlanarImage rawMask = null;
-    if (binaryDecoderWorkaroundDicom != null) {
-      rawMask =
-          SegBinaryMaskWorkaround.reDecodeFrame(
-              binaryDecoderWorkaroundDicom, frameIndex, sizeX, sizeY);
+      StampStats stats) {
+    if (stats.firstW < 0) {
+      stats.firstW = maskImage.width();
+      stats.firstH = maskImage.height();
     }
-    // A re-decoded frame is owned by this method; a cached one belongs to the shared native image
-    // cache and must stay pinned for as long as its pixels are read.
-    boolean cached = rawMask == null;
-    if (cached) {
-      rawMask = MaskFrames.acquire(maskElement);
-    }
-    stats.decodeNanos += System.nanoTime() - decodeStart;
-    if (rawMask == null || rawMask.width() <= 0 || rawMask.height() <= 0) {
-      releaseRawMask(maskElement, rawMask, cached);
-      return;
-    }
-    // Re-align decoded mask to the SEG's declared (Columns, Rows) — handles the highdicom
-    // packed-bit binary SEG case where dcm4che delivers a non-square frame transposed.
-    PlanarImage maskImage = SegMaskOrientation.normalize(rawMask, sizeX, sizeY, segUid);
-    if (maskImage == null) {
-      releaseRawMask(maskElement, rawMask, cached);
-      return;
-    }
-    boolean transposed = maskImage != rawMask;
+    boolean dimsMatch = maskImage.width() == sizeX && maskImage.height() == sizeY;
+    boolean axisAligned =
+        dimsMatch
+            && isAxisAligned(
+                info, origin, axisX, axisY, colSpacing, rowSpacing, sizeX, sizeY, maskImage);
 
-    try {
-      if (stats.firstW < 0) {
-        stats.firstW = maskImage.width();
-        stats.firstH = maskImage.height();
-      }
-      boolean dimsMatch = maskImage.width() == sizeX && maskImage.height() == sizeY;
-      boolean axisAligned =
-          dimsMatch
-              && isAxisAligned(
-                  info, origin, axisX, axisY, colSpacing, rowSpacing, sizeX, sizeY, maskImage);
+    List<Integer> resolvedSegs =
+        isLabelMap ? collectLabelMapSegments(maskImage, segAttrs) : declaredSegs;
+    if (resolvedSegs.isEmpty()) return;
 
-      List<Integer> resolvedSegs =
-          isLabelMap ? collectLabelMapSegments(maskImage, segAttrs) : declaredSegs;
-      if (resolvedSegs.isEmpty()) return;
-
-      long stampStart = System.nanoTime();
-      for (Integer segNum : resolvedSegs) {
-        PlanarImage stampMask = isLabelMap ? extractLabelMask(maskImage, segNum) : maskImage;
-        try {
-          if (axisAligned) {
-            int sliceZ = (int) Math.round((axisZ.dot(info.position) - minProj) / sliceSpacing);
-            if (sliceZ >= 0 && sliceZ < sizeZ) {
-              volume.stampAxialMask(stampMask, sliceZ, segNum);
-              stats.total++;
-              stats.fast++;
-            }
-          } else {
-            // Non-axis-aligned (oblique IOP / spacing mismatch / off-grid). Use per-pixel
-            // transform.
-            volume.stampMaskWithTransform(
-                stampMask, info.position, info.rowDir, info.colDir, info.pixelSpacing, segNum);
+    long stampStart = System.nanoTime();
+    for (Integer segNum : resolvedSegs) {
+      PlanarImage stampMask = isLabelMap ? extractLabelMask(maskImage, segNum) : maskImage;
+      try {
+        if (axisAligned) {
+          int sliceZ = (int) Math.round((axisZ.dot(info.position) - minProj) / sliceSpacing);
+          if (sliceZ >= 0 && sliceZ < sizeZ) {
+            volume.stampAxialMask(stampMask, sliceZ, segNum);
             stats.total++;
-            stats.transform++;
+            stats.fast++;
           }
-        } finally {
-          if (isLabelMap) {
-            stampMask.release();
-          }
+        } else {
+          // Non-axis-aligned (oblique IOP / spacing mismatch / off-grid). Use per-pixel
+          // transform.
+          volume.stampMaskWithTransform(
+              stampMask, info.position, info.rowDir, info.colDir, info.pixelSpacing, segNum);
+          stats.total++;
+          stats.transform++;
+        }
+      } finally {
+        if (isLabelMap) {
+          stampMask.release();
         }
       }
-      stats.stampNanos += System.nanoTime() - stampStart;
-    } finally {
-      if (transposed) {
-        maskImage.release();
-      }
-      releaseRawMask(maskElement, rawMask, cached);
     }
+    stats.stampNanos += System.nanoTime() - stampStart;
   }
 
-  /** Releases a frame acquired by {@link #stampFrame}, honouring where its pixels came from. */
+  /** Releases a frame acquired by {@link #decodeFrame}, honouring where its pixels came from. */
   private static void releaseRawMask(
       DicomImageElement maskElement, PlanarImage rawMask, boolean cached) {
     if (cached) {
