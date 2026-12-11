@@ -38,6 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
@@ -329,7 +330,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
       applyRule.setVisible(applyRule.isEnabled());
     } catch (RuntimeException e) {
       LOGGER.warn("Cannot correct the cell", e);
-      proposal.setText(e.getMessage());
+      proposal.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
     }
   }
 

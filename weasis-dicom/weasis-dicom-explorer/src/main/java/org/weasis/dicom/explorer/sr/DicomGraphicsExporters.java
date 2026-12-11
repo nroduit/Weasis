@@ -35,6 +35,7 @@ import org.weasis.dicom.explorer.pr.PrGraphicUtil;
 import org.weasis.dicom.explorer.sr.MeasurementReport.ImageRef;
 import org.weasis.dicom.explorer.sr.MeasurementReport.Region;
 import org.weasis.dicom.explorer.sr.MeasurementReport.Value;
+import org.weasis.launcher.SourceTexts;
 
 /**
  * The DICOM formats of {@code measure:export}: {@code sr}, a TID 1500 Measurement Report with one
@@ -127,7 +128,9 @@ public final class DicomGraphicsExporters {
               .ifPresent(values::add);
         }
       }
-      String label = graphic.getUIName() == null ? graphic.getUuid() : graphic.getUIName();
+      // the report is read by other systems: in English, whatever the language of the interface
+      String label =
+          graphic.getUIName() == null ? graphic.getUuid() : SourceTexts.of(graphic.getUIName());
       return new Region(label, label, type, DicomPrSerializer.getGraphicsPoints(points), values);
     }
 

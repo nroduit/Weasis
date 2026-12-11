@@ -32,8 +32,8 @@ final class WindowBoundsPanel extends JPanel {
 
   private final SliderChangeListener window;
   private final SliderChangeListener level;
-  private final JSliderW lower = slider("ImageTool.lower");
-  private final JSliderW upper = slider("ImageTool.upper");
+  private final JSliderW lower = slider("ImageTool.lower", "ImageTool.lower.tip");
+  private final JSliderW upper = slider("ImageTool.upper", "ImageTool.upper.tip");
   private final DecimalFormat format = new DecimalFormat("#,##0.##"); // NON-NLS
   private boolean updating;
 
@@ -127,7 +127,7 @@ final class WindowBoundsPanel extends JPanel {
     return min() + sliderValue * (max() - min()) / STEPS;
   }
 
-  private static JSliderW slider(String key) {
+  private static JSliderW slider(String key, String tipKey) {
     JSliderW slider = new JSliderW(0, STEPS, 0);
     slider.setDisplayValueInTitle(true);
     slider.setPaintTicks(true);
@@ -139,7 +139,7 @@ final class WindowBoundsPanel extends JPanel {
             TitledBorder.DEFAULT_POSITION,
             FontItem.MEDIUM.getFont(),
             null));
-    slider.setToolTipText(Messages.getString(key + ".tip"));
+    slider.setToolTipText(Messages.getString(tipKey));
     GuiUtils.setPreferredWidth(slider, 100);
     return slider;
   }

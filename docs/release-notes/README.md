@@ -24,7 +24,7 @@ Known problems
 For developers
   - breaking changes, the plugin guide, the command API version, what may still change
 For translators
-  - the weasis-5 project, the glossary, the new vocabulary
+  - the Transifex project, the glossary, the new vocabulary
 Credits
   - the testers of the previous beta who agreed to be named
 ```

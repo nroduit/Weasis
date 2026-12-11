@@ -32,12 +32,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import javax.swing.Box;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import org.weasis.core.Messages;
@@ -260,11 +262,11 @@ public class ScreenPrefView extends AbstractItemDialogPage {
   }
 
   private static void showProfileError(Component parent, IOException ex) {
-    JOptionPane.showMessageDialog(
+    WinUtil.showError(
         WinUtil.getValidComponent(parent),
-        ex.getMessage(),
         Messages.getString("ScreenPrefView.display_profile"),
-        JOptionPane.ERROR_MESSAGE);
+        Messages.common("read_failed"),
+        ex);
   }
 
   private static JLabel roleLabel() {
@@ -285,6 +287,15 @@ public class ScreenPrefView extends AbstractItemDialogPage {
       combo.addItem(role);
     }
     ScreenRole current = ScreenRoles.explicitRoles().get(monitorId);
+    combo.setRenderer(
+        new DefaultListCellRenderer() {
+          @Override
+          public Component getListCellRendererComponent(
+              JList<?> list, Object value, int index, boolean selected, boolean focus) {
+            Object shown = value instanceof ScreenRole role ? ScreenRoles.label(role) : value;
+            return super.getListCellRendererComponent(list, shown, index, selected, focus);
+          }
+        });
     combo.setSelectedItem(current == null ? automatic : current);
     combo.addItemListener(
         e -> {

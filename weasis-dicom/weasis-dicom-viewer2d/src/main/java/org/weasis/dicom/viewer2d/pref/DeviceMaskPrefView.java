@@ -39,6 +39,7 @@ import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MaskRegion;
 import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
@@ -214,7 +215,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
       registry.deleteUserMask(mask.id());
       fill();
     } catch (IOException | RuntimeException e) {
-      error(e, "Cannot delete the device mask");
+      error(e, "Cannot delete the device mask", Messages.common("delete_failed"));
     }
   }
 
@@ -223,7 +224,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
       registry.saveUserMask(mask);
       fill();
     } catch (IOException | RuntimeException e) {
-      error(e, "Cannot save the device mask");
+      error(e, "Cannot save the device mask", Messages.common("save_failed"));
     }
   }
 
@@ -252,7 +253,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
       }
       fill();
     } catch (IOException | RuntimeException e) {
-      error(e, "Cannot import device masks");
+      error(e, "Cannot import device masks", Messages.common("import_failed"));
     }
   }
 
@@ -326,7 +327,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
         registry.userModel().write(file);
       }
     } catch (IOException | RuntimeException e) {
-      error(e, "Cannot export device masks");
+      error(e, "Cannot export device masks", Messages.common("export_failed"));
     }
   }
 
@@ -343,9 +344,9 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
         this, text.toString(), getTitle(), JOptionPane.INFORMATION_MESSAGE);
   }
 
-  private void error(Exception e, String message) {
-    LOGGER.error(message, e);
-    JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+  private void error(Exception e, String log, String message) {
+    LOGGER.error(log, e);
+    WinUtil.showError(this, getTitle(), message, e);
   }
 
   private static boolean isYaml(Path file) {

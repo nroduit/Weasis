@@ -114,12 +114,21 @@ public final class ScriptValues {
    * are left as they are written.
    */
   public static String withLabels(String text) {
+    return withLabels(text, false);
+  }
+
+  /** {@link #withLabels(String)} with the labels in English, for the answer of a command. */
+  public static String withEnglishLabels(String text) {
+    return withLabels(text, true);
+  }
+
+  private static String withLabels(String text, boolean english) {
     return REFERENCE
         .matcher(text)
         .replaceAll(
             match -> {
               String reference = match.group(1).strip();
-              String label = reference.startsWith(LABEL) ? label(reference) : null;
+              String label = reference.startsWith(LABEL) ? label(reference, english) : null;
               return Matcher.quoteReplacement(label == null ? match.group() : label);
             });
   }
@@ -146,17 +155,24 @@ public final class ScriptValues {
    * backslash is taken out, so that a label cannot end the argument it stands in.
    */
   private static String label(String reference) {
+    return label(reference, false);
+  }
+
+  private static String label(String reference, boolean english) {
     List<String> labels = new ArrayList<>();
     for (String key : labelKeys(reference)) {
       String shown = SourceTexts.shown(key);
       if (shown == null) {
         return null;
       }
-      labels.add(shown.replace('"', '\u201d').replace("\\", ""));
+      String label = english ? SourceTexts.of(shown) : shown;
+      labels.add(label.replace('"', '\u201d').replace("\\", ""));
     }
     String path = String.join(" > ", labels);
     // in a right-to-left sentence a label that is not translated keeps its own order
-    return UiOrientation.isRightToLeft() ? UiOrientation.FSI + path + UiOrientation.PDI : path;
+    return !english && UiOrientation.isRightToLeft()
+        ? UiOrientation.FSI + path + UiOrientation.PDI
+        : path;
   }
 
   /**

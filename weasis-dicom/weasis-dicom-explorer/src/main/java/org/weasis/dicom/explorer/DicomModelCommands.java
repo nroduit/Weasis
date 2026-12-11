@@ -138,6 +138,7 @@ import org.weasis.dicom.ref.AnatomicRegion;
 import org.weasis.dicom.ref.AnatomyJson;
 import org.weasis.dicom.ref.AnatomySelector;
 import org.weasis.dicom.ref.BodyPart;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.ITypeConverter;
@@ -2047,6 +2048,11 @@ final class DicomModelCommands {
   }
 
   /** The viewer types able to display the series, best (lowest level) first. */
+  private static Stream<String> names(SeriesViewerFactory factory) {
+    return Stream.of(factory.getUIName(), SourceTexts.of(factory.getUIName()))
+        .map(name -> name.toLowerCase(Locale.ROOT));
+  }
+
   static List<SeriesViewerFactory> viewersFor(MediaSeries<? extends MediaElement> series) {
     return GuiUtils.getUICore().getSeriesViewerFactories().stream()
         .filter(f -> f.canReadMimeType(series.getMimeType()) && f.canReadSeries(series))
@@ -2056,7 +2062,7 @@ final class DicomModelCommands {
 
   /**
    * The viewer asked for: its stable type id first, as {@code dicom:info} returns it, else the name
-   * it shows, exactly or as a unique containment.
+   * it shows or its English name, exactly or as a unique containment.
    */
   static SeriesViewerFactory viewerFactory(
       String name, MediaSeries<? extends MediaElement> series) {
@@ -2068,16 +2074,12 @@ final class DicomModelCommands {
       return byId.get();
     }
     List<SeriesViewerFactory> exact =
-        candidates.stream()
-            .filter(f -> f.getUIName().toLowerCase(Locale.ROOT).equals(needle))
-            .toList();
+        candidates.stream().filter(f -> names(f).anyMatch(needle::equals)).toList();
     if (exact.size() == 1) {
       return exact.getFirst();
     }
     List<SeriesViewerFactory> partial =
-        candidates.stream()
-            .filter(f -> f.getUIName().toLowerCase(Locale.ROOT).contains(needle))
-            .toList();
+        candidates.stream().filter(f -> names(f).anyMatch(n -> n.contains(needle))).toList();
     if (partial.size() == 1) {
       return partial.getFirst();
     }

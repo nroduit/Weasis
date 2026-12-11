@@ -335,18 +335,16 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       boolean ecg = profile.hasEcgTools();
       IntervalSummary summary = ecg ? IntervalSummary.of(all, heartRate) : IntervalSummary.EMPTY;
       if (summary.rr() != null) {
-        String source =
+        String bpm = WaveFormats.bpm(summary.heartRate());
+        String rate =
             switch (summary.rrSource()) {
-              case IntervalSummary.SOURCE_BEATS -> " (" + summary.beats() + " QRS)"; // NON-NLS
+              case IntervalSummary.SOURCE_BEATS ->
+                  bpm + " (" + summary.beats() + " QRS)"; // NON-NLS
               case IntervalSummary.SOURCE_ESTIMATE ->
-                  " (" + Messages.getString("InfoPanel.estimated") + ")";
-              default -> "";
+                  Messages.format("InfoPanel.estimated_value", bpm);
+              default -> bpm;
             };
-        intervalRows.add(
-            new Object[] {
-              Messages.getString("WaveView.heart_rate"),
-              WaveFormats.bpm(summary.heartRate()) + source
-            });
+        intervalRows.add(new Object[] {Messages.getString("WaveView.heart_rate"), rate});
         intervalRows.add(new Object[] {"R-R", WaveFormats.millis(summary.rr())}); // NON-NLS
       }
       if (summary.pr() != null) {
@@ -1680,9 +1678,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     }
     if (f.notchHz() > 0) {
       text.append(text.isEmpty() ? "" : " ")
-          .append("notch ") // NON-NLS
-          .append(WaveFormats.VALUE.format(f.notchHz()))
-          .append(" Hz"); // NON-NLS
+          .append(Messages.format("WaveView.notch", WaveFormats.VALUE.format(f.notchHz())));
     }
     return text.toString();
   }
@@ -2970,7 +2966,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
         } else {
           settings.append(
               getAmplitude() == WaveLayoutManager.AUTO_AMPLITUDE
-                  ? "auto mm/mV" // NON-NLS
+                  ? Messages.format("ToolPanel.auto", "mm/mV") // NON-NLS
                   : getAmplitude() + " mm/mV"); // NON-NLS
         }
         if (isTraceLayout()) {
@@ -2986,10 +2982,16 @@ public class WaveView extends JPanel implements SeriesViewerListener {
             settings.append(Messages.getString("ToolPanel.baseline")).append(' ');
           }
           if (filter.lowPassHz() > 0) {
-            settings.append(String.format("LP %.0f Hz ", filter.lowPassHz())); // NON-NLS
+            settings
+                .append(
+                    Messages.format(
+                        "WaveView.low_pass", String.format("%.0f", filter.lowPassHz()))) // NON-NLS
+                .append(' ');
           }
           if (filter.notchHz() > 0) {
-            settings.append(String.format("notch %.0f Hz", filter.notchHz())); // NON-NLS
+            settings.append(
+                Messages.format(
+                    "WaveView.notch", String.format("%.0f", filter.notchHz()))); // NON-NLS
           }
         }
         g2.drawString(settings.toString(), midWidth, drawY);

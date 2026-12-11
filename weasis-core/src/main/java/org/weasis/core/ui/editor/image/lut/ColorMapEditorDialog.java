@@ -636,7 +636,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       mapList.repaint();
     } catch (IOException e) {
       LOGGER.error("Cannot save favorite color maps", e);
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("save_failed"), e));
     }
   }
 
@@ -650,7 +650,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       pushEdit(builder.build());
       statusLabel.setText(" ");
     } catch (IllegalArgumentException e) {
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
     }
   }
 
@@ -709,7 +709,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       pushEdit(next);
       statusLabel.setText(" ");
     } catch (IllegalArgumentException e) {
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
       refreshFromModel();
     }
   }
@@ -724,7 +724,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       pushEdit(ColorMapEdits.rescaled(current, min, max));
       statusLabel.setText(" ");
     } catch (IllegalArgumentException e) {
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
     }
   }
 
@@ -735,7 +735,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       pushEdit(ColorMapEdits.withThreshold(current, below, Math.max(below, opaque)));
       statusLabel.setText(" ");
     } catch (IllegalArgumentException e) {
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
     }
   }
 
@@ -937,7 +937,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       }
     } catch (IOException | RuntimeException e) {
       LOGGER.error("Cannot import color map: {}", file, e);
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("import_failed"), e));
     }
   }
 
@@ -961,7 +961,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       statusLabel.setToolTipText(note);
     } catch (IOException | RuntimeException e) {
       LOGGER.error("Cannot export color map", e);
-      statusLabel.setText(e.getMessage());
+      statusLabel.setText(WinUtil.errorLine(Messages.common("export_failed"), e));
     }
   }
 
@@ -1269,7 +1269,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
         pushEdit(next);
         stopSelected(next.stops().indexOf(edited));
       } catch (IllegalArgumentException | ClassCastException e) {
-        statusLabel.setText(e.getMessage());
+        statusLabel.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
       }
     }
   }

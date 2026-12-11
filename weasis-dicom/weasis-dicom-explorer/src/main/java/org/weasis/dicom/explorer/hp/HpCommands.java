@@ -77,6 +77,7 @@ import org.weasis.dicom.codec.hp.ProtocolExchange;
 import org.weasis.dicom.codec.hp.ProtocolExchange.Imported;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.ProtocolJson.Document;
+import org.weasis.dicom.codec.hp.ProtocolNames;
 import org.weasis.dicom.codec.hp.ReasonProvenance;
 import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
 import org.weasis.dicom.codec.hp.SeriesFeatures;
@@ -1240,7 +1241,7 @@ public class HpCommands implements CommandExtension {
                               Json.createObjectBuilder()
                                   .add("cell", rule.cell() + 1) // NON-NLS
                                   .add("series", rule.series()) // NON-NLS
-                                  .add("label", rule.label()) // NON-NLS
+                                  .add("label", ProtocolNames.englishLabel(rule.label())) // NON-NLS
                                   .add("unique", rule.unique()) // NON-NLS
                                   .add("selectors", selectors) // NON-NLS
                                   .add("matching", matching)); // NON-NLS

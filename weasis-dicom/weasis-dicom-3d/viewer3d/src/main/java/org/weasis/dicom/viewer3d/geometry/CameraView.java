@@ -13,17 +13,16 @@ import static org.weasis.dicom.viewer3d.geometry.Camera.getQuaternion;
 
 import org.joml.Quaterniondc;
 import org.joml.Vector3dc;
-import org.weasis.dicom.codec.geometry.PatientOrientation.Biped;
 import org.weasis.dicom.viewer3d.Messages;
 
 public enum CameraView implements View {
   INITIAL(Messages.common("default"), getQuaternion(-75, 0, 15)),
-  FRONT(Biped.A.getFullName(), getQuaternion(-90, 0, 0)),
-  BACK(Biped.P.getFullName(), getQuaternion(-90, 0, 180)),
-  TOP(Biped.H.getFullName(), getQuaternion(0, 0, 180)),
-  BOTTOM(Biped.F.getFullName(), getQuaternion(180, 0, 0)),
-  LEFT(Biped.L.getFullName(), getQuaternion(-90, 0, -90)),
-  RIGHT(Biped.R.getFullName(), getQuaternion(-90, 0, 90));
+  FRONT(Messages.getString("CameraView.front"), getQuaternion(-90, 0, 0)),
+  BACK(Messages.getString("CameraView.back"), getQuaternion(-90, 0, 180)),
+  TOP(Messages.getString("CameraView.top"), getQuaternion(0, 0, 180)),
+  BOTTOM(Messages.getString("CameraView.bottom"), getQuaternion(180, 0, 0)),
+  LEFT(Messages.getString("CameraView.left"), getQuaternion(-90, 0, -90)),
+  RIGHT(Messages.getString("CameraView.right"), getQuaternion(-90, 0, 90));
 
   private final Quaterniondc rotation;
   private final String title;

@@ -40,6 +40,7 @@ import org.weasis.core.ui.editor.image.PaneOptions;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.util.ToolBarContainer;
 import org.weasis.core.ui.util.Toolbar;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
@@ -530,7 +531,7 @@ public class GuideCommands implements CommandExtension {
   static JsonObjectBuilder lessonJson(GuideLessons.Lesson lesson) {
     return Json.createObjectBuilder()
         .add("name", lesson.name()) // NON-NLS
-        .add("title", lesson.title()) // NON-NLS
+        .add("title", SourceTexts.of(lesson.title())) // NON-NLS
         .add("source", lesson.source().word()) // NON-NLS
         .add("topic", lesson.topic()) // NON-NLS
         .add("tool", lesson.tool()); // NON-NLS

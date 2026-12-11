@@ -48,7 +48,6 @@ import org.weasis.core.ui.util.Toolbar;
 public final class ActionCatalog {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ActionCatalog.class);
-  private static final String SEPARATOR = " › "; // NON-NLS
 
   private static final List<Supplier<List<ActionEntry>>> SOURCES = new CopyOnWriteArrayList<>();
   private static volatile boolean configured;
@@ -160,7 +159,8 @@ public final class ActionCatalog {
       if (!(component instanceof JMenuItem item) || item.getText() == null) {
         continue;
       }
-      String label = path.isEmpty() ? item.getText() : path + SEPARATOR + item.getText();
+      String label =
+          path.isEmpty() ? item.getText() : path + ActionEntry.SEPARATOR + item.getText();
       String itemId = id + "/" + ActionEntry.slug(item);
       if (item instanceof JMenu sub) {
         collect(top, sub, group, label, itemId, entries);

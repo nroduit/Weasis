@@ -38,6 +38,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
@@ -303,7 +304,7 @@ final class MontageEditor extends JDialog {
       MontageStore.save(view.getMontageFile(), montages);
       return true;
     } catch (IOException e) {
-      JOptionPane.showMessageDialog(this, e.getMessage());
+      WinUtil.showError(this, getTitle(), Messages.common("save_failed"), e);
       return false;
     }
   }
@@ -383,7 +384,7 @@ final class MontageEditor extends JDialog {
           anyWave ? montage.toAnyWave(this::filterOf) : montage.toCartool(),
           StandardCharsets.UTF_8);
     } catch (IOException e) {
-      JOptionPane.showMessageDialog(this, e.getMessage());
+      WinUtil.showError(this, getTitle(), Messages.common("export_failed"), e);
     }
   }
 }

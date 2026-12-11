@@ -23,12 +23,37 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import org.weasis.core.api.util.Bundles;
+import org.weasis.core.util.StringUtil;
 
 /** The Class WinUtil. */
 public class WinUtil {
 
   private WinUtil() {}
+
+  /**
+   * Tells the user that an action failed: the translated sentence first, then the detail of the
+   * failure, which is often technical and in English.
+   *
+   * @param message what failed, a translated text without a final period
+   */
+  public static void showError(Component parent, String title, String message, Throwable failure) {
+    JOptionPane.showMessageDialog(
+        parent, message + "\n" + detail(failure), title, JOptionPane.ERROR_MESSAGE);
+  }
+
+  /** What failed and the detail of the failure on one line, for a status label. */
+  public static String errorLine(String message, Throwable failure) {
+    return Bundles.labeled(message, detail(failure));
+  }
+
+  /** The message of the failure, translated when it has a translation, or the name of its type. */
+  static String detail(Throwable failure) {
+    String detail = failure.getLocalizedMessage();
+    return StringUtil.hasText(detail) ? detail : failure.getClass().getSimpleName();
+  }
 
   public static JFrame getParentJFrame(Component c) {
     return getParentOfClass(c, JFrame.class);

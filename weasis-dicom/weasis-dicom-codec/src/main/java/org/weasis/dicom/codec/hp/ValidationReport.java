@@ -262,7 +262,7 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
     for (ProtocolLine line : protocols) {
       JsonObjectBuilder p = Json.createObjectBuilder().add("protocol", line.id()); // NON-NLS
       if (line.name() != null) {
-        p.add("name", line.name()); // NON-NLS
+        p.add("name", ProtocolNames.englishName(line.id(), line.name())); // NON-NLS
       }
       p.add("applies", line.applies()) // NON-NLS
           .add("chosen", line.chosen()) // NON-NLS
@@ -293,7 +293,7 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
                 .add("cell", cell.cell() + 1) // NON-NLS
                 .add("match", cell.match().name().toLowerCase(Locale.ROOT)); // NON-NLS
         if (cell.label() != null) {
-          c.add("label", cell.label()); // NON-NLS
+          c.add("label", ProtocolNames.englishLabel(cell.label())); // NON-NLS
         }
         if (cell.series() != null) {
           c.add("series", cell.series()); // NON-NLS

@@ -38,5 +38,20 @@ class SourceTextsTest {
         () -> assertEquals("CT thorax 2026", SourceTexts.of("CT thorax 2026"), "not a text of it"),
         () -> assertEquals(english.getString(key) + "...", SourceTexts.of(text + "...")),
         () -> assertEquals("", SourceTexts.of("")));
+
+    // a text filled with a name of the data, and with another text of the interface
+    String first = Messages.format("WeasisLauncher.first", "Weasis");
+    String pattern = shown.getString("WeasisLauncher.first");
+    assertAll(
+        () -> assertEquals(first, SourceTexts.of(pattern.replace("{0}", "Weasis"))),
+        () ->
+            assertEquals(
+                "First Time Launch of " + english.getString(key),
+                SourceTexts.of(pattern.replace("{0}", text))),
+        () ->
+            assertEquals(english.getString(key) + " * (:0.0)", SourceTexts.of(text + " * (:0.0)")));
+
+    SourceTexts.record("[Öpéñ]: [Fïlé]", "Open: File");
+    assertEquals("Open: File", SourceTexts.of("[Öpéñ]: [Fïlé]"));
   }
 }

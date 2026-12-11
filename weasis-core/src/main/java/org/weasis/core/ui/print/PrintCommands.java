@@ -50,6 +50,7 @@ import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.print.PageSpec.Orientation;
 import org.weasis.core.ui.util.ExportLayout;
 import org.weasis.core.ui.util.PrintOptions;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
@@ -179,7 +180,14 @@ public class PrintCommands implements CommandExtension {
     return all.stream()
         .filter(d -> d.id().equalsIgnoreCase(idOrTitle))
         .findFirst()
-        .or(() -> all.stream().filter(d -> d.title().equalsIgnoreCase(idOrTitle)).findFirst())
+        .or(
+            () ->
+                all.stream()
+                    .filter(
+                        d ->
+                            d.title().equalsIgnoreCase(idOrTitle)
+                                || SourceTexts.of(d.title()).equalsIgnoreCase(idOrTitle))
+                    .findFirst())
         .orElseThrow(
             () ->
                 CommandFailure.unknownHandle(
@@ -220,7 +228,7 @@ public class PrintCommands implements CommandExtension {
     JsonObjectBuilder json =
         Json.createObjectBuilder()
             .add("id", d.id()) // NON-NLS
-            .add("title", d.title()) // NON-NLS
+            .add("title", SourceTexts.of(d.title())) // NON-NLS
             .add("kind", kind) // NON-NLS
             .add("color", d.isColor()) // NON-NLS
             .add("defaultPaper", d.defaultPaper().id()) // NON-NLS

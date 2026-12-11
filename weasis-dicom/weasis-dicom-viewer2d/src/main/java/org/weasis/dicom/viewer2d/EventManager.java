@@ -104,6 +104,7 @@ import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.PresentationStateReader;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.display.PresetNames;
 import org.weasis.dicom.codec.display.WindowPresetRegistry;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.explorer.DicomModel;
@@ -629,13 +630,13 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
   private ComboItemListener<PresetWindowLevel> newPresetAction() {
     WindowPresetRegistry.getInstance()
         .addListener(() -> GuiExecutor.execute(this::refreshConfiguredPresets));
-    return new ComboItemListener<>(ActionW.PRESET, null) {
+    return new ComboItemListener<PresetWindowLevel>(ActionW.PRESET, null) {
 
       @Override
       public void itemStateChanged(Object object) {
         updatePreset(getActionW().cmd(), object);
       }
-    };
+    }.setLabels(PresetNames::displayName);
   }
 
   /** Re-reads the presets of every displayed image after the preset documents changed. */

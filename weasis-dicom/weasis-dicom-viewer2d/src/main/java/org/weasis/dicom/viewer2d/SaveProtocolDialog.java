@@ -29,6 +29,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.LayeredEntries.Origin;
@@ -229,7 +230,7 @@ public class SaveProtocolDialog extends JDialog {
       HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(derivation.document()));
     } catch (IOException | RuntimeException e) {
       LOGGER.error("Cannot store the protocol {}", id, e);
-      JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+      WinUtil.showError(this, getTitle(), Messages.common("save_failed"), e);
       return;
     }
     dispose();

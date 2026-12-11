@@ -48,6 +48,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.graphic.Graphic;
@@ -702,7 +703,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
         fillProfiles(imported.isEmpty() ? null : imported.getFirst().id());
       } catch (IOException | RuntimeException e) {
         LOGGER.error("Cannot import measurement profiles", e);
-        JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+        WinUtil.showError(this, getTitle(), Messages.common("import_failed"), e);
       }
     }
   }
@@ -722,7 +723,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
             List.of(pending.getOrDefault(profile.id(), profile)));
       } catch (IOException e) {
         LOGGER.error("Cannot export the measurement profile", e);
-        JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+        WinUtil.showError(this, getTitle(), Messages.common("export_failed"), e);
       }
     }
   }

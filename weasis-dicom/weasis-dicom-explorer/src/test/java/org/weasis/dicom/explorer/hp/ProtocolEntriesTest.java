@@ -49,7 +49,6 @@ class ProtocolEntriesTest {
     assertAll(
         () -> assertEquals(BuiltInProtocols.entries().size(), rows.size()),
         () -> assertEquals(Origin.BUILT_IN, ct.origin()),
-        () -> assertEquals("built-in", ct.layer()),
         () -> assertTrue(ct.enabled()));
 
     assertTrue(ProtocolEntries.setEnabled("weasis.ct", false));

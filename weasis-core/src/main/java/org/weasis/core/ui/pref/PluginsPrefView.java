@@ -35,6 +35,9 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.util.Bundles;
+import org.weasis.core.api.util.LocalizedIOException;
 import org.weasis.core.util.StringUtil;
 import org.weasis.launcher.integrity.Integrity;
 import org.weasis.plugin.WeasisPluginManager;
@@ -172,7 +175,9 @@ public class PluginsPrefView extends AbstractItemDialogPage {
     try {
       PluginDescriptor descriptor = manager().describe(jar);
       if (descriptor == null || descriptor.getPluginId() == null) {
-        throw new IOException(Messages.getString("PluginsPrefView.no_descriptor"));
+        throw new LocalizedIOException(
+            Bundles.english(Messages.class, "PluginsPrefView.no_descriptor"),
+            Messages.getString("PluginsPrefView.no_descriptor"));
       }
       UserPluginRegistry registry = gate.get().registry().load();
       Path target = registry.dir().resolve(jar.getFileName());
@@ -238,11 +243,8 @@ public class PluginsPrefView extends AbstractItemDialogPage {
       table.addImported(decision.plugin().withState("imported", null)); // NON-NLS
     } catch (IOException | RuntimeException e) {
       LOGGER.warn("Cannot import {}", jar, e);
-      JOptionPane.showMessageDialog(
-          this,
-          e.getMessage(),
-          Messages.getString("PluginsPrefView.add"),
-          JOptionPane.ERROR_MESSAGE);
+      WinUtil.showError(
+          this, Messages.getString("PluginsPrefView.add"), Messages.common("import_failed"), e);
     }
   }
 
@@ -286,7 +288,7 @@ public class PluginsPrefView extends AbstractItemDialogPage {
           row.plugin()
               .withState(
                   on ? LoadedPlugin.STARTED : LoadedPlugin.DISABLED,
-                  on ? null : "disabled by the user"));
+                  on ? null : Messages.getString("PluginsPrefView.disabled_by_user")));
     } catch (IOException e) {
       LOGGER.warn("Cannot change {}", row.plugin().id(), e);
     }
@@ -380,9 +382,9 @@ public class PluginsPrefView extends AbstractItemDialogPage {
       return switch (columnIndex) {
         case 0 -> StringUtil.getEmptyStringIfNull(p.id());
         case 1 -> StringUtil.getEmptyStringIfNull(p.version());
-        case 2 -> p.source();
-        case 3 -> p.tier().key();
-        case 4 -> p.state();
+        case 2 -> Messages.getString("PluginsPrefView.source." + p.source());
+        case 3 -> Messages.getString("PluginsPrefView.tier." + p.tier().key());
+        case 4 -> Messages.getString("PluginsPrefView.state." + p.state());
         default -> StringUtil.getEmptyStringIfNull(p.reason());
       };
     }

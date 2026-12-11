@@ -406,8 +406,8 @@ class SRReaderTest {
             link("1.1")
                 + Messages.getString("SRReader.show_seg")
                 + "</a> ("
-                + Messages.getString("SRReader.segment")
-                + " 3)"),
+                + Messages.format("SRReader.segments", "3")
+                + ")"),
         html);
     assertFalse(map.get("1.2").isSegmentReference());
     assertEquals("1.2.3.pr", map.get("1.2").getPresentationStateUID());

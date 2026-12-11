@@ -13,8 +13,10 @@ import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Component;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * One action of the workspace as the command palette and {@code ui:actions} list it: a menu entry,
@@ -63,6 +65,12 @@ public record ActionEntry(
     Objects.requireNonNull(run);
   }
 
+  /** Between the parts of a menu path in a label. */
+  static final String SEPARATOR = " › "; // NON-NLS
+
+  /** Between the name of a tool and the panel it belongs to. */
+  private static final String DASH = " — "; // NON-NLS
+
   /**
    * The client property of a menu entry that names its path token itself, for an entry whose label
    * is not a message of a bundle (the title of a lesson, a file name) and yet has a name that does
@@ -83,18 +91,31 @@ public record ActionEntry(
    * the same in every language of the interface.
    */
   public static String slug(String text) {
-    return org.weasis.launcher.SourceTexts.of(text)
+    return english(text)
         .toLowerCase(Locale.ROOT)
         .replaceAll("[^\\p{L}\\p{N}]+", "-")
         .replaceAll("^-+|-+$", "");
+  }
+
+  /** The label in English, each part of a menu path apart: what a command answers. */
+  String englishLabel() {
+    return Arrays.stream(label.split(SEPARATOR, -1))
+        .map(ActionEntry::english)
+        .collect(Collectors.joining(SEPARATOR));
+  }
+
+  private static String english(String text) {
+    return Arrays.stream(text.split(DASH, -1))
+        .map(org.weasis.launcher.SourceTexts::of)
+        .collect(Collectors.joining(DASH));
   }
 
   public JsonObject toJson() {
     JsonObjectBuilder json =
         Json.createObjectBuilder()
             .add("id", id) // NON-NLS
-            .add("label", label) // NON-NLS
-            .add("group", group) // NON-NLS
+            .add("label", englishLabel()) // NON-NLS
+            .add("group", org.weasis.launcher.SourceTexts.of(group)) // NON-NLS
             .add("relevant", relevant); // NON-NLS
     if (!shortcut.isEmpty()) {
       json.add("shortcut", shortcut); // NON-NLS

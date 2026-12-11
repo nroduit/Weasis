@@ -33,6 +33,7 @@ import org.weasis.core.ui.docking.Shell;
 import org.weasis.core.ui.docking.ShellState;
 import org.weasis.core.ui.util.ToolBarContainer;
 import org.weasis.core.ui.util.Toolbar;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
@@ -303,9 +304,9 @@ public class UiCommands implements CommandExtension {
       out.append(entry.relevant() ? "  " : "- ") // NON-NLS
           .append(entry.id())
           .append("  ")
-          .append(entry.label())
+          .append(entry.englishLabel())
           .append(" (")
-          .append(entry.group())
+          .append(SourceTexts.of(entry.group()))
           .append(entry.shortcut().isEmpty() ? ")" : ", " + entry.shortcut() + ")")
           .append('\n');
     }

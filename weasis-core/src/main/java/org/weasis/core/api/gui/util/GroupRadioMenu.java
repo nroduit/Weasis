@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import javax.swing.ButtonGroup;
 import javax.swing.ComboBoxModel;
 import javax.swing.DefaultComboBoxModel;
@@ -30,7 +31,15 @@ public class GroupRadioMenu<T> implements ActionListener, ComboBoxModelAdapter<T
   protected final ButtonGroup group;
   protected ComboBoxModel<T> dataModel;
 
+  private final Function<Object, String> labels;
+
   public GroupRadioMenu() {
+    this(Object::toString);
+  }
+
+  /** A menu that shows its items under other names than their own. */
+  public GroupRadioMenu(Function<Object, String> labels) {
+    this.labels = labels;
     this.itemList = new ArrayList<>();
     this.group = new ButtonGroup();
   }
@@ -44,7 +53,7 @@ public class GroupRadioMenu<T> implements ActionListener, ComboBoxModelAdapter<T
 
     for (int i = 0; i < dataModel.getSize(); i++) {
       Object object = dataModel.getElementAt(i);
-      RadioMenuItem radioMenuItem = new RadioMenuItem(object.toString(), object);
+      RadioMenuItem radioMenuItem = new RadioMenuItem(labels.apply(object), object);
       Icon icon = null;
       if (object instanceof GUIEntry entry) {
         icon = entry.getIcon();

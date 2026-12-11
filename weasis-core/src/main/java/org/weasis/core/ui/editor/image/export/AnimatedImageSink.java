@@ -22,6 +22,8 @@ import org.opencv.imgcodecs.Animation;
 import org.opencv.imgcodecs.Imgcodecs;
 import org.weasis.core.Messages;
 import org.weasis.core.api.media.data.MaskingProfile;
+import org.weasis.core.api.util.Bundles;
+import org.weasis.core.api.util.LocalizedIOException;
 import org.weasis.core.util.FileUtil;
 import org.weasis.opencv.op.ImageConversion;
 
@@ -99,7 +101,9 @@ public class AnimatedImageSink implements FrameSink {
   @Override
   public synchronized void write(BufferedImage frame, int durationMs) throws IOException {
     if (isFull()) {
-      throw new IOException(Messages.getString("animation.memory.limit"));
+      throw new LocalizedIOException(
+          Bundles.english(Messages.class, "animation.memory.limit"),
+          Messages.getString("animation.memory.limit"));
     }
     Mat mat = ImageConversion.toMat(frame);
     frames.add(mat);
@@ -111,7 +115,9 @@ public class AnimatedImageSink implements FrameSink {
   public synchronized void close() throws IOException {
     try {
       if (frames.isEmpty()) {
-        throw new IOException(Messages.getString("animation.no.frame"));
+        throw new LocalizedIOException(
+            Bundles.english(Messages.class, "animation.no.frame"),
+            Messages.getString("animation.no.frame"));
       }
       Animation animation = new Animation();
       animation.set_loop_count(0);
@@ -124,10 +130,10 @@ public class AnimatedImageSink implements FrameSink {
             Imgcodecs.imwriteanimation(
                 file.toString(), animation, new MatOfInt(encoderParams(format)));
       } catch (CvException e) {
-        throw new IOException(unsupported(), e);
+        throw unsupported(e);
       }
       if (!written) {
-        throw new IOException(unsupported());
+        throw unsupported(null);
       }
     } finally {
       release();
@@ -160,8 +166,11 @@ public class AnimatedImageSink implements FrameSink {
         : new int[0];
   }
 
-  private String unsupported() {
-    return Messages.format("animation.encode.failed", format.getTitle());
+  private IOException unsupported(Throwable cause) {
+    return new LocalizedIOException(
+        Bundles.english(Messages.class, "animation.encode.failed", format.getTitle()),
+        Messages.format("animation.encode.failed", format.getTitle()),
+        cause);
   }
 
   private void release() {

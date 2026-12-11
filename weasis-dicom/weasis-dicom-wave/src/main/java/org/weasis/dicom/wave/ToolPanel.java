@@ -21,6 +21,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.util.StringUtil;
@@ -65,7 +66,7 @@ class ToolPanel extends JPanel {
     @Override
     public String toString() {
       if (this == AUTO) {
-        return "auto mm/s"; // NON-NLS
+        return Messages.format("ToolPanel.auto", "mm/s"); // NON-NLS
       }
       return DecFormatter.allNumber(value) + " mm/s"; // NON-NLS
     }
@@ -102,7 +103,7 @@ class ToolPanel extends JPanel {
     @Override
     public String toString() {
       if (this == AUTO) {
-        return "auto mm/mV"; // NON-NLS
+        return Messages.format("ToolPanel.auto", "mm/mV"); // NON-NLS
       }
       return String.format("%d mm/mV", value); // NON-NLS
     }
@@ -250,7 +251,6 @@ class ToolPanel extends JPanel {
    */
   private void addTimeScaleComponent(JPanel panel) {
     Speed[] speeds = Speed.values(true);
-    String page = Messages.getString("ToolPanel.page");
     java.util.List<String> labels = new java.util.ArrayList<>();
     java.util.List<Runnable> actions = new java.util.ArrayList<>();
     int selected = 0;
@@ -260,7 +260,7 @@ class ToolPanel extends JPanel {
       if (seconds == view.getPageSeconds()) {
         selected = labels.size();
       }
-      labels.add(duration(seconds) + " / " + page);
+      labels.add(Messages.format("ToolPanel.page_length", duration(seconds)));
       actions.add(() -> view.setPageSeconds(seconds));
     }
     for (Speed speed : speeds) {
@@ -288,10 +288,9 @@ class ToolPanel extends JPanel {
     if (channels <= 2) {
       return;
     }
-    String rows = Messages.getString("ToolPanel.rows");
     java.util.List<String> labels = new java.util.ArrayList<>();
     java.util.List<Integer> values = new java.util.ArrayList<>();
-    labels.add("auto " + rows); // NON-NLS
+    labels.add(Messages.getString("ToolPanel.rows_auto"));
     values.add(0);
     int selected = 0;
     for (int count : VISIBLE_ROWS) {
@@ -299,7 +298,7 @@ class ToolPanel extends JPanel {
         if (count == view.getVisibleRows()) {
           selected = labels.size();
         }
-        labels.add(count + " " + rows);
+        labels.add(Messages.format("ToolPanel.rows_count", count));
         values.add(count);
       }
     }
@@ -405,7 +404,11 @@ class ToolPanel extends JPanel {
             }
             tooltip.run();
           } catch (java.io.IOException | RuntimeException error) {
-            javax.swing.JOptionPane.showMessageDialog(this, error.getMessage());
+            WinUtil.showError(
+                this,
+                Messages.getString("ToolPanel.electrodes"),
+                Messages.common("read_failed"),
+                error);
           }
         });
     panel.add(button);
@@ -416,15 +419,16 @@ class ToolPanel extends JPanel {
     panel.add(
         new JLabel(Messages.getString("ToolPanel.step") + StringUtil.COLON),
         WrapFlowLayout.KEEP_WITH_NEXT);
-    String page = Messages.getString("ToolPanel.page");
     String[] labels = new String[TIME_STEPS.length];
     int selected = 1;
     for (int i = 0; i < TIME_STEPS.length; i++) {
       double step = TIME_STEPS[i];
       labels[i] =
           step == WaveView.STEP_PAGE
-              ? "1 " + page // NON-NLS
-              : step == WaveView.STEP_HALF_PAGE ? "½ " + page : duration(step); // NON-NLS
+              ? Messages.getString("ToolPanel.one_page")
+              : step == WaveView.STEP_HALF_PAGE
+                  ? Messages.getString("ToolPanel.half_page")
+                  : duration(step);
       if (step == view.getTimeStep()) {
         selected = i;
       }
@@ -446,7 +450,7 @@ class ToolPanel extends JPanel {
     }
     double[] values = WaveView.SENSITIVITIES;
     String[] labels = new String[values.length + 1];
-    labels[0] = "auto µV/mm"; // NON-NLS
+    labels[0] = Messages.format("ToolPanel.auto", "µV/mm"); // NON-NLS
     int selected = 0;
     for (int i = 0; i < values.length; i++) {
       labels[i + 1] = DecFormatter.allNumber(values[i]) + " µV/mm"; // NON-NLS

@@ -39,6 +39,7 @@ import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.cv.CvUtil;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -710,14 +711,20 @@ public class MprContainer extends DicomViewerPlugin
                 done.completeExceptionally(e);
                 // Following actions need to be executed in EDT thread
                 GuiExecutor.execute(
-                    () -> showErrorMessage(cellManager.getAllViewCanvases(), view, e.getMessage()));
+                    () ->
+                        showErrorMessage(
+                            cellManager.getAllViewCanvases(),
+                            view,
+                            WinUtil.errorLine(Messages.getString("MPRContainer.failed"), e)));
               }
             }
           };
       process.start();
     } else {
       String message = Messages.getString("MPRContainer.mesg_missing_3d");
-      done.completeExceptionally(new IllegalStateException(message));
+      done.completeExceptionally(
+          new IllegalStateException(
+              Bundles.english(Messages.class, "MPRContainer.mesg_missing_3d")));
       showErrorMessage(cellManager.getAllViewCanvases(), null, message);
     }
   }

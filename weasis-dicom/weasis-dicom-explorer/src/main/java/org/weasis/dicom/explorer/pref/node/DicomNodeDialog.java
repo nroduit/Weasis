@@ -165,11 +165,11 @@ public class DicomNodeDialog extends JDialog {
           }
         } catch (Exception e) {
           Throwable cause = e.getCause() == null ? e : e.getCause();
-          JOptionPane.showMessageDialog(
+          WinUtil.showError(
               WinUtil.getValidComponent(self),
-              cause.getMessage(),
+              Messages.getString("DicomNodeDialog.test"),
               Messages.getString("DicomNodeDialog.test_failed"),
-              JOptionPane.ERROR_MESSAGE);
+              cause);
         }
       }
     }.execute();

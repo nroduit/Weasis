@@ -149,21 +149,16 @@ public class SRReader {
     String stationName = dcmItems.getString(Tag.StationName);
     LocalDateTime contentDateTime = TagD.dateTime(Tag.ContentDateAndTime, dcmItems);
     if (instName != null) {
-      html.append(Messages.getString("SRReader.by"));
-      html.append(" ");
-      html.append(EscapeChars.forHTML(instName));
+      String institution = EscapeChars.forHTML(instName);
       if (instDepName != null) {
-        html.append(" (");
-        html.append(EscapeChars.forHTML(instDepName));
-        html.append(")");
+        institution += " (" + EscapeChars.forHTML(instDepName) + ")";
       }
-    }
-    if (stationName != null) {
-      if (instName != null) {
-        html.append(" ");
-        html.append(Messages.getString("SRReader.on"));
-        html.append(" ");
-      }
+      html.append(
+          stationName == null
+              ? Messages.format("SRReader.origin", institution)
+              : Messages.format(
+                  "SRReader.origin_station", institution, EscapeChars.forHTML(stationName)));
+    } else if (stationName != null) {
       html.append(EscapeChars.forHTML(stationName));
     }
     if (contentDateTime != null) {
@@ -671,21 +666,20 @@ public class SRReader {
         Messages.getString(ref.isSegmentReference() ? "SRReader.show_seg" : "SRReader.show_img"));
     int[] frames = sop.getReferencedFrameNumber();
     if (frames != null && frames.length > 0) {
-      html.append(" (").append(Messages.getString("SRReader.frame")).append(" ");
-      html.append(IntStream.of(frames).mapToObj(String::valueOf).collect(Collectors.joining(", ")));
-      html.append(")");
+      html.append(" (").append(Messages.format("SRReader.frames", list(frames))).append(")");
     }
     if (ref.isSegmentReference()) {
-      html.append(" (").append(Messages.getString("SRReader.segment")).append(" ");
-      html.append(
-          IntStream.of(ref.getSegmentNumbers())
-              .mapToObj(String::valueOf)
-              .collect(Collectors.joining(", ")));
-      html.append(")");
+      html.append(" (")
+          .append(Messages.format("SRReader.segments", list(ref.getSegmentNumbers())))
+          .append(")");
     }
     if (ref.getPresentationStateUID() != null) {
       html.append(" <i>(").append(Messages.getString("SRReader.pr")).append(")</i>");
     }
+  }
+
+  private static String list(int[] numbers) {
+    return IntStream.of(numbers).mapToObj(String::valueOf).collect(Collectors.joining(", "));
   }
 
   private static void writeComposite(
@@ -714,12 +708,13 @@ public class SRReader {
       if (waveform) {
         int[] channels = item.getInts(Tag.ReferencedWaveformChannels);
         if (channels != null && channels.length > 1) {
-          html.append(" (").append(Messages.getString("SRReader.channels")).append(" ");
           List<String> pairs = new ArrayList<>();
           for (int i = 0; i + 1 < channels.length; i += 2) {
             pairs.add(channels[i] + "/" + channels[i + 1]);
           }
-          html.append(String.join(", ", pairs)).append(")");
+          html.append(" (")
+              .append(Messages.format("SRReader.channel_pairs", String.join(", ", pairs)))
+              .append(")");
         }
       }
       String uid = sop.getReferencedSOPInstanceUID();

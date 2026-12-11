@@ -34,6 +34,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.print.PageSpec.Orientation;
 import org.weasis.core.ui.util.PrintOptions;
 import org.weasis.core.util.StringUtil;
@@ -169,7 +170,7 @@ public final class PdfFileDestination implements PrintDestination {
   public void print(PageSource pages, PageSpec spec, PrintOptions options, int copies)
       throws PrinterException {
     if (file == null) {
-      throw new PrinterException(Messages.getString("PrintDialog.no_file"));
+      throw new PrinterException(Bundles.english(Messages.class, "PrintDialog.no_file"));
     }
     try {
       write(pages, spec, options, resolution, file);

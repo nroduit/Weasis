@@ -31,7 +31,6 @@ import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTextArea;
@@ -43,6 +42,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.ui.editor.image.DefaultView2d;
@@ -278,7 +278,7 @@ public class AnimationExportDialog extends JDialog {
       sink = factory.create(file, maskingProfile.getSelectedProfile());
     } catch (IOException e) {
       LOGGER.error("Cannot create the animation file", e);
-      JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+      WinUtil.showError(this, getTitle(), Messages.common("export_failed"), e);
       return;
     }
     FrameGrabber grabber = createGrabber();

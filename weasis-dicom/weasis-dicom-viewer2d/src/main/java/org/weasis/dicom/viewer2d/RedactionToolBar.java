@@ -29,6 +29,7 @@ import javax.swing.event.PopupMenuEvent;
 import org.weasis.core.api.gui.util.DropButtonIcon;
 import org.weasis.core.api.gui.util.DropDownButton;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.PixelMask;
@@ -361,11 +362,11 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
               try {
                 MaskingModelRegistry.getInstance().saveUserMask(entry);
               } catch (IOException | RuntimeException e) {
-                JOptionPane.showMessageDialog(
+                WinUtil.showError(
                     this,
-                    e.getMessage(),
                     Messages.getString("RedactionToolBar.title"),
-                    JOptionPane.ERROR_MESSAGE);
+                    Messages.common("save_failed"),
+                    e);
               }
             });
   }

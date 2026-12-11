@@ -39,9 +39,9 @@ import org.junit.jupiter.api.Test;
  * and no {@code printf} placeholder, every key referenced by the code exists, every key of a bundle
  * is used, a developer note on the strings that are ambiguous out of context (one word, arguments,
  * a character limit), no text with arguments read without them, no text joined to another or to a
- * value, American spelling, notes that Transifex accepts, no hard-coded label in the Swing code,
- * the common words defined once, and every file in UTF-8 with real characters rather than {@code
- * \\uXXXX} escapes.
+ * value, no exception shown by its message alone, commands and exceptions in English, American
+ * spelling, notes that Transifex accepts, no hard-coded label in the Swing code, the common words
+ * defined once, and every file in UTF-8 with real characters rather than {@code \\uXXXX} escapes.
  */
 class I18nSourcesTest {
 
@@ -83,6 +83,34 @@ class I18nSourcesTest {
           "(?i)\\b(colour\\w*|grey\\w*|centre\\w*|millimetre\\w*|catalogue\\w*"
               + "|behaviour\\w*|favourite\\w*|neighbour\\w*|licence\\w*|analyse\\w*|cancell(?:ed|ing)"
               + "|labell(?:ed|ing)|dialogue\\w*|\\w{3,}(?:isation|ising|ised))\\b");
+
+  /** A dialog or a label that shows the message of an exception and nothing else. */
+  private static final Pattern RAW_FAILURE =
+      Pattern.compile(
+          "(?:showMessageDialog\\((?:[^();]|\\([^()]*\\))*?,|\\.setText\\()\\s*"
+              + "(?:e|ex|error|cause|exception)\\.get(?:Localized)?Message\\(\\)\\s*[,)]");
+
+  /** The message of an exception read in the language of the interface. */
+  private static final Pattern TRANSLATED_FAILURE =
+      Pattern.compile(
+          "new (?!Localized)\\w*Exception\\(\\s*Messages\\.(?:getString|format|common)\\(");
+
+  /** A text of the interface in a command, other than to compare it. */
+  private static final Pattern TRANSLATED_ANSWER =
+      Pattern.compile("(?<!equals\\()Messages\\.(?:getString|format|common)\\(");
+
+  /** An action named in the code rather than in the bundle. */
+  private static final Pattern NAMED_ACTION =
+      Pattern.compile("new \\w*(?:ListenerValue|StateValue)\\(\\s*\"[A-Z][a-z][^\"]*\"");
+
+  /** A method that reads the key it is given, with an optional prefix and suffix. */
+  private static final Pattern KEY_PARAMETER =
+      Pattern.compile(
+          "Messages\\.(?:getString|format)\\(\\s*(?:\"([\\w.]+)\"\\s*\\+\\s*)?([a-z]\\w*)"
+              + "(?:\\s*\\+\\s*\"([\\w.]+)\")?\\s*[,)]");
+
+  private static final Pattern METHOD =
+      Pattern.compile("\\b(\\w+)\\(([^();{}]*\\bString \\w+[^();{}]*)\\)[^;{}()]*\\{");
 
   /** The longest note Transifex accepts as the instructions of a text. */
   private static final int NOTE_LIMIT = 1000;
@@ -189,6 +217,156 @@ class I18nSourcesTest {
       }
     }
     assertEquals(List.of(), missing);
+  }
+
+  /**
+   * A method that takes a key and reads {@code key + ".tip"} too: each text must exist for each key
+   * it is called with in its file.
+   */
+  @Test
+  void the_keys_built_in_the_code_exist() throws IOException {
+    List<String> missing = new ArrayList<>();
+    int checked = 0;
+    for (Module m : modules) {
+      try (Stream<Path> files = Files.walk(m.root().resolve("src/main/java"))) {
+        for (Path f : files.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+          String java = withoutComments(Files.readString(f, StandardCharsets.UTF_8));
+          if (IMPORTED_MESSAGES
+              .matcher(java)
+              .results()
+              .anyMatch(i -> !i.group(1).equals(m.pkg()))) {
+            continue;
+          }
+          Matcher read = KEY_PARAMETER.matcher(java);
+          while (read.find()) {
+            if (qualified(java, read.start())) {
+              continue;
+            }
+            String prefix = read.group(1) == null ? "" : read.group(1);
+            String suffix = read.group(3) == null ? "" : read.group(3);
+            for (String key : argumentsOf(java, read.start(), read.group(2))) {
+              checked++;
+              if (m.bundle().get(prefix + key + suffix) == null) {
+                missing.add(f.getFileName() + ": " + prefix + key + suffix);
+              }
+            }
+          }
+        }
+      }
+    }
+    assertEquals(List.of(), missing);
+    assertTrue(checked > 50, "keys found in the calls: " + checked);
+  }
+
+  /** The literals given to {@code parameter} of the method around {@code position}. */
+  private static List<String> argumentsOf(String java, int position, String parameter) {
+    Matcher method = METHOD.matcher(java).region(0, position);
+    String name = null;
+    String parameters = null;
+    while (method.find()) {
+      name = method.group(1);
+      parameters = method.group(2);
+    }
+    List<String> keys = new ArrayList<>();
+    if (name == null) {
+      return keys;
+    }
+    List<String> names =
+        arguments(parameters + ")", 0).stream()
+            .map(p -> p.substring(p.lastIndexOf(' ') + 1))
+            .toList();
+    int index = names.indexOf(parameter);
+    if (index < 0) {
+      return keys;
+    }
+    Matcher call = Pattern.compile("(?<![\\w.])" + name + "\\(").matcher(java);
+    while (call.find()) {
+      List<String> given = arguments(java, call.end());
+      if (given.size() == names.size() && given.get(index).matches("\"[\\w.]+\"")) {
+        keys.add(given.get(index).substring(1, given.get(index).length() - 1));
+      }
+    }
+    return keys;
+  }
+
+  /** The arguments of a call, from the character after its opening parenthesis. */
+  private static List<String> arguments(String java, int start) {
+    List<String> out = new ArrayList<>();
+    int depth = 0;
+    boolean text = false;
+    int from = start;
+    for (int i = start; i < java.length(); i++) {
+      char c = java.charAt(i);
+      if (c == '"' && java.charAt(i - 1) != '\\') {
+        text = !text;
+      } else if (!text && (c == '(' || c == '{' || c == '[')) {
+        depth++;
+      } else if (!text && (c == ')' || c == '}' || c == ']')) {
+        if (depth-- == 0) {
+          out.add(java.substring(from, i).strip());
+          return out;
+        }
+      } else if (!text && depth == 0 && c == ',') {
+        out.add(java.substring(from, i).strip());
+        from = i + 1;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * A failure is told in the language of the user first, its technical detail after ({@code
+   * WinUtil.showError}).
+   */
+  @Test
+  void a_failure_is_not_shown_by_its_message_alone() {
+    assertEquals(List.of(), matches(RAW_FAILURE));
+  }
+
+  /**
+   * The message of an exception may be the answer of a command, always in English: {@code
+   * Bundles.english}, or {@code LocalizedIOException} when a dialog shows it too.
+   */
+  @Test
+  void the_message_of_an_exception_is_in_english() {
+    assertEquals(List.of(), matches(TRANSLATED_FAILURE));
+  }
+
+  @Test
+  void an_action_is_not_named_in_the_code() {
+    assertEquals(List.of(), matches(NAMED_ACTION));
+  }
+
+  private static List<String> matches(Pattern pattern) {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      Matcher f = pattern.matcher(m.mainJava());
+      while (f.find()) {
+        findings.add(m.name() + ": " + f.group().replaceAll("\\s+", " "));
+      }
+    }
+    return findings;
+  }
+
+  @Test
+  void a_command_answers_in_english() throws IOException {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      try (Stream<Path> files = Files.walk(m.root().resolve("src/main/java"))) {
+        for (Path f :
+            files
+                .filter(p -> p.toString().matches(".*(?:Commands|Verbs)\\.java"))
+                .sorted()
+                .toList()) {
+          String java = withoutComments(Files.readString(f, StandardCharsets.UTF_8));
+          Matcher a = TRANSLATED_ANSWER.matcher(java);
+          while (a.find()) {
+            findings.add(f.getFileName() + ": " + java.substring(a.start(), a.end() + 30));
+          }
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
   }
 
   /** A call written {@code org.weasis.x.Messages.getString} targets another module's bundle. */

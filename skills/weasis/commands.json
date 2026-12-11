@@ -5215,7 +5215,7 @@
               {
                 "name": "profiles[].name",
                 "type": "string",
-                "description": "the name shown"
+                "description": "English name"
               },
               {
                 "name": "profiles[].modalities",
@@ -5288,7 +5288,7 @@
               {
                 "name": "tools[].label",
                 "type": "string",
-                "description": "the label shown"
+                "description": "English label"
               },
               {
                 "name": "tools[].points",
@@ -11549,7 +11549,7 @@
               "type": "preset-id",
               "arity": "1",
               "required": false,
-              "description": "Preset id, or its name as the viewer shows it.",
+              "description": "Preset id, or its name: in English or as the viewer shows it.",
               "since": "5.0"
             },
             {
@@ -11578,7 +11578,7 @@
               {
                 "name": "presets[].name",
                 "type": "string",
-                "description": "the name shown"
+                "description": "English name"
               },
               {
                 "name": "presets[].selected",
@@ -14123,7 +14123,7 @@
               {
                 "name": "families[].name",
                 "type": "string",
-                "description": "localized name"
+                "description": "English name"
               },
               {
                 "name": "families[].kind",

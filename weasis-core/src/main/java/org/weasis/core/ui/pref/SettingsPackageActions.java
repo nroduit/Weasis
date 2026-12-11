@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.command.CommandManager;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.setting.LegacyInstallation;
 import org.weasis.core.api.setting.SettingsPackage;
 import org.weasis.core.api.setting.SettingsPackage.Change;
@@ -217,7 +218,6 @@ final class SettingsPackageActions {
   }
 
   private static void error(Component parent, Exception e) {
-    JOptionPane.showMessageDialog(
-        parent, e.getMessage(), Messages.common("error"), JOptionPane.ERROR_MESSAGE);
+    WinUtil.showError(parent, Messages.common("error"), Messages.common("action_failed"), e);
   }
 }

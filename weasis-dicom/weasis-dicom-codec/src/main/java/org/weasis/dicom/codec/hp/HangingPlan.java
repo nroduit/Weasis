@@ -270,7 +270,7 @@ public record HangingPlan(
       json.add("protocol", protocolId); // NON-NLS
     }
     if (name != null) {
-      json.add("name", name); // NON-NLS
+      json.add("name", ProtocolNames.englishName(protocolId, name)); // NON-NLS
     }
     if (level != null) {
       json.add("level", level); // NON-NLS
@@ -281,7 +281,7 @@ public record HangingPlan(
     for (Step step : steps) {
       JsonObjectBuilder s = Json.createObjectBuilder().add("group", step.group()); // NON-NLS
       if (step.label() != null) {
-        s.add("label", step.label()); // NON-NLS
+        s.add("label", ProtocolNames.englishLabel(step.label())); // NON-NLS
       }
       s.add("layout", step.layout().toJson()); // NON-NLS
       JsonArrayBuilder cells = Json.createArrayBuilder();
@@ -294,7 +294,7 @@ public record HangingPlan(
                 .add("match", cell.match().name().toLowerCase()) // NON-NLS
                 .add("score", round(cell.score())); // NON-NLS
         if (cell.label() != null) {
-          c.add("label", cell.label()); // NON-NLS
+          c.add("label", ProtocolNames.englishLabel(cell.label())); // NON-NLS
         }
         if (cell.series() != null) {
           c.add("series", cell.series()); // NON-NLS
@@ -329,7 +329,7 @@ public record HangingPlan(
     for (Unresolved u : unresolved) {
       JsonObjectBuilder m = Json.createObjectBuilder().add("imageSet", u.imageSet()); // NON-NLS
       if (u.label() != null) {
-        m.add("label", u.label()); // NON-NLS
+        m.add("label", ProtocolNames.englishLabel(u.label())); // NON-NLS
       }
       missing.add(m.add("reason", u.reason())); // NON-NLS
     }

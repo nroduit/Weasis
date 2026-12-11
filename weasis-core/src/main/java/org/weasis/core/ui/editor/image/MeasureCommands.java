@@ -45,6 +45,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.ui.model.graphic.DragGraphic;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicRegistry;
@@ -60,6 +61,7 @@ import org.weasis.core.ui.model.utils.bean.GraphicClipboard.PasteMode;
 import org.weasis.core.ui.model.utils.bean.MeasureItem;
 import org.weasis.core.ui.model.utils.bean.Measurement;
 import org.weasis.core.ui.serialize.XmlSerializer;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -147,7 +149,7 @@ public class MeasureCommands implements CommandExtension {
           .field("tools", "array", "the tools, in the order of the palette") // NON-NLS
           .field("tools[].tool", String.class, "the tool key") // NON-NLS
           .field("tools[].category", String.class, "measure or draw") // NON-NLS
-          .field("tools[].label", String.class, "the label shown") // NON-NLS
+          .field("tools[].label", String.class, "English label") // NON-NLS
           .field("tools[].points", int.class, "points the tool takes at least") // NON-NLS
           .field(
               "tools[].measurements", "array", "the measurement keys the tool computes") // NON-NLS
@@ -178,7 +180,7 @@ public class MeasureCommands implements CommandExtension {
           measurements.add(
               Json.createObjectBuilder()
                   .add("key", m.getKey()) // NON-NLS
-                  .add("name", m.getName())); // NON-NLS
+                  .add("name", SourceTexts.of(m.getName()))); // NON-NLS
         }
         tools.add(
             Json.createObjectBuilder()
@@ -186,7 +188,9 @@ public class MeasureCommands implements CommandExtension {
                 .add("category", cat) // NON-NLS
                 .add(
                     "label",
-                    prototype.getUIName() == null ? d.key() : prototype.getUIName()) // NON-NLS
+                    prototype.getUIName() == null
+                        ? d.key()
+                        : SourceTexts.of(prototype.getUIName())) // NON-NLS
                 .add("points", d.minPoints()) // NON-NLS
                 .add("measurements", measurements)); // NON-NLS
       }
@@ -210,7 +214,7 @@ public class MeasureCommands implements CommandExtension {
               "automatic", boolean.class, "true when the modality chooses the profile") // NON-NLS
           .field("profiles", "array", "the profiles") // NON-NLS
           .field("profiles[].id", String.class, "the profile id") // NON-NLS
-          .field("profiles[].name", String.class, "the name shown") // NON-NLS
+          .field("profiles[].name", String.class, "English name") // NON-NLS
           .field("profiles[].modalities", "array", "the modalities it binds to") // NON-NLS
           .field("profiles[].tools", "array", "the tool keys of its palette") // NON-NLS
           .field("profiles[].origin", String.class, "built-in, site or user") // NON-NLS
@@ -234,7 +238,9 @@ public class MeasureCommands implements CommandExtension {
         profiles.add(
             Json.createObjectBuilder()
                 .add("id", p.id()) // NON-NLS
-                .add("name", p.name()) // NON-NLS
+                .add(
+                    "name", // NON-NLS
+                    BuiltInNames.source(BuiltInNames.MEASUREMENT, p.id(), p.name()))
                 .add("modalities", modalities) // NON-NLS
                 .add("tools", tools) // NON-NLS
                 .add("origin", registry.origin(p.id()).name().toLowerCase(Locale.ROOT)) // NON-NLS
@@ -556,7 +562,7 @@ public class MeasureCommands implements CommandExtension {
               .append(',')
               .append(cell(item.getMeasurement().getKey()))
               .append(',')
-              .append(cell(item.getMeasurement().getName()))
+              .append(cell(SourceTexts.of(item.getMeasurement().getName())))
               .append(',')
               .append(Double.toString(n.doubleValue()))
               .append(',')

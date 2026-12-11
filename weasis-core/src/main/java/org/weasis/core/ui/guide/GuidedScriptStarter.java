@@ -49,6 +49,7 @@ import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.launcher.SourceTexts;
 
 /**
  * Starts a guided script from the viewer, for the person who has no terminal: a file is picked, the
@@ -147,6 +148,9 @@ public final class GuidedScriptStarter {
     JMenuItem item = new JMenuItem(colon > 0 ? title.substring(0, colon).strip() : title);
     item.setToolTipText(title);
     // the id of the entry is the name of the lesson, whatever the language of its title
+    String english = SourceTexts.of(title);
+    int end = english.indexOf(':');
+    SourceTexts.record(item.getText(), end > 0 ? english.substring(0, end) : english);
     item.putClientProperty(org.weasis.core.ui.editor.ActionEntry.SLUG_PROPERTY, lesson.name());
     item.addActionListener(e -> run(parent, lesson, false, How.DEFAULT));
     return item;

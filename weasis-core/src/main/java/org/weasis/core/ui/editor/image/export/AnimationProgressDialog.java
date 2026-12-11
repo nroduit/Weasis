@@ -20,7 +20,6 @@ import java.util.concurrent.CancellationException;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingWorker;
@@ -30,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.util.StringUtil;
 
 /** Progress and cancellation for a running {@link AnimationExportTask}. */
@@ -98,11 +98,11 @@ public class AnimationProgressDialog extends JDialog implements PropertyChangeLi
       Thread.currentThread().interrupt();
     } catch (Exception e) {
       LOGGER.error("Cannot export the animation", e);
-      JOptionPane.showMessageDialog(
+      WinUtil.showError(
           getOwner(),
-          e.getCause() == null ? e.getMessage() : e.getCause().getMessage(),
           getTitle(),
-          JOptionPane.ERROR_MESSAGE);
+          Messages.common("export_failed"),
+          e.getCause() == null ? e : e.getCause());
     }
   }
 }

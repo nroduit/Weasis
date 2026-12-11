@@ -9,11 +9,15 @@
  */
 package org.weasis.core.api.gui.util;
 
+import java.awt.Component;
 import java.awt.Dimension;
 import java.util.Arrays;
+import java.util.function.Function;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
 import javax.swing.JComboBox;
+import javax.swing.JList;
 import javax.swing.JMenu;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
@@ -25,6 +29,7 @@ public abstract class ComboItemListener<T> extends BasicActionState
     implements ListDataListener, ChangeListener {
 
   protected final DefaultComboBoxModel<T> model;
+  private Function<Object, String> labels;
 
   protected ComboItemListener(Feature<? extends ActionState> action, T[] objects) {
     super(action);
@@ -175,6 +180,22 @@ public abstract class ComboItemListener<T> extends BasicActionState
     return model;
   }
 
+  /**
+   * How the items are shown in the lists and the menus of this action, for items whose own name
+   * stays in English because it also identifies them. Set before the lists are created.
+   */
+  public ComboItemListener<T> setLabels(Function<Object, String> labels) {
+    this.labels = labels;
+    return this;
+  }
+
+  private GroupRadioMenu<T> newRadioMenu() {
+    GroupRadioMenu<T> radioMenu =
+        labels == null ? new GroupRadioMenu<>() : new GroupRadioMenu<>(labels);
+    radioMenu.setModel(model);
+    return radioMenu;
+  }
+
   public JToggleButtonGroup<T> createButtonGroup() {
     final JToggleButtonGroup<T> group = new JToggleButtonGroup<>();
     registerActionState(group);
@@ -199,8 +220,7 @@ public abstract class ComboItemListener<T> extends BasicActionState
   }
 
   public JMenu createUnregisteredRadioMenu(String title, Icon icon) {
-    GroupRadioMenu<T> radioMenu = new GroupRadioMenu<>();
-    radioMenu.setModel(model);
+    GroupRadioMenu<T> radioMenu = newRadioMenu();
     JMenu menu = radioMenu.createMenu(title, icon);
     if (!enabled) {
       menu.setEnabled(false);
@@ -209,20 +229,32 @@ public abstract class ComboItemListener<T> extends BasicActionState
   }
 
   public GroupPopup createGroupRadioMenu() {
-    GroupRadioMenu<T> radioMenu = new GroupRadioMenu<>();
-    radioMenu.setModel(model);
+    GroupRadioMenu<T> radioMenu = newRadioMenu();
     registerActionState(radioMenu);
     return radioMenu;
   }
 
   public GroupPopup createUnregisteredGroupRadioMenu() {
-    GroupRadioMenu<T> radioMenu = new GroupRadioMenu<>();
-    radioMenu.setModel(model);
+    GroupRadioMenu<T> radioMenu = newRadioMenu();
     return radioMenu;
   }
 
   // Trick to wrap JComboBox in the same interface as the GroupRadioMenu
   class ComboItems extends JComboBox<T> implements ComboBoxModelAdapter<T> {
+    ComboItems() {
+      if (labels != null) {
+        setRenderer(
+            new DefaultListCellRenderer() {
+              @Override
+              public Component getListCellRendererComponent(
+                  JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                Object shown = value == null ? null : labels.apply(value);
+                return super.getListCellRendererComponent(list, shown, index, selected, focus);
+              }
+            });
+      }
+    }
+
     @Override
     public Dimension getMaximumSize() {
       Dimension max = super.getMaximumSize();

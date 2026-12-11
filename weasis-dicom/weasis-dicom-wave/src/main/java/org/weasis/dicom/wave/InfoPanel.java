@@ -166,8 +166,7 @@ class InfoPanel extends JPanel {
       clearValue(heartRateLabel, heartRate);
     } else {
       heartRateLabel.setText(Messages.getString("InfoPanel.hr"));
-      heartRate.setText(
-          "≈ " + WaveFormats.bpm(bpm) + " (" + Messages.getString("InfoPanel.estimated") + ")");
+      heartRate.setText(Messages.format("InfoPanel.estimated_value", "≈ " + WaveFormats.bpm(bpm)));
     }
   }
 

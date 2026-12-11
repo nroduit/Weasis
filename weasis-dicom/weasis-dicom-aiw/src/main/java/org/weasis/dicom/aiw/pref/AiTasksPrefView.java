@@ -36,7 +36,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.aiw.Messages;
@@ -417,7 +419,7 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
       UpsNodes.save(servers.stream().map(Server::toNode).toList());
     } catch (IOException | RuntimeException e) {
       LOGGER.warn("Cannot store {}", UpsNodes.DOCUMENT, e);
-      JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+      WinUtil.showError(this, getTitle(), Bundles.common("save_failed"), e);
     }
   }
 

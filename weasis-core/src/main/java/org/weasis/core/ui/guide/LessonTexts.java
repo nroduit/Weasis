@@ -20,6 +20,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.weasis.core.api.command.ScriptValues;
+import org.weasis.launcher.SourceTexts;
 
 /**
  * The texts a packaged lesson shows to the person, and their translation.
@@ -220,7 +221,9 @@ public final class LessonTexts {
   public static String title(String lesson, String english, UnaryOperator<String> lookup) {
     List<Text> texts = new ArrayList<>();
     add(texts, lesson, Kind.TITLE, english, null);
-    return ScriptValues.withLabels(oneLine(translated(texts, lesson, english, lookup)));
+    String shown = ScriptValues.withLabels(oneLine(translated(texts, lesson, english, lookup)));
+    SourceTexts.record(shown, ScriptValues.withEnglishLabels(oneLine(english)));
+    return shown;
   }
 
   private static String translated(

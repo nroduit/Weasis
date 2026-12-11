@@ -14,7 +14,6 @@ import jakarta.json.JsonObject;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredDocument.Entry;
@@ -32,11 +31,7 @@ import org.weasis.dicom.codec.hp.ProtocolNames;
 public final class ProtocolEntries {
 
   /** One protocol of the layers. */
-  public record Row(String id, String name, Origin origin, boolean locked, boolean enabled) {
-    public String layer() {
-      return origin.name().toLowerCase(Locale.ROOT).replace('_', '-');
-    }
-  }
+  public record Row(String id, String name, Origin origin, boolean locked, boolean enabled) {}
 
   private ProtocolEntries() {}
 

@@ -56,6 +56,7 @@ import org.weasis.dicom.wsi.model.Slide;
 import org.weasis.dicom.wsi.model.WsiImageType;
 import org.weasis.dicom.wsi.tile.TilePlan;
 import org.weasis.dicom.wsi.view.TiledImageLayer;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
@@ -493,7 +494,9 @@ public class WsiCommands implements CommandExtension {
               .ifPresent(values::add);
         }
       }
-      String label = graphic.getUIName() == null ? graphic.getUuid() : graphic.getUIName();
+      // the report is read by other systems: in English, whatever the language of the interface
+      String label =
+          graphic.getUIName() == null ? graphic.getUuid() : SourceTexts.of(graphic.getUIName());
       return new Region(label, label, type, DicomPrSerializer.getGraphicsPoints(points), values);
     }
 

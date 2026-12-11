@@ -58,6 +58,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.AnonymizationAction;
 import org.weasis.core.api.media.data.MaskingModel;
 import org.weasis.core.api.media.data.MaskingModel.TagRule;
@@ -681,7 +682,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       fillProfiles(null);
       fillTags();
     } catch (IOException | RuntimeException e) {
-      error(e, "Cannot import the masking configuration");
+      error(e, "Cannot import the masking configuration", Messages.common("import_failed"));
     }
   }
 
@@ -694,7 +695,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     try {
       edited().write(chooser.getSelectedFile().toPath());
     } catch (IOException e) {
-      error(e, "Cannot export the masking configuration");
+      error(e, "Cannot export the masking configuration", Messages.common("export_failed"));
     }
   }
 
@@ -710,9 +711,9 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     }
   }
 
-  private void error(Exception e, String message) {
-    LOGGER.error(message, e);
-    JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+  private void error(Exception e, String log, String message) {
+    LOGGER.error(log, e);
+    WinUtil.showError(this, getTitle(), message, e);
   }
 
   // Display names
@@ -846,7 +847,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       fillProfiles(null);
       fillTags();
     } catch (IOException | RuntimeException e) {
-      error(e, "Cannot save the masking configuration");
+      error(e, "Cannot save the masking configuration", Messages.common("save_failed"));
     }
   }
 

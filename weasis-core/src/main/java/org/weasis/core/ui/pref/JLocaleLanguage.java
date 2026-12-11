@@ -24,6 +24,9 @@ import org.weasis.core.util.StringUtil;
 
 public class JLocaleLanguage extends JComboBox<JLocale> implements ItemListener, Refreshable {
 
+  /** A language translated at this percentage or less is not offered: it would show as English. */
+  static final int MIN_PERCENTAGE = 10;
+
   private final ArrayList<JLocalePercentage> languages = new ArrayList<>();
   private final Map<Locale, JLocalePercentage> localeMap = new HashMap<>();
   private JLocalePercentage englishEntry = null;
@@ -47,9 +50,7 @@ public class JLocaleLanguage extends JComboBox<JLocale> implements ItemListener,
           String langCode = entry.substring(0, index);
           try {
             int percentage = Integer.parseInt(entry.substring(index + 1));
-            if (percentage > 30) { // Add only if percentage > 30
-              percentages.put(langCode, percentage);
-            }
+            percentages.put(langCode, percentage);
           } catch (NumberFormatException e) {
             // Ignore invalid percentages
           }
@@ -66,8 +67,9 @@ public class JLocaleLanguage extends JComboBox<JLocale> implements ItemListener,
         int index = item.indexOf(' ');
         String langCode = index > 0 ? item.substring(0, index) : item;
         Locale locale = LocalUtil.textToLocale(langCode);
-        if (locale != null && percentages.getOrDefault(langCode, 0) > 30) {
-          JLocalePercentage entry = new JLocalePercentage(locale, percentages.get(langCode));
+        int percentage = percentages.getOrDefault(langCode, 0);
+        if (locale != null && isOffered(locale, percentage)) {
+          JLocalePercentage entry = new JLocalePercentage(locale, percentage);
           languages.add(entry);
           localeMap.put(locale, entry);
           if (Locale.ENGLISH.equals(locale)) {
@@ -82,6 +84,11 @@ public class JLocaleLanguage extends JComboBox<JLocale> implements ItemListener,
       localeMap.put(Locale.ENGLISH, defaultEntry);
       englishEntry = defaultEntry;
     }
+  }
+
+  /** The language in use is always offered, so that a translator can test one set by hand. */
+  private static boolean isOffered(Locale locale, int percentage) {
+    return percentage > MIN_PERCENTAGE || locale.equals(Locale.getDefault());
   }
 
   private void sortLocales() {

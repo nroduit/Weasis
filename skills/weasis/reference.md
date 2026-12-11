@@ -1301,7 +1301,7 @@ Usage: `measure:profiles [-h] [--json]`
 | automatic | boolean | true when the modality chooses the profile |
 | profiles | array | the profiles |
 | profiles[].id | string | the profile id |
-| profiles[].name | string | the name shown |
+| profiles[].name | string | English name |
 | profiles[].modalities | array | the modalities it binds to |
 | profiles[].tools | array | the tool keys of its palette |
 | profiles[].origin | string | built-in, site or user |
@@ -1323,7 +1323,7 @@ Usage: `measure:tools [-h] [--json] [--category=<measure|draw>]`
 | tools | array | the tools, in the order of the palette |
 | tools[].tool | string | the tool key |
 | tools[].category | string | measure or draw |
-| tools[].label | string | the label shown |
+| tools[].label | string | English label |
 | tools[].points | integer | points the tool takes at least |
 | tools[].measurements | array | the measurement keys the tool computes |
 | tools[].measurements[].key | string | stable name of the measurement |
@@ -2900,14 +2900,14 @@ Produces: `preset-id`
 |---|---|---|---|
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
-| --preset | preset-id |  | Preset id, or its name as the viewer shows it. (since 5.0) |
+| --preset | preset-id |  | Preset id, or its name: in English or as the viewer shows it. (since 5.0) |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 | Result | Type | Description |
 |---|---|---|
 | presets | array | the presets of the series, the selected one marked |
 | presets[].preset | preset-id | the preset id |
-| presets[].name | string | the name shown |
+| presets[].name | string | English name |
 | presets[].selected | boolean | true for the preset applied |
 | presets[].window | window-width | the window width |
 | presets[].level | window-center | the window center |
@@ -3521,7 +3521,7 @@ Produces: `tool-id`
 | shown | tool-id | the explorer whose family is shown, null without families |
 | families | object[] | one entry per explorer, in stripe order |
 | families[].id | tool-id | tool id of the explorer |
-| families[].name | string | localized name |
+| families[].name | string | English name |
 | families[].kind | string | model (holds the data of its viewers) or source (feeds another model) |
 | families[].companions | tool-id[] | tools and actions serving the explorer |
 | families[].bottom | tool-id | what the bottom slot holds for that family, null when empty |

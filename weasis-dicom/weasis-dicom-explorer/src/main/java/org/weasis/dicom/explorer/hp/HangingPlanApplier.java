@@ -63,6 +63,7 @@ import org.weasis.dicom.codec.hp.HangingPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
 import org.weasis.dicom.codec.hp.HangingPlan.Step;
+import org.weasis.dicom.codec.hp.ProtocolNames;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 import org.weasis.dicom.explorer.DicomModel;
 
@@ -221,13 +222,13 @@ public final class HangingPlanApplier {
         json.add("protocol", plan.protocolId()); // NON-NLS
       }
       if (plan.name() != null) {
-        json.add("name", plan.name()); // NON-NLS
+        json.add("name", ProtocolNames.englishName(plan.protocolId(), plan.name())); // NON-NLS
       }
       Step s = stepPlan();
       json.add("step", step + 1).add("steps", plan.steps().size()); // NON-NLS
       json.add("group", s.group()); // NON-NLS
       if (s.label() != null) {
-        json.add("label", s.label()); // NON-NLS
+        json.add("label", ProtocolNames.englishLabel(s.label())); // NON-NLS
       }
       if (!viewers.isEmpty()) {
         json.add("window", viewers.getFirst().viewId()); // NON-NLS
@@ -244,7 +245,7 @@ public final class HangingPlanApplier {
                 .add("group", s.group()) // NON-NLS
                 .add("match", cell.match().name().toLowerCase(Locale.ROOT)); // NON-NLS
         if (cell.label() != null) {
-          d.add("label", cell.label()); // NON-NLS
+          d.add("label", ProtocolNames.englishLabel(cell.label())); // NON-NLS
         }
         if (cell.viewer() != null) {
           d.add("viewType", cell.viewer().name().toLowerCase(Locale.ROOT)); // NON-NLS
@@ -264,7 +265,9 @@ public final class HangingPlanApplier {
       for (HangingPlan.Unresolved u : plan.unresolved()) {
         if (placed.stream().noneMatch(p -> p.cell().imageSet() == u.imageSet())) {
           unmatched.add(
-              (u.label() == null ? "image set " + u.imageSet() : u.label()) // NON-NLS
+              (u.label() == null
+                      ? "image set " + u.imageSet() // NON-NLS
+                      : ProtocolNames.englishLabel(u.label()))
                   + ": " // NON-NLS
                   + u.reason());
         }
@@ -292,7 +295,7 @@ public final class HangingPlanApplier {
         out.append("  cell ") // NON-NLS
             .append(cell.cell() + 1)
             .append(' ')
-            .append(cell.label() == null ? "" : cell.label())
+            .append(cell.label() == null ? "" : ProtocolNames.englishLabel(cell.label()))
             .append(": ")
             .append(cell.match().name().toLowerCase(Locale.ROOT))
             .append(' ')
@@ -307,7 +310,10 @@ public final class HangingPlanApplier {
     }
 
     private static String describe(CellPlan cell) {
-      String label = cell.label() == null ? "display set " + cell.displaySet() : cell.label();
+      String label =
+          cell.label() == null
+              ? "display set " + cell.displaySet() // NON-NLS
+              : ProtocolNames.englishLabel(cell.label());
       List<String> reasons =
           cell.reasons().stream()
               .map(r -> r.startsWith("expected: ") ? r.substring("expected: ".length()) : r)

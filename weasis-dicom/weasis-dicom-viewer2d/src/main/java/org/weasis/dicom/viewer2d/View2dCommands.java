@@ -144,6 +144,7 @@ import org.weasis.dicom.codec.PixelPrivacy;
 import org.weasis.dicom.codec.Redaction;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.display.PresetNames;
 import org.weasis.dicom.explorer.SeriesUid;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
 import org.weasis.dicom.viewer2d.fusion.FusionOp;
@@ -2081,7 +2082,7 @@ public class View2dCommands implements CommandExtension {
           .field(
               "presets", "array", "the presets of the series, the selected one marked") // NON-NLS
           .field("presets[].preset", PresetId.class, "the preset id") // NON-NLS
-          .field("presets[].name", String.class, "the name shown") // NON-NLS
+          .field("presets[].name", String.class, "English name") // NON-NLS
           .field("presets[].selected", boolean.class, "true for the preset applied") // NON-NLS
           .field("presets[].window", WindowWidth.class, "the window width") // NON-NLS
           .field("presets[].level", WindowCenter.class, "the window center") // NON-NLS
@@ -2093,7 +2094,7 @@ public class View2dCommands implements CommandExtension {
     @Option(
         names = "--preset",
         paramLabel = "<preset-id>",
-        description = "Preset id, or its name as the viewer shows it.")
+        description = "Preset id, or its name: in English or as the viewer shows it.")
     @Since("5.0")
     PresetId preset;
 
@@ -2123,7 +2124,8 @@ public class View2dCommands implements CommandExtension {
       for (Object item : presets.getAllItem()) {
         if (item != null
             && (id.value().equalsIgnoreCase(presetId(item))
-                || id.value().equalsIgnoreCase(item.toString()))) {
+                || id.value().equalsIgnoreCase(PresetNames.englishName(item))
+                || id.value().equalsIgnoreCase(PresetNames.displayName(item)))) {
           return item;
         }
       }
@@ -2160,7 +2162,7 @@ public class View2dCommands implements CommandExtension {
         JsonObjectBuilder o =
             Json.createObjectBuilder()
                 .add("preset", presetId(item)) // NON-NLS
-                .add("name", item.toString()) // NON-NLS
+                .add("name", PresetNames.englishName(item)) // NON-NLS
                 .add("selected", item.equals(selected)); // NON-NLS
         if (item instanceof PresetWindowLevel p) {
           o.add("window", p.getWindow()).add("level", p.getLevel()); // NON-NLS

@@ -1247,11 +1247,11 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   /** The trust store of a node cannot be read: said before any association is tried. */
   private void showTlsError(java.io.IOException e) {
     LOGGER.warn("TLS configuration of the node", e);
-    JOptionPane.showMessageDialog(
+    WinUtil.showError(
         WinUtil.getValidComponent(WinUtil.getParentWindow(this)),
-        e.getMessage(),
         getTitle(),
-        JOptionPane.ERROR_MESSAGE);
+        Messages.getString("DicomQrView.tls_failed"),
+        e);
   }
 
   private List<Attributes> findSeries(DefaultDicomNode node, String studyUid) {

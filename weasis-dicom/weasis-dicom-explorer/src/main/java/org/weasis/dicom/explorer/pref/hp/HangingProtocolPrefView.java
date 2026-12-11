@@ -37,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.LayeredEntries.Origin;
@@ -203,7 +204,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
       ProtocolEntries.duplicate(row.id());
       table.reload();
     } catch (IOException e) {
-      report(e);
+      report(e, Messages.common("save_failed"));
     }
   }
 
@@ -220,7 +221,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
       ProtocolEntries.delete(row.id());
       table.reload();
     } catch (IOException e) {
-      report(e);
+      report(e, Messages.common("delete_failed"));
     }
   }
 
@@ -242,7 +243,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
       }
       table.reload();
     } catch (IOException | RuntimeException e) {
-      report(e);
+      report(e, Messages.common("import_failed"));
     }
   }
 
@@ -268,13 +269,13 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
         ProtocolExchange.writeJson(document, file, true);
       }
     } catch (IOException | RuntimeException e) {
-      report(e);
+      report(e, Messages.common("export_failed"));
     }
   }
 
-  private void report(Exception e) {
+  private void report(Exception e, String message) {
     LOGGER.warn("Protocol page action failed", e);
-    JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+    WinUtil.showError(this, getTitle(), message, e);
   }
 
   @Override
@@ -344,7 +345,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
       return switch (column) {
         case 0 -> r.id();
         case 1 -> r.name();
-        case 2 -> r.layer();
+        case 2 -> r.origin().displayName();
         default -> r.enabled();
       };
     }

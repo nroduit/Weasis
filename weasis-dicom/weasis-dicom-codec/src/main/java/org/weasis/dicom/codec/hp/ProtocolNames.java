@@ -89,6 +89,16 @@ public final class ProtocolNames {
     return BuiltInNames.display(BuiltInNames.HANGING_LABEL, label, label);
   }
 
+  /** The name of a protocol in English, as a command answers it, from the name shown. */
+  public static String englishName(String protocolId, String shown) {
+    return BuiltInNames.source(BuiltInNames.HANGING_PROTOCOL, protocolId, shown);
+  }
+
+  /** A display set label in English, as a command answers it, from the label shown. */
+  public static String englishLabel(String shown) {
+    return BuiltInNames.source(BuiltInNames.HANGING_LABEL, shown);
+  }
+
   // A DICOM JSON value may be a string or an array of strings
   private static String text(JsonValue value) {
     if (value instanceof JsonString s) {

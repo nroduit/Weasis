@@ -66,6 +66,7 @@ import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.event.ShellEventBridge;
+import org.weasis.launcher.SourceTexts;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
@@ -1012,7 +1013,7 @@ public class WorkspaceCommands implements CommandExtension {
           .field("shown", "tool-id", "the explorer whose family is shown, null without families")
           .field("families", "object[]", "one entry per explorer, in stripe order") // NON-NLS
           .field("families[].id", "tool-id", "tool id of the explorer") // NON-NLS
-          .field("families[].name", String.class, "localized name") // NON-NLS
+          .field("families[].name", String.class, "English name") // NON-NLS
           .field(
               "families[].kind",
               String.class,
@@ -1106,7 +1107,7 @@ public class WorkspaceCommands implements CommandExtension {
         JsonObjectBuilder family =
             Json.createObjectBuilder()
                 .add("id", id) // NON-NLS
-                .add("name", side.toolName(id).orElse(id)) // NON-NLS
+                .add("name", side.toolName(id).map(SourceTexts::of).orElse(id)) // NON-NLS
                 .add("kind", isSource(id) ? "source" : "model") // NON-NLS
                 .add("companions", companions); // NON-NLS
         if (bottom == null) {

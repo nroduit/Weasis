@@ -45,6 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.ui.pref.PreferenceDialog;
@@ -677,7 +678,7 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
       registry.saveUser(renamed);
       fillPresets(renamed.id());
     } catch (IOException e) {
-      error(e, "Cannot save the window preset");
+      error(e, "Cannot save the window preset", Messages.common("save_failed"));
     }
   }
 
@@ -697,7 +698,7 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
         registry.deleteUser(preset.id());
         fillPresets(null);
       } catch (IOException e) {
-        error(e, "Cannot delete the window preset");
+        error(e, "Cannot delete the window preset", Messages.common("delete_failed"));
       }
     }
   }
@@ -716,7 +717,7 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
       registry.saveUser(presets);
       fillPresets(presets.getFirst().id());
     } catch (IOException e) {
-      error(e, "Cannot import window presets");
+      error(e, "Cannot import window presets", Messages.common("import_failed"));
     }
   }
 
@@ -730,13 +731,13 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
       Path file = chooser.getSelectedFile().toPath();
       WindowPresetRegistry.export(file, registry.userPresets());
     } catch (IOException e) {
-      error(e, "Cannot export window presets");
+      error(e, "Cannot export window presets", Messages.common("export_failed"));
     }
   }
 
-  private void error(Exception e, String message) {
-    LOGGER.error(message, e);
-    JOptionPane.showMessageDialog(this, e.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+  private void error(Exception e, String log, String message) {
+    LOGGER.error(log, e);
+    WinUtil.showError(this, getTitle(), message, e);
   }
 
   private String uniqueId(String name) {
@@ -773,7 +774,7 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
     try {
       registry.saveUser(List.copyOf(pending.values()));
     } catch (IOException e) {
-      error(e, "Cannot save the window preset");
+      error(e, "Cannot save the window preset", Messages.common("save_failed"));
     }
     pending.clear();
   }
