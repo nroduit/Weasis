@@ -74,14 +74,16 @@ final class Stage2 {
    */
   static Outcome run(List<String> command, boolean watchReady, Runnable onReady)
       throws IOException, InterruptedException {
-    return run(command, watchReady, onReady, null);
+    return run(command, watchReady, () -> {}, onReady, null);
   }
 
   /**
-   * As {@link #run(List, boolean, Runnable)}, with the error stream of the child written to a file
-   * when one is given: a launcher without a console has nowhere else to show what the JVM says.
+   * As {@link #run(List, boolean, Runnable)}, with {@code onStarted} run once the child process
+   * exists, and the error stream of the child written to a file when one is given: a launcher
+   * without a console has nowhere else to show what the JVM says.
    */
-  static Outcome run(List<String> command, boolean watchReady, Runnable onReady, Path errors)
+  static Outcome run(
+      List<String> command, boolean watchReady, Runnable onStarted, Runnable onReady, Path errors)
       throws IOException, InterruptedException {
     ProcessBuilder pb = new ProcessBuilder(command);
     // The jpackage launcher exports this to detect a self-execve; a java child must not inherit it.
@@ -116,6 +118,7 @@ final class Stage2 {
             "stage2-stdout"); // NON-NLS
     pump.setDaemon(true);
     pump.start();
+    onStarted.run();
     int exit = process.waitFor();
     pump.join(2_000);
     boolean early;

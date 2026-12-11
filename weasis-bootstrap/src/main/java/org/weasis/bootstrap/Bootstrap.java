@@ -251,13 +251,13 @@ public final class Bootstrap {
       return Stage2.runInProcess(plan);
     }
 
-    closeSplash();
-
     Path trainingErrors = trainingErrors(plan);
     Stage2.Outcome outcome =
         Stage2.run(
             Stage2.command(javaHome, plan),
             true,
+            // Once stage 2 runs: closing the splash loads AWT, which would delay its start
+            Bootstrap::closeSplash,
             () -> {
               single.close();
               sets.markCurrent(choice.set());
@@ -740,6 +740,7 @@ public final class Bootstrap {
   }
 
   static void showError(String message) {
+    closeSplash(); // a splash left open could hide the dialog
     System.err.println(message);
     try {
       if (!GraphicsEnvironment.isHeadless()
