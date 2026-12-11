@@ -263,6 +263,9 @@ public final class Bootstrap {
               sets.markCurrent(choice.set());
             },
             trainingErrors);
+    if (aot != null) {
+      aot.releaseLock(); // a training JVM exits only once its cache is assembled
+    }
     decision.put("ready", String.valueOf(outcome.ready())); // NON-NLS
     noteTraining(plan, aot, outcome, trainingErrors);
     if (outcome.exitCode() == Contract.EXIT_REFUSED) {
@@ -590,7 +593,9 @@ public final class Bootstrap {
     decision.put("jdk", String.valueOf(facts.jdk())); // NON-NLS
     decision.put("options", choice.hubOptions() ? "hub" : "embedded"); // NON-NLS
     String aotMode = "off"; // NON-NLS
-    if (aot != null && !aot.disabled()) {
+    if (aot != null && aot.busy()) {
+      aotMode = "busy"; // NON-NLS
+    } else if (aot != null && !aot.disabled()) {
       aotMode = aot.exists() ? "use" : "train"; // NON-NLS
     }
     decision.put("aot", aotMode); // NON-NLS

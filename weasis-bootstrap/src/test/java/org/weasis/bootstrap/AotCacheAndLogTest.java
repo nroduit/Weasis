@@ -52,6 +52,43 @@ class AotCacheAndLogTest {
     assertFalse(cache.exists());
     assertTrue(cache.disabled());
     assertTrue(cache.flags(true).isEmpty());
+    cache.releaseLock();
+  }
+
+  @Test
+  void aStartTrainingTheKeyKeepsOthersOffTheCache() throws Exception {
+    AotCache first = AotCache.of(temp, "weasis", "", "5.0.0-abc");
+    AotCache second = AotCache.of(temp, "weasis", "", "5.0.0-abc");
+    try {
+      first.prepare();
+      assertTrue(first.flags(true).getFirst().startsWith("-XX:AOTCacheOutput="));
+      assertTrue(first.flags(true).getFirst().startsWith("-XX:AOTCacheOutput="), "lock kept");
+
+      second.prepare();
+      assertTrue(Files.exists(first.lockFile()), "the lock of the key survives the cleaning");
+      assertTrue(second.flags(true).isEmpty(), "no second training of the same key");
+      assertTrue(second.busy());
+      Files.createFile(first.file());
+      assertTrue(second.flags(true).isEmpty(), "a cache being assembled is not used");
+
+      first.releaseLock();
+      List<String> use = List.of("-XX:AOTCache=" + first.file());
+      assertEquals(use, first.flags(true));
+      assertEquals(use, second.flags(true), "using the cache does not hold the lock");
+      assertFalse(second.busy());
+    } finally {
+      first.releaseLock();
+      second.releaseLock();
+    }
+  }
+
+  @Test
+  void prepareRemovesTheLockOfAnotherKey() throws Exception {
+    AotCache cache = AotCache.of(temp, "weasis", "", "5.0.0-abc");
+    Files.createDirectories(cache.file().getParent());
+    Path oldLock = Files.createFile(cache.file().resolveSibling("weasis-4.9.0-old-1.aot.lock"));
+    cache.prepare();
+    assertFalse(Files.exists(oldLock));
   }
 
   @Test
@@ -71,6 +108,7 @@ class AotCacheAndLogTest {
     assertTrue(cache.recordFailedTraining());
     assertTrue(cache.disabled());
     assertTrue(cache.flags(true).isEmpty(), "no training any more for this key");
+    cache.releaseLock();
   }
 
   @Test

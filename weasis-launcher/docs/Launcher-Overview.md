@@ -178,7 +178,10 @@ How code reaches the JVM differs between development and the packaged applicatio
   `.cfg`. A cache that crashes stage 2 before `READY` is deleted and disabled for its key. A
   training run that ends normally without a cache is counted (`aotTrained=false` in the decision
   line), and after three of them the cache is disabled for its key; on Windows the error stream
-  of a training run goes to `aot-train.log` next to `bootstrap.log`. The
+  of a training run goes to `aot-train.log` next to `bootstrap.log`. A training start holds a
+  lock on its key until its JVM exits, after the cache is assembled; a start that finds the key
+  locked runs without the cache (`aot=busy`), since a second JVM recording to the same AOT
+  configuration makes the first assembly fail on Windows and the cache may be half written. The
   client trains its own cache in a detached process after a call. Disable with
   `-Dweasis.aot.cache=false` (the Dicomizer launcher does). On macOS, which runs in one
   process, the bootstrap re-executes itself once with the same flags in `JAVA_TOOL_OPTIONS`; a

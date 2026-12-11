@@ -10,8 +10,12 @@
 package org.weasis.bootstrap;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -29,6 +33,9 @@ final class AotCache {
   static final int MAX_FAILED_TRAININGS = 3;
 
   private final Path file;
+  private FileChannel lockChannel;
+  private FileLock lock;
+  private boolean busy;
 
   private AotCache(Path file) {
     this.file = file;
@@ -75,7 +82,10 @@ final class AotCache {
     return file.resolveSibling(name.substring(0, name.length() - 4) + ".disabled"); // NON-NLS
   }
 
-  /** Creates the directory and removes the caches of other sets or runtimes. */
+  /**
+   * Creates the directory and removes the caches of other sets or runtimes. A file still open in
+   * another process stays where the file system refuses its deletion.
+   */
   void prepare() throws IOException {
     Files.createDirectories(file.getParent());
     try (Stream<Path> files = Files.list(file.getParent())) {
@@ -85,15 +95,25 @@ final class AotCache {
                 || name.endsWith(".disabled")
                 || name.endsWith(".training")
                 || name.endsWith(".failed")
-                || name.endsWith(".pending")) // NON-NLS
+                || name.endsWith(".pending")
+                || name.endsWith(".lock")) // NON-NLS
             && !p.equals(file)
+            && !p.equals(lockFile())
             && !p.equals(disabledMarker())
             && !p.equals(trainingMarker())
             && !p.equals(failedMarker())
             && !p.equals(pendingMarker())) {
-          Files.deleteIfExists(p);
+          deleteQuietly(p);
         }
       }
+    }
+  }
+
+  private static void deleteQuietly(Path p) {
+    try {
+      Files.deleteIfExists(p);
+    } catch (IOException e) {
+      // in use by a running launch of the previous set or runtime: removed at a later start
     }
   }
 
@@ -109,18 +129,77 @@ final class AotCache {
     return file.resolveSibling(file.getFileName() + ".pending"); // NON-NLS
   }
 
-  /** The flags that use the cache when it exists, or train it when {@code train} is allowed. */
+  /**
+   * The flags that use the cache when it exists, or train it when {@code train} is allowed. None
+   * while another start trains this key: two JVMs recording to the same AOT configuration make the
+   * assembly of the first one fail on Windows ("failed to map ... region"), and its cache may be
+   * half written. A training start keeps the lock until {@link #releaseLock()} or its exit, which
+   * the training JVM reaches only once its assembly child has ended.
+   */
   List<String> flags(boolean train) {
     List<String> flags = new ArrayList<>();
+    busy = false;
     if (disabled()) {
+      return flags;
+    }
+    if (!tryLock()) {
+      busy = true;
       return flags;
     }
     if (exists()) {
       flags.add("-XX:AOTCache=" + file); // NON-NLS
     } else if (train) {
       flags.addAll(trainingFlags());
+      return flags;
     }
+    releaseLock();
     return flags;
+  }
+
+  /** True when the last {@link #flags(boolean)} found the key held by a training start. */
+  boolean busy() {
+    return busy;
+  }
+
+  Path lockFile() {
+    return file.resolveSibling(file.getFileName() + ".lock"); // NON-NLS
+  }
+
+  private boolean tryLock() {
+    if (lock != null) {
+      return true;
+    }
+    try {
+      lockChannel =
+          FileChannel.open(lockFile(), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+      lock = lockChannel.tryLock();
+      if (lock != null) {
+        return true;
+      }
+    } catch (OverlappingFileLockException e) {
+      // this process trains the key already
+    } catch (IOException e) {
+      BootLog.note("no AOT training lock: " + e); // NON-NLS
+    }
+    releaseLock();
+    return false;
+  }
+
+  /** Releases the training lock taken by {@link #flags(boolean)}, if any. */
+  void releaseLock() {
+    try {
+      if (lock != null) {
+        lock.release();
+      }
+      if (lockChannel != null) {
+        lockChannel.close();
+      }
+    } catch (IOException e) {
+      // released at the exit of the process anyway
+    } finally {
+      lock = null;
+      lockChannel = null;
+    }
   }
 
   /**
