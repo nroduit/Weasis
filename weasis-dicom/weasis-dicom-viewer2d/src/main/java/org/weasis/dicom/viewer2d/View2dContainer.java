@@ -32,6 +32,7 @@ import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.Insertable.Type;
+import org.weasis.core.api.gui.InsertableFactory;
 import org.weasis.core.api.gui.InsertableUtil;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionW;
@@ -54,6 +55,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.DockableTool;
+import org.weasis.core.ui.docking.ExtToolFactory;
 import org.weasis.core.ui.docking.PluginTool;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
@@ -100,6 +102,7 @@ import org.weasis.dicom.explorer.main.DicomExplorer;
 import org.weasis.dicom.explorer.print.DicomPrintDialog;
 import org.weasis.dicom.viewer2d.dockable.DisplayTool;
 import org.weasis.dicom.viewer2d.dockable.ImageTool;
+import org.weasis.dicom.viewer2d.dockable.SegmentationTool;
 import org.weasis.dicom.viewer2d.mip.MipMenu;
 
 public class View2dContainer extends DicomViewerPlugin implements PropertyChangeListener {
@@ -902,15 +905,50 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
     }
   }
 
-  private static void showSegment(SegRegion<?> region) {
-    for (DockableTool tool : UI.tools) {
-      if (tool instanceof SegRegionTool segTool) {
-        segTool.updateVisibleNode();
-        segTool.show(region);
-        return;
+  private void showSegment(SegRegion<?> region) {
+    ViewCanvas<DicomImageElement> view = getSelectedViewCanvas();
+    if (view != null) {
+      // The segmentation tool is a dynamic tool: create it for the series just opened
+      UI.updateDynamicTools(view.getSeries());
+    }
+    SegRegionTool segTool = findSegRegionTool();
+    if (segTool == null) {
+      LOGGER.warn("No segmentation tool to show the segment {}", region.getLabel());
+      return;
+    }
+    if (segTool instanceof SegmentationTool tool) {
+      // The tree is otherwise filled only on the next view selection event
+      tool.initTreeValues(view);
+    }
+    segTool.updateVisibleNode();
+    segTool.show(region);
+  }
+
+  /**
+   * Finds the tool that can locate a segment. The 2D segmentation tool comes from a dynamic tool
+   * factory ({@link ExtToolFactory}), so it is not in the static tools of the viewer.
+   */
+  private static SegRegionTool findSegRegionTool() {
+    SegRegionTool found = null;
+    for (InsertableFactory factory : UI.dynamicTools) {
+      if (factory instanceof ExtToolFactory<?> extFactory
+          && extFactory.getToolPane() instanceof SegRegionTool segTool) {
+        if (segTool instanceof SegmentationTool) {
+          return segTool;
+        }
+        if (found == null) {
+          found = segTool;
+        }
       }
     }
-    LOGGER.warn("No segmentation tool to show the segment {}", region.getLabel());
+    if (found == null) {
+      for (DockableTool tool : UI.tools) {
+        if (tool instanceof SegRegionTool segTool) {
+          return segTool;
+        }
+      }
+    }
+    return found;
   }
 
   private static boolean hasOverlay(Series<?> series) {

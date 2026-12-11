@@ -40,6 +40,14 @@ public abstract class ExtToolFactory<E extends ImageElement> implements Insertab
 
   protected abstract Insertable getInstance(Hashtable<String, Object> properties);
 
+  /**
+   * Returns the tool created by {@link #createInstance(Hashtable)}, or {@code null} when no
+   * compatible series has created it yet or it has been disposed.
+   */
+  public Insertable getToolPane() {
+    return toolPane;
+  }
+
   public void hideTool() {
     if (toolPane instanceof DockableTool dockableTool) {
       dockableTool.closeDockable();
