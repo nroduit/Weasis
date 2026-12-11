@@ -1,6 +1,6 @@
 # Measurement tools
 
-How the graphic tools of the **Draw & Measure** panel are described, discovered, persisted and driven without the UI.
+How the graphic tools of the **Draw & measure** panel are described, discovered, persisted and driven without the UI.
 The classes live in `org.weasis.core.ui.model.graphic`.
 
 ## Tools and the registry
@@ -19,7 +19,7 @@ The key a `Graphic` answers to is resolved through the registry, so a tool class
 ## Tool panels
 
 A descriptor may carry a panel factory.
-The Draw & Measure tool shows that panel in a collapsible section while the tool is selected in the palette or one of its graphics is selected in the view, and refreshes it through `ToolPanel` as the graphic is edited.
+The Draw & measure tool shows that panel in a collapsible section while the tool is selected in the palette or one of its graphics is selected in the view, and refreshes it through `ToolPanel` as the graphic is edited.
 The cardiothoracic ratio tool (drawing step, view position warning) is the built-in example; a plugin tool gets the same section by giving its descriptor a panel.
 Independently of the tool, the panel plots the intensity profile of any selected open measurement (`IntensityProfile`), sampled along its path.
 Each sample keeps the center of its pixel, so pointing at the curve reads the sample and marks that pixel on the image through the probe position of the view (`ViewCanvas.setProbePosition`), a transient mark that is not a graphic and is never stored.
@@ -36,7 +36,7 @@ When several profiles name a modality the user's own wins, then the site's, then
 The palettes of every viewer type follow the active profile; `MeasurementProfiles` applies its defaults, labels and statistics and captures the current settings as a new profile.
 A profile is an overlay (`ProfileOverlay`): what it replaces is kept aside and put back before the next profile is applied and before the preferences are saved, so a section a profile leaves out always shows the user's own setting and a profile never becomes the user's preference.
 Only a setting that still holds the profile's value is put back: one the user changed while the profile was active is the user's own and is kept.
-Profiles are edited, imported and exported from the Draw & Measure preferences.
+Profiles are edited, imported and exported from the Draw & measure preferences.
 
 ## Measurements
 
@@ -47,7 +47,7 @@ A measurement also has a `QuantityKind` (length, coordinate, area, angle, ratio,
 `MeasureFormat` is the one place that turns a value into text, for the labels on the image and for the table: by default the decimals follow the kind and what the image can resolve — a length one digit finer than the pixel size in the display unit, a pixel value no finer than the step between two stored values, a ratio with two decimals, the rest by significant digits — or a fixed number when the user asks for one.
 Thousands are never grouped.
 A `MeasureItem` always keeps the unrounded value, which is what copies and exports read.
-`MeasureTables` gives every table of measured values (the Draw & Measure panel, the histogram and segmentation statistics) that rendering and the copy menu.
+`MeasureTables` gives every table of measured values (the Draw & measure panel, the histogram and segmentation statistics) that rendering and the copy menu.
 
 Outside the interface nothing is optional either: whether a measurement is computed is a preference of the user, so `Measurement.computingAll` lifts it for the thread that computes, which is what the commands do — the interface keeps showing what its preferences say, a caller always gets every value.
 
@@ -60,7 +60,7 @@ A graphic edited on an image that knows its position in the patient (a DICOM ima
 The image exposes that position as a `PlaneGeometry` through its measurable layer; images without one keep 2D pixel points only.
 The anchor is refreshed each time the graphic is edited in a view, written in the XML next to the pixel points, and is what lets a measurement be located on another plane of the same frame of reference.
 
-The Draw & Measure tool lists the values of the selected graphic.
+The Draw & measure tool lists the values of the selected graphic.
 Its context menu copies one value or the whole table with its header, at full precision.
 Under the values it recalls the origin of the pixel size and the slice thickness when the image provides them.
 

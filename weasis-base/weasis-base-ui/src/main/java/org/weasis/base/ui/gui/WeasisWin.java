@@ -1497,7 +1497,7 @@ public class WeasisWin {
   }
 
   /**
-   * Menu title of the selected viewer: its type (2D Viewer, Oblique MPR, 3D Viewer…), not its tab
+   * Menu title of the selected viewer: its type (2D viewer, Oblique MPR, 3D viewer…), not its tab
    * title, which names the patient and is the same for every viewer of a study.
    */
   private static String viewerTypeName(ViewerPlugin<?> plugin) {

@@ -24,10 +24,10 @@ $bone = view2d:preset --preset weasis.ct.bone
 guide:show --pane 1 --text "The bone window: ${bone.windowLevel.window:0} wide, centered on ${bone.windowLevel.level:0}. The soft tissues are now gray and the cortical bone keeps its detail."
 
 @section "A button of the toolbar"
-guide:show --action toolbar/lut/invert-lut --pointer --text "This button inverts the gray levels. Watch the image."
-ui:action --id toolbar/lut/invert-lut
+guide:show --action toolbar/lut/invert-colors --pointer --text "This button inverts the gray levels. Watch the image."
+ui:action --id toolbar/lut/invert-colors
 script:pause --seconds 2
-ui:action --id toolbar/lut/invert-lut
+ui:action --id toolbar/lut/invert-colors
 guide:show --text "Inverted, then back: an action of the toolbar is played as if you had pressed it."
 
 @section "Your turn"
@@ -38,7 +38,7 @@ guide:show --at 150,256 --to 360,256 --text "Then draw a line of about 100 mm in
 # graphic:completed comes when the mouse is released: graphic:added would end the wait at the
 # first press, before the line has its length
 @wait graphic:completed --timeout 120
-@hint "No line yet: select the line tool in Draw & Measure, then drag in the image."
+@hint "No line yet: select the line tool in Draw & measure, then drag in the image."
 $g = view2d:graphics
 @expect ${g.graphics[0].measurements[key=length].value} ~ 100 +-10
 @hint "You measured ${g.graphics[0].measurements[key=length].value:1} mm. Press Try again and aim for 100 mm."

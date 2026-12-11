@@ -69,10 +69,12 @@ public final class MessageSource {
 
   private final Path path;
   private final Map<String, Entry> entries;
+  private final List<String> duplicates;
 
-  private MessageSource(Path path, Map<String, Entry> entries) {
+  private MessageSource(Path path, Map<String, Entry> entries, List<String> duplicates) {
     this.path = path;
     this.entries = entries;
+    this.duplicates = List.copyOf(duplicates);
   }
 
   public static MessageSource read(Path path) throws IOException {
@@ -84,6 +86,7 @@ public final class MessageSource {
    */
   public static MessageSource parse(Path path, List<String> lines) {
     Map<String, Entry> entries = new LinkedHashMap<>();
+    List<String> duplicates = new ArrayList<>();
     List<String> note = new ArrayList<>();
     OptionalInt max = OptionalInt.empty();
     for (int i = 0; i < lines.size(); i++) {
@@ -110,14 +113,17 @@ public final class MessageSource {
       }
       Matcher m = KEY.matcher(joined);
       if (m.matches()) {
-        entries.put(
-            m.group(1),
-            new Entry(m.group(1), unescape(m.group(2)), List.copyOf(note), max, start + 1));
+        Entry entry =
+            new Entry(m.group(1), unescape(m.group(2)), List.copyOf(note), max, start + 1);
+        Entry first = entries.put(entry.key(), entry);
+        if (first != null) {
+          duplicates.add(entry.key() + " (lines " + first.line() + " and " + entry.line() + ")");
+        }
       }
       note.clear();
       max = OptionalInt.empty();
     }
-    return new MessageSource(path, entries);
+    return new MessageSource(path, entries, duplicates);
   }
 
   /** The {@code \\uXXXX} and {@code \\n} escapes of a properties value resolved. */
@@ -152,6 +158,11 @@ public final class MessageSource {
 
   public Map<String, Entry> entries() {
     return entries;
+  }
+
+  /** The keys defined more than once: Java keeps the last text and says nothing. */
+  public List<String> duplicates() {
+    return duplicates;
   }
 
   public Entry get(String key) {

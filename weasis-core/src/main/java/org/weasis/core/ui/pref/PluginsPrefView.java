@@ -64,7 +64,7 @@ public class PluginsPrefView extends AbstractItemDialogPage {
   private final JLabel noticeLabel = new JLabel();
   private final JButton add = new JButton(Messages.getString("PluginsPrefView.add"));
   private final JButton remove = new JButton(Messages.common("remove"));
-  private final JButton toggle = new JButton(Messages.getString("PluginsPrefView.toggle"));
+  private final JButton toggle = new JButton(Messages.getString("PluginsPrefView.disable"));
 
   public PluginsPrefView() {
     super(PAGE_NAME, 130);

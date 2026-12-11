@@ -46,7 +46,7 @@ class SourceTextsTest {
         () -> assertEquals(first, SourceTexts.of(pattern.replace("{0}", "Weasis"))),
         () ->
             assertEquals(
-                "First Time Launch of " + english.getString(key),
+                "First time launch of " + english.getString(key),
                 SourceTexts.of(pattern.replace("{0}", text))),
         () ->
             assertEquals(english.getString(key) + " * (:0.0)", SourceTexts.of(text + " * (:0.0)")));

@@ -211,5 +211,5 @@ building it; the title must be the one the page gives itself, since `showPage(ti
 by it. A factory without a description still works: its page is built when the dialog opens.
 The first search in the dialog builds the remaining pages, to look into their labels, group
 titles and tooltips. Closing the dialog saves the pages that were built
-(`closeAdditionalWindow()`); the categories (General, Viewer, DICOM, Draw & Measure) no longer
+(`closeAdditionalWindow()`); the categories (General, Viewer, DICOM, Draw & measure) no longer
 own their sub-pages, the dialog lists them.

@@ -130,7 +130,7 @@ class GuideCommandsTest {
         manager.run(List.of("guide:show", "--text", "x", "--to", "10,10"), CommandOrigin.REMOTE);
     CommandResult menu =
         manager.run(
-            List.of("guide:show", "--action", "toolbar/lut/invert-lut", "--open"),
+            List.of("guide:show", "--action", "toolbar/lut/invert-colors", "--open"),
             CommandOrigin.REMOTE);
     CommandResult pointer =
         manager.run(List.of("guide:show", "--text", "x", "--pointer"), CommandOrigin.REMOTE);

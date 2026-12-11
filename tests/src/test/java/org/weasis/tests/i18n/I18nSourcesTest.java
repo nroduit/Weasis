@@ -632,6 +632,28 @@ class I18nSourcesTest {
     assertEquals(List.of(), findings);
   }
 
+  @Test
+  void a_key_is_defined_once() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      m.bundle().duplicates().forEach(d -> findings.add(m.name() + ": " + d));
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  @Test
+  void the_dots_are_one_character() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      for (MessageSource.Entry e : m.bundle().entries().values()) {
+        if (e.value().contains("...")) {
+          findings.add(m.name() + ": " + e.key() + " has three dots, use …");
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
   private static void checkWords(
       String name, MessageSource source, List<Term> terms, List<String> findings) {
     for (MessageSource.Entry e : source.entries().values()) {

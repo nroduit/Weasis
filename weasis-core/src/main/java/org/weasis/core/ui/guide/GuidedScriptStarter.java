@@ -594,7 +594,7 @@ public final class GuidedScriptStarter {
   static void runPlain(Component parent, Path script, Map<String, String> values) {
     CommandManager manager = CommandManager.current();
     if (manager == null) {
-      failed(parent, Messages.getString("Guide.not_started"));
+      failed(parent, Messages.getString("Guide.commands_not_started"));
       return;
     }
     List<String> argv =
@@ -676,7 +676,7 @@ public final class GuidedScriptStarter {
   static void start(Component parent, Path script, Map<String, String> values, How pace) {
     CommandManager manager = CommandManager.current();
     if (manager == null) {
-      failed(parent, Messages.getString("Guide.not_started"));
+      failed(parent, Messages.getString("Guide.commands_not_started"));
       return;
     }
     List<String> argv =

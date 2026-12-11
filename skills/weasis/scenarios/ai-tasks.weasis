@@ -1,6 +1,6 @@
 # ai-tasks.weasis — AI tasks as UPS-RS workitems: the servers, a task created on a study, listed as waiting, never created twice, canceled.
 # The study must be loaded from a DICOMweb server that is enabled with "Create tasks" on the page
-# DICOM > AI Tasks of the preferences. Read its uid with dicom:list, then:
+# DICOM > AI tasks of the preferences. Read its uid with dicom:list, then:
 #   weasis-cli script:run --file ai-tasks.weasis --set study=<study uid> --set code=<task code> --set scheme=<coding scheme> --report <file.xml>
 # Take a code that no performer of the server takes (a test code of yours, scheme 99SITE for
 # example) and a study without a task waiting: the task then stays queued while the script reads
