@@ -3,20 +3,32 @@
 # The commands have their own words (command-glossary.txt): a view of the interface is a pane there.
 # I18nSourcesTest refuses a text or a lesson that holds a word of the third field.
 
-# Windows and images
-tab | a place in a window; it holds a viewer, an editor or a tool
+# From the screen to the view, each one inside the one before
+monitor | the physical screen, for what depends on the device: its size for the calibration, its color profile
+screen | a display of the workstation, where the windows are placed; it can have a role (control, viewer, color, portrait)
+window | a frame of the application on a screen: the main window, or a window opened for viewers
+main window | the first window, with the explorer side and the tools side around its workspace
+workspace | the area of a window that holds the tabs
+group of tabs | the tabs that share one area of the workspace, one shown at a time; a workspace split in two has two groups | tab group
+tab | a place in a group of tabs, with a title; it holds a viewer, an editor or a tool
 viewer | the content of a tab that shows images, waveforms or reports | container
 editor | the content of a tab that prepares data, such as the case editor
-tool | a panel on a side of the window, which can also be opened as a tab
-layout | the grid of the elements of a viewer
+layout | the grid of the views of a viewer
 view | an element of a layout that shows one image, the others by scrolling | pane
 viewport | the same element in tile mode: it holds several tiled views
 tile | in the slide viewer, one part of the whole image, which is split into tiles at several resolutions
-screen | a physical display of the workstation | monitor
+
+# Around the workspace
+side | an edge of the main window that holds tools: the explorer side and the tools side
+side bar | the strip of buttons of a side, which shows or hides its tools
+slot | one of the two places of a side, top or bottom, where a tool is shown
+tool | a panel shown in a slot of a side, which can also be opened as a tab
+
+# In the views
 selected | the view, viewer or item that receives the actions | current view, current viewer
 image information | the texts in the corners of the image: patient name, date, zoom | DICOM annotation, image annotation
 reference line | a line that shows where the image of another view cuts this one | crossline, scout line, localizer line
-crosshair | the cursor common to the planes of the MPR
+crosshair | the cursor that marks the same point of the body in several views: the planes of the MPR, or 2D views of series with different orientations
 synchronize | move several views together | unlink
 
 # DICOM
@@ -24,10 +36,10 @@ study | the DICOM study | exam, examination
 series | the DICOM series
 frame | one plane of a multi-frame image, or one picture of an animation
 slice | one plane through the body, with a position
-archive | the server where the studies are stored | PACS
-DICOM node | a DICOM application in the preferences
+archive | a DICOM node that stores the studies | PACS
+DICOM node | a DICOM application declared in the preferences: a DIMSE interface (AE title, host, port) or a DICOMweb endpoint (URL)
 calling node | the DICOM identity of this workstation
-AE title | the name of a DICOM application | AETitle
+AE title | the name of a DIMSE interface | AETitle
 retrieve | ask an archive for studies
 convert to DICOM | make DICOM images from photos or videos | dicomize
 key image | an image marked as important
@@ -42,6 +54,19 @@ color map | the table that gives a color to each value | LUT, lookup table, pseu
 invert | exchange dark and light
 reverse | change the order or the direction | inverse | Logarithmic Inverse
 cine | the images shown as a film | movie
+
+# Hanging protocols
+hanging protocol | the rules that choose the layout and the series of a study; protocol alone where the context is clear
+hang | show a study as a protocol says: its layout, and a series in each view
+reading step | one display of a protocol, which can have several read one after the other; step alone in the toolbar | presentation group
+cell | one place of the layout of a protocol, a view once the study is hung (a Display Set in DICOM); also one image place of a printed page
+rule | a condition of a protocol that selects the series of a cell (the selectors of an Image Set in DICOM)
+match | how a series was chosen for a cell: exact, preferred, fallback, shared or corrected
+score | how well a series fits the rules of its cell
+prior | an earlier study of the same patient, hung beside the study that is read
+display | what the viewers show at a moment: layouts, series and their settings
+session | a display of a study kept to be restored later, always as kept session; alone, the time between the start and the end of Weasis
+layer | where a protocol or another item of a list comes from: built-in, site or user; also a group of graphics shown or hidden together
 
 # Drawn objects
 graphic | any object drawn on the image: line, shape, text or measurement
