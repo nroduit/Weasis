@@ -308,7 +308,7 @@ public class ToolBarContainer extends JPanel {
   /**
    * The toolbars that are not selected in the View menu (turned off by the user or left out by the
    * profile): the second group of the chevron menu. A selected toolbar the view does not need is
-   * not listed: <i>Show tools for every view</i> brings those back.
+   * not listed: <i>Show all the tools</i> brings those back.
    */
   private List<Toolbar> otherBars() {
     List<Toolbar> others = new ArrayList<>();

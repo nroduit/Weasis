@@ -12,7 +12,7 @@ package org.weasis.core.ui.model.layer;
 import org.weasis.core.Messages;
 
 public enum LayerItem {
-  ANNOTATIONS("annotations", Messages.common("annotations"), true), // NON-NLS
+  ANNOTATIONS("annotations", Messages.getString("LayerAnnotation.corner_texts"), true), // NON-NLS
 
   MIN_ANNOTATIONS(
       "minAnnotations", Messages.getString("LayerAnnotation.min_anot"), false), // NON-NLS

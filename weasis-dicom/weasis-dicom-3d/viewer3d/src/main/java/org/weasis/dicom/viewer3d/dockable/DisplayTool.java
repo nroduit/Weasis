@@ -49,7 +49,7 @@ import org.weasis.dicom.viewer3d.View3DContainer;
 
 public class DisplayTool extends PluginTool implements SeriesViewerListener {
 
-  public static final String DICOM_ANNOTATIONS = Messages.getString("dicom.annotations");
+  public static final String DICOM_ANNOTATIONS = Messages.common("image_info");
 
   public static final String BUTTON_NAME = Messages.getString("display");
 

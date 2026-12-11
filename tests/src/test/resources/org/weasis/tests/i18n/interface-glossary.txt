@@ -1,0 +1,66 @@
+# The words of the interface: one word for one thing, in the texts, the notes and the lessons.
+# term | definition | words not to use for it | phrases or keys where these words are right
+# The commands have their own words (command-glossary.txt): a view of the interface is a pane there.
+# I18nSourcesTest refuses a text or a lesson that holds a word of the third field.
+
+# Windows and images
+tab | a place in a window; it holds a viewer, an editor or a tool
+viewer | the content of a tab that shows images, waveforms or reports | container
+editor | the content of a tab that prepares data, such as the case editor
+tool | a panel on a side of the window, which can also be opened as a tab
+layout | the grid of the elements of a viewer
+view | an element of a layout that shows one image, the others by scrolling | pane
+viewport | the same element in tile mode: it holds several tiled views
+tile | in the slide viewer, one part of the whole image, which is split into tiles at several resolutions
+screen | a physical display of the workstation | monitor
+selected | the view, viewer or item that receives the actions | current view, current viewer
+image information | the texts in the corners of the image: patient name, date, zoom | DICOM annotation, image annotation
+reference line | a line that shows where the image of another view cuts this one | crossline, scout line, localizer line
+crosshair | the cursor common to the planes of the MPR
+synchronize | move several views together | unlink
+
+# DICOM
+study | the DICOM study | exam, examination
+series | the DICOM series
+frame | one plane of a multi-frame image, or one picture of an animation
+slice | one plane through the body, with a position
+archive | the server where the studies are stored | PACS
+DICOM node | a DICOM application in the preferences
+calling node | the DICOM identity of this workstation
+AE title | the name of a DICOM application | AETitle
+retrieve | ask an archive for studies
+convert to DICOM | make DICOM images from photos or videos | dicomize
+key image | an image marked as important
+key object | the DICOM file (KO) that lists the key images | KO | (KO), (KO, PR, SEG
+segmentation | the DICOM object that holds the segments
+segment | one part of a segmentation
+
+# Image
+window/level | the contrast and the brightness | windowing
+preset | a named window/level or volume rendering
+color map | the table that gives a color to each value | LUT, lookup table, pseudo-color | Modality LUT, VOI LUT, LUT shape
+invert | exchange dark and light
+reverse | change the order or the direction | inverse | Logarithmic Inverse
+cine | the images shown as a film | movie
+
+# Drawn objects
+graphic | any object drawn on the image: line, shape, text or measurement
+drawing | the act of drawing, and the layer of the graphics without a measured value
+measurement | a graphic or a tool that gives a value
+annotation | a graphic that holds a text
+
+# Patient identity
+mask | hide the identity of the patient in the texts; also the image subtracted in angiography | anonymize, anonymized, anonymization, anonymous
+redaction | an area of the image hidden to the reader | device mask, masking document
+de-identification | the removal of the identity from the DICOM files, outside Weasis
+
+# Application
+workstation | this computer | machine
+device | the machine that made the image
+plugin | a part added to the application | plug-in
+settings | the values the user can change
+preferences | the dialog that holds the settings
+select | choose an item of a list or an object | pick | MeasureTool.pick, ColorMapEditor.pick
+duplicate | make a copy that can be changed | clone
+delete | the thing no longer exists | erase
+remove | the thing leaves a list or the screen, and still exists

@@ -175,7 +175,7 @@ public class DisplayProfileSelector extends JComboBox<DisplayProfileSelector.Mod
     private final JCheckBox overlay = dicom(ActionW.IMAGE_OVERLAY.getTitle());
     private final JCheckBox shutter = dicom(ActionW.IMAGE_SHUTTER.getTitle());
     private final JCheckBox padding = dicom(ActionW.IMAGE_PIX_PADDING.getTitle());
-    private final JCheckBox annotations = new JCheckBox(Messages.common("annotations"));
+    private final JCheckBox annotations = new JCheckBox(Messages.common("image_info"));
     private final Map<LayerItem, JCheckBox> items = new LinkedHashMap<>();
     private final JCheckBox drawings =
         new JCheckBox(Messages.getString("capture.display.graphics"));

@@ -61,7 +61,7 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
   public static final String DICOM_IMAGE_OVERLAY = Messages.getString("DisplayTool.dicom_overlay");
   public static final String DICOM_PIXEL_PADDING = Messages.getString("DisplayTool.pixpad");
   public static final String DICOM_SHUTTER = Messages.getString("DisplayTool.shutter");
-  public static final String DICOM_ANNOTATIONS = Messages.getString("DisplayTool.dicom_ano");
+  public static final String DICOM_ANNOTATIONS = Messages.common("image_info");
 
   /**
    * Parent node of the graphic layers; not the "Drawings" action title, which the DRAW layer type

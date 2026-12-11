@@ -97,7 +97,7 @@ Surfaces that cache a string (a docking tab title, a titled border, a rendered r
 A cached string follows the session mask only.
 Code that reports it under a scoped mask (the workspace commands, a snapshot written for a remote caller) resolves the title again on the thread that binds the mask, which is what `ViewerPlugin.saveState()` does.
 
-- The session is switched from *Tools > Anonymize displayed data*, which asks for the profile.
+- The session is switched from *Tools > Mask the patient identity*, which asks for the profile.
   While it is on, `MaskingIndicator` shows a badge in the menu bar and the window title carries a suffix.
 - Dialogs that produce an output offer `MaskingProfileSelector`, which binds the chosen profile around the rendering only.
   Printing and image export run the rendering on the thread that binds the mask, so the labels the export turns into folder names follow the same mask as the pixels.
@@ -132,7 +132,7 @@ Identity printed by a machine is in the same place on every image it produces, s
   An entry may also restrict itself to named profiles.
 - What a view hides is announced in the redaction toolbar with the name of the entry.
   Editing the regions copies them onto the image or the series, leaving the entry alone; clearing them suppresses the entry for the session.
-  *Save for this device* turns what is displayed into a new entry of the user document, and *Device masks* in the preferences lists the entries, says which one the open series uses and why the others do not.
+  *Save for this device* turns what is displayed into a new entry of the user document, and *Device redactions* in the preferences lists the entries, says which one the open series uses and why the others do not.
 - The same toolbar also picks an entry rather than waiting for it to be proposed: its menu offers the entries whose key and reference shape accept the image in view, marks the one in force, and burns every region of the one chosen, whatever the mask in force keeps — the choice is the user's, where the categories only govern what the library proposes on its own.
   The regions are then stored on the image or the series like drawn ones, in the scope of the toolbar, and taken back with the same Clear.
 - `PixelPrivacy` drives one more thing: the dialogs that produce an image warn when the pixels may carry identity and nothing is burned over them.

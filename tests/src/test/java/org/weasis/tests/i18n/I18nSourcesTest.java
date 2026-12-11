@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -40,9 +41,9 @@ import org.junit.jupiter.api.Test;
  * is used, a developer note on the strings that are ambiguous out of context (one word, arguments,
  * a character limit), no text with arguments read without them, no text joined to another or to a
  * value, no exception shown by its message alone, commands and exceptions in English, American
- * spelling, notes that Transifex accepts and that tell more than a class or a component, no
- * hard-coded label in the Swing code, the common words defined once, and every file in UTF-8 with
- * real characters rather than {@code \\uXXXX} escapes.
+ * spelling, the words of {@code interface-glossary.txt}, notes that Transifex accepts and that tell
+ * more than a class or a component, no hard-coded label in the Swing code, the common words defined
+ * once, and every file in UTF-8 with real characters rather than {@code \\uXXXX} escapes.
  */
 class I18nSourcesTest {
 
@@ -555,6 +556,92 @@ class I18nSourcesTest {
       }
     }
     assertEquals(List.of(), findings);
+  }
+
+  /** A term of the interface with the words not to use for it, and where these words are right. */
+  record Term(String name, List<String> avoid, List<String> allowed) {
+    static Term of(String line) {
+      String[] f = line.split("\\s*\\|\\s*", -1);
+      return new Term(f[0].strip(), words(f, 2), words(f, 3));
+    }
+
+    private static List<String> words(String[] fields, int index) {
+      if (fields.length <= index || fields[index].isBlank()) {
+        return List.of();
+      }
+      // a comma inside parentheses belongs to the phrase
+      return List.of(fields[index].strip().split("\\s*,\\s*(?![^(]*(?:PR|SEG))"));
+    }
+
+    /** The words of {@code text} this term replaces. */
+    List<String> wrongWords(String key, String text) {
+      if (allowed.contains(key)) {
+        return List.of();
+      }
+      String rest = text;
+      for (String phrase : allowed) {
+        rest =
+            Pattern.compile(Pattern.quote(phrase), Pattern.CASE_INSENSITIVE)
+                .matcher(rest)
+                .replaceAll(" ");
+      }
+      String searched = rest;
+      return avoid.stream()
+          .filter(
+              w ->
+                  Pattern.compile(
+                          "(?<![\\w-])" + Pattern.quote(w) + "s?(?![\\w-])",
+                          Pattern.CASE_INSENSITIVE)
+                      .matcher(searched)
+                      .find())
+          .toList();
+    }
+  }
+
+  private static List<Term> glossary() throws IOException {
+    try (InputStream in = I18nSourcesTest.class.getResourceAsStream("interface-glossary.txt")) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8)
+          .lines()
+          .filter(l -> !l.isBlank() && !l.startsWith("#"))
+          .map(Term::of)
+          .toList();
+    }
+  }
+
+  @Test
+  void a_term_replaces_the_words_to_avoid_only() {
+    Term map = Term.of("color map | a table | LUT, lookup table | Modality LUT");
+    assertEquals(List.of("LUT"), map.wrongWords("a.key", "Volume LUTs"));
+    assertEquals(List.of("lookup table"), map.wrongWords("a.key", "Lookup Table Bar"));
+    assertEquals(List.of(), map.wrongWords("a.key", "Only with a Modality LUT"));
+    assertEquals(List.of(), map.wrongWords("a.key", "Absolute"));
+  }
+
+  @Test
+  void the_texts_and_the_lessons_use_the_words_of_the_glossary() throws IOException {
+    List<Term> terms = glossary();
+    assertTrue(terms.size() >= 40, "the terms of the interface");
+    assertEquals(
+        terms.size(), terms.stream().map(Term::name).distinct().count(), "a term defined twice");
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      checkWords(m.name(), m.bundle(), terms, findings);
+    }
+    Path lessons = core().root().resolve("src/main/resources/guides/messages.properties");
+    checkWords("lessons", MessageSource.read(lessons), terms, findings);
+    assertEquals(List.of(), findings);
+  }
+
+  private static void checkWords(
+      String name, MessageSource source, List<Term> terms, List<String> findings) {
+    for (MessageSource.Entry e : source.entries().values()) {
+      for (Term term : terms) {
+        for (String wrong : term.wrongWords(e.key(), e.value())) {
+          findings.add(
+              name + ": " + e.key() + " says \"" + wrong + "\", use \"" + term.name() + "\"");
+        }
+      }
+    }
   }
 
   @Test

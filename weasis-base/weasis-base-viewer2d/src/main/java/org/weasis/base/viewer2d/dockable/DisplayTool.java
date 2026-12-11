@@ -79,7 +79,7 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
 
     image = new DefaultMutableTreeNode(Messages.common("image"), true);
     rootNode.add(image);
-    info = new DefaultMutableTreeNode(Messages.common("annotations"), true);
+    info = new DefaultMutableTreeNode(Messages.common("image_info"), true);
     info.add(new DefaultMutableTreeNode(LayerItem.ANNOTATIONS, true));
     info.add(new DefaultMutableTreeNode(LayerItem.SCALE, true));
     info.add(new DefaultMutableTreeNode(LayerItem.LUT, true));

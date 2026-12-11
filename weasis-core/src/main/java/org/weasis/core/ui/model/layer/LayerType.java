@@ -24,7 +24,7 @@ public enum LayerType {
 
   IMAGE_ANNOTATION(
       10_000,
-      Messages.getString("LayerType.img_anont"),
+      Messages.common("image_info"),
       Boolean.TRUE,
       Boolean.FALSE,
       Boolean.FALSE,
