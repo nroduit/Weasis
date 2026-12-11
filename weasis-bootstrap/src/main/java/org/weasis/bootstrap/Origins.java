@@ -255,9 +255,9 @@ final class Origins {
     int choice =
         JOptionPane.showOptionDialog(
             null,
-            "<html>This link loads plug-ins from <b>" // NON-NLS
+            "<html>This link loads plugins from <b>" // NON-NLS
                 + origin
-                + "</b>.<br>Plug-ins can run any code on this computer:" // NON-NLS
+                + "</b>.<br>Plugins can run any code on this computer:" // NON-NLS
                 + " allow only a server you trust.</html>", // NON-NLS
             "Untrusted server", // NON-NLS
             JOptionPane.DEFAULT_OPTION,

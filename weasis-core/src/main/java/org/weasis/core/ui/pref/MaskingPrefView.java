@@ -96,7 +96,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
   private final JLabel readOnlyLabel = new JLabel();
   private final JLabel lockedLabel = new JLabel();
   private final JMenuItem deleteItem = new JMenuItem(Messages.common("delete"));
-  private final JButton cloneButton = new JButton(Messages.getString("MaskingPrefView.clone"));
+  private final JButton cloneButton = new JButton(Messages.common("duplicate"));
 
   private final TagTableModel tagTableModel = new TagTableModel();
   private final JTable tagTable = new JTable(tagTableModel);
@@ -406,7 +406,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
         JOptionPane.showInputDialog(
             this,
             Messages.getString("MaskingPrefView.new.name"),
-            Messages.getString("MaskingPrefView.clone"),
+            Messages.common("duplicate"),
             JOptionPane.PLAIN_MESSAGE);
     if (StringUtil.hasText(name)) {
       cloneProfile(name);

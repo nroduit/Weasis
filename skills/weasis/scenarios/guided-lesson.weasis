@@ -32,13 +32,13 @@ guide:show --text "Inverted, then back: an action of the toolbar is played as if
 
 @section "Your turn"
 workspace:panel --side TOOLS --slot TOP --tool measure
-guide:show --tool measure --text "Pick the line tool here."
+guide:show --tool measure --text "Select the line tool here."
 # the drawn pointer shows the gesture; it stays while the person draws
 guide:show --at 150,256 --to 360,256 --text "Then draw a line of about 100 mm in the image, like this."
 # graphic:completed comes when the mouse is released: graphic:added would end the wait at the
 # first press, before the line has its length
 @wait graphic:completed --timeout 120
-@hint "No line yet: pick the line tool in Draw & Measure, then drag in the image."
+@hint "No line yet: select the line tool in Draw & Measure, then drag in the image."
 $g = view2d:graphics
 @expect ${g.graphics[0].measurements[key=length].value} ~ 100 +-10
 @hint "You measured ${g.graphics[0].measurements[key=length].value:1} mm. Press Try again and aim for 100 mm."

@@ -59,7 +59,7 @@ public final class WindowPresetActions {
     return item;
   }
 
-  /** Small button for the <i>Windowing and Rendering</i> panel. */
+  /** Small button for the <i>Window/Level and rendering</i> panel. */
   public static JButton saveCurrentButton(ImageViewerEventManager<DicomImageElement> manager) {
     JButton button = new JButton(ResourceUtil.getIcon(ActionIcon.PLUS));
     button.setToolTipText(Messages.getString("WindowPresetActions.save"));

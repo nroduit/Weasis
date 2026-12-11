@@ -9,7 +9,7 @@ $a = guide:ask --title "Question 1" --text "Which menu opens image files of this
 @expect ${a.answer} == 2
 @hint "Not that one. Think of where any application opens a document."
 @show
-guide:show --action menu/file/open-files --open --text "${ui:common.file > WeasisWin.open_files} shows the images you pick. Now answer again."
+guide:show --action menu/file/open-files --open --text "${ui:common.file > WeasisWin.open_files} shows the images you select. Now answer again."
 
 @section "Where the lessons are"
 $b = guide:ask --title "Question 2" --text "Where do you find the lessons of Weasis?" --choice "${ui:WeasisWin.help > WeasisWin.show_me}" --choice "${ui:common.file > WeasisWin.guided_script}" --choice "${ui:WeasisWin.display}"

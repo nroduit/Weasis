@@ -11,10 +11,10 @@ workspace:panel --side TOOLS --slot TOP --tool measure
 guide:show --pane 1 --text "This is a test image: a scale bar near the bottom, and text that says what its measured width means. The three tasks are on it."
 
 @section "Measure the bar"
-guide:show --tool measure --text "Pick the line tool here."
+guide:show --tool measure --text "Select the line tool here."
 guide:show --pane 1 --text "Your turn: measure the whole bar, from its left end to its right end."
 @wait graphic:completed --timeout 300
-@hint "No line yet: pick the line tool in the panel, then drag along the bar."
+@hint "No line yet: select the line tool in the panel, then drag along the bar."
 $g = view2d:match --rect 145,398,220,22
 @expect ${g.inside} == true
 @hint "That line is not on the bar. The bar is near the bottom of the image."
@@ -27,10 +27,10 @@ $d1 = view2d:measure --type LINE --points 155,409,355,409
 guide:show --pane 1 --text "This line measures ${d1.measurements[key=length].value:1} mm. It is taken away: now draw yours."
 
 @section "Mark the middle"
-guide:show --tool measure --text "Pick the line tool again: it is put down after each drawing."
+guide:show --tool measure --text "Select the line tool again: it is put down after each drawing."
 guide:show --pane 1 --text "Your turn: draw a line of any length that ends on the middle tick of the bar."
 @wait graphic:completed --timeout 300
-@hint "Nothing drawn yet: pick the line tool in the panel, then drag on the image."
+@hint "Nothing drawn yet: select the line tool in the panel, then drag on the image."
 $m = view2d:match --point 255,409
 @expect ${m.nearest} < 2
 @hint "The end of your line is ${m.nearest:1} mm from the middle tick. Count the ticks: the middle one is the sixth."
@@ -42,10 +42,10 @@ guide:show --pane 1 --text "A line that ends on it. It is taken away: now draw y
 
 @section "Find what it means"
 guide:show --pane 1 --text "The text of the image says what each measured width means. Find the line of text for the width you measured."
-guide:show --tool measure --text "Pick the line tool once more."
+guide:show --tool measure --text "Select the line tool once more."
 guide:show --pane 1 --text "Your turn: draw a line that ends on that line of text."
 @wait graphic:completed --timeout 300
-@hint "Nothing drawn yet: pick the line tool in the panel, then drag on the image."
+@hint "Nothing drawn yet: select the line tool in the panel, then drag on the image."
 $r = view2d:match --rect 22,180,456,18
 @expect ${r.touches} == true
 @hint "Not that one. You measured 50 mm: look for the line of text that starts with 50 mm, and end your line on it."

@@ -94,7 +94,7 @@ Each file states the colors of its pixels once, and the declaration matches the 
 | `weasis.color.display.profile` | ICC profile file of the display of this workstation (machine scope; empty: sRGB): the default of every monitor |
 | `weasis.screen.<id>.profile` | ICC profile file of one monitor, by device id; a local setting like the screen roles, never in the remote preferences |
 
-All are in the Monitors page of the preferences. The `color:` namespace reads and changes them:
+All are in the Screens page of the preferences. The `color:` namespace reads and changes them:
 `color:status` gives the switch, the display profile, the monitors with a profile of their own
 and, for a view, its source profile, its monitor and the kind of conversion applied; `color:set`
 switches the conversion, sets the display profile, or with `--screen <id>` gives a monitor its own
