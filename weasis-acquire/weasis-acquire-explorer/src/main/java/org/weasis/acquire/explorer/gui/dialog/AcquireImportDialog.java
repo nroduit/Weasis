@@ -35,7 +35,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.service.BundlePreferences;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public class AcquireImportDialog extends JDialog implements PropertyChangeListener {
 
@@ -95,8 +95,7 @@ public class AcquireImportDialog extends JDialog implements PropertyChangeListen
     JPanel panel = GuiUtils.getVerticalBoxLayoutPanel();
     panel.setBorder(GuiUtils.getEmptyBorder(10, 5, 20, 15));
 
-    JLabel question =
-        new JLabel(Messages.getString("AcquireImportDialog.grp_msg") + StringUtil.COLON);
+    JLabel question = new JLabel(Bundles.field(Messages.getString("AcquireImportDialog.grp_msg")));
     JLabel maxRange = new JLabel(Messages.getString("AcquireImportDialog.max_range_min"));
     panel.add(GuiUtils.getFlowLayoutPanel(question));
     panel.add(GuiUtils.boxVerticalStrut(15));

@@ -24,6 +24,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.net.auth.OAuth2ServiceFactory;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.explorer.DicomModel;
@@ -61,14 +62,14 @@ public class SendDicomView extends ExportDicomView {
   @Override
   public SendDicomView initGUI() {
     final JLabel lblDest =
-        new JLabel(Messages.getString("SendDicomView.destination") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("SendDicomView.destination")));
     GuiUtils.setPreferredWidth(comboNode, 210, 185);
     AbstractDicomNode.addTooltipToComboList(comboNode);
 
     JPanel panel = GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, 0, lblDest, comboNode);
     if (comboCallingNode.getItemCount() > 0) {
       AbstractDicomNode.addTooltipToComboList(comboCallingNode);
-      JLabel lblCalling = new JLabel(Messages.getString("calling.node") + StringUtil.COLON);
+      JLabel lblCalling = new JLabel(Bundles.field(Messages.getString("calling.node")));
       GuiUtils.setPreferredWidth(comboCallingNode, 160, 120);
 
       panel.add(GuiUtils.boxHorizontalStrut(ITEM_SEPARATOR_LARGE));

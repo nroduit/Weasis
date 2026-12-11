@@ -13,7 +13,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.DecFormatter;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 class ToolPanel extends JPanel {
 
@@ -120,7 +120,7 @@ class ToolPanel extends JPanel {
   }
 
   private void addDisplayFormatComponent() {
-    JLabel formatLabel = new JLabel(Messages.getString("ToolPanel.disp_format") + StringUtil.COLON);
+    JLabel formatLabel = new JLabel(Bundles.field(Messages.getString("ToolPanel.disp_format")));
     this.add(formatLabel);
 
     formatCombo = new JComboBox<>(Format.values());

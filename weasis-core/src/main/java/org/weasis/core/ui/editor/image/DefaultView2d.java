@@ -87,6 +87,7 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.SeriesComparator;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.AuditLog;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.docking.DockableTool;
 import org.weasis.core.ui.editor.image.SynchData.SyncState;
@@ -111,7 +112,6 @@ import org.weasis.core.ui.util.MouseEventDouble;
 import org.weasis.core.ui.util.TitleMenuItem;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.MathUtil;
-import org.weasis.core.util.StringUtil;
 import org.weasis.opencv.data.PlanarImage;
 import org.weasis.opencv.op.lut.ColorLut;
 import org.weasis.opencv.op.lut.colormap.ColorMap;
@@ -794,7 +794,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     }
     popupMenu.add(
         new TitleMenuItem(
-            Messages.getString("DefaultView2d.select_series_to_sync") + StringUtil.COLON));
+            Bundles.field(Messages.getString("DefaultView2d.select_series_to_sync"))));
     popupMenu.addSeparator();
     for (ViewCanvas<E> entry : list) {
       // Label: series description + slice count

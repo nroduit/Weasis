@@ -68,6 +68,7 @@ import org.weasis.core.api.net.ClosableURLConnection;
 import org.weasis.core.api.net.NetworkUtil;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.GzipManager;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.model.GraphicModel;
@@ -338,15 +339,18 @@ public class AcquireManager {
     StringBuilder message = new StringBuilder();
     if (!nonCompliantVideoNames.isEmpty()) {
       message.append(
-          Messages.getString("video.not.compliant").formatted(toFileList(nonCompliantVideoNames)));
+          Bundles.format(
+              Messages.getString("video.not.compliant"), toFileList(nonCompliantVideoNames)));
     }
     if (!oversizedVideoNames.isEmpty()) {
       if (!message.isEmpty()) {
         message.append("\n\n");
       }
       message.append(
-          Messages.getString("video.too.large")
-              .formatted(getMaxVideoSizeMB(), toFileList(oversizedVideoNames)));
+          Bundles.format(
+              Messages.getString("video.too.large"),
+              getMaxVideoSizeMB(),
+              toFileList(oversizedVideoNames)));
     }
     if (!message.isEmpty()) {
       JOptionPane.showMessageDialog(

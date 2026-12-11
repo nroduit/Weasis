@@ -45,6 +45,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.ui.editor.image.DisplayProfile;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -249,7 +250,7 @@ public class AnimationExportDialog extends JDialog {
     long bytes = frameBytes * frames;
     if (bytes <= AnimatedImageSink.MAX_RESIDENT_BYTES) {
       budgetLabel.setText(
-          String.format(
+          Bundles.format(
               Messages.getString("animation.memory.projection"),
               FileUtil.humanReadableByte(bytes, false)));
       return;
@@ -259,7 +260,7 @@ public class AnimationExportDialog extends JDialog {
             Math.min(
                 AnimatedImageSink.MAX_FRAMES, AnimatedImageSink.MAX_RESIDENT_BYTES / frameBytes);
     budgetLabel.setText(
-        String.format(
+        Bundles.format(
             Messages.getString("animation.memory.cap"),
             FileUtil.humanReadableByte(AnimatedImageSink.MAX_RESIDENT_BYTES, false),
             capFrames,

@@ -32,6 +32,7 @@ import org.weasis.core.api.net.auth.AuthProvider;
 import org.weasis.core.api.net.auth.AuthRegistration;
 import org.weasis.core.api.net.auth.DefaultAuthMethod;
 import org.weasis.core.api.net.auth.OAuth2ServiceFactory;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 
@@ -83,9 +84,7 @@ public class AuthMethodDialog extends JDialog {
     if (addAuth) {
       buildHeader(panel);
     }
-    panel.add(
-        new JLabel("ID" + StringUtil.COLON_AND_SPACE + authMethod.getUid()),
-        "newline, spanx"); // NON-NLS
+    panel.add(new JLabel(Bundles.labeled("ID", authMethod.getUid())), "newline, spanx"); // NON-NLS
     panel.add(getProvider(), "newline, spanx"); // NON-NLS
     panel.add(getRegistration(), "newline, spanx"); // NON-NLS
     buildFooter(panel);
@@ -112,7 +111,7 @@ public class AuthMethodDialog extends JDialog {
   }
 
   public void buildHeader(JPanel panel) {
-    JLabel headersLabel = new JLabel(Messages.getString("template") + StringUtil.COLON);
+    JLabel headersLabel = new JLabel(Bundles.field(Messages.getString("template")));
     JButton buttonFill = new JButton(Messages.getString("fill"));
     buttonFill.addActionListener(
         e -> {
@@ -163,16 +162,16 @@ public class AuthMethodDialog extends JDialog {
         BorderFactory.createCompoundBorder(
             spaceY, GuiUtils.getTitledBorder("Provider"))); // NON-NLS
 
-    panel.add(new JLabel("Name" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Name")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(name, "");
     GuiUtils.addValidation(name, StringUtil::hasText);
-    panel.add(new JLabel("Authorization URI" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Authorization URI")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(authorizationURI, "");
     GuiUtils.addValidation(authorizationURI, NetworkUtil::isValidUrlLikeUri);
-    panel.add(new JLabel("Token URI" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Token URI")), GuiUtils.NEWLINE); // NON-NLS
     GuiUtils.addValidation(tokenURI, NetworkUtil::isValidUrlLikeUri);
     panel.add(tokenURI, "");
-    panel.add(new JLabel("Revoke URI" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Revoke URI")), GuiUtils.NEWLINE); // NON-NLS
     GuiUtils.addValidation(revokeTokenURI, NetworkUtil::isValidUrlLikeUri);
     panel.add(revokeTokenURI, "");
     return panel;
@@ -185,15 +184,15 @@ public class AuthMethodDialog extends JDialog {
         BorderFactory.createCompoundBorder(
             spaceY, GuiUtils.getTitledBorder("Registration"))); // NON-NLS
 
-    panel.add(new JLabel("Grant Type" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Grant Type")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(grantType, "");
-    panel.add(new JLabel("Client ID" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Client ID")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(clientID, "");
-    panel.add(new JLabel("Client Secret" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Client Secret")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(clientSecret, "");
-    panel.add(new JLabel("Scope" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Scope")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(scope, "");
-    panel.add(new JLabel("Audience" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Audience")), GuiUtils.NEWLINE); // NON-NLS
     panel.add(audience, "");
     return panel;
   }

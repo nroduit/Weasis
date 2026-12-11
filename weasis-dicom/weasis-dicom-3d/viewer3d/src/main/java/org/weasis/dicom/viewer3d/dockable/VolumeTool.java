@@ -25,11 +25,11 @@ import javax.swing.border.Border;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.viewer2d.dockable.ImageTool;
 import org.weasis.dicom.viewer3d.ActionVol;
 import org.weasis.dicom.viewer3d.EventManager;
@@ -73,7 +73,7 @@ public class VolumeTool extends PluginTool {
         .getAction(ActionVol.VOL_PRESET)
         .ifPresent(
             comboItem -> {
-              JLabel label = new JLabel(ActionVol.VOL_PRESET.getTitle() + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(ActionVol.VOL_PRESET.getTitle()));
               JComboBox<?> combo = comboItem.createCombo(140);
               combo.setMaximumRowCount(15);
               JPanel lutPanel = GuiUtils.getHorizontalBoxLayoutPanel(5, label, combo);
@@ -105,7 +105,7 @@ public class VolumeTool extends PluginTool {
         .getAction(ActionVol.RENDERING_TYPE)
         .ifPresent(
             c -> {
-              JLabel label = new JLabel(ActionVol.RENDERING_TYPE.getTitle() + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(ActionVol.RENDERING_TYPE.getTitle()));
               JComboBox<?> combo = c.createCombo(140);
               combo.setMaximumRowCount(10);
               volumePanel.add(GuiUtils.getHorizontalBoxLayoutPanel(3, label, combo));

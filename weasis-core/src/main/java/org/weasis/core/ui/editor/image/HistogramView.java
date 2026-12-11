@@ -40,6 +40,7 @@ import org.weasis.core.api.image.PseudoColorOp;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.image.util.WindLevelParameters;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.SeriesViewer;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
@@ -159,7 +160,7 @@ public class HistogramView extends JComponent
               GuiUtils.getTitledBorder(Messages.getString("HistogramView.histoParams"))));
 
       JPanel row1 = new JPanel();
-      row1.add(new JLabel(Messages.getString("HistogramView.channel") + StringUtil.COLON));
+      row1.add(new JLabel(Bundles.field(Messages.getString("HistogramView.channel"))));
 
       jComboBoxImgChannel.removeItemListener(modelListener);
       Model oldColorModel = (Model) jComboBoxImgChannel.getSelectedItem();
@@ -183,7 +184,7 @@ public class HistogramView extends JComponent
       headerPanel.add(row1);
 
       JPanel row2 = new JPanel();
-      row2.add(new JLabel(Messages.getString("HistogramView.bins") + StringUtil.COLON));
+      row2.add(new JLabel(Bundles.field(Messages.getString("HistogramView.bins"))));
       GuiUtils.formatCheckAction(spinnerBins);
       row2.add(spinnerBins);
       spinnerBins.addChangeListener(e -> buildHistogram());

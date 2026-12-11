@@ -82,6 +82,7 @@ import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.net.auth.OAuth2ServiceFactory;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ThreadUtil;
@@ -326,10 +327,10 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private AuthMethod authMethod;
   private final SpinnerProgress progressBar = new SpinnerProgress();
   final JLabel lblCalling =
-      new JLabel(Messages.getString("DicomQrView.calling_node") + StringUtil.COLON);
-  private final JLabel lblCharset = new JLabel(Messages.getString("charset") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("DicomQrView.calling_node")));
+  private final JLabel lblCharset = new JLabel(Bundles.field(Messages.getString("charset")));
   private final JLabel lblRetrieve =
-      new JLabel(Messages.getString("DicomQrView.retrieve") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("DicomQrView.retrieve")));
 
   public DicomQrView() {
     super(Messages.getString("DicomQrView.title"));
@@ -404,7 +405,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   }
 
   public JPanel getArchivePanel() {
-    JLabel lblDest = new JLabel(Messages.getString("DicomQrView.arc") + StringUtil.COLON);
+    JLabel lblDest = new JLabel(Bundles.field(Messages.getString("DicomQrView.arc")));
     AbstractDicomNode.addTooltipToComboList(comboDestinationNode);
     GuiUtils.setPreferredWidth(comboDestinationNode, 250, 150);
 
@@ -449,10 +450,10 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   }
 
   public JPanel getCtrlSearchPanel() {
-    JLabel labelLimit = new JLabel(Messages.getString("limit") + StringUtil.COLON);
+    JLabel labelLimit = new JLabel(Bundles.field(Messages.getString("limit")));
     limitSpinner.setToolTipText(Messages.getString("no.limit"));
 
-    JLabel labelPage = new JLabel(Messages.getString("page") + StringUtil.COLON);
+    JLabel labelPage = new JLabel(Bundles.field(Messages.getString("page")));
     pageSpinner.addChangeListener(queryListener);
     progressBar.setEnabled(false);
 
@@ -574,7 +575,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
           int response =
               JOptionPane.showConfirmDialog(
                   deleteButton,
-                  String.format(
+                  Bundles.format(
                       org.weasis.dicom.explorer.Messages.getString("AbstractDicomNode.delete_msg"),
                       templateComboBox.getSelectedItem()),
                   null,
@@ -771,10 +772,10 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     birthDatePicker.addDateSelectionListener(_ -> updatePatientButton());
     JTextField birthDateEditor = birthDatePicker.getEditor();
     birthDateEditor.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
-    JLabel sexLabel = new JLabel(Messages.getString("DicomQrView.patient_sex") + StringUtil.COLON);
+    JLabel sexLabel = new JLabel(Bundles.field(Messages.getString("DicomQrView.patient_sex")));
     sexLabel.setLabelFor(comboSex);
     JLabel birthDateLabel =
-        new JLabel(org.weasis.core.Messages.getString("TagCategory.BIRTH_DATE") + StringUtil.COLON);
+        new JLabel(Bundles.field(org.weasis.core.Messages.getString("TagCategory.BIRTH_DATE")));
     birthDateLabel.setLabelFor(birthDateEditor);
     JPanel panel =
         GuiUtils.getFlowLayoutPanel(
@@ -841,9 +842,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
       patientButton.setText(text);
       patientButton.setToolTipText(
           "<html><b>"
-              + Messages.getString("DicomQrView.patient_filters")
-              + StringUtil.COLON_AND_SPACE
-              + text
+              + Bundles.labeled(Messages.getString("DicomQrView.patient_filters"), text)
               + "</b><br><br>"
               + tip
               + "</html>"); // NON-NLS
@@ -1001,7 +1000,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
                       int limit = (Integer) limitSpinner.getValue();
                       String message =
                           state.getStatus() == Status.Cancel && limit > 0
-                              ? Messages.getString("query.canceled.limit").formatted(limit)
+                              ? Bundles.format(Messages.getString("query.canceled.limit"), limit)
                               : state.getMessage();
                       LOGGER.error("Dicom C-FIND error: {}", message);
                       JOptionPane.showMessageDialog(

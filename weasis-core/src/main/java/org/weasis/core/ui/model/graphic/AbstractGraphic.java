@@ -50,6 +50,7 @@ import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.ShortcutManager;
 import org.weasis.core.api.image.util.Unit;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.layer.GraphicLayer;
@@ -902,28 +903,23 @@ public abstract class AbstractGraphic extends DefaultUUID implements Graphic {
           Measurement measurement = item.getMeasurement();
 
           if (measurement != null && measurement.getGraphicLabel()) {
-            StringBuilder sb = new StringBuilder();
-
             String name = measurement.getName();
             Object value = item.getValue();
             String unit = item.getUnit();
 
+            String text = "";
             if (name != null) {
-              sb.append(name);
-              if (item.getLabelExtension() != null) {
-                sb.append(item.getLabelExtension());
-              }
-              sb.append(" : ");
+              String label =
+                  item.getLabelExtension() == null ? name : name + item.getLabelExtension();
+              String shown = "";
               if (value instanceof Number) {
-                sb.append(format.format(item));
-                if (unit != null) {
-                  sb.append(" ").append(unit);
-                }
+                shown = unit == null ? format.format(item) : format.format(item) + " " + unit;
               } else if (value != null) {
-                sb.append(value);
+                shown = value.toString();
               }
+              text = Bundles.labeled(label, shown);
             }
-            labelList.add(sb.toString());
+            labelList.add(text);
           }
         }
       }

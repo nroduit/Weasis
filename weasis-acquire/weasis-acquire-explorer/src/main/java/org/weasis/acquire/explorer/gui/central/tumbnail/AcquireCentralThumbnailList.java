@@ -33,10 +33,10 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.util.DefaultAction;
-import org.weasis.core.util.StringUtil;
 
 public class AcquireCentralThumbnailList<E extends MediaElement> extends AbstractThumbnailList<E> {
 
@@ -112,16 +112,16 @@ public class AcquireCentralThumbnailList<E extends MediaElement> extends Abstrac
         operationRotate(
             operationsMenu,
             medias,
-            Messages.getString("AcquireCentralThumnailList.rotate")
-                + StringUtil.COLON_AND_SPACE
-                + Messages.getString("AcquireCentralThumnailList.plus90"),
+            Bundles.labeled(
+                Messages.getString("AcquireCentralThumnailList.rotate"),
+                Messages.getString("AcquireCentralThumnailList.plus90")),
             90);
         operationRotate(
             operationsMenu,
             medias,
-            Messages.getString("AcquireCentralThumnailList.rotate")
-                + StringUtil.COLON_AND_SPACE
-                + Messages.getString("AcquireCentralThumnailList.min90"),
+            Bundles.labeled(
+                Messages.getString("AcquireCentralThumnailList.rotate"),
+                Messages.getString("AcquireCentralThumnailList.min90")),
             270);
         popupMenu.add(operationsMenu);
       }

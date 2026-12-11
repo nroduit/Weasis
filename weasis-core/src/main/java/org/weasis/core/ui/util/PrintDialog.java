@@ -25,10 +25,10 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.ImageElement;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
-import org.weasis.core.util.StringUtil;
 
 /**
  * @author Marcelo Porto (marcelo@animati.com.br)
@@ -60,7 +60,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
 
     panel.setBorder(GuiUtils.getEmptyBorder(10, 20, 10, 20));
 
-    JLabel positionLabel = new JLabel(Messages.getString("PrintDialog.pos") + StringUtil.COLON);
+    JLabel positionLabel = new JLabel(Bundles.field(Messages.getString("PrintDialog.pos")));
     positionComboBox.setModel(
         new DefaultComboBoxModel<>(
             new String[] {
@@ -68,7 +68,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
             }));
     panel.add(GuiUtils.getFlowLayoutPanel(2, 5, positionLabel, positionComboBox));
 
-    JLabel label = new JLabel(Messages.getString("PrintDialog.dpi") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("PrintDialog.dpi")));
     comboBoxDPI.setModel(new DefaultComboBoxModel<>(PrintOptions.DotPerInches.values()));
     comboBoxDPI.setSelectedItem(PrintOptions.DotPerInches.DPI_150);
     panel.add(GuiUtils.getFlowLayoutPanel(2, 5, label, comboBoxDPI));

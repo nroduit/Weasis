@@ -43,6 +43,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.StreamUtil;
@@ -76,7 +77,9 @@ public class IsoImageExport extends LocalExport {
     getPreferences().put("force.dicomdir", Boolean.TRUE.toString());
     checkBoxAddJpeg = new JCheckBox(Messages.getString("add.jpeg.images"));
     checkBoxAddWeasisViewer =
-        new JCheckBox(Messages.getString("add") + StringUtil.SPACE + AppProperties.WEASIS_NAME);
+        new JCheckBox(
+            Bundles.format(
+                Messages.getString("IsoImageExport.add_viewer"), AppProperties.WEASIS_NAME));
     comboBoxImgFormat.setModel(new DefaultComboBoxModel<>(new Format[] {Format.DICOM}));
     checkBoxAddWeasisViewer.setEnabled(SystemInfo.isWindows);
 

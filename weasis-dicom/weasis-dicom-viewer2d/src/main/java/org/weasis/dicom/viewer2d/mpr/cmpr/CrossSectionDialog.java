@@ -18,7 +18,7 @@ import javax.swing.SpinnerNumberModel;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.Unit;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.viewer2d.mpr.MprView;
 import org.weasis.dicom.viewer2d.mpr.Volume;
@@ -60,12 +60,12 @@ public final class CrossSectionDialog {
                 "fillx, ins 8lp, wrap 2", // NON-NLS
                 "[align right][grow, fill, 80lp::]", // NON-NLS
                 "[]6lp[]6lp[]")); // NON-NLS
-    panel.add(new JLabel("Slab width (%s)".formatted(unitLabel) + StringUtil.COLON)); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Slab width (%s)".formatted(unitLabel)))); // NON-NLS
     panel.add(widthSpinner);
-    panel.add(new JLabel("Slab height (%s)".formatted(unitLabel) + StringUtil.COLON)); // NON-NLS
+    panel.add(new JLabel(Bundles.field("Slab height (%s)".formatted(unitLabel)))); // NON-NLS
     panel.add(heightSpinner);
     panel.add(
-        new JLabel("Spacing between cuts (%s)".formatted(unitLabel) + StringUtil.COLON)); // NON-NLS
+        new JLabel(Bundles.field("Spacing between cuts (%s)".formatted(unitLabel)))); // NON-NLS
     panel.add(spacingSpinner);
 
     JButton reset = new JButton("Reset to defaults"); // NON-NLS

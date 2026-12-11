@@ -33,6 +33,7 @@ import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
@@ -40,7 +41,6 @@ import org.weasis.core.ui.docking.PluginTool;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.lut.LutNames;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.viewer2d.EventManager;
@@ -139,7 +139,7 @@ public class ImageTool extends PluginTool {
               framePanel.add(frameSlider);
 
               JLabel speedLabel = new JLabel();
-              speedLabel.setText(Messages.getString("speed.fps") + StringUtil.COLON);
+              speedLabel.setText(Bundles.field(Messages.getString("speed.fps")));
 
               JSpinner speedSpinner = new JSpinner(sliderItem.getSpeedModel());
               NumberFormatter formatter = new NumberFormatter(new DecimalFormat("##"));
@@ -250,7 +250,7 @@ public class ImageTool extends PluginTool {
         .getAction(ActionW.PRESET)
         .ifPresent(
             comboItem -> {
-              JLabel presetsLabel = new JLabel(ActionW.PRESET.getTitle() + StringUtil.COLON);
+              JLabel presetsLabel = new JLabel(Bundles.field(ActionW.PRESET.getTitle()));
               JComboBox<?> presetComboBox = comboItem.createCombo(160);
               presetComboBox.setMaximumRowCount(10);
               winLevelPanel.add(
@@ -266,7 +266,7 @@ public class ImageTool extends PluginTool {
         .getAction(ActionW.LUT_SHAPE)
         .ifPresent(
             comboItem -> {
-              JLabel label = new JLabel(ActionW.LUT_SHAPE.getTitle() + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(ActionW.LUT_SHAPE.getTitle()));
               JComboBox<?> combo = comboItem.createCombo(140);
               combo.setMaximumRowCount(10);
               winLevelPanel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, combo));
@@ -278,7 +278,7 @@ public class ImageTool extends PluginTool {
           .getAction(ActionW.LUT)
           .ifPresent(
               comboItem -> {
-                JLabel lutLabel = new JLabel(ActionW.LUT.getTitle() + StringUtil.COLON);
+                JLabel lutLabel = new JLabel(Bundles.field(ActionW.LUT.getTitle()));
                 JComboBox<?> lutComboBox = LutNames.translate(comboItem.createCombo(140));
                 JPanel lutPanel = GuiUtils.getHorizontalBoxLayoutPanel(5, lutLabel, lutComboBox);
                 manager
@@ -299,8 +299,7 @@ public class ImageTool extends PluginTool {
           .getAction(ActionW.FILTER)
           .ifPresent(
               comboItem -> {
-                JLabel label =
-                    new JLabel(Messages.getString("ImageTool.filter") + StringUtil.COLON);
+                JLabel label = new JLabel(Bundles.field(Messages.getString("ImageTool.filter")));
                 JComboBox<?> combo = comboItem.createCombo(160);
                 winLevelPanel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, combo));
                 winLevelPanel.add(GuiUtils.boxVerticalStrut(5));
@@ -365,7 +364,7 @@ public class ImageTool extends PluginTool {
         .getAction(FusionAction.SERIES)
         .ifPresent(
             a -> {
-              JLabel label = new JLabel(Messages.getString("FusionTool.series") + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(Messages.getString("FusionTool.series")));
               fusionPanel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, a.createCombo(160)));
               fusionPanel.add(GuiUtils.boxVerticalStrut(gabY));
             });
@@ -374,7 +373,7 @@ public class ImageTool extends PluginTool {
         .getAction(FusionAction.LUT)
         .ifPresent(
             a -> {
-              JLabel label = new JLabel(Messages.getString("FusionTool.lut") + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(Messages.getString("FusionTool.lut")));
               fusionPanel.add(
                   GuiUtils.getHorizontalBoxLayoutPanel(
                       5, label, LutNames.translate(a.createCombo(160))));

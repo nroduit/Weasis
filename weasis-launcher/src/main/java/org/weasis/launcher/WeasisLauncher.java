@@ -160,8 +160,7 @@ public class WeasisLauncher {
                     mainFrame.getWindow(),
                     String.format(
                         "%s\n\n%s", // NON-NLS
-                        String.format(
-                            Messages.getString("WeasisLauncher.update_min"), appName, minVersion),
+                        Messages.format("WeasisLauncher.update_min", appName, minVersion),
                         Messages.getString("WeasisLauncher.continue_local")),
                     null,
                     JOptionPane.YES_NO_OPTION,
@@ -197,9 +196,7 @@ public class WeasisLauncher {
       // and auto-install/auto-start properties.
       loader.setFelix(serverProp, mFelix.getBundleContext(), modulesi18n);
       loader.writeLabel(
-          String.format(
-              Messages.getString("WeasisLauncher.starting"),
-              System.getProperty(ConfigData.P_WEASIS_NAME)));
+          Messages.format("WeasisLauncher.starting", System.getProperty(ConfigData.P_WEASIS_NAME)));
       mTracker =
           new ServiceTracker(
               mFelix.getBundleContext(), "org.apache.felix.service.command.CommandProcessor", null);
@@ -395,8 +392,8 @@ Starting OSGI Bundles...
               int response =
                   JOptionPane.showOptionDialog(
                       mainFrame.getWindow(),
-                      String.format(Messages.getString("WeasisLauncher.msg"), appName),
-                      String.format(Messages.getString("WeasisLauncher.first"), appName),
+                      Messages.format("WeasisLauncher.msg", appName),
+                      Messages.format("WeasisLauncher.first", appName),
                       JOptionPane.YES_NO_OPTION,
                       JOptionPane.WARNING_MESSAGE,
                       null,
@@ -443,8 +440,8 @@ Starting OSGI Bundles...
         final String releaseNotesUrl = serverProp.get("weasis.releasenotes"); // NON-NLS
         final StringBuilder message = new StringBuilder("<P>"); // NON-NLS
         message.append(
-            String.format(
-                Messages.getString("WeasisLauncher.change.version"),
+            Messages.format(
+                "WeasisLauncher.change.version",
                 System.getProperty(ConfigData.P_WEASIS_NAME),
                 versionOld,
                 versionNew));

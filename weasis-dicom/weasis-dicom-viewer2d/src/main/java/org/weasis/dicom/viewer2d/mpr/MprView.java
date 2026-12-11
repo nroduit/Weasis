@@ -67,6 +67,7 @@ import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.SeriesComparator;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
@@ -87,7 +88,6 @@ import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.ui.util.MouseEventDouble;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.Pair;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
@@ -1029,7 +1029,7 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
                   });
 
               // Adding components to the panel
-              panel.add(new JLabel(Messages.getString("MipView.img_extend") + StringUtil.COLON));
+              panel.add(new JLabel(Bundles.field(Messages.getString("MipView.img_extend"))));
               panel.add(thicknessSpinner);
               panel.add(conversionLabel);
               FontMetrics metrics = conversionLabel.getFontMetrics(conversionLabel.getFont());

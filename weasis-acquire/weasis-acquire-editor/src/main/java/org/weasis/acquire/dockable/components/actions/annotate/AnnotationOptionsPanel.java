@@ -25,10 +25,10 @@ import org.weasis.base.viewer2d.EventManager;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.Unit;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.ui.util.ColorLayerUI;
-import org.weasis.core.util.StringUtil;
 
 public class AnnotationOptionsPanel extends JPanel {
 
@@ -56,8 +56,7 @@ public class AnnotationOptionsPanel extends JPanel {
         .ifPresent(
             b -> {
               JLabel labelUnit =
-                  new JLabel(
-                      org.weasis.core.Messages.getString("MeasureTool.unit") + StringUtil.COLON);
+                  new JLabel(Bundles.field(org.weasis.core.Messages.getString("MeasureTool.unit")));
               JComboBox<?> unitComboBox = b.createCombo(120);
               unitComboBox.setSelectedItem(Unit.PIXEL);
               add(GuiUtils.getFlowLayoutPanel(labelUnit, unitComboBox));
@@ -78,7 +77,7 @@ public class AnnotationOptionsPanel extends JPanel {
 
   private JPanel createLineStylePanel() {
     JLabel label =
-        new JLabel(org.weasis.core.Messages.getString("MeasureToolBar.line") + StringUtil.COLON);
+        new JLabel(Bundles.field(org.weasis.core.Messages.getString("MeasureToolBar.line")));
     JButton button = MeasureTool.buildLineColorButton(this);
 
     JSpinner spinner = new JSpinner();

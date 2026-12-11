@@ -104,10 +104,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
 
     if ((activeMouse & InputEvent.BUTTON1_DOWN_MASK) == InputEvent.BUTTON1_DOWN_MASK) {
       mouseLeft = buildMouseButton(actions, MouseActions.T_LEFT);
-      mouseLeft.setToolTipText(
-          Messages.getString("ViewerToolBar.change")
-              + " "
-              + Messages.getString("ViewerToolBar.m_action"));
+      mouseLeft.setToolTipText(Messages.getString("ViewerToolBar.change_key"));
       add(mouseLeft);
     } else {
       mouseLeft = null;

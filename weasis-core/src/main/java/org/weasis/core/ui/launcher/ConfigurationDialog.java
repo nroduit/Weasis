@@ -18,6 +18,7 @@ import javax.swing.*;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.launcher.Launcher.ApplicationConfiguration;
 import org.weasis.core.ui.launcher.Launcher.Compatibility;
 import org.weasis.core.ui.launcher.Launcher.Configuration;
@@ -57,28 +58,28 @@ public class ConfigurationDialog extends JDialog {
     cardPanel.setBorder(BorderFactory.createTitledBorder(Messages.getString("configuration")));
 
     JPanel uriPanel = new JPanel(new MigLayout("insets 10", "[][grow]", "[]")); // NON-NLS
-    uriPanel.add(new JLabel(Messages.getString("uri") + StringUtil.COLON), "cell 0 0"); // NON-NLS
+    uriPanel.add(new JLabel(Bundles.field(Messages.getString("uri"))), "cell 0 0"); // NON-NLS
     uriPanel.add(uriField, "cell 1 0, growx"); // NON-NLS
 
     JPanel appPanel = new JPanel(new MigLayout("insets 10", "[][grow]", "[][][][][]")); // NON-NLS
     appPanel.add(
-        new JLabel(Messages.getString("binary.path") + StringUtil.COLON), "cell 0 0"); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("binary.path"))), "cell 0 0"); // NON-NLS
     appPanel.add(binaryPathField, "cell 1 0, growx"); // NON-NLS
 
     appPanel.add(
-        new JLabel(Messages.getString("working.dir") + StringUtil.COLON), "cell 0 1"); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("working.dir"))), "cell 0 1"); // NON-NLS
     appPanel.add(workingDirectoryField, "cell 1 1, growx"); // NON-NLS
 
     appPanel.add(
-        new JLabel(Messages.getString("parameters") + StringUtil.COLON), "cell 0 2"); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("parameters"))), "cell 0 2"); // NON-NLS
     appPanel.add(new JScrollPane(parametersArea), "cell 1 2, growx"); // NON-NLS
 
     appPanel.add(
-        new JLabel(Messages.getString("env.variables") + StringUtil.COLON), "cell 0 3"); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("env.variables"))), "cell 0 3"); // NON-NLS
     appPanel.add(new JScrollPane(environmentVariablesArea), "cell 1 3, growx"); // NON-NLS
 
     appPanel.add(
-        new JLabel(Messages.getString("compatibility") + StringUtil.COLON), "cell 0 4"); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("compatibility"))), "cell 0 4"); // NON-NLS
     appPanel.add(compatibilityField, "cell 1 4, growx"); // NON-NLS
 
     cardPanel.add(uriPanel, uriRadioButton.getText());

@@ -60,6 +60,7 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -211,7 +212,7 @@ public class MeasureTool extends PluginTool
     registry.addListener(() -> GuiExecutor.execute(this::onProfilesChanged));
     eventManager.addSeriesViewerListener(this);
     applyActiveProfile();
-    JLabel label = new JLabel(Messages.getString("MeasureTool.profile_label") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("MeasureTool.profile_label")));
     return profileRow(label, profileCombo);
   }
 
@@ -403,7 +404,7 @@ public class MeasureTool extends PluginTool
     MeasureTool.buildIconPanel(transform, eventManager, ActionW.DRAW, ActionW.DRAW_GRAPHICS, 5);
     transform.add(Box.createVerticalStrut(5));
 
-    JLabel label = new JLabel(Messages.getString("MeasureToolBar.line") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("MeasureToolBar.line")));
     JButton button = buildLineColorButton(this);
 
     JSpinner spinner = new JSpinner();
@@ -445,7 +446,7 @@ public class MeasureTool extends PluginTool
         .ifPresent(
             b -> {
               final JLabel labelUnit =
-                  new JLabel(Messages.getString("MeasureTool.unit") + StringUtil.COLON);
+                  new JLabel(Bundles.field(Messages.getString("MeasureTool.unit")));
               JComboBox<?> unitComboBox = b.createCombo(120);
               unitComboBox.setSelectedItem(Unit.PIXEL);
               options.add(labelUnit, WrapFlowLayout.KEEP_WITH_NEXT);
@@ -650,18 +651,14 @@ public class MeasureTool extends PluginTool
     List<String> lines = new ArrayList<>(2);
     String calibration = image.getPixelSizeCalibrationDescription();
     if (StringUtil.hasText(calibration)) {
-      lines.add(
-          Messages.getString("MeasureTool.calibration") + StringUtil.COLON + " " + calibration);
+      lines.add(Bundles.labeled(Messages.getString("MeasureTool.calibration"), calibration));
     }
     TagW thicknessTag = TagW.get("SliceThickness"); // NON-NLS
     if (thicknessTag != null && image.getTagValue(thicknessTag) instanceof Number thickness) {
       lines.add(
-          Messages.getString("MeasureTool.thickness")
-              + StringUtil.COLON
-              + " "
-              + DecFormatter.twoDecimal(thickness)
-              + " "
-              + Unit.MILLIMETER.getAbbreviation());
+          Bundles.labeled(
+              Messages.getString("MeasureTool.thickness"),
+              DecFormatter.twoDecimal(thickness) + " " + Unit.MILLIMETER.getAbbreviation()));
     }
     return lines;
   }

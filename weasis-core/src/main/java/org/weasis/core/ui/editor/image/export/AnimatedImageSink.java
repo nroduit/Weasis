@@ -22,6 +22,7 @@ import org.opencv.imgcodecs.Animation;
 import org.opencv.imgcodecs.Imgcodecs;
 import org.weasis.core.Messages;
 import org.weasis.core.api.media.data.MaskingProfile;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.FileUtil;
 import org.weasis.opencv.op.ImageConversion;
 
@@ -161,7 +162,7 @@ public class AnimatedImageSink implements FrameSink {
   }
 
   private String unsupported() {
-    return String.format(Messages.getString("animation.encode.failed"), format.getTitle());
+    return Bundles.format(Messages.getString("animation.encode.failed"), format.getTitle());
   }
 
   private void release() {

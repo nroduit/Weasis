@@ -56,6 +56,7 @@ import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.Canvas;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.model.graphic.AbstractGraphic;
@@ -757,7 +758,8 @@ public abstract class AbstractGraphicModel extends DefaultUUID implements Graphi
     WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
     if (warningMessage && preferences.getBooleanProperty(UICore.CONFIRM_DELETE_MEASUREMENT, true)) {
       JLabel label =
-          new JLabel(String.format(Messages.getString("AbstractLayerModel.del_conf"), list.size()));
+          new JLabel(
+              Bundles.format(Messages.getString("AbstractLayerModel.del_conf"), list.size()));
       JCheckBox dontAskAgain = new JCheckBox(Messages.getString("don.t.ask.again"));
       JPanel panel = GuiUtils.getVerticalBoxLayoutPanel(label, dontAskAgain);
       response =

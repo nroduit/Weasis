@@ -32,6 +32,7 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.EscapeChars;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSpecialElement;
@@ -229,15 +230,13 @@ public class SRReader {
     if (template != null) {
       String tid = template.getString(Tag.TemplateIdentifier);
       if (StringUtil.hasText(tid)) {
-        html.append("<B>");
-        html.append(Messages.getString("SRReader.template"));
-        html.append("</B>");
-        html.append(StringUtil.COLON_AND_SPACE);
         String resource = template.getString(Tag.MappingResource);
-        if (StringUtil.hasText(resource)) {
-          html.append(EscapeChars.forHTML(resource)).append(" ");
-        }
-        html.append(EscapeChars.forHTML(tid));
+        String value =
+            StringUtil.hasText(resource)
+                ? EscapeChars.forHTML(resource) + " " + EscapeChars.forHTML(tid)
+                : EscapeChars.forHTML(tid);
+        html.append(
+            Bundles.labeled("<B>" + Messages.getString("SRReader.template") + "</B>", value));
         html.append("<BR>");
       }
     }
@@ -246,15 +245,13 @@ public class SRReader {
   private void writeItem(int tagID, StringBuilder html) {
     TagW tag = TagD.getNullable(tagID, null);
     if (tag != null && html != null && dcmItems != null) {
-      html.append("<B>");
-      html.append(tag.getDisplayedName());
-      html.append("</B>");
-      html.append(StringUtil.COLON_AND_SPACE);
       String format = dicomSR == null ? null : tag.addGMTOffset(null, dicomSR);
       html.append(
-          EscapeChars.forHTML(
-              tag.getFormattedTagValue(
-                  IdentityMask.maskValue(tag, tag.getValue(dcmItems)), format)));
+          Bundles.labeled(
+              "<B>" + tag.getDisplayedName() + "</B>",
+              EscapeChars.forHTML(
+                  tag.getFormattedTagValue(
+                      IdentityMask.maskValue(tag, tag.getValue(dcmItems)), format))));
     }
   }
 
@@ -263,11 +260,9 @@ public class SRReader {
     if (tagDate != null && html != null && dcmItems != null) {
       LocalDateTime date = TagD.dateTime(Tag.StudyDateAndTime, dcmItems);
       if (date != null) {
-        html.append("<B>");
-        html.append(tagDate.getDisplayedName());
-        html.append("</B>");
-        html.append(StringUtil.COLON_AND_SPACE);
-        html.append(TagUtil.formatDateTime(date));
+        html.append(
+            Bundles.labeled(
+                "<B>" + tagDate.getDisplayedName() + "</B>", TagUtil.formatDateTime(date)));
       }
     }
   }
@@ -276,10 +271,7 @@ public class SRReader {
     if (html != null && dcmItems != null) {
       Sequence seq = dcmItems.getSequence(Tag.VerifyingObserverSequence);
       if (seq != null && !seq.isEmpty()) {
-        html.append("<B>");
-        html.append(Messages.getString("SRReader.ver_observer"));
-        html.append("</B>");
-        html.append(StringUtil.COLON);
+        html.append(Bundles.field("<B>" + Messages.getString("SRReader.ver_observer") + "</B>"));
         html.append("<BR>");
         for (Attributes v : seq) {
           TemporalAccessor date = (TemporalAccessor) TagD.get(Tag.VerificationDateTime).getValue(v);
@@ -498,7 +490,7 @@ public class SRReader {
   }
 
   private static String separator(boolean continuous, boolean noCodeName) {
-    return continuous || noCodeName ? " " : StringUtil.COLON_AND_SPACE;
+    return continuous || noCodeName ? " " : Bundles.separator();
   }
 
   private static void writeValue(
@@ -581,26 +573,27 @@ public class SRReader {
       StringBuilder html, ContentNode node, Map<String, ContentNode> index) {
     String refId = node.content.getReferencedContentItemNodeId();
     ContentNode target = resolveTarget(node, index);
-    html.append(" <i>");
+    StringBuilder label = new StringBuilder(" <i>");
     String relationship = node.content.getRelationshipType();
     if (StringUtil.hasText(relationship)) {
-      html.append(EscapeChars.forHTML(relationship)).append(" ");
+      label.append(EscapeChars.forHTML(relationship)).append(" ");
     }
-    html.append(Messages.getString("SRReader.content_ref")).append("</i>");
-    html.append(StringUtil.COLON_AND_SPACE);
+    label.append(Messages.getString("SRReader.content_ref")).append("</i>");
+    StringBuilder value = new StringBuilder();
     if (target == null) {
-      html.append(Messages.getString("SRReader.node")).append(" ").append(refId);
-      html.append(" (").append(Messages.getString("SRReader.ref_missing")).append(")");
+      value.append(Bundles.format(Messages.getString("SRReader.node_id"), refId));
+      value.append(" (").append(Messages.getString("SRReader.ref_missing")).append(")");
     } else {
-      html.append("<a href=\"#").append(refId).append("\">"); // NON-NLS
-      html.append(Messages.getString("SRReader.node")).append(" ").append(refId);
-      html.append("</a>"); // NON-NLS
+      value.append("<a href=\"#").append(refId).append("\">"); // NON-NLS
+      value.append(Bundles.format(Messages.getString("SRReader.node_id"), refId));
+      value.append("</a>"); // NON-NLS
       Code code = target.content.getConceptNameCode();
       if (code != null) {
-        html.append(" ");
-        addCodeMeaning(html, code, "<B>", "</B>");
+        value.append(" ");
+        addCodeMeaning(value, code, "<B>", "</B>");
       }
     }
+    html.append(Bundles.labeled(label.toString(), value));
   }
 
   private static void writeNumericValue(StringBuilder html, SRDocumentContent c) {
@@ -824,11 +817,12 @@ public class SRReader {
       Map<String, SRImageReference> map) {
     SRDocumentContent c = node.content;
     html.append(sep);
+    StringBuilder head = new StringBuilder();
     String range = c.getTemporalRangeType();
     String label = StringUtil.hasText(range) ? range : "TCOORD"; // NON-NLS
     List<ContentNode> targets = resolveTargets(node, index, WAVEFORM);
     if (targets.isEmpty()) {
-      html.append(EscapeChars.forHTML(label));
+      head.append(EscapeChars.forHTML(label));
     } else {
       int n = 0;
       for (ContentNode target : targets) {
@@ -838,7 +832,7 @@ public class SRReader {
         }
         for (Attributes item : seq) {
           if (n > 0) {
-            html.append(", ");
+            head.append(", ");
           }
           String key = linkKey(node.id, n);
           SRImageReference ref = registerReference(map, key, new SOPInstanceReference(item));
@@ -850,7 +844,7 @@ public class SRReader {
                   c.getReferencedTimeOffsets(),
                   c.getReferencedDateTime(),
                   item.getInts(Tag.ReferencedWaveformChannels)));
-          appendLink(html, key, label);
+          appendLink(head, key, label);
           n++;
         }
       }
@@ -858,25 +852,24 @@ public class SRReader {
     int[] samples = c.getReferencedSamplePositions();
     double[] offsets = c.getReferencedTimeOffsets();
     String[] dateTimes = c.getReferencedDateTime();
+    StringBuilder value = new StringBuilder();
     if (samples != null && samples.length > 0) {
-      html.append(StringUtil.COLON_AND_SPACE);
-      html.append(
-          IntStream.of(samples).mapToObj(String::valueOf).collect(Collectors.joining(", ")));
-      html.append(" ").append(Messages.getString("SRReader.samples"));
+      String list =
+          IntStream.of(samples).mapToObj(String::valueOf).collect(Collectors.joining(", "));
+      value.append(Bundles.format(Messages.getString("SRReader.sample_list"), list));
     } else if (offsets != null && offsets.length > 0) {
-      html.append(StringUtil.COLON_AND_SPACE);
-      html.append(
+      value.append(
           DoubleStream.of(offsets).mapToObj(String::valueOf).collect(Collectors.joining(", ")));
-      html.append(" s"); // NON-NLS
+      value.append(" s"); // NON-NLS
     } else if (dateTimes != null && dateTimes.length > 0) {
-      html.append(StringUtil.COLON_AND_SPACE);
       for (int i = 0; i < dateTimes.length; i++) {
         if (i > 0) {
-          html.append(", ");
+          value.append(", ");
         }
-        writeTemporal(html, TagD.getDicomDateTime(dateTimes[i]), dateTimes[i]);
+        writeTemporal(value, TagD.getDicomDateTime(dateTimes[i]), dateTimes[i]);
       }
     }
+    html.append(value.isEmpty() ? head : Bundles.labeled(head.toString(), value));
   }
 
   /** The text of a waveform annotation: the measurement it belongs to, else its concept name. */
@@ -998,7 +991,7 @@ public class SRReader {
       if (target != null) {
         text.append("<a href=\"#").append(refId).append("\">"); // NON-NLS
       }
-      text.append(Messages.getString("SRReader.node")).append(" ").append(refId);
+      text.append(Bundles.format(Messages.getString("SRReader.node_id"), refId));
       if (target != null) {
         text.append("</a>"); // NON-NLS
         Code name = target.content.getConceptNameCode();

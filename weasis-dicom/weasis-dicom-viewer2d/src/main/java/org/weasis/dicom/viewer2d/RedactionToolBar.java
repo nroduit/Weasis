@@ -33,6 +33,7 @@ import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.Taggable;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
@@ -326,7 +327,7 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
     if (mask == null) {
       JOptionPane.showMessageDialog(
           this,
-          Messages.getString("RedactionToolBar.library.empty").formatted(entry.name()),
+          Bundles.format(Messages.getString("RedactionToolBar.library.empty"), entry.name()),
           Messages.getString("RedactionToolBar.title"),
           JOptionPane.WARNING_MESSAGE);
       return;
@@ -385,7 +386,7 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
               .pixelMask(mask.origin())
               .map(PixelMask::name)
               .orElse(mask.origin());
-      state = Messages.getString("RedactionToolBar.state.device").formatted(name);
+      state = Bundles.format(Messages.getString("RedactionToolBar.state.device"), name);
     } else if (burning) {
       state = Messages.getString("RedactionToolBar.state.drawn");
     }

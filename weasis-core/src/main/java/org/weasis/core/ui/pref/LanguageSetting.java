@@ -25,7 +25,7 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.service.WProperties;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public class LanguageSetting extends AbstractItemDialogPage {
   private static final Logger LOGGER = LoggerFactory.getLogger(LanguageSetting.class);
@@ -34,9 +34,9 @@ public class LanguageSetting extends AbstractItemDialogPage {
 
   private final JTextPane textPane = new JTextPane();
   private final JLabel labelLocale =
-      new JLabel(Messages.getString("GeneralSetting.language") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.language")));
   private final JLabel labelLocale2 =
-      new JLabel(Messages.getString("GeneralSetting.language.data") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.language.data")));
 
   private final JLocaleFormat comboBoxFormat =
       new JLocaleFormat() {
@@ -102,33 +102,30 @@ public class LanguageSetting extends AbstractItemDialogPage {
     }
 
     // Base formatted HTML
+    String date = Messages.getString("GeneralSetting.date");
     String baseText =
         """
             <html>
               <h3>%s</h3>
               <font size="-1">
-              %s (%s): %s<BR>
-              %2$s (%s): %s<BR>
-              %2$s (%s): %s<BR>
-              %2$s (%s): %s<BR>
-              %s: %s
+              %s<BR>
+              %s<BR>
+              %s<BR>
+              %s<BR>
+              %s
               </font>
               <p><font color="%s">%s</font></p>
             </html>
             """
             .formatted(
                 Messages.getString("GeneralSetting.regionalTitle"),
-                Messages.getString("GeneralSetting.date"),
-                Messages.getString("GeneralSetting.short"),
-                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).format(now),
-                Messages.getString("GeneralSetting.medium"),
-                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).format(now),
-                Messages.getString("GeneralSetting.long"),
-                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.LONG).format(now),
-                Messages.getString("GeneralSetting.full"),
-                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL).format(now),
-                Messages.getString("GeneralSetting.nb"),
-                NumberFormat.getNumberInstance().format(2543456.3465),
+                dateLine(date, "GeneralSetting.short", FormatStyle.SHORT, now),
+                dateLine(date, "GeneralSetting.medium", FormatStyle.MEDIUM, now),
+                dateLine(date, "GeneralSetting.long", FormatStyle.LONG, now),
+                dateLine(date, "GeneralSetting.full", FormatStyle.FULL, now),
+                Bundles.labeled(
+                    Messages.getString("GeneralSetting.nb"),
+                    NumberFormat.getNumberInstance().format(2543456.3465)),
                 IconColor.ACTIONS_RED.getHtmlCode(),
                 Messages.getString("GeneralSetting.alertNote"));
 
@@ -137,19 +134,27 @@ public class LanguageSetting extends AbstractItemDialogPage {
       String transifexUrl = "https://app.transifex.com/weasis/weasis/";
       String translationNote =
           """
-                <p><font color="%s">%s: <a href="%s">%s</a></font></p>
+                <p><font color="%s">%s</font></p>
                 """
               .formatted(
                   IconColor.ACTIONS_BLUE.getHtmlCode(),
-                  Messages.getString("GeneralSetting.translation.msg")
-                      .formatted(translationPercentage),
-                  transifexUrl,
-                  transifexUrl);
+                  Bundles.labeled(
+                      Bundles.format(
+                          Messages.getString("GeneralSetting.translation.msg"),
+                          translationPercentage),
+                      "<a href=\"%s\">%s</a>".formatted(transifexUrl, transifexUrl)));
 
       baseText = baseText.replace("</html>", translationNote + "</html>");
     }
 
     return baseText;
+  }
+
+  private static String dateLine(
+      String date, String styleKey, FormatStyle style, ZonedDateTime now) {
+    return Bundles.labeled(
+        date + " (" + Messages.getString(styleKey) + ")",
+        DateTimeFormatter.ofLocalizedDateTime(style).format(now));
   }
 
   protected void initialize() {

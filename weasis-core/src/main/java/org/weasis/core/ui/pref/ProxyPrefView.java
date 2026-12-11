@@ -21,6 +21,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
 public class ProxyPrefView extends AbstractItemDialogPage {
@@ -55,13 +56,13 @@ public class ProxyPrefView extends AbstractItemDialogPage {
   private final JFormattedTextField proxyPortSocks = new JFormattedTextField();
   private final JTextField proxyExceptions = new JTextField(27);
 
-  private final JLabel proxyLabelHttp = new JLabel("HTTP" + StringUtil.COLON);
+  private final JLabel proxyLabelHttp = new JLabel(Bundles.field("HTTP"));
   private final JLabel proxyLabelSecure =
-      new JLabel(Messages.getString("ProxyPrefView.secure") + StringUtil.COLON);
-  private final JLabel proxyLabelFtp = new JLabel("FTP" + StringUtil.COLON);
-  private final JLabel proxyLabelSocks = new JLabel("SOCKS" + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("ProxyPrefView.secure")));
+  private final JLabel proxyLabelFtp = new JLabel(Bundles.field("FTP"));
+  private final JLabel proxyLabelSocks = new JLabel(Bundles.field("SOCKS"));
   private final JLabel proxyLabelExceptions =
-      new JLabel(Messages.getString("ProxyPrefView.exceptions") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("ProxyPrefView.exceptions")));
 
   public ProxyPrefView() {
     super(Messages.getString("ProxyPrefView.proxy"), 110);

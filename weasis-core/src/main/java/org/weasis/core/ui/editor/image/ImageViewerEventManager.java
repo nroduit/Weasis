@@ -16,7 +16,6 @@ import java.awt.event.KeyListener;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Point2D;
 import java.beans.PropertyChangeListener;
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -50,6 +49,7 @@ import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
 import org.weasis.core.ui.editor.SeriesViewerListener;
@@ -788,8 +788,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
       boolean isCurrent = isTiled && pane.getTiledCols() == cols && pane.getTiledRows() == rows;
 
       String label =
-          MessageFormat.format(
-              Messages.getString("ImageViewerEventManager.viewport_tiled"), rows, cols);
+          Bundles.message(Messages.getString("ImageViewerEventManager.viewport_tiled"), rows, cols);
       JCheckBoxMenuItem item = new JCheckBoxMenuItem(label, isCurrent);
       item.addActionListener(
           e -> {

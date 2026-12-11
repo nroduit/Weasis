@@ -26,6 +26,7 @@ import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.net.auth.AuthMethod;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
@@ -68,25 +69,23 @@ public class DicomWebNodeDialog extends JDialog {
         new MigLayout(
             "insets 10lp 15lp 10lp 15lp", "[right]rel[left][grow,fill]", "[]10[]")); // NON-NLS
 
-    JLabel descriptionLabel =
-        new JLabel(Messages.getString("PrinterDialog.desc") + StringUtil.COLON);
+    JLabel descriptionLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.desc")));
     descriptionTf = new JTextField();
     descriptionTf.setColumns(20);
     panel.add(descriptionLabel, GuiUtils.NEWLINE);
     panel.add(descriptionTf);
 
-    JLabel lblType =
-        new JLabel(Messages.getString("DicomNodeDialog.lblType.text") + StringUtil.COLON);
+    JLabel lblType = new JLabel(Bundles.field(Messages.getString("DicomNodeDialog.lblType.text")));
     comboBox = new JComboBox<>(new DefaultComboBoxModel<>(DicomWebNode.WebType.values()));
     panel.add(lblType, GuiUtils.NEWLINE);
     panel.add(comboBox);
 
-    JLabel urlLabel = new JLabel("URL" + StringUtil.COLON);
+    JLabel urlLabel = new JLabel(Bundles.field("URL"));
     urlTf = new JTextField(50);
     panel.add(urlLabel, GuiUtils.NEWLINE);
     panel.add(urlTf, "growx, spanx 3, alignx leading"); // NON-NLS
 
-    JLabel lblAuth = new JLabel(Messages.getString("authentication") + StringUtil.COLON);
+    JLabel lblAuth = new JLabel(Bundles.field(Messages.getString("authentication")));
     AuthenticationPersistence.loadMethods(comboBoxAuth);
     comboBoxAuth.setSelectedIndex(0);
     JButton btnAuth = new JButton(Messages.getString("manager"));
@@ -95,7 +94,7 @@ public class DicomWebNodeDialog extends JDialog {
     panel.add(comboBoxAuth);
     panel.add(btnAuth, "growx 0"); // NON-NLS
 
-    JLabel headersLabel = new JLabel(Messages.getString("http.optional") + StringUtil.COLON);
+    JLabel headersLabel = new JLabel(Bundles.field(Messages.getString("http.optional")));
     JButton btnHttpHeaders = new JButton(Messages.getString("DicomWebNodeDialog.httpHeaders"));
     btnHttpHeaders.addActionListener(e -> manageHeader());
     panel.add(headersLabel, GuiUtils.NEWLINE);

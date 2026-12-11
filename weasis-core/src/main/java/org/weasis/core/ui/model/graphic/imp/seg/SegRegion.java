@@ -11,10 +11,13 @@ package org.weasis.core.ui.model.graphic.imp.seg;
 
 import java.awt.Color;
 import java.util.List;
+import org.weasis.core.Messages;
+import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.measure.MeasurementsAdapter;
 import org.weasis.core.api.media.data.ImageElement;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.Copyable;
 import org.weasis.core.ui.util.StructToolTipTreeNode;
 import org.weasis.core.util.StringUtil;
@@ -143,30 +146,29 @@ public class SegRegion<E extends ImageElement> extends RegionAttributes
 
   protected static void appendLine(StringBuilder buf, String label, String value) {
     if (StringUtil.hasText(value)) {
-      buf.append(label).append(StringUtil.COLON_AND_SPACE).append(value).append(GuiUtils.HTML_BR);
+      buf.append(Bundles.labeled(label, value)).append(GuiUtils.HTML_BR);
     }
   }
 
   protected static void appendList(StringBuilder buf, String label, List<String> values) {
     if (values != null && !values.isEmpty()) {
-      buf.append(label)
-          .append(StringUtil.COLON_AND_SPACE)
-          .append(String.join(", ", values))
-          .append(GuiUtils.HTML_BR);
+      buf.append(Bundles.labeled(label, String.join(", ", values))).append(GuiUtils.HTML_BR);
     }
   }
 
   private void appendVoxelCount(StringBuilder buf) {
-    buf.append("Voxel count");
-    if (isFractional()) {
-      buf.append(" (weighted");
-      if (StringUtil.hasText(fractionalType)) {
-        buf.append(", ").append(fractionalType.toLowerCase());
-      }
-      buf.append(")");
+    String label;
+    if (!isFractional()) {
+      label = Messages.getString("SegRegion.voxel_count");
+    } else if (StringUtil.hasText(fractionalType)) {
+      label =
+          Bundles.format(
+              Messages.getString("SegRegion.voxel_count_weighted_type"),
+              fractionalType.toLowerCase());
+    } else {
+      label = Messages.getString("SegRegion.voxel_count_weighted");
     }
-    buf.append(StringUtil.COLON_AND_SPACE)
-        .append(DecFormatter.allNumber(getNumberOfPixels()))
+    buf.append(Bundles.labeled(label, DecFormatter.allNumber(getNumberOfPixels())))
         .append(GuiUtils.HTML_BR);
   }
 
@@ -178,12 +180,11 @@ public class SegRegion<E extends ImageElement> extends RegionAttributes
         measurableLayer.getMeasurementAdapter(
             measurableLayer.getSourceImage().getPixelSpacingUnit());
     double ratio = adapter.calibrationRatio();
-    buf.append("Volume (%s3)".formatted(adapter.unit()))
-        .append(StringUtil.COLON_AND_SPACE)
-        .append(
-            DecFormatter.twoDecimal(
-                getNumberOfPixels() * ratio * ratio * measurableLayer.getThickness()))
-        .append(GuiUtils.HTML_BR);
+    String label = Bundles.format(Messages.getString("SegRegion.volume"), adapter.unit() + "3");
+    String volume =
+        DecFormatter.twoDecimal(
+            getNumberOfPixels() * ratio * ratio * measurableLayer.getThickness());
+    buf.append(Bundles.labeled(label, volume)).append(GuiUtils.HTML_BR);
   }
 
   private void appendFractionalLut(StringBuilder buf) {
@@ -191,8 +192,7 @@ public class SegRegion<E extends ImageElement> extends RegionAttributes
     String unit = occupancy ? " %" : "";
     String minLabel = "0" + unit;
     String maxLabel = (occupancy ? "100" : "1") + unit;
-    buf.append("LUT")
-        .append(StringUtil.COLON_AND_SPACE)
+    buf.append(Bundles.field(ActionW.LUT.getTitle()))
         .append(GuiUtils.HTML_BR)
         .append(StructToolTipTreeNode.buildHorizontalLutBar(getColor(), 24, minLabel, maxLabel));
   }

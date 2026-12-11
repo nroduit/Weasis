@@ -51,8 +51,8 @@ import org.weasis.core.api.gui.util.KeyBinding;
 import org.weasis.core.api.gui.util.ShortcutManager;
 import org.weasis.core.api.gui.util.ShortcutManager.ShortcutEntry;
 import org.weasis.core.api.service.BundlePreferences;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
-import org.weasis.core.util.StringUtil;
 
 /**
  * Preference page that displays all registered keyboard shortcuts in a table and allows the user to
@@ -91,7 +91,7 @@ public class ShortcutPrefView extends AbstractItemDialogPage {
             FlowLayout.LEADING,
             5,
             2,
-            new JLabel(Messages.getString("filter") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("filter"))),
             searchField);
     add(searchPanel, BorderLayout.NORTH);
 
@@ -383,8 +383,7 @@ public class ShortcutPrefView extends AbstractItemDialogPage {
       descPane.setFont(UIManager.getFont("Label.font"));
       descPane.setText(
           "<html>"
-              + Messages.getString("edit.shortcut.for")
-              + StringUtil.COLON
+              + Bundles.field(Messages.getString("edit.shortcut.for"))
               + "<br><b>"
               + entry.getDescription()
               + "</b>"

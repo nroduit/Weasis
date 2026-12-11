@@ -14,13 +14,13 @@ import javax.swing.Icon;
 import javax.swing.JButton;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.launcher.Launcher;
 import org.weasis.core.ui.util.DefaultAction;
 import org.weasis.core.ui.util.DynamicToolbar;
 import org.weasis.core.ui.util.WtoolBar;
-import org.weasis.core.util.StringUtil;
 
 public class LauncherToolBar extends WtoolBar implements DynamicToolbar {
 
@@ -49,7 +49,7 @@ public class LauncherToolBar extends WtoolBar implements DynamicToolbar {
         DefaultAction action = new DefaultAction(null, icon, _ -> launcher.execute(eventManager));
         final JButton launcherButton = new JButton(action);
         launcherButton.setToolTipText(
-            Launcher.Type.DICOM + StringUtil.COLON_AND_SPACE + launcher.getName());
+            Bundles.labeled(Launcher.Type.DICOM.toString(), launcher.getName()));
         add(launcherButton);
       }
     }

@@ -39,7 +39,6 @@ import java.awt.geom.Point2D;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.nio.IntBuffer;
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -81,6 +80,7 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.service.AuditLog;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.ui.editor.image.*;
@@ -586,7 +586,7 @@ public class View3d extends VolumeCanvas
       return;
     }
     String msg =
-        MessageFormat.format(
+        Bundles.message(
             Messages.getString("path.tracing.progress"),
             Math.round(100.0 * frameIndex / PATH_TRACING_FRAMES));
     g2d.setFont(getLayerFont());

@@ -23,6 +23,7 @@ import javax.swing.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ThreadUtil;
 
 /**
@@ -119,7 +120,7 @@ public class AnimationRecorder {
   public String status() {
     long elapsed = elapsedMs() / 1000L;
     long max = maxDurationMs / 1000L;
-    return String.format(
+    return Bundles.format(
         Messages.getString("animation.recording.status"),
         elapsed / 60,
         elapsed % 60,
@@ -219,14 +220,14 @@ public class AnimationRecorder {
     }
     LOGGER.info("Recording ended: {} frames over {} s", writtenFrames.get(), elapsedMs / 1000L);
     String saved =
-        String.format(
+        Bundles.format(
             Messages.getString("animation.recording.saved"),
             writtenFrames.get(),
             elapsedMs / 1000L);
     String message =
         reason == null
             ? saved
-            : String.format(Messages.getString("animation.recording.stopped"), reason)
+            : Bundles.format(Messages.getString("animation.recording.stopped"), reason)
                 + "\n"
                 + saved;
     JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE);

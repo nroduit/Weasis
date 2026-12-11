@@ -23,11 +23,11 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.media.data.*;
 import org.weasis.core.api.media.data.TagW.TagType;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.util.tree.DefaultTreeCheckingModel;
 import org.weasis.core.ui.util.tree.TreeCheckingModel;
 import org.weasis.core.util.LangUtil;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.DicomSpecialElement;
@@ -236,13 +236,11 @@ public class CheckTreeModel {
               if (tag == null || tag == TagW.Timezone) {
                 return;
               }
-              toolTips.append("<b>");
-              toolTips.append(tag.getDisplayedName());
-              toolTips.append("</b>");
-              toolTips.append(StringUtil.COLON_AND_SPACE);
               String f = tag.addGMTOffset(null, tagReadable);
               toolTips.append(
-                  tag.getFormattedTagValue(IdentityMask.maskValue(tag, i.getValue()), f));
+                  Bundles.labeled(
+                      "<b>" + tag.getDisplayedName() + "</b>",
+                      tag.getFormattedTagValue(IdentityMask.maskValue(tag, i.getValue()), f)));
               toolTips.append(GuiUtils.HTML_BR);
             });
     toolTips.append(GuiUtils.HTML_END);

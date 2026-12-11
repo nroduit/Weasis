@@ -29,10 +29,10 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
-import org.weasis.core.util.StringUtil;
 
 public abstract class PropertiesDialog extends JDialog {
 
@@ -75,8 +75,8 @@ public abstract class PropertiesDialog extends JDialog {
     jButtonCancel.addActionListener(e -> quitWithoutSaving());
 
     GuiUtils.setNumberModel(spinnerLineWidth, 1, 1, 8, 1);
-    jLabelLineWidth.setText(Messages.getString("PropertiesDialog.line_width") + StringUtil.COLON);
-    jLabelLineColor.setText(Messages.getString("PropertiesDialog.line_color") + StringUtil.COLON);
+    jLabelLineWidth.setText(Bundles.field(Messages.getString("PropertiesDialog.line_width")));
+    jLabelLineColor.setText(Bundles.field(Messages.getString("PropertiesDialog.line_color")));
     jButtonColor.setToolTipText(Messages.getString("MeasureTool.pick"));
     jButtonColor.addActionListener(e -> openColorChooser((JButton) e.getSource()));
 
@@ -150,7 +150,7 @@ public abstract class PropertiesDialog extends JDialog {
   }
 
   private static String getOpacityTitle(String titlePrefix, float value) {
-    return titlePrefix + StringUtil.COLON_AND_SPACE + DecFormatter.percentTwoDecimal(value);
+    return Bundles.labeled(titlePrefix, DecFormatter.percentTwoDecimal(value));
   }
 
   public static JSliderW createOpacitySlider(String titlePrefix) {

@@ -30,6 +30,7 @@ import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
@@ -94,20 +95,18 @@ public final class WindowPresetActions {
     panel.add(
         GuiUtils.getHorizontalBoxLayoutPanel(
             5,
-            new JLabel(Messages.getString("WindowPresetActions.name") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("WindowPresetActions.name"))),
             nameField));
     panel.add(GuiUtils.boxVerticalStrut(5));
     panel.add(
         GuiUtils.getHorizontalBoxLayoutPanel(
             5,
-            new JLabel(Messages.getString("WindowPresetActions.modality") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("WindowPresetActions.modality"))),
             modalityField));
     panel.add(GuiUtils.boxVerticalStrut(5));
     panel.add(
         GuiUtils.getHorizontalBoxLayoutPanel(
-            5,
-            new JLabel(Messages.getString("WindowPresetActions.key") + StringUtil.COLON),
-            keyCombo));
+            5, new JLabel(Bundles.field(Messages.getString("WindowPresetActions.key"))), keyCombo));
 
     int result =
         JOptionPane.showConfirmDialog(

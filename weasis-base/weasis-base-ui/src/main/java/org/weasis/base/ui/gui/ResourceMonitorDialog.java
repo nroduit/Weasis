@@ -16,6 +16,8 @@ import java.awt.Frame;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.HierarchyEvent;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -29,6 +31,7 @@ import net.miginfocom.swing.MigLayout;
 import org.weasis.base.ui.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.GraphicsInfo;
 import org.weasis.core.api.util.HardwareInfo;
 import org.weasis.core.api.util.ResourceAdvisor;
@@ -197,7 +200,8 @@ public class ResourceMonitorDialog extends JDialog {
     bar.setValue(Math.min(100, pct));
     String text = bytes(used) + " / " + bytes(limit) + "  (" + pct + "%)";
     if (peak >= 0) {
-      text += "  -  " + Messages.getString("ResourceMonitor.peak") + ' ' + bytes(peak);
+      text +=
+          "  -  " + Bundles.format(Messages.getString("ResourceMonitor.peak_value"), bytes(peak));
     }
     bar.setString(text);
     bar.setForeground(pct >= 90 ? levelColor(Level.SUBOPTIMAL) : null);
@@ -210,10 +214,9 @@ public class ResourceMonitorDialog extends JDialog {
     cpuBar.setString(
         (load < 0 ? "-" : pct + "%")
             + "  -  "
-            + Messages.getString("ResourceMonitor.peak")
-            + ' '
-            + (int) Math.round(snapshot.peakProcessCpuLoad() * 100)
-            + '%');
+            + Bundles.format(
+                Messages.getString("ResourceMonitor.peak_value"),
+                Math.round(snapshot.peakProcessCpuLoad() * 100) + "%"));
   }
 
   private static void setEventValue(JLabel label, long count, boolean problematic) {
@@ -252,50 +255,44 @@ public class ResourceMonitorDialog extends JDialog {
     sb.append("=================================\n");
     String machine = HardwareInfo.computerModel();
     if (StringUtil.hasText(machine)) {
-      sb.append(label("ResourceMonitor.machine")).append(machine).append('\n');
+      line(sb, "ResourceMonitor.machine", machine);
     }
-    sb.append(label("ResourceMonitor.os")).append(systemDescription()).append('\n');
+    line(sb, "ResourceMonitor.os", systemDescription());
     if (StringUtil.hasText(s.cpuName())) {
-      sb.append(label("ResourceMonitor.processor")).append(s.cpuName()).append('\n');
+      line(sb, "ResourceMonitor.processor", s.cpuName());
     }
-    sb.append(label("ResourceMonitor.cpuCores")).append(coreText(s)).append('\n');
-    sb.append(label("ResourceMonitor.physicalRam")).append(ramText(s)).append('\n');
-    sb.append(label("ResourceMonitor.heapMax")).append(bytes(s.heapMax())).append('\n');
-    sb.append(label("ResourceMonitor.nativeBudget")).append(bytes(s.nativeBudget())).append('\n');
+    line(sb, "ResourceMonitor.cpuCores", coreText(s));
+    line(sb, "ResourceMonitor.physicalRam", ramText(s));
+    line(sb, "ResourceMonitor.heapMax", bytes(s.heapMax()));
+    line(sb, "ResourceMonitor.nativeBudget", bytes(s.nativeBudget()));
     for (HardwareInfo.GraphicsAdapter adapter : HardwareInfo.graphicsAdapters()) {
-      sb.append(label("ResourceMonitor.gpu")).append(adapterText(adapter)).append('\n');
+      line(sb, "ResourceMonitor.gpu", adapterText(adapter));
     }
     GraphicsInfo.get()
         .ifPresent(
             gpu ->
-                sb.append(label("ResourceMonitor.openglVersion"))
-                    .append(gpu.glVersion())
-                    .append(gpu.softwareRendered() ? " (software)" : "") // NON-NLS
-                    .append('\n'));
-    sb.append(label("ResourceMonitor.uptime")).append(uptimeText(s)).append('\n');
+                line(
+                    sb,
+                    "ResourceMonitor.openglVersion",
+                    gpu.glVersion() + (gpu.softwareRendered() ? " (software)" : ""))); // NON-NLS
+    line(sb, "ResourceMonitor.uptime", uptimeText(s));
     sb.append('\n');
-    sb.append(label("ResourceMonitor.overall")).append(verdictText(report.overall())).append('\n');
-    sb.append(label("ResourceMonitor.memory")).append(verdictText(report.memory())).append('\n');
-    sb.append(label("ResourceMonitor.cpu")).append(verdictText(report.cpu())).append('\n');
-    sb.append(label("ResourceMonitor.recommendation"))
-        .append(recommendationText(report.recommendation(), s))
-        .append('\n');
+    line(sb, "ResourceMonitor.overall", verdictText(report.overall()));
+    line(sb, "ResourceMonitor.memory", verdictText(report.memory()));
+    line(sb, "ResourceMonitor.cpu", verdictText(report.cpu()));
+    line(sb, "ResourceMonitor.recommendation", recommendationText(report.recommendation(), s));
     sb.append('\n');
-    sb.append(label("ResourceMonitor.largestImage"))
-        .append(bytes(s.largestImageBytes()))
-        .append('\n');
-    sb.append(label("ResourceMonitor.largestVolume"))
-        .append(volumeText(s.largestVolumeSlices()))
-        .append('\n');
-    sb.append(label("ResourceMonitor.evictions")).append(s.cacheEvictions()).append('\n');
-    sb.append(label("ResourceMonitor.oomEvents")).append(s.outOfMemoryEvents()).append('\n');
-    sb.append(label("ResourceMonitor.diskFallbacks")).append(s.volumeDiskFallbacks()).append('\n');
-    sb.append(label("ResourceMonitor.gcOverhead")).append(percent(s.peakGcOverhead())).append('\n');
+    line(sb, "ResourceMonitor.largestImage", bytes(s.largestImageBytes()));
+    line(sb, "ResourceMonitor.largestVolume", volumeText(s.largestVolumeSlices()));
+    line(sb, "ResourceMonitor.evictions", s.cacheEvictions());
+    line(sb, "ResourceMonitor.oomEvents", s.outOfMemoryEvents());
+    line(sb, "ResourceMonitor.diskFallbacks", s.volumeDiskFallbacks());
+    line(sb, "ResourceMonitor.gcOverhead", percent(s.peakGcOverhead()));
     return sb.toString();
   }
 
-  private static String label(String key) {
-    return Messages.getString(key) + StringUtil.COLON_AND_SPACE;
+  private static void line(StringBuilder sb, String key, Object value) {
+    sb.append(Bundles.labeled(Messages.getString(key), value)).append('\n');
   }
 
   private static String verdictText(Assessment assessment) {
@@ -308,45 +305,29 @@ public class ResourceMonitorDialog extends JDialog {
     if (rec.isEmpty()) {
       return Messages.getString("ResourceMonitor.none");
     }
-    StringBuilder sb = new StringBuilder();
-    String current = Messages.getString("ResourceMonitor.current");
+    List<String> parts = new ArrayList<>();
     if (rec.hasHeapAdvice()) {
-      sb.append(bytes(rec.recommendedHeapBytes()))
-          .append(' ')
-          .append(Messages.getString("ResourceMonitor.heap"))
-          .append(" (-Xmx, ")
-          .append(current)
-          .append(' ')
-          .append(bytes(s.heapMax()))
-          .append(')');
+      parts.add(
+          Bundles.format(
+              Messages.getString("ResourceMonitor.advice.heap"),
+              bytes(rec.recommendedHeapBytes()),
+              bytes(s.heapMax())));
     }
     if (rec.hasRamAdvice()) {
-      if (!sb.isEmpty()) {
-        sb.append(", ");
-      }
-      sb.append(bytes(rec.recommendedRamBytes()))
-          .append(' ')
-          .append(Messages.getString("ResourceMonitor.ram"))
-          .append(" (")
-          .append(current)
-          .append(' ')
-          .append(bytes(s.physicalTotalMemory()))
-          .append(')');
+      parts.add(
+          Bundles.format(
+              Messages.getString("ResourceMonitor.advice.ram"),
+              bytes(rec.recommendedRamBytes()),
+              bytes(s.physicalTotalMemory())));
     }
     if (rec.hasCpuAdvice()) {
-      if (!sb.isEmpty()) {
-        sb.append(", ");
-      }
-      sb.append(rec.recommendedCores())
-          .append(' ')
-          .append(Messages.getString("ResourceMonitor.cpu"))
-          .append(" (")
-          .append(current)
-          .append(' ')
-          .append(s.cpuCores())
-          .append(')');
+      parts.add(
+          Bundles.format(
+              Messages.getString("ResourceMonitor.advice.cores"),
+              rec.recommendedCores(),
+              s.cpuCores()));
     }
-    return sb.toString();
+    return String.join(", ", parts);
   }
 
   /** Physical cores when the probe knows them, always the logical count the JVM sees. */
@@ -354,13 +335,8 @@ public class ResourceMonitorDialog extends JDialog {
     if (s.physicalCores() <= 0) {
       return Integer.toString(s.cpuCores());
     }
-    return s.physicalCores()
-        + " "
-        + Messages.getString("ResourceMonitor.cores.physical")
-        + " / "
-        + s.cpuCores()
-        + " "
-        + Messages.getString("ResourceMonitor.cores.logical");
+    return Bundles.format(
+        Messages.getString("ResourceMonitor.core_counts"), s.physicalCores(), s.cpuCores());
   }
 
   private static String ramText(Snapshot s) {
@@ -368,29 +344,24 @@ public class ResourceMonitorDialog extends JDialog {
     if (s.physicalAvailableMemory() <= 0) {
       return total;
     }
-    return total
-        + "  ("
-        + bytes(s.physicalAvailableMemory())
-        + ' '
-        + Messages.getString("ResourceMonitor.available")
-        + ')';
+    return Bundles.format(
+        Messages.getString("ResourceMonitor.ram_available"),
+        total,
+        bytes(s.physicalAvailableMemory()));
   }
 
   private static String uptimeText(Snapshot s) {
-    return duration(s.uptimeMillis())
-        + "  ("
-        + duration(s.totalUptimeMillis())
-        + " / "
-        + s.sessionCount()
-        + ' '
-        + Messages.getString("ResourceMonitor.sessions")
-        + ')';
+    return Bundles.format(
+        Messages.getString("ResourceMonitor.uptime_sessions"),
+        duration(s.uptimeMillis()),
+        duration(s.totalUptimeMillis()),
+        s.sessionCount());
   }
 
   private static String volumeText(int slices) {
     return slices <= 0
         ? Messages.getString("ResourceMonitor.none")
-        : slices + " " + Messages.getString("ResourceMonitor.slices");
+        : Bundles.format(Messages.getString("ResourceMonitor.slice_count"), slices);
   }
 
   private static void addSection(JPanel panel, String key) {
@@ -400,7 +371,7 @@ public class ResourceMonitorDialog extends JDialog {
   }
 
   private static void addRow(JPanel panel, String key, Component value) {
-    panel.add(new JLabel(Messages.getString(key) + StringUtil.COLON), "gapleft 10");
+    panel.add(new JLabel(Bundles.field(Messages.getString(key))), "gapleft 10");
     panel.add(value);
   }
 

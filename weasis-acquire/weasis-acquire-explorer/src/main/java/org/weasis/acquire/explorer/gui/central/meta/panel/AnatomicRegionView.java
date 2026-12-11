@@ -38,9 +38,9 @@ import org.weasis.core.api.gui.util.CheckBoxModel;
 import org.weasis.core.api.gui.util.DropDownButton;
 import org.weasis.core.api.gui.util.GroupCheckBoxMenu;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.util.SearchableComboBox;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.ref.AnatomicBuilder;
 import org.weasis.dicom.ref.AnatomicBuilder.Category;
 import org.weasis.dicom.ref.AnatomicBuilder.CategoryBuilder;
@@ -140,17 +140,17 @@ public class AnatomicRegionView extends JPanel {
     GuiUtils.setPreferredWidth(comboBox2, maxWidth + insets.left + insets.right);
 
     JLabel lblApplyTo =
-        new JLabel(org.weasis.core.Messages.getString("CalibrationView.apply") + StringUtil.COLON);
+        new JLabel(Bundles.field(org.weasis.core.Messages.getString("CalibrationView.apply")));
     ratioGroup.add(radioButtonSeries);
     ratioGroup.add(radioButtonImage);
 
-    add(new JLabel("Category" + StringUtil.COLON), "right"); // NON-NLS
+    add(new JLabel(Bundles.field("Category")), "right"); // NON-NLS
     add(comboBox1, "growx"); // NON-NLS
 
-    add(new JLabel(Messages.getString("area") + StringUtil.COLON), "right"); // NON-NLS
+    add(new JLabel(Bundles.field(Messages.getString("area"))), "right"); // NON-NLS
     add(areaCombo, "growx"); // NON-NLS
 
-    add(new JLabel("Region" + StringUtil.COLON), "right"); // NON-NLS
+    add(new JLabel(Bundles.field("Region")), "right"); // NON-NLS
     add(comboBox2, "growx 500"); // NON-NLS
 
     List<Object> list = Stream.of(AnatomicModifier.values()).collect(Collectors.toList());

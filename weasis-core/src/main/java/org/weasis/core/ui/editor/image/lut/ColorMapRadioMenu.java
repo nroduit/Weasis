@@ -11,7 +11,6 @@ package org.weasis.core.ui.editor.image.lut;
 
 import java.awt.Component;
 import java.io.IOException;
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +28,7 @@ import org.weasis.core.api.gui.util.GroupRadioMenu;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.RadioMenuItem;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.opencv.op.lut.ByteLut;
 import org.weasis.opencv.op.lut.colormap.ColorMap;
@@ -94,7 +94,7 @@ public class ColorMapRadioMenu extends GroupRadioMenu<ByteLut> {
     }
     boolean favorite = registry.isFavorite(map);
     String key = favorite ? "ColorMapEditor.removeFavorite" : "ColorMapEditor.addFavorite";
-    JMenuItem item = new JMenuItem(MessageFormat.format(Messages.getString(key), map.name()));
+    JMenuItem item = new JMenuItem(Bundles.message(Messages.getString(key), map.name()));
     item.addActionListener(
         e -> {
           try {

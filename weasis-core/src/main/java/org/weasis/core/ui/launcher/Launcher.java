@@ -48,6 +48,7 @@ import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.BundleTools;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
 import org.weasis.core.api.util.JsonExtends;
 import org.weasis.core.api.util.JsonUtil;
@@ -572,7 +573,7 @@ public class Launcher implements LayeredEntries.Entry {
                       if (val != 0) {
                         JOptionPane.showMessageDialog(
                             GuiUtils.getUICore().getBaseArea(),
-                            String.format(Messages.getString("error.launching.app"), binaryPath),
+                            Bundles.format(Messages.getString("error.launching.app"), binaryPath),
                             Messages.getString("launcher.error"),
                             JOptionPane.ERROR_MESSAGE);
                       }
@@ -602,25 +603,15 @@ public class Launcher implements LayeredEntries.Entry {
   }
 
   private String getToolTips() {
-    return Messages.getString("name")
-        + StringUtil.COLON_AND_SPACE
-        + name
+    return Bundles.labeled(Messages.getString("name"), name)
         + "\n"
-        + Messages.getString("icon.path")
-        + StringUtil.COLON_AND_SPACE
-        + iconPath
+        + Bundles.labeled(Messages.getString("icon.path"), iconPath)
         + "\n"
-        + Messages.getString("enable")
-        + StringUtil.COLON_AND_SPACE
-        + enable
+        + Bundles.labeled(Messages.getString("enable"), enable)
         + "\n"
-        + Messages.getString("button")
-        + StringUtil.COLON_AND_SPACE
-        + button
+        + Bundles.labeled(Messages.getString("button"), button)
         + "\n"
-        + Messages.getString("launcher.typ")
-        + StringUtil.COLON_AND_SPACE
-        + configuration.getTypeLabel();
+        + Bundles.labeled(Messages.getString("launcher.typ"), configuration.getTypeLabel());
   }
 
   JsonObject toJson() {
@@ -719,7 +710,7 @@ public class Launcher implements LayeredEntries.Entry {
         int response =
             JOptionPane.showConfirmDialog(
                 comboBox,
-                String.format(Messages.getString("really.want.delete"), node),
+                Bundles.format(Messages.getString("really.want.delete"), node),
                 Type.DICOM.toString(),
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);

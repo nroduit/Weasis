@@ -13,6 +13,7 @@ import java.awt.Color;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
@@ -59,13 +60,9 @@ public class IsoDoseRegion extends SegRegion<DicomImageElement> {
         + getLabel()
         + "</b>"
         + GuiUtils.HTML_BR
-        + Messages.getString("level")
-        + StringUtil.COLON_AND_SPACE
-        + "%d%%".formatted(level)
+        + Bundles.labeled(Messages.getString("level"), "%d%%".formatted(level))
         + GuiUtils.HTML_BR
-        + Messages.getString("thickness")
-        + StringUtil.COLON_AND_SPACE
-        + DecFormatter.twoDecimal(thickness)
+        + Bundles.labeled(Messages.getString("thickness"), DecFormatter.twoDecimal(thickness))
         + GuiUtils.HTML_BR
         + GuiUtils.HTML_END;
   }

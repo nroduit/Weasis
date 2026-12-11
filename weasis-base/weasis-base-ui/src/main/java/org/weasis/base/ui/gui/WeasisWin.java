@@ -144,6 +144,7 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -915,7 +916,7 @@ public class WeasisWin {
 
     final JMenuItem aboutMenuItem =
         new JMenuItem(
-            String.format(Messages.getString("WeasisAboutBox.about"), AppProperties.WEASIS_NAME));
+            Bundles.format(Messages.getString("WeasisAboutBox.about"), AppProperties.WEASIS_NAME));
     aboutMenuItem.addActionListener(
         e -> {
           ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(rootPaneContainer);

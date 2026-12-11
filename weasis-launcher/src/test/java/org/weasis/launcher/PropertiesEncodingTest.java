@@ -51,7 +51,7 @@ class PropertiesEncodingTest {
     assertEquals(List.of(), findings, "lines with a character to write as \\uXXXX");
   }
 
-  private static List<Path> messageSources(Path repo) throws IOException {
+  static List<Path> messageSources(Path repo) throws IOException {
     List<Path> files = new ArrayList<>();
     Files.walkFileTree(
         repo,

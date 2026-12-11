@@ -44,6 +44,7 @@ import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.PixelMask.Reference;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.util.StringUtil;
@@ -123,7 +124,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
     lockedLabel.setVisible(locked);
     if (locked) {
       lockedLabel.setText(
-          Messages.getString("DeviceMaskPrefView.locked").formatted(registry.siteLocation()));
+          Bundles.format(Messages.getString("DeviceMaskPrefView.locked"), registry.siteLocation()));
     }
     updateMatch();
     showSelected();
@@ -143,7 +144,9 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
     matchLabel.setVisible(true);
     matchLabel.setText(
         applied
-            .map(c -> Messages.getString("DeviceMaskPrefView.match").formatted(c.mask().name()))
+            .map(
+                c ->
+                    Bundles.format(Messages.getString("DeviceMaskPrefView.match"), c.mask().name()))
             .orElseGet(() -> Messages.getString("DeviceMaskPrefView.match.none")));
     matchLabel.setToolTipText(
         candidates.stream()
@@ -202,7 +205,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
     if (!editable(mask)
         || JOptionPane.showConfirmDialog(
                 this,
-                Messages.getString("DeviceMaskPrefView.delete.q").formatted(mask.name()),
+                Bundles.format(Messages.getString("DeviceMaskPrefView.delete.q"), mask.name()),
                 getTitle(),
                 JOptionPane.YES_NO_OPTION)
             != JOptionPane.YES_OPTION) {
@@ -331,7 +334,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
   private void showLosses(MaskingProfile profile, List<KarnakMasks.Loss> losses) {
     StringBuilder text =
         new StringBuilder(
-            Messages.getString("DeviceMaskPrefView.export.done").formatted(profile.name()));
+            Bundles.format(Messages.getString("DeviceMaskPrefView.export.done"), profile.name()));
     for (KarnakMasks.Loss loss : losses) {
       text.append(System.lineSeparator())
           .append("- ")

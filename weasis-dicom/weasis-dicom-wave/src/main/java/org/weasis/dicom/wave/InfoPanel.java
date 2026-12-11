@@ -22,11 +22,11 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.model.utils.imp.DefaultViewModel;
-import org.weasis.core.util.StringUtil;
 
 class InfoPanel extends JPanel {
 
@@ -118,21 +118,11 @@ class InfoPanel extends JPanel {
   }
 
   public void setMinMax(double minimum, double maximum) {
-    StringBuilder min = new StringBuilder(Messages.getString("InfoPanel.min"));
-    min.append(StringUtil.COLON_AND_SPACE);
-    min.append("##.#### mV;"); // NON-NLS
-    min.append(Messages.getString("InfoPanel.min"));
-    min.append(StringUtil.COLON_AND_SPACE);
-    min.append("-##.#### mV"); // NON-NLS
-
-    StringBuilder max = new StringBuilder(Messages.getString("InfoPanel.max"));
-    max.append(StringUtil.COLON_AND_SPACE);
-    max.append("##.#### mV;"); // NON-NLS
-    max.append(Messages.getString("InfoPanel.max"));
-    max.append(StringUtil.COLON_AND_SPACE);
-    max.append("-##.#### mV"); // NON-NLS
-    this.minimum.setText(new DecimalFormat(min.toString()).format(minimum));
-    this.maximum.setText(new DecimalFormat(max.toString()).format(maximum));
+    DecimalFormat format = new DecimalFormat("##.#### mV"); // NON-NLS
+    this.minimum.setText(
+        Bundles.labeled(Messages.getString("InfoPanel.min"), format.format(minimum)));
+    this.maximum.setText(
+        Bundles.labeled(Messages.getString("InfoPanel.max"), format.format(maximum)));
   }
 
   public void setCurrentValues(double sec, double mV) {

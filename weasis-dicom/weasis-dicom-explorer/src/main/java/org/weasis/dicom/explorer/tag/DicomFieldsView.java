@@ -58,6 +58,7 @@ import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -117,7 +118,7 @@ public class DicomFieldsView extends JTabbedPane implements SeriesViewerListener
           // Get tooltip for the row
           Object value = getValueAt(row, column);
           if (value != null && comp instanceof JComponent jComponent) {
-            jComponent.setToolTipText(getColumnName(column) + StringUtil.COLON_AND_SPACE + value);
+            jComponent.setToolTipText(Bundles.labeled(getColumnName(column), value));
           }
           return comp;
         }
@@ -444,11 +445,10 @@ public class DicomFieldsView extends JTabbedPane implements SeriesViewerListener
                     mask == null ? val : mask.apply(tag, val), tag.addGMTOffset(null, series));
         try {
           doc.insertString(
-              doc.getLength(), tag.getDisplayedName(), doc.getStyle("normal")); // NON-NLS
-          doc.insertString(
               doc.getLength(),
-              StringUtil.COLON_AND_SPACE + text + "\n",
-              doc.getStyle("bold")); // NON-NLS
+              tag.getDisplayedName() + Bundles.separator(),
+              doc.getStyle("normal")); // NON-NLS
+          doc.insertString(doc.getLength(), text + "\n", doc.getStyle("bold")); // NON-NLS
         } catch (BadLocationException e) {
           LOGGER.error("Writing text issue", e);
         }

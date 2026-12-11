@@ -25,6 +25,7 @@ import javax.swing.WindowConstants;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
@@ -80,26 +81,25 @@ public class DicomNodeDialog extends JDialog {
     panel.setLayout(
         new MigLayout("insets 10lp 15lp 10lp 15lp", "[right]rel[grow,fill]")); // NON-NLS
 
-    JLabel descriptionLabel =
-        new JLabel(Messages.getString("PrinterDialog.desc") + StringUtil.COLON);
+    JLabel descriptionLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.desc")));
     descriptionTf = new JTextField();
     descriptionTf.setColumns(20);
     panel.add(descriptionLabel, GuiUtils.NEWLINE);
     panel.add(descriptionTf);
 
-    JLabel aeTitleLabel = new JLabel(Messages.getString("PrinterDialog.aet") + StringUtil.COLON);
+    JLabel aeTitleLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.aet")));
     aeTitleTf = new JTextField();
     aeTitleTf.setColumns(15);
     panel.add(aeTitleLabel, GuiUtils.NEWLINE);
     panel.add(aeTitleTf);
 
-    JLabel hostnameLabel = new JLabel(Messages.getString("PrinterDialog.host") + StringUtil.COLON);
+    JLabel hostnameLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.host")));
     hostnameTf = new JTextField();
     hostnameTf.setColumns(15);
     panel.add(hostnameLabel, GuiUtils.NEWLINE);
     panel.add(hostnameTf);
 
-    JLabel portLabel = new JLabel(Messages.getString("PrinterDialog.port") + StringUtil.COLON);
+    JLabel portLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.port")));
     ;
     GuiUtils.formatPortTextField(portTf);
     GuiUtils.setPreferredWidth(portTf, 60);
@@ -118,7 +118,7 @@ public class DicomNodeDialog extends JDialog {
         hostnameTf.setText("localhost"); // NON-NLS
       }
 
-      panel.add(new JLabel(Messages.getString("usage.type") + StringUtil.COLON), GuiUtils.NEWLINE);
+      panel.add(new JLabel(Bundles.field(Messages.getString("usage.type"))), GuiUtils.NEWLINE);
       panel.add(comboBox, "grow 0"); // NON-NLS
     }
 

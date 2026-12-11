@@ -17,7 +17,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 /**
  * The two-column form of the export dialog: a label and a row of controls, both flush left. The
@@ -40,7 +40,7 @@ public final class AnimationForm {
     if (label == null) {
       panel.add(fieldPanel, "skip 1"); // NON-NLS
     } else {
-      panel.add(new JLabel(label + StringUtil.COLON));
+      panel.add(new JLabel(Bundles.field(label)));
       panel.add(fieldPanel);
     }
     return fieldPanel;

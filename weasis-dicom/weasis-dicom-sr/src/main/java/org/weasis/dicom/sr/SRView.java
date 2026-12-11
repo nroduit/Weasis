@@ -39,6 +39,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
@@ -218,7 +219,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       return null;
     }
     if (href.startsWith("#")) {
-      return Messages.getString("SRReader.node") + " " + href.substring(1);
+      return Bundles.format(Messages.getString("SRReader.node_id"), href.substring(1));
     }
     if (href.startsWith(SRReader.LINK_PREFIX)) {
       return href.substring(SRReader.LINK_PREFIX.length());

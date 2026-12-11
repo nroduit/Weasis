@@ -30,6 +30,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -147,8 +148,7 @@ public class DicomPrintDialog<I extends ImageElement> extends JDialog {
     printersCfg.setBorder(
         GuiUtils.getTitledBorder(Messages.getString("DicomPrintDialog.print_title")));
 
-    JLabel printerLabel =
-        new JLabel(Messages.getString("DicomPrintDialog.printer") + StringUtil.COLON);
+    JLabel printerLabel = new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.printer")));
     printersCfg.add(printerLabel);
 
     printersComboBox = new JComboBox<>();
@@ -205,7 +205,7 @@ public class DicomPrintDialog<I extends ImageElement> extends JDialog {
             printedView == null ? null : printedView.getSeries()),
         "newline, span, alignx leading"); // NON-NLS
 
-    JLabel lblCalling = new JLabel(Messages.getString("calling.node") + StringUtil.COLON);
+    JLabel lblCalling = new JLabel(Bundles.field(Messages.getString("calling.node")));
     AbstractDicomNode.loadDicomNodes(
         comboCallingNode, AbstractDicomNode.Type.DICOM_CALLING, UsageType.STORAGE);
     GuiUtils.setPreferredWidth(comboCallingNode, 185, 150);

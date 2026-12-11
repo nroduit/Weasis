@@ -28,6 +28,7 @@ import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.Thumbnail;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
@@ -118,7 +119,7 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
   }
 
   private JTextPane getErrorPanel(int nbErrors) {
-    String message = Messages.getString("dicom.file.cannot.be.read").formatted(nbErrors);
+    String message = Bundles.format(Messages.getString("dicom.file.cannot.be.read"), nbErrors);
     String logOutput = Messages.getString("check.log.output");
     String html =
         """
@@ -138,7 +139,7 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
 
   private JTextPane getUnsupportedPanel(int nbUnsupported) {
     String message =
-        Messages.getString("dicom.file.unsupported.sop.class").formatted(nbUnsupported);
+        Bundles.format(Messages.getString("dicom.file.unsupported.sop.class"), nbUnsupported);
     String html =
         """
       <P>

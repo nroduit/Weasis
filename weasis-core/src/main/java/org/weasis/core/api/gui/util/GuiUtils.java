@@ -92,6 +92,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.service.UICore;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.util.StringUtil;
 
@@ -743,7 +744,7 @@ public class GuiUtils {
       } else {
         JOptionPane.showMessageDialog(
             WinUtil.getValidComponent(parent),
-            Messages.getString("JMVUtils.browser") + StringUtil.COLON_AND_SPACE + uri,
+            Bundles.labeled(Messages.getString("JMVUtils.browser"), uri),
             Messages.getString("JMVUtils.error"),
             JOptionPane.ERROR_MESSAGE);
       }
@@ -764,7 +765,7 @@ public class GuiUtils {
       } else {
         JOptionPane.showMessageDialog(
             WinUtil.getValidComponent(parent),
-            Messages.getString("JMVUtils.browser") + StringUtil.COLON_AND_SPACE + path,
+            Bundles.labeled(Messages.getString("JMVUtils.browser"), path),
             Messages.getString("JMVUtils.error"),
             JOptionPane.ERROR_MESSAGE);
       }
@@ -949,7 +950,7 @@ public class GuiUtils {
   private static void showOpenCommandError(Component parent, String target) {
     JOptionPane.showMessageDialog(
         WinUtil.getValidComponent(parent),
-        Messages.getString("JMVUtils.browser") + StringUtil.COLON_AND_SPACE + target,
+        Bundles.labeled(Messages.getString("JMVUtils.browser"), target),
         Messages.getString("JMVUtils.error"),
         JOptionPane.ERROR_MESSAGE);
   }

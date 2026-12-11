@@ -22,6 +22,7 @@ import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.ImageElement;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.model.layer.AbstractInfoLayer;
@@ -137,14 +138,11 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
     }
 
     if (getDisplayPreferences(LayerItem.PIXEL)) {
-      StringBuilder sb = new StringBuilder(Messages.getString("InfoLayer.pix"));
-      sb.append(StringUtil.COLON_AND_SPACE);
-      if (pixelInfo != null) {
-        sb.append(pixelInfo.getPixelValueText());
-        sb.append(" - ");
-        sb.append(pixelInfo.getPixelPositionText());
-      }
-      String str = sb.toString();
+      String value =
+          pixelInfo == null
+              ? ""
+              : pixelInfo.getPixelValueText() + " - " + pixelInfo.getPixelPositionText();
+      String str = Bundles.labeled(Messages.getString("InfoLayer.pix"), value);
       FontTools.paintFontOutline(g2, str, border, drawY);
       drawY -= fontHeight;
       pixelInfoBound.setBounds(
@@ -160,11 +158,10 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
       Optional<Number> level =
           disOp.getParamValue(WindowOp.OP_NAME, ActionW.LEVEL.cmd(), Number.class);
       if (window.isPresent() && level.isPresent()) {
-        sb.append(ActionW.WINLEVEL.getTitle());
-        sb.append(StringUtil.COLON_AND_SPACE);
-        sb.append(DecFormatter.allNumber(window.get()));
-        sb.append("/");
-        sb.append(DecFormatter.allNumber(level.get()));
+        sb.append(
+            Bundles.labeled(
+                ActionW.WINLEVEL.getTitle(),
+                DecFormatter.allNumber(window.get()) + "/" + DecFormatter.allNumber(level.get())));
       }
       FontTools.paintFontOutline(g2, sb.toString(), border, drawY);
       drawY -= fontHeight;
@@ -172,9 +169,9 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
     if (getDisplayPreferences(LayerItem.ZOOM)) {
       FontTools.paintFontOutline(
           g2,
-          Messages.getString("InfoLayer.zoom")
-              + StringUtil.COLON_AND_SPACE
-              + DecFormatter.percentTwoDecimal(view2DPane.getViewModel().getViewScale()),
+          Bundles.labeled(
+              Messages.getString("InfoLayer.zoom"),
+              DecFormatter.percentTwoDecimal(view2DPane.getViewModel().getViewScale())),
           border,
           drawY);
       drawY -= fontHeight;
@@ -182,10 +179,9 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
     if (getDisplayPreferences(LayerItem.ROTATION)) {
       FontTools.paintFontOutline(
           g2,
-          Messages.getString("InfoLayer.angle")
-              + StringUtil.COLON_AND_SPACE
-              + view2DPane.getActionValue(ActionW.ROTATION.cmd())
-              + " °",
+          Bundles.labeled(
+              Messages.getString("InfoLayer.angle"),
+              view2DPane.getActionValue(ActionW.ROTATION.cmd()) + " °"),
           border,
           drawY);
       drawY -= fontHeight;
@@ -194,15 +190,15 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
     if (getDisplayPreferences(LayerItem.FRAME)) {
       FontTools.paintFontOutline(
           g2,
-          Messages.getString("InfoLayer.frame")
-              + StringUtil.COLON_AND_SPACE
-              + (view2DPane.getFrameIndex() + 1)
-              + " / "
-              + view2DPane
-                  .getSeries()
-                  .size(
-                      (Filter<ImageElement>)
-                          view2DPane.getActionValue(ActionW.FILTERED_SERIES.cmd())),
+          Bundles.labeled(
+              Messages.getString("InfoLayer.frame"),
+              (view2DPane.getFrameIndex() + 1)
+                  + " / "
+                  + view2DPane
+                      .getSeries()
+                      .size(
+                          (Filter<ImageElement>)
+                              view2DPane.getActionValue(ActionW.FILTERED_SERIES.cmd()))),
           border,
           drawY);
       drawY -= fontHeight;

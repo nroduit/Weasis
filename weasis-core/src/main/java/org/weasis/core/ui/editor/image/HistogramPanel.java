@@ -39,10 +39,10 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.image.util.WindLevelParameters;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.ui.editor.image.HistogramData.Model;
-import org.weasis.core.util.StringUtil;
 import org.weasis.opencv.op.lut.WlParams;
 
 public class HistogramPanel extends JPanel {
@@ -393,17 +393,11 @@ public class HistogramPanel extends JPanel {
 
         StringBuilder buf = new StringBuilder();
         buf.append(GuiUtils.HTML_START);
-        buf.append(Messages.getString("HistogramPanel.intensity"));
-        buf.append(StringUtil.COLON_AND_SPACE);
-        buf.append(val);
-        if (val2 != val && val2 < max) {
-          buf.append("...");
-          buf.append(val2);
-        }
+        String intensity = val2 != val && val2 < max ? val + "..." + val2 : String.valueOf(val);
+        buf.append(Bundles.labeled(Messages.getString("HistogramPanel.intensity"), intensity));
         buf.append(GuiUtils.HTML_BR);
-        buf.append(Messages.getString("HistogramPanel.pixels"));
-        buf.append(StringUtil.COLON_AND_SPACE);
-        buf.append((int) histValues[i]);
+        buf.append(
+            Bundles.labeled(Messages.getString("HistogramPanel.pixels"), (int) histValues[i]));
         JLabel text = new JLabel(buf.toString());
         if (popup != null) {
           popup.hide();

@@ -19,6 +19,7 @@ import javax.swing.JSlider;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.graphic.DragGraphic;
 
 /**
@@ -96,7 +97,7 @@ public final class SimplifyDialog {
     graphic.setPointNumber(simplified.size());
     rebuild(view, graphic);
     kept.setText(
-        String.format(
+        Bundles.format(
             Messages.getString("GraphicEditActions.simplify_points"),
             simplified.size(),
             original.size()));

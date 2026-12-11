@@ -15,8 +15,8 @@ import org.weasis.acquire.Messages;
 import org.weasis.acquire.dockable.components.actions.contrast.ContrastPanel;
 import org.weasis.acquire.dockable.components.util.AbstractSliderComponent;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
-import org.weasis.core.util.StringUtil;
 
 public class BrightnessComponent extends AbstractSliderComponent {
 
@@ -29,17 +29,12 @@ public class BrightnessComponent extends AbstractSliderComponent {
   static {
     labels.put(
         BRIGHTNESS_MIN,
-        new JLabel(
-            Messages.getString("BrightnessComponent.low")
-                + StringUtil.COLON_AND_SPACE
-                + BRIGHTNESS_MIN));
+        new JLabel(Bundles.labeled(Messages.getString("BrightnessComponent.low"), BRIGHTNESS_MIN)));
     labels.put(BRIGHTNESS_VALUE, new JLabel(String.valueOf(BRIGHTNESS_VALUE)));
     labels.put(
         BRIGHTNESS_MAX,
         new JLabel(
-            Messages.getString("BrightnessComponent.high")
-                + StringUtil.COLON_AND_SPACE
-                + BRIGHTNESS_MAX));
+            Bundles.labeled(Messages.getString("BrightnessComponent.high"), BRIGHTNESS_MAX)));
   }
 
   public BrightnessComponent(ContrastPanel panel) {

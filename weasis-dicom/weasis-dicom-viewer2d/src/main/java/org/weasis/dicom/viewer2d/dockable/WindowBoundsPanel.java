@@ -17,8 +17,8 @@ import javax.swing.border.TitledBorder;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.viewer2d.Messages;
 
 /**
@@ -103,7 +103,7 @@ final class WindowBoundsPanel extends JPanel {
   private void update(JSliderW slider, String key, double value) {
     slider.setValue(toSlider(value));
     SliderChangeListener.updateSliderProperties(
-        slider, Messages.getString(key) + StringUtil.COLON_AND_SPACE + format.format(value));
+        slider, Bundles.labeled(Messages.getString(key), format.format(value)));
   }
 
   // The bounds share the range of the Level slider: the value range of the image

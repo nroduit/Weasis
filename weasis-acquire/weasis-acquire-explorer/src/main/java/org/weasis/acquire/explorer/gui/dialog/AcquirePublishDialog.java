@@ -60,6 +60,7 @@ import org.weasis.core.api.image.ImageOpNode;
 import org.weasis.core.api.image.ZoomOp;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ThreadUtil;
 import org.weasis.core.util.StringUtil;
@@ -171,8 +172,7 @@ public class AcquirePublishDialog extends JDialog {
     contentPane.add(publishTree, "grow, span, wrap"); // NON-NLS
 
     contentPane.add(
-        new JLabel(
-            Messages.getString("AcquirePublishDialog.resolution") + StringUtil.COLON_AND_SPACE),
+        new JLabel(Bundles.field(Messages.getString("AcquirePublishDialog.resolution"))),
         "split 2, span"); // NON-NLS
     resolutionCombo = new JComboBox<>(Resolution.values());
     removeMetadataCheckBox =
@@ -192,8 +192,7 @@ public class AcquirePublishDialog extends JDialog {
     contentPane.add(removeMetadataCheckBox, "span, wrap"); // NON-NLS
 
     JLabel lblDestination =
-        new JLabel(
-            Messages.getString("AcquirePublishDialog.lblDestination.text") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("AcquirePublishDialog.lblDestination.text")));
     GuiUtils.setPreferredWidth(comboNode, 210, 185);
     AbstractDicomNode.addTooltipToComboList(comboNode);
     loadDicomNodes();
@@ -201,7 +200,7 @@ public class AcquirePublishDialog extends JDialog {
     JPanel panel = GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, 0, lblDestination, comboNode);
     if (comboCallingNode.getItemCount() > 0) {
       AbstractDicomNode.addTooltipToComboList(comboCallingNode);
-      JLabel lblCalling = new JLabel(Messages.getString("calling.node") + StringUtil.COLON);
+      JLabel lblCalling = new JLabel(Bundles.field(Messages.getString("calling.node")));
       GuiUtils.setPreferredWidth(comboCallingNode, 160, 120);
 
       panel.add(GuiUtils.boxHorizontalStrut(ITEM_SEPARATOR_LARGE));

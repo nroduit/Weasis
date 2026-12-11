@@ -19,8 +19,8 @@ import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.util.PrintOptions;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.print.DicomPrintDialog.FilmSize;
 
@@ -59,7 +59,7 @@ public class DicomPrintOptionPane extends JPanel {
     setBorder(GuiUtils.getTitledBorder(Messages.getString("DicomPrintDialog.option_title")));
 
     add(
-        new JLabel(Messages.getString("DicomPrintDialog.med_type") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.med_type"))),
         GuiUtils.NEWLINE);
     mediumTypeComboBox = new JComboBox<>();
     mediumTypeComboBox.setModel(
@@ -73,7 +73,7 @@ public class DicomPrintOptionPane extends JPanel {
             }));
     add(mediumTypeComboBox);
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.priority") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.priority"))));
     priorityComboBox =
         new JComboBox<>(
             new DefaultComboBoxModel<>(
@@ -81,7 +81,7 @@ public class DicomPrintOptionPane extends JPanel {
     add(priorityComboBox);
 
     add(
-        new JLabel(Messages.getString("DicomPrintDialog.film_dest") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.film_dest"))),
         GuiUtils.NEWLINE);
 
     filmDestinationComboBox =
@@ -90,7 +90,7 @@ public class DicomPrintOptionPane extends JPanel {
                 new String[] {DicomPrintOptions.DEF_FILM_DEST, "PROCESSOR"}));
     add(filmDestinationComboBox);
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.copies") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.copies"))));
     numOfCopiesSpinner =
         new JSpinner(new SpinnerNumberModel(DicomPrintOptions.DEF_NUM_COPIES, 1, 100, 1));
     add(numOfCopiesSpinner);
@@ -102,7 +102,7 @@ public class DicomPrintOptionPane extends JPanel {
     add(printOptionsSeparator, "newline, spanx"); // NON-NLS
 
     add(
-        new JLabel(Messages.getString("DicomPrintDialog.film_orientation") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.film_orientation"))),
         GuiUtils.NEWLINE);
     filmOrientationComboBox =
         new JComboBox<>(
@@ -110,18 +110,18 @@ public class DicomPrintOptionPane extends JPanel {
                 new String[] {DicomPrintOptions.DEF_FILM_ORIENTATION, "LANDSCAPE"}));
     add(filmOrientationComboBox);
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.size_id") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.size_id"))));
     filmSizeIdComboBox = new JComboBox<>(new DefaultComboBoxModel<>(FilmSize.values()));
     add(filmSizeIdComboBox);
 
     add(
-        new JLabel(Messages.getString("DicomPrintDialog.disp_format") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.disp_format"))),
         GuiUtils.NEWLINE);
     imageDisplayFormatComboBox = new JComboBox<>(portraitDisplayFormatsModel);
     imageDisplayFormatComboBox.setMaximumRowCount(10);
     add(imageDisplayFormatComboBox);
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.magn_type") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.magn_type"))));
     magnificationTypeComboBox =
         new JComboBox<>(
             new DefaultComboBoxModel<>(
@@ -130,44 +130,40 @@ public class DicomPrintOptionPane extends JPanel {
                 })); // NON-NLS
     add(magnificationTypeComboBox);
 
-    add(
-        new JLabel(Messages.getString("DicomPrintDialog.smooth") + StringUtil.COLON),
-        GuiUtils.NEWLINE);
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.smooth"))), GuiUtils.NEWLINE);
     smoothingTypeComboBox =
         new JComboBox<>(
             new DefaultComboBoxModel<>(
                 new String[] {DicomPrintOptions.DEF_SMOOTHING_TYPE, "SHARP", "SMOOTH"})); // NON-NLS
     add(smoothingTypeComboBox);
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.border") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.border"))));
     borderDensityComboBox =
         new JComboBox<>(
             new DefaultComboBoxModel<>(
                 new String[] {"BLACK", DicomPrintOptions.DEF_BORDER_DENSITY}));
     add(borderDensityComboBox);
 
-    //    add(new JLabel(Messages.getString("DicomPrintDialog.min_density") + StringUtil.COLON),
+    //    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.min_density"))),
     // GuiUtils.NEWLINE);
     //     minDensitySpinner = new JSpinner(new SpinnerNumberModel(0, 0, 255, 1));
     //     // Not used for 8 bits images
     //     minDensitySpinner.setEnabled(false);
     //     add(minDensitySpinner);
     //
-    //    add(new JLabel(Messages.getString("DicomPrintDialog.max_density") + StringUtil.COLON));
+    //    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.max_density"))));
     //     maxDensitySpinner = new JSpinner(new SpinnerNumberModel(255, 0, 255, 1));
     //     // Not used for 8 bits images
     //     maxDensitySpinner.setEnabled(false);
     //     add(maxDensitySpinner);
 
-    add(
-        new JLabel(Messages.getString("DicomPrintDialog.trim") + StringUtil.COLON),
-        GuiUtils.NEWLINE);
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.trim"))), GuiUtils.NEWLINE);
     trimComboBox =
         new JComboBox<>(
             new DefaultComboBoxModel<>(new String[] {DicomPrintOptions.DEF_TRIM, "YES"}));
     add(trimComboBox);
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.empty_density") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.empty_density"))));
     comboBoxEmpty =
         new JComboBox<>(
             new DefaultComboBoxModel<>(
@@ -181,7 +177,7 @@ public class DicomPrintOptionPane extends JPanel {
     checkboxSelectedView = new JCheckBox(Messages.getString("PrintDialog.selected_view"));
     add(checkboxSelectedView, "newline, alignx leading, spanx 2"); // NON-NLS
 
-    add(new JLabel(Messages.getString("DicomPrintDialog.dpi") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("DicomPrintDialog.dpi"))));
 
     comboBoxDPI = new JComboBox<>(new DefaultComboBoxModel<>(PrintOptions.DotPerInches.values()));
     add(comboBoxDPI);

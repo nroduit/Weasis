@@ -57,6 +57,7 @@ import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.dialog.PropertiesDialog;
@@ -250,21 +251,21 @@ public class RtDisplayTool extends PluginTool implements SeriesViewerListener, S
 
     // Structure set panel
     JPanel structPanel = createFlowPanel(FlowLayout.LEFT);
-    structPanel.add(new JLabel(Messages.getString("structures") + StringUtil.COLON));
+    structPanel.add(new JLabel(Bundles.field(Messages.getString("structures"))));
     GuiUtils.setPreferredWidth(comboRtStructureSet, 230, 150);
     structPanel.add(comboRtStructureSet);
     headerPanel.add(structPanel);
 
     // Plan panel
     JPanel planPanel = createFlowPanel(FlowLayout.LEFT);
-    planPanel.add(new JLabel(Messages.getString("plan") + StringUtil.COLON));
+    planPanel.add(new JLabel(Bundles.field(Messages.getString("plan"))));
     GuiUtils.setPreferredWidth(comboRtPlan, 240, 150);
     planPanel.add(comboRtPlan);
     headerPanel.add(planPanel);
 
     // Dose panel
     JPanel dosePanel = createFlowPanel(FlowLayout.LEFT);
-    dosePanel.add(new JLabel(Messages.getString("dose") + StringUtil.COLON));
+    dosePanel.add(new JLabel(Bundles.field(Messages.getString("dose"))));
     dosePanel.add(txtRtPlanDoseValue);
     dosePanel.add(new JLabel("cGy"));
     colorwashCheck.addActionListener(e -> applyColorwash(colorwashCheck.isSelected()));
@@ -514,7 +515,7 @@ public class RtDisplayTool extends PluginTool implements SeriesViewerListener, S
   private void promptAndComputeMissingDvh(
       List<StructRegion> withDvh, List<StructRegion> withoutDvh) {
     String message =
-        String.format(
+        Bundles.format(
             Messages.getString("dvh.compute.missing.confirm"),
             withoutDvh.size(),
             withoutDvh.stream().map(StructRegion::getLabel).collect(Collectors.joining(", ")));

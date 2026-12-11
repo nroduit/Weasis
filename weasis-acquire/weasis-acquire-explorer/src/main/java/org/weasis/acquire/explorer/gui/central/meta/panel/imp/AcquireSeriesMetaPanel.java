@@ -14,13 +14,12 @@ import org.weasis.acquire.explorer.core.bean.SeriesGroup;
 import org.weasis.acquire.explorer.gui.central.meta.model.AcquireMetadataTableModel;
 import org.weasis.acquire.explorer.gui.central.meta.model.imp.AcquireSeriesMeta;
 import org.weasis.acquire.explorer.gui.central.meta.panel.AcquireMetadataPanel;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public class AcquireSeriesMetaPanel extends AcquireMetadataPanel {
 
   private static final String NO_SERIES = Messages.getString("AcquireSerieMetaPanel.no_series");
-  private static final String SERIES_PREFIX =
-      Messages.getString("AcquireSerieMetaPanel.series") + StringUtil.COLON_AND_SPACE;
+  private static final String SERIES_LABEL = Messages.getString("AcquireSerieMetaPanel.series");
 
   protected SeriesGroup seriesGroup;
 
@@ -42,7 +41,9 @@ public class AcquireSeriesMetaPanel extends AcquireMetadataPanel {
 
   @Override
   public String getDisplayText() {
-    return (seriesGroup == null) ? NO_SERIES : SERIES_PREFIX + seriesGroup.getDisplayName();
+    return (seriesGroup == null)
+        ? NO_SERIES
+        : Bundles.labeled(SERIES_LABEL, seriesGroup.getDisplayName());
   }
 
   public SeriesGroup getSeries() {

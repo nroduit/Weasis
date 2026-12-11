@@ -30,6 +30,7 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.net.URIUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.util.LangUtil;
@@ -101,7 +102,7 @@ public class LocalImport extends AbstractItemDialogPage implements ImportDicom {
 
   static JPanel createSearchPanel(
       JTextField textField, String title, String key, Runnable browseAction) {
-    JLabel label = new JLabel(title + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(title));
     return GuiUtils.getHorizontalBoxLayoutPanel(
         label,
         GuiUtils.boxHorizontalStrut(ITEM_SEPARATOR_SMALL),

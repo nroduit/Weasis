@@ -64,6 +64,7 @@ import org.weasis.core.api.image.ZoomOp.Interpolation;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.service.UICore;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.layer.LayerAnnotation;
@@ -72,7 +73,6 @@ import org.weasis.core.ui.model.utils.bean.PanPoint;
 import org.weasis.core.ui.model.utils.bean.PanPoint.State;
 import org.weasis.core.ui.util.TitleMenuItem;
 import org.weasis.core.util.LangUtil;
-import org.weasis.core.util.StringUtil;
 
 public interface ViewCanvas<E extends ImageElement>
     extends Canvas,
@@ -433,7 +433,7 @@ public interface ViewCanvas<E extends ImageElement>
   default JPopupMenu buildLeftMouseActionMenu() {
     JPopupMenu popupMenu = new JPopupMenu();
     TitleMenuItem itemTitle =
-        new TitleMenuItem(Messages.getString("left.mouse.actions") + StringUtil.COLON);
+        new TitleMenuItem(Bundles.field(Messages.getString("left.mouse.actions")));
     popupMenu.add(itemTitle);
     popupMenu.setLabel(MouseActions.T_LEFT);
     ImageViewerEventManager<E> eventManager = getEventManager();

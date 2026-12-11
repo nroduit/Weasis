@@ -9,11 +9,10 @@
  */
 package org.weasis.acquire.dockable.components.util;
 
-import java.util.StringJoiner;
 import javax.swing.JSlider;
 import javax.swing.border.TitledBorder;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public abstract class AbstractSliderComponent extends JSlider {
 
@@ -31,10 +30,7 @@ public abstract class AbstractSliderComponent extends JSlider {
   }
 
   public String getDisplayTitle() {
-    return new StringJoiner(StringUtil.COLON_AND_SPACE)
-        .add(title)
-        .add(Integer.toString(getSliderValue()))
-        .toString();
+    return Bundles.labeled(title, Integer.toString(getSliderValue()));
   }
 
   public int getSliderValue() {

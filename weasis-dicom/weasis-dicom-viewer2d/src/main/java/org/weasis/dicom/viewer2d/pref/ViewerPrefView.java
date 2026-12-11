@@ -35,13 +35,13 @@ import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.image.ZoomOp;
 import org.weasis.core.api.image.ZoomOp.Interpolation;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.display.OverlayOp;
 import org.weasis.dicom.viewer2d.EventManager;
@@ -125,7 +125,7 @@ public class ViewerPrefView extends AbstractItemDialogPage {
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
 
     JLabel lblInterpolation =
-        new JLabel(Messages.getString("ViewerPrefView.interp") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("ViewerPrefView.interp")));
     comboBoxInterpolation = new JComboBox<>(ZoomOp.Interpolation.values());
     comboBoxInterpolation.setSelectedIndex(eventManager.getZoomSetting().getInterpolation());
 

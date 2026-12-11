@@ -22,8 +22,8 @@ import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.seg.SegVisibilityPolicy;
 import org.weasis.dicom.viewer2d.Messages;
 
@@ -58,8 +58,7 @@ public class SegPrefView extends AbstractItemDialogPage {
     checkBoxHideAll.setToolTipText(Messages.getString("ViewerPrefView.seg_hide_all_tooltip"));
     checkBoxHideAll.setSelected(prefs.getBooleanProperty(SegVisibilityPolicy.HIDE_ALL, false));
 
-    JLabel lblKeywords =
-        new JLabel(Messages.getString("ViewerPrefView.seg_hide") + StringUtil.COLON);
+    JLabel lblKeywords = new JLabel(Bundles.field(Messages.getString("ViewerPrefView.seg_hide")));
     hideKeywords.setToolTipText(Messages.getString("ViewerPrefView.seg_hide_tooltip"));
     hideKeywords.setText(
         prefs.getProperty(
@@ -68,7 +67,7 @@ public class SegPrefView extends AbstractItemDialogPage {
     hideKeywords.setCaretPosition(0);
 
     JLabel lblCount =
-        new JLabel(Messages.getString("ViewerPrefView.seg_hide_count") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("ViewerPrefView.seg_hide_count")));
     hideCount.setToolTipText(Messages.getString("ViewerPrefView.seg_hide_count_tooltip"));
     GuiUtils.setSpinnerWidth(hideCount, 3);
     hideCount.setValue(

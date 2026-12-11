@@ -10,7 +10,6 @@
 package org.weasis.dicom.viewer3d.vr;
 
 import java.awt.Component;
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -28,9 +27,9 @@ import org.weasis.core.api.gui.util.GroupRadioMenu;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.RadioMenuItem;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.lut.ColorMapEditorDialog;
 import org.weasis.core.ui.editor.image.lut.ColorMapRadioMenu;
-import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.codec.display.Modality;
 import org.weasis.dicom.viewer3d.EventManager;
@@ -103,11 +102,11 @@ public class PresetRadioMenu extends GroupRadioMenu<Preset> {
       if (cost != null) {
         text.append("  ").append(cost.badge());
         tips.add(
-            Messages.getString("preset.cost")
-                + StringUtil.COLON_AND_SPACE
-                + MessageFormat.format(
+            Bundles.labeled(
+                Messages.getString("preset.cost"),
+                Bundles.message(
                     Messages.getString("preset.cost.visible"),
-                    Math.round(100.0 * cost.visibleFraction())));
+                    Math.round(100.0 * cost.visibleFraction()))));
       }
       if (cinematic) {
         text.append(cost != null ? " " : "  ").append(CINEMATIC_BADGE);

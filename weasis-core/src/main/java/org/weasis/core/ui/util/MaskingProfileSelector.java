@@ -25,6 +25,7 @@ import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.PixelReviewAdvisor;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -90,7 +91,7 @@ public class MaskingProfileSelector extends JComboBox<MaskingProfile> {
 
   /** A label for this selector, with the shared wording. */
   public JLabel createLabel() {
-    JLabel label = new JLabel(Messages.getString("masking.profile") + StringUtil.COLON_AND_SPACE);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("masking.profile")));
     label.setLabelFor(this);
     return label;
   }

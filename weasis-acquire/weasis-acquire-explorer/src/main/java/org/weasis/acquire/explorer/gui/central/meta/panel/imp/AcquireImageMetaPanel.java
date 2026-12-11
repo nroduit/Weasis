@@ -13,13 +13,12 @@ import org.weasis.acquire.explorer.Messages;
 import org.weasis.acquire.explorer.gui.central.meta.model.AcquireMetadataTableModel;
 import org.weasis.acquire.explorer.gui.central.meta.model.imp.AcquireImageMeta;
 import org.weasis.acquire.explorer.gui.central.meta.panel.AcquireMetadataPanel;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public class AcquireImageMetaPanel extends AcquireMetadataPanel {
 
   private static final String NO_IMAGE = Messages.getString("AcquireImageMetaPanel.no_img");
-  private static final String IMAGE_PREFIX =
-      Messages.getString("AcquireImageMetaPanel.img") + StringUtil.COLON_AND_SPACE;
+  private static final String IMAGE_LABEL = Messages.getString("AcquireImageMetaPanel.img");
 
   public AcquireImageMetaPanel(String title) {
     super(title);
@@ -33,7 +32,7 @@ public class AcquireImageMetaPanel extends AcquireMetadataPanel {
   @Override
   public String getDisplayText() {
     if (mediaInfo != null) {
-      return IMAGE_PREFIX + mediaInfo.getMedia().getName();
+      return Bundles.labeled(IMAGE_LABEL, mediaInfo.getMedia().getName());
     } else {
       return NO_IMAGE;
     }

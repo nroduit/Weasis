@@ -28,13 +28,13 @@ import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
 import org.weasis.core.ui.editor.image.ResetTools;
 import org.weasis.core.ui.editor.image.lut.LutNames;
-import org.weasis.core.util.StringUtil;
 
 public class ImageTool extends PluginTool {
 
@@ -103,7 +103,7 @@ public class ImageTool extends PluginTool {
               JSliderW frameSlider = sliderItem.createSlider(2, true);
 
               JLabel speedLabel = new JLabel();
-              speedLabel.setText(Messages.getString("speed.fps") + StringUtil.COLON);
+              speedLabel.setText(Bundles.field(Messages.getString("speed.fps")));
 
               JSpinner speedSpinner = new JSpinner(sliderItem.getSpeedModel());
               GuiUtils.formatCheckAction(speedSpinner);
@@ -159,7 +159,7 @@ public class ImageTool extends PluginTool {
         .getAction(ActionW.LUT)
         .ifPresent(
             comboItem -> {
-              JLabel lutLabel = new JLabel(ActionW.LUT.getTitle() + StringUtil.COLON);
+              JLabel lutLabel = new JLabel(Bundles.field(ActionW.LUT.getTitle()));
               JComboBox<?> lutComboBox = LutNames.translate(comboItem.createCombo(140));
               JPanel lutPanel = GuiUtils.getHorizontalBoxLayoutPanel(5, lutLabel, lutComboBox);
               EventManager.getInstance()
@@ -180,7 +180,7 @@ public class ImageTool extends PluginTool {
         .getAction(ActionW.FILTER)
         .ifPresent(
             comboItem -> {
-              JLabel label = new JLabel(Messages.getString("ImageTool.filter") + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(Messages.getString("ImageTool.filter")));
               JComboBox<?> combo = comboItem.createCombo(160);
               winLevelPanel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, combo));
               winLevelPanel.add(GuiUtils.boxVerticalStrut(5));

@@ -38,7 +38,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public class ThemeSetting extends AbstractItemDialogPage {
   private static final Logger LOGGER = LoggerFactory.getLogger(ThemeSetting.class);
@@ -82,7 +82,7 @@ public class ThemeSetting extends AbstractItemDialogPage {
   }
 
   private void jbInit() {
-    jLabelMLook.setText(Messages.getString("theme") + StringUtil.COLON);
+    jLabelMLook.setText(Bundles.field(Messages.getString("theme")));
 
     add(
         GuiUtils.getFlowLayoutPanel(

@@ -364,7 +364,7 @@ public final class OriginPolicy {
           int choice =
               JOptionPane.showOptionDialog(
                   null,
-                  String.format(Messages.getString("OriginPolicy.msg"), origin),
+                  Messages.format("OriginPolicy.msg", origin),
                   Messages.getString("OriginPolicy.title"),
                   JOptionPane.DEFAULT_OPTION,
                   JOptionPane.WARNING_MESSAGE,

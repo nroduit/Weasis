@@ -21,9 +21,9 @@ import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.MouseActionAdapter;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.ImageElement;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.layer.LayerAnnotation;
 import org.weasis.core.ui.model.layer.LayerItem;
-import org.weasis.core.util.StringUtil;
 
 /**
  * Handles focus and mouse interactions for image viewer canvas. Manages view selection, button
@@ -223,11 +223,9 @@ public final class FocusHandler<E extends ImageElement> extends MouseActionAdapt
 
   private int calculatePixelInfoTextWidth(PixelInfo pixelInfo) {
     String text =
-        Messages.getString("DefaultView2d.pix")
-            + StringUtil.COLON_AND_SPACE
-            + pixelInfo.getPixelValueText()
-            + " - "
-            + pixelInfo.getPixelPositionText();
+        Bundles.labeled(
+            Messages.getString("DefaultView2d.pix"),
+            pixelInfo.getPixelValueText() + " - " + pixelInfo.getPixelPositionText());
 
     return viewCanvas
         .getJComponent()

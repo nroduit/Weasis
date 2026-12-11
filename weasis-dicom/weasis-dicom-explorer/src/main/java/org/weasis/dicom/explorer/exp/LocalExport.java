@@ -74,6 +74,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.PixelReviewAdvisor;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.serialize.XmlSerializer;
@@ -192,7 +193,7 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
   }
 
   public void initGUI() {
-    JLabel lblImportAFolder = new JLabel(Messages.getString("LocalExport.exp") + StringUtil.COLON);
+    JLabel lblImportAFolder = new JLabel(Bundles.field(Messages.getString("LocalExport.exp")));
     JButton btnNewButton = new JButton(Messages.getString("LocalExport.options"));
     btnNewButton.addActionListener(e -> showExportingOptions());
 
@@ -408,9 +409,7 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
     TitledBorder titledBorder =
         new TitledBorder(
             BorderFactory.createEmptyBorder(),
-            Messages.getString("LocalExport.jpeg_quality")
-                + StringUtil.COLON_AND_SPACE
-                + slider.getValue(),
+            Bundles.labeled(Messages.getString("LocalExport.jpeg_quality"), slider.getValue()),
             TitledBorder.LEADING,
             TitledBorder.DEFAULT_POSITION,
             FontItem.MEDIUM.getFont(),
@@ -424,9 +423,8 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
           JSlider source = (JSlider) e.getSource();
           ((TitledBorder) slider.getBorder())
               .setTitle(
-                  Messages.getString("LocalExport.jpeg_quality")
-                      + StringUtil.COLON_AND_SPACE
-                      + source.getValue());
+                  Bundles.labeled(
+                      Messages.getString("LocalExport.jpeg_quality"), source.getValue()));
           slider.repaint();
         });
     return slider;

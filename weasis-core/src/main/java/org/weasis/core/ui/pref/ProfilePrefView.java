@@ -48,6 +48,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.graphic.Graphic;
@@ -187,7 +188,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
 
     // One line: the combo takes what the buttons leave and shortens a long name
     JPanel bar = new JPanel(new MigLayout("ins 0, fillx", "[][grow,fill][][][]")); // NON-NLS
-    bar.add(new JLabel(Messages.getString("MeasureTool.profile_label") + StringUtil.COLON));
+    bar.add(new JLabel(Bundles.field(Messages.getString("MeasureTool.profile_label"))));
     bar.add(profileCombo, "wmin 80lp"); // NON-NLS
     for (JButton button : List.of(create, duplicate, more)) {
       bar.add(button);
@@ -197,7 +198,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
 
   static String displayName(MeasurementProfile profile) {
     return profile.builtIn()
-        ? profile.name() + " (" + Messages.getString("ProfilePrefView.builtin") + ")"
+        ? Bundles.format(Messages.getString("ProfilePrefView.builtin_name"), profile.name())
         : profile.name();
   }
 
@@ -218,13 +219,13 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
   private JPanel buildIdentity() {
     String tip = Messages.getString("ProfilePrefView.modalities_tip");
     JLabel modalitiesLabel =
-        new JLabel(Messages.getString("ProfilePrefView.modalities") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("ProfilePrefView.modalities")));
     modalitiesLabel.setToolTipText(tip);
     modalitiesField.setToolTipText(tip);
     JPanel identity =
         new JPanel(
             new MigLayout("ins 5lp 0 5lp 0, fillx", "[][grow 60,fill][][grow 40,fill]")); // NON-NLS
-    identity.add(new JLabel(Messages.getString("ProfilePrefView.name") + StringUtil.COLON));
+    identity.add(new JLabel(Bundles.field(Messages.getString("ProfilePrefView.name"))));
     identity.add(nameField, "wmin 60lp"); // NON-NLS
     identity.add(modalitiesLabel, "gapleft 10lp"); // NON-NLS
     identity.add(modalitiesField, "wmin 60lp"); // NON-NLS
@@ -267,24 +268,23 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     String columns = "[][left,grow]"; // NON-NLS
     JPanel line = new JPanel(new MigLayout("ins 5lp, fillx", "[][][][left,grow]")); // NON-NLS
     line.setBorder(GuiUtils.getTitledBorder(Messages.getString("MeasureToolBar.line")));
-    line.add(new JLabel(Messages.getString("ColorMapEditor.color") + StringUtil.COLON));
+    line.add(new JLabel(Bundles.field(Messages.getString("ColorMapEditor.color"))));
     line.add(colorButton);
     line.add(
-        new JLabel(Messages.getString("measure.width") + StringUtil.COLON),
-        "gapleft 15lp"); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("measure.width"))), "gapleft 15lp"); // NON-NLS
     line.add(widthSpinner);
 
     JPanel shape = new JPanel(new MigLayout("ins 5lp, fillx, wrap 2", columns)); // NON-NLS
     shape.setBorder(GuiUtils.getTitledBorder(Messages.getString("closed.shape")));
     shape.add(fillBox, "span 2"); // NON-NLS
-    shape.add(new JLabel(Messages.getString("fill.opacity") + StringUtil.COLON), "gapleft 20lp");
+    shape.add(new JLabel(Bundles.field(Messages.getString("fill.opacity"))), "gapleft 20lp");
     shape.add(opacitySpinner, "split 2"); // NON-NLS
     shape.add(new JLabel("%"));
     shape.add(uprightBox, "span 2"); // NON-NLS
 
     JPanel values = new JPanel(new MigLayout("ins 5lp, fillx, wrap 2", columns)); // NON-NLS
     values.setBorder(GuiUtils.getTitledBorder(Messages.getString("ProfilePrefView.measured")));
-    values.add(new JLabel(Messages.getString("ProfilePrefView.decimals") + StringUtil.COLON));
+    values.add(new JLabel(Bundles.field(Messages.getString("ProfilePrefView.decimals"))));
     values.add(decimalsCombo);
 
     fillBox.addActionListener(_ -> enableEditor());
@@ -475,7 +475,10 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
             ? Messages.getString("ProfilePrefView.delete")
             : registry
                 .below(edited.id())
-                .map(o -> Messages.getString("ProfilePrefView.reset").formatted(o.displayName()))
+                .map(
+                    o ->
+                        Bundles.format(
+                            Messages.getString("ProfilePrefView.reset"), o.displayName()))
                 .orElse(Messages.getString("ProfilePrefView.delete")));
 
     allTools.setEnabled(editable);
@@ -668,7 +671,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     int answer =
         JOptionPane.showConfirmDialog(
             this,
-            Messages.getString("ProfilePrefView.delete_confirm").formatted(profile.name()),
+            Bundles.format(Messages.getString("ProfilePrefView.delete_confirm"), profile.name()),
             getTitle(),
             JOptionPane.YES_NO_OPTION);
     if (answer == JOptionPane.YES_OPTION) {

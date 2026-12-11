@@ -28,6 +28,7 @@ import org.dcm4che3.data.PersonName.Group;
 import org.weasis.acquire.explorer.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.util.StringUtil;
 
@@ -57,9 +58,7 @@ public class PersonNameView extends JPanel {
     addComponentField(Component.NameSuffix, Messages.getString("person.name.suffix"));
 
     dicomValue.setFont(FontItem.SMALL.getFont());
-    add(
-        new JLabel(Messages.getString("person.name.value") + StringUtil.COLON),
-        "gaptop 10"); // NON-NLS
+    add(new JLabel(Bundles.field(Messages.getString("person.name.value"))), "gaptop 10"); // NON-NLS
     add(dicomValue, "gaptop 10"); // NON-NLS
     updateDicomValue();
   }
@@ -98,7 +97,7 @@ public class PersonNameView extends JPanel {
             });
     GuiUtils.setPreferredWidth(field, 250);
     fields.put(component, field);
-    add(new JLabel(label + StringUtil.COLON));
+    add(new JLabel(Bundles.field(label)));
     add(field);
   }
 
@@ -111,7 +110,7 @@ public class PersonNameView extends JPanel {
     dicomValue.setForeground(tooLong ? IconColor.ACTIONS_RED.getColor() : defaultColor);
     dicomValue.setToolTipText(
         tooLong
-            ? String.format(Messages.getString("person.name.too.long"), MAX_GROUP_CHARS)
+            ? Bundles.format(Messages.getString("person.name.too.long"), MAX_GROUP_CHARS)
             : null);
   }
 

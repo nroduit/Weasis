@@ -44,6 +44,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.SecretStore;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
 import org.weasis.core.api.util.JsonExtends;
 import org.weasis.core.api.util.JsonUtil;
@@ -788,7 +789,7 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
         int response =
             JOptionPane.showConfirmDialog(
                 comboBox,
-                String.format(Messages.getString("AbstractDicomNode.delete_msg"), node),
+                Bundles.format(Messages.getString("AbstractDicomNode.delete_msg"), node),
                 Type.DICOM.toString(),
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);

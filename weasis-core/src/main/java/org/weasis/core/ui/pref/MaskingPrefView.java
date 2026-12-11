@@ -65,6 +65,7 @@ import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.TagCategory;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.util.StringUtil;
 
@@ -212,7 +213,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
           renderer(v -> v instanceof AnonymizationAction a ? actionName(a) : String.valueOf(v)));
       combo.addActionListener(e -> commitProfile());
       actionCombos.put(category, combo);
-      JLabel label = new JLabel(categoryName(category) + StringUtil.COLON);
+      JLabel label = new JLabel(Bundles.field(categoryName(category)));
       label.setLabelFor(combo);
       label.setToolTipText(categoryTip(category));
       panel.add(label);
@@ -323,8 +324,9 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       readOnlyLabel.setText(
           registry.profiles().isLocked(profile.id())
               ? Messages.getString("MaskingPrefView.lockedEntry")
-              : Messages.getString("MaskingPrefView.readonly")
-                  .formatted(registry.profiles().origin(profile.id()).displayName()));
+              : Bundles.format(
+                  Messages.getString("MaskingPrefView.readonly"),
+                  registry.profiles().origin(profile.id()).displayName()));
     }
     deleteItem.setEnabled(editable);
     // A user profile over a site or built-in id: deleting it resets the profile to that definition
@@ -334,7 +336,10 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
             : registry
                 .profiles()
                 .below(profile.id())
-                .map(o -> Messages.getString("MaskingPrefView.reset").formatted(o.displayName()))
+                .map(
+                    o ->
+                        Bundles.format(
+                            Messages.getString("MaskingPrefView.reset"), o.displayName()))
                 .orElse(Messages.getString("MaskingPrefView.delete")));
   }
 
@@ -439,7 +444,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     }
     if (JOptionPane.showConfirmDialog(
             this,
-            Messages.getString("MaskingPrefView.delete.q").formatted(profile.name()),
+            Bundles.format(Messages.getString("MaskingPrefView.delete.q"), profile.name()),
             getTitle(),
             JOptionPane.YES_NO_OPTION)
         != JOptionPane.YES_OPTION) {
@@ -703,7 +708,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     lockedLabel.setVisible(locked);
     if (locked) {
       lockedLabel.setText(
-          Messages.getString("MaskingPrefView.locked").formatted(registry.siteLocation()));
+          Bundles.format(Messages.getString("MaskingPrefView.locked"), registry.siteLocation()));
       cloneButton.setEnabled(false);
       filterField.setEnabled(true);
       tagField.setEnabled(false);
@@ -735,7 +740,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
   }
 
   private JLabel label(String key, JComponent field) {
-    JLabel label = new JLabel(Messages.getString(key) + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString(key)));
     label.setLabelFor(field);
     return label;
   }

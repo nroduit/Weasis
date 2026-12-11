@@ -23,6 +23,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.AuditLog;
 import org.weasis.core.api.service.AuditLog.LEVEL;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
 public class LoggingPrefView extends AbstractItemDialogPage {
@@ -33,16 +34,16 @@ public class LoggingPrefView extends AbstractItemDialogPage {
   private final JCheckBox checkboxFileLog =
       new JCheckBox(Messages.getString("GeneralSetting.rol_log"));
   private final JLabel lblLogLevel =
-      new JLabel(Messages.getString("GeneralSetting.log_level") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.log_level")));
   private final JComboBox<LEVEL> comboBoxLogLevel = new JComboBox<>(LEVEL.values());
   private final JLabel labelNumber =
-      new JLabel(Messages.getString("GeneralSetting.log_nb") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.log_nb")));
   private final JSpinner spinner = new JSpinner();
   private final JLabel labelSize =
-      new JLabel(Messages.getString("GeneralSetting.log_size") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.log_size")));
   private final JSpinner spinner1 = new JSpinner();
   private final JLabel lblStacktraceLimit =
-      new JLabel(Messages.getString("GeneralSetting.stack_limit") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.stack_limit")));
   private final JComboBox<String> comboBoxStackLimit =
       new JComboBox<>(new String[] {"", "0", "1", "3", "5", "10", "20", "50", "100"}); // NON-NLS
 

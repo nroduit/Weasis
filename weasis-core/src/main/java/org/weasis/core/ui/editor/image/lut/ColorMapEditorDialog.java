@@ -25,7 +25,6 @@ import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.text.MessageFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -76,6 +75,7 @@ import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -524,7 +524,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
     applyMaterialAllButton.addActionListener(e -> applyMaterial(true));
     panel.add(
         GuiUtils.getFlowLayoutPanel(
-            new JLabel(Messages.getString("ColorMapEditor.material") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("ColorMapEditor.material"))),
             materialCombo,
             applyMaterialButton,
             applyMaterialAllButton),
@@ -557,7 +557,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
   }
 
   private static JLabel label(String key) {
-    return new JLabel(Messages.getString(key) + StringUtil.COLON);
+    return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
   // Unbounded on purpose: a ±Double.MAX_VALUE bound makes Swing size the field for 300 digits.
@@ -811,7 +811,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
     }
     return total <= 0
         ? " "
-        : MessageFormat.format(
+        : Bundles.message(
             Messages.getString("ColorMapEditor.visible"), Math.round(100.0 * visible / total));
   }
 
@@ -845,7 +845,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
   }
 
   private void duplicate() {
-    String name = current.name() + " " + Messages.getString("ColorMapEditor.copy");
+    String name = Bundles.format(Messages.getString("ColorMapEditor.copy_name"), current.name());
     pushEdit(current.toBuilder().name(name).id("user." + ColorMap.slug(name)).build()); // NON-NLS
     nameField.requestFocusInWindow();
     nameField.selectAll();
@@ -863,9 +863,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       LOGGER.error("Cannot save color map", e);
       JOptionPane.showMessageDialog(
           this,
-          Messages.getString("ColorMapEditor.saveError")
-              + StringUtil.COLON_AND_SPACE
-              + e.getMessage(),
+          Bundles.labeled(Messages.getString("ColorMapEditor.saveError"), e.getMessage()),
           getTitle(),
           JOptionPane.ERROR_MESSAGE);
     }
@@ -873,7 +871,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
 
   private void delete() {
     String message =
-        MessageFormat.format(Messages.getString("ColorMapEditor.deleteConfirm"), current.name());
+        Bundles.message(Messages.getString("ColorMapEditor.deleteConfirm"), current.name());
     if (JOptionPane.showConfirmDialog(this, message, getTitle(), JOptionPane.YES_NO_OPTION)
         != JOptionPane.YES_OPTION) {
       return;
