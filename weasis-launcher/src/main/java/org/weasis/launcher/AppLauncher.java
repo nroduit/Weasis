@@ -20,6 +20,7 @@ import ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy;
 import ch.qos.logback.core.util.FileSize;
 import java.io.File;
 import java.lang.management.ManagementFactory;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -101,10 +102,7 @@ public class AppLauncher extends WeasisLauncher implements Singleton.SingletonAp
    * image, see {@link BootstrapContract}), or the whole process in a development launch.
    */
   static void main(String[] argv) throws Exception {
-    LOGGER.info(
-        "*PERF* JVM start, type:INIT time:{}",
-        (System.currentTimeMillis() - ManagementFactory.getRuntimeMXBean().getStartTime()));
-    logLaunchStatus();
+    logLaunchStatus(System.currentTimeMillis());
     Optional<String> refusal = BootstrapContract.refuseBootstrap();
     if (refusal.isPresent()) {
       refuse(refusal.get());
@@ -146,8 +144,22 @@ public class AppLauncher extends WeasisLauncher implements Singleton.SingletonAp
     System.exit(BootstrapContract.EXIT_REFUSED);
   }
 
-  /** Logs the AOT mode of this process and, after a bootstrap, the time stage 1 took. */
-  private static void logLaunchStatus() {
+  /**
+   * Logs how long this process took to reach {@code main}, its AOT mode and, after a bootstrap, the
+   * time stage 1 took. {@link java.lang.management.RuntimeMXBean#getStartTime()} is the end of the
+   * JVM initialization: the creation of the process, when the system gives it, splits the time of
+   * stage 1 from that of the initialization ({@code init}).
+   */
+  private static void logLaunchStatus(long mainTime) {
+    long vmReady = ManagementFactory.getRuntimeMXBean().getStartTime();
+    Long created =
+        ProcessHandle.current().info().startInstant().map(Instant::toEpochMilli).orElse(null);
+    if (created == null) {
+      LOGGER.info("*PERF* JVM start, type:INIT time:{}", mainTime - vmReady);
+    } else {
+      LOGGER.info(
+          "*PERF* JVM start, type:INIT time:{} init:{}", mainTime - created, vmReady - created);
+    }
     String mode = "off"; // NON-NLS
     for (String arg : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
       if (arg.startsWith("-XX:AOTCacheOutput=")) { // NON-NLS
@@ -161,7 +173,7 @@ public class AppLauncher extends WeasisLauncher implements Singleton.SingletonAp
     LOGGER.info("*PERF* AOT cache, type:INIT mode:{}", mode);
     Long bootstrapStart = Long.getLong(BootstrapContract.P_T0);
     if (bootstrapStart != null) {
-      long overhead = ManagementFactory.getRuntimeMXBean().getStartTime() - bootstrapStart;
+      long overhead = (created == null ? vmReady : created) - bootstrapStart;
       LOGGER.info(
           "*PERF* Bootstrap overhead, type:INIT time:{} set:{}",
           overhead,

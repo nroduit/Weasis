@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.stream.StreamSupport;
+import javax.swing.Icon;
 import javax.swing.tree.DefaultMutableTreeNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,9 @@ public class TreeNode extends DefaultMutableTreeNode {
 
   private boolean explored = false;
   private boolean root = false;
+  // The system icon of the path and whether it was asked for, read and written on the EDT
+  private Icon icon;
+  private boolean iconRequested;
 
   public TreeNode(Path path) {
     setUserObject(path);
@@ -49,6 +53,26 @@ public class TreeNode extends DefaultMutableTreeNode {
 
   public void setNodePath(Path path) {
     setUserObject(path);
+    icon = null;
+    iconRequested = false;
+  }
+
+  /** The system icon of the path, null until it is loaded. */
+  public Icon getIcon() {
+    return icon;
+  }
+
+  public void setIcon(Icon icon) {
+    this.icon = icon;
+  }
+
+  /** Tells whether the icon is to be loaded: true at the first call only. */
+  public boolean requestIcon() {
+    if (iconRequested) {
+      return false;
+    }
+    iconRequested = true;
+    return true;
   }
 
   public boolean isExplored() {

@@ -55,3 +55,4 @@ build-dist
 /weasis-linux-*/
 /weasis-macosx-*/
 /weasis-windows-*/
+/.mcp.json
