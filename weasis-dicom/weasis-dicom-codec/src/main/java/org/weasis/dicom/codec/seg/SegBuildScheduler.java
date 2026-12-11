@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
@@ -88,6 +90,25 @@ public final class SegBuildScheduler {
       Executors.newFixedThreadPool(
           MAX_CONCURRENT_CANONICAL_BUILDS, daemonThreadFactory("seg-contour-init"));
 
+  /**
+   * Pool that decodes the mask frames of a segmentation volume build in parallel. Builds share it,
+   * so the decoding of several SEG files together never takes more than these threads, and it stays
+   * off the common {@link java.util.concurrent.ForkJoinPool} used by the image loading pipeline.
+   */
+  private static final ForkJoinPool FRAME_DECODE_POOL =
+      new ForkJoinPool(
+          Math.clamp(CORES / 2, 2, 16),
+          pool -> {
+            ForkJoinWorkerThread t =
+                ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
+            t.setName("seg-frame-decode-" + t.getPoolIndex());
+            t.setDaemon(true);
+            t.setPriority(Thread.NORM_PRIORITY - 1);
+            return t;
+          },
+          null,
+          false);
+
   private SegBuildScheduler() {}
 
   private static ThreadFactory daemonThreadFactory(String name) {
@@ -111,6 +132,11 @@ public final class SegBuildScheduler {
   }
 
   /** Maximum number of image-aligned segmentation volume builds allowed to run at the same time. */
+  /** The pool that decodes the mask frames of a volume build, see {@link #FRAME_DECODE_POOL}. */
+  static ForkJoinPool frameDecodePool() {
+    return FRAME_DECODE_POOL;
+  }
+
   public static int getMaxConcurrentBuilds() {
     return MAX_CONCURRENT_BUILDS;
   }
