@@ -18,6 +18,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.swing.JPanel;
@@ -111,36 +112,27 @@ class ShortcutActionsTest {
   }
 
   @Test
-  void the_plane_actions_are_listed_without_a_key_until_the_reader_assigns_one() {
+  void the_plane_actions_answer_ctrl_alt_and_the_digit_of_their_plane() {
     ShortcutManager manager = ShortcutManager.getInstance();
     manager.registerDefaults();
-    List<String> ids =
-        List.of(
-            ShortcutManager.ID_DICOM_PLANE_AXIAL,
-            ShortcutManager.ID_DICOM_PLANE_CORONAL,
-            ShortcutManager.ID_DICOM_PLANE_SAGITTAL);
-    KeyEvent anyKey = pressed(KeyEvent.VK_UNDEFINED, 0);
+    int mask = InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK;
+    Map<String, Integer> keys = new LinkedHashMap<>();
+    keys.put(ShortcutManager.ID_DICOM_PLANE_AXIAL, KeyEvent.VK_1);
+    keys.put(ShortcutManager.ID_DICOM_PLANE_CORONAL, KeyEvent.VK_2);
+    keys.put(ShortcutManager.ID_DICOM_PLANE_SAGITTAL, KeyEvent.VK_3);
 
     assertAll(
-        ids.stream()
+        keys.entrySet().stream()
             .map(
-                id ->
+                key ->
                     () -> {
+                      String id = key.getKey();
                       ShortcutManager.ShortcutEntry entry = manager.getEntry(id);
                       assertTrue(entry != null && !entry.getDescription().isBlank(), id);
-                      assertFalse(entry.getBinding().isAssigned(), id + " has no default key");
-                      assertFalse(manager.matches(id, anyKey), id + " answers no key");
+                      assertTrue(manager.matches(id, pressed(key.getValue(), mask)), id);
+                      assertFalse(
+                          manager.matches(id, pressed(key.getValue(), InputEvent.ALT_DOWN_MASK)),
+                          id + " leaves Alt and the digit to the docking");
                     }));
-
-    ShortcutManager.ShortcutEntry axial = manager.getEntry(ShortcutManager.ID_DICOM_PLANE_AXIAL);
-    axial.setBinding(new KeyBinding(KeyEvent.VK_1, InputEvent.ALT_DOWN_MASK));
-    try {
-      assertTrue(
-          manager.matches(
-              ShortcutManager.ID_DICOM_PLANE_AXIAL,
-              pressed(KeyEvent.VK_1, InputEvent.ALT_DOWN_MASK)));
-    } finally {
-      axial.setBinding(KeyBinding.NONE);
-    }
   }
 }

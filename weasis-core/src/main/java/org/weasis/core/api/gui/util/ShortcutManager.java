@@ -851,28 +851,28 @@ public final class ShortcutManager {
         ShortcutContext.DICOM_VIEWER,
         KeyEvent.VK_S,
         InputEvent.ALT_DOWN_MASK);
-    // the plane of the selected view: no default key, the reader assigns one
+    // the plane of the selected view
     register(
         ID_DICOM_PLANE_AXIAL,
         Messages.getString("ShortcutManager.plane_axial"),
         CATEGORY_DISPLAY,
         ShortcutContext.DICOM_VIEWER,
-        0,
-        0);
+        KeyEvent.VK_1,
+        InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK);
     register(
         ID_DICOM_PLANE_CORONAL,
         Messages.getString("ShortcutManager.plane_coronal"),
         CATEGORY_DISPLAY,
         ShortcutContext.DICOM_VIEWER,
-        0,
-        0);
+        KeyEvent.VK_2,
+        InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK);
     register(
         ID_DICOM_PLANE_SAGITTAL,
         Messages.getString("ShortcutManager.plane_sagittal"),
         CATEGORY_DISPLAY,
         ShortcutContext.DICOM_VIEWER,
-        0,
-        0);
+        KeyEvent.VK_3,
+        InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK);
 
     // ---- MPR-specific shortcuts (dicom viewer2d EventManager.keyPressed() for MPR) ----
     register(
