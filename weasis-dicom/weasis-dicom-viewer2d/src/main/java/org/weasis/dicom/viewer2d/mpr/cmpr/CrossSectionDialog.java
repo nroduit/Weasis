@@ -82,7 +82,7 @@ public final class CrossSectionDialog {
 
     int result =
         JOptionPane.showConfirmDialog(
-            GuiUtils.getUICore().getApplicationWindow(),
+            GuiUtils.getUICore().getActiveWindow(),
             panel,
             Messages.getString("build.cross.sectional"),
             JOptionPane.OK_CANCEL_OPTION,

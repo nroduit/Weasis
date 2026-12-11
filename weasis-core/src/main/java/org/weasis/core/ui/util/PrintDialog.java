@@ -753,7 +753,8 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     } catch (RuntimeException e) {
       LOGGER.error("Print to {}", destination.title(), e);
       JOptionPane.showMessageDialog(
-          GuiUtils.getUICore().getApplicationWindow(),
+          // this dialog is closed by now: over the window it was opened from
+          WinUtil.getValidComponent(getOwner()),
           Messages.getString("PrintDialog.print_failed"),
           getTitle(),
           JOptionPane.ERROR_MESSAGE);

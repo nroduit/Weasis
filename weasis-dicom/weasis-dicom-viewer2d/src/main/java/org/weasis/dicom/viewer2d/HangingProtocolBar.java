@@ -23,6 +23,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.DropButtonIcon;
@@ -326,7 +327,11 @@ public class HangingProtocolBar extends WtoolBar {
   }
 
   private void showPreferences() {
-    Window win = GuiUtils.getUICore().getApplicationWindow();
+    // the bar is also in the viewer windows: over the one it was pressed in
+    Window win = SwingUtilities.getWindowAncestor(this);
+    if (win == null) {
+      win = GuiUtils.getUICore().getActiveWindow();
+    }
     ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(win);
     PreferenceDialog dialog = new PreferenceDialog(win);
     dialog.showPage(HangingProtocolPrefView.PAGE_TITLE);

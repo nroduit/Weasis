@@ -47,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.ui.print.PageHeader;
 import org.weasis.core.ui.print.PagePreview;
@@ -230,7 +231,7 @@ public class DocumentPrintDialog extends JDialog {
   public static void show(Component parent, String title, Document document) {
     Window window =
         parent == null
-            ? GuiUtils.getUICore().getApplicationWindow()
+            ? GuiUtils.getUICore().getActiveWindow()
             : SwingUtilities.getWindowAncestor(parent);
     DocumentPrintDialog dialog = new DocumentPrintDialog(window, title, document);
     dialog.setLocationRelativeTo(window);
@@ -564,7 +565,8 @@ public class DocumentPrintDialog extends JDialog {
     } catch (PrinterException | RuntimeException e) {
       LOGGER.error("Print to {}", printer.title(), e);
       JOptionPane.showMessageDialog(
-          GuiUtils.getUICore().getApplicationWindow(),
+          // this dialog is closed by now: over the window it was opened from
+          WinUtil.getValidComponent(getOwner()),
           Messages.getString("PrintDialog.print_failed"),
           getTitle(),
           JOptionPane.ERROR_MESSAGE);

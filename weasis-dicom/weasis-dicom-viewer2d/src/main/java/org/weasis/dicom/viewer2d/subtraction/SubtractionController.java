@@ -273,7 +273,7 @@ public final class SubtractionController {
               Throwable cause = e.getCause() == null ? e : e.getCause();
               LOGGER.error("Subtraction failed", cause);
               JOptionPane.showMessageDialog(
-                  GuiUtils.getUICore().getApplicationWindow(),
+                  GuiUtils.getUICore().getActiveWindow(),
                   Messages.getString("SubtractionTool.failed") + "\n" + cause.getLocalizedMessage(),
                   Messages.getString("SubtractionTool.title"),
                   JOptionPane.ERROR_MESSAGE);

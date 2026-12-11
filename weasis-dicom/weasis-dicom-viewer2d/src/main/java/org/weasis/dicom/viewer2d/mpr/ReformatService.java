@@ -285,7 +285,7 @@ public final class ReformatService {
               Throwable cause = e.getCause() == null ? e : e.getCause();
               LOGGER.error("Reformat failed", cause);
               JOptionPane.showMessageDialog(
-                  GuiUtils.getUICore().getApplicationWindow(),
+                  GuiUtils.getUICore().getActiveWindow(),
                   Messages.getString("ReformatMenu.failed") + "\n" + cause.getMessage(),
                   Messages.getString("ReformatMenu.title"),
                   JOptionPane.ERROR_MESSAGE);

@@ -537,72 +537,100 @@ public class GuiUtils {
    * Positions a window on the screen according to the specified direction.
    *
    * @param window The window to position
-   * @param parent The parent component to position relative to, or null for screen positioning
+   * @param parent The parent component to position relative to; when null or not showing, the owner
+   *     of the window, else the active window, so the window opens on the screen of what triggered
+   *     it
    * @param direction The position direction: CENTER, NW, N, NE, W, E, SW, S, SE
    */
   public static void showCenterScreen(Window window, Component parent, WindowPosition direction) {
     try {
+      Component anchor = parent != null && parent.isShowing() ? parent : anchorOf(window);
       Rectangle bound;
-      if (parent == null) {
+      if (anchor == null) {
         bound =
             GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getDefaultScreenDevice()
                 .getDefaultConfiguration()
                 .getBounds();
       } else {
-        Dimension sSize = parent.getSize();
-        Point p = parent.getLocationOnScreen();
+        Dimension sSize = anchor.getSize();
+        Point p = anchor.getLocationOnScreen();
         bound = new Rectangle(p.x, p.y, sSize.width, sSize.height);
       }
 
-      int x, y;
-      int windowWidth = window.getWidth();
-      int windowHeight = window.getHeight();
-
-      switch (direction) {
-        case NW -> {
-          x = bound.x;
-          y = bound.y;
-        }
-        case N -> {
-          x = bound.x + (bound.width - windowWidth) / 2;
-          y = bound.y;
-        }
-        case NE -> {
-          x = bound.x + bound.width - windowWidth;
-          y = bound.y;
-        }
-        case W -> {
-          x = bound.x;
-          y = bound.y + (bound.height - windowHeight) / 2;
-        }
-        case E -> {
-          x = bound.x + bound.width - windowWidth;
-          y = bound.y + (bound.height - windowHeight) / 2;
-        }
-        case SW -> {
-          x = bound.x;
-          y = bound.y + bound.height - windowHeight;
-        }
-        case S -> {
-          x = bound.x + (bound.width - windowWidth) / 2;
-          y = bound.y + bound.height - windowHeight;
-        }
-        case SE -> {
-          x = bound.x + bound.width - windowWidth;
-          y = bound.y + bound.height - windowHeight;
-        }
-        default -> { // CENTER
-          x = bound.x + (bound.width - windowWidth) / 2;
-          y = bound.y + (bound.height - windowHeight) / 2;
-        }
-      }
-
-      window.setLocation(x, y);
+      window.setLocation(
+          placeOver(bound, window.getSize(), direction, WinUtil.getClosedScreenBound(bound)));
     } catch (Exception e) {
       LOGGER.error("Cannot position the window", e);
     }
     window.setVisible(true);
+  }
+
+  /**
+   * Where a window of this size goes over the bounds of what it opens from, kept whole within the
+   * usable bounds of the screen of that anchor (no limit when null): never across two screens nor
+   * outside. A window larger than the screen keeps its top leading corner on it.
+   */
+  static Point placeOver(
+      Rectangle bound, Dimension size, WindowPosition direction, Rectangle screen) {
+    int x, y;
+    int windowWidth = size.width;
+    int windowHeight = size.height;
+
+    switch (direction) {
+      case NW -> {
+        x = bound.x;
+        y = bound.y;
+      }
+      case N -> {
+        x = bound.x + (bound.width - windowWidth) / 2;
+        y = bound.y;
+      }
+      case NE -> {
+        x = bound.x + bound.width - windowWidth;
+        y = bound.y;
+      }
+      case W -> {
+        x = bound.x;
+        y = bound.y + (bound.height - windowHeight) / 2;
+      }
+      case E -> {
+        x = bound.x + bound.width - windowWidth;
+        y = bound.y + (bound.height - windowHeight) / 2;
+      }
+      case SW -> {
+        x = bound.x;
+        y = bound.y + bound.height - windowHeight;
+      }
+      case S -> {
+        x = bound.x + (bound.width - windowWidth) / 2;
+        y = bound.y + bound.height - windowHeight;
+      }
+      case SE -> {
+        x = bound.x + bound.width - windowWidth;
+        y = bound.y + bound.height - windowHeight;
+      }
+      default -> { // CENTER
+        x = bound.x + (bound.width - windowWidth) / 2;
+        y = bound.y + (bound.height - windowHeight) / 2;
+      }
+    }
+
+    if (screen != null) {
+      x = Math.max(screen.x, Math.min(x, screen.x + screen.width - windowWidth));
+      y = Math.max(screen.y, Math.min(y, screen.y + screen.height - windowHeight));
+    }
+    return new Point(x, y);
+  }
+
+  /** What a window without a showing parent opens over: its owner, else the active window. */
+  private static Component anchorOf(Window window) {
+    Window owner = window.getOwner();
+    if (owner != null && owner.isShowing()) {
+      return owner;
+    }
+    Window active = getUICore().getActiveWindow();
+    return active != null && active != window && active.isShowing() ? active : null;
   }
 
   public static void addChangeListener(JSlider slider, ChangeListener listener) {

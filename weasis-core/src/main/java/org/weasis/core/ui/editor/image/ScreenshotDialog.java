@@ -44,6 +44,7 @@ import org.opencv.imgcodecs.Imgcodecs;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.SimpleOpManager;
 import org.weasis.core.api.image.ZoomOp;
@@ -412,7 +413,8 @@ public class ScreenshotDialog<I extends ImageElement> extends JDialog {
       // Without an extension, the one of the chosen filter is appended below
       fileChooser.setSelectedFile(new File(CaptureFileName.of("screenshot"))); // NON-NLS
 
-      if (fileChooser.showSaveDialog(null) == SystemFileChooser.APPROVE_OPTION
+      if (fileChooser.showSaveDialog(WinUtil.getValidComponent(viewCanvas.getJComponent()))
+              == SystemFileChooser.APPROVE_OPTION
           && fileChooser.getSelectedFile() != null) {
         File file = fileChooser.getSelectedFile();
         filter = (FileNameExtensionFilter) fileChooser.getFileFilter();

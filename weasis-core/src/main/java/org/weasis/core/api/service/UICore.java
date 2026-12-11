@@ -15,6 +15,7 @@ import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.rolling.RollingFileAppender;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -620,6 +621,29 @@ public final class UICore {
 
   public Window getApplicationWindow() {
     return workspaceManager == null ? null : workspaceManager.mainWindow();
+  }
+
+  /**
+   * The window the user works in, for a dialog that has no component to open over: the main or
+   * viewer window that is active (or owns the active dialog), else the window of the selected
+   * viewer, else the main window. A dialog opens then on the screen of what triggered it.
+   */
+  public Window getActiveWindow() {
+    if (workspaceManager == null) {
+      return null;
+    }
+    List<Window> windows = workspaceManager.getWindows();
+    Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+    while (active != null && !windows.contains(active)) {
+      active = active.getOwner();
+    }
+    if (active != null && active.isShowing()) {
+      return active;
+    }
+    return workspaceManager
+        .selectedView()
+        .flatMap(workspaceManager::windowOf)
+        .orElse(workspaceManager.mainWindow());
   }
 
   public List<DataExplorerView> getExplorerPlugins() {

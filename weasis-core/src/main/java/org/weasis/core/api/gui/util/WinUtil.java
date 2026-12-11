@@ -71,7 +71,7 @@ public class WinUtil {
     if (c != null && c.isDisplayable()) {
       return c;
     }
-    return GuiUtils.getUICore().getApplicationWindow();
+    return GuiUtils.getUICore().getActiveWindow();
   }
 
   public static Window getParentWindow(Component c) {
