@@ -51,6 +51,22 @@ class OriginPolicyTest {
   }
 
   @Test
+  void trustedFolderAcceptsTheOpaqueFileForm() {
+    OriginPolicy policy = new OriginPolicy(tmp.resolve("app"), null, null, null);
+    Path repo = tmp.resolve("m2 repo/repository");
+    // The form of base.json, file:${maven.localRepository}/...: opaque on Windows (file:C:/...)
+    String opaque = "file:" + repo.toString().replace('\\', '/').replace(" ", "%20");
+    assertFalse(policy.allows(opaque + "/a/a.jar", ""));
+    policy.trustFolder(repo);
+    assertAll(
+        () -> assertTrue(policy.allows(opaque + "/a/1.0/a-1.0.jar", "")),
+        () -> assertTrue(policy.allows(repo.resolve("b.jar").toUri().toString(), "")),
+        () -> assertFalse(policy.allows(opaque + "/../evil.jar", "")),
+        () -> assertFalse(policy.allows(tmp.resolve("other/a.jar").toUri().toString(), "")),
+        () -> assertFalse(policy.allows("file:repository/a.jar", "")));
+  }
+
+  @Test
   void otherLocationsAreAskedOnceOrRefused() {
     Path install = tmp.resolve("app");
     List<String> asked = new ArrayList<>();

@@ -18,12 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.weasis.launcher.Utils;
 
 class ConfigDataTest {
+
+  private static final String MAVEN_REPO = "maven.localRepository"; // NON-NLS
+
+  @TempDir Path tmp;
 
   /** The Java properties a launch sets and the next one would read. */
   private static final List<String> LAUNCH_PROPERTIES =
@@ -38,7 +45,8 @@ class ConfigDataTest {
           ConfigData.P_WEASIS_USER,
           ConfigData.P_WEASIS_PATH,
           OriginPolicy.P_TRUSTED_ORIGINS,
-          LinkCommands.P_SCOPES);
+          LinkCommands.P_SCOPES,
+          MAVEN_REPO);
 
   /** Each test starts clean, and never shows the dialog of the origin policy. */
   @BeforeEach
@@ -219,6 +227,58 @@ class ConfigDataTest {
       OriginPolicy.testPrompt = null;
       OriginPolicy.set(null);
     }
+  }
+
+  /** A development launch from a link loads its plugins from the installed Maven repository. */
+  @Test
+  void linkLoadsPluginsFromTheInstalledMavenRepository() {
+    new ConfigData(new String[] {linkTo("$dicom:close --all")});
+    String repo = System.getProperty(MAVEN_REPO);
+    String outside = Path.of(repo).resolveSibling("evil").resolve("a.jar").toUri().toString();
+    OriginPolicy policy = OriginPolicy.get();
+    assertAll(
+        () -> assertTrue(policy.isEnabled()),
+        () -> assertTrue(policy.allows("file:" + repo + "/org/weasis/a/1.0/a-1.0.jar", "")),
+        () -> assertFalse(policy.allows(outside, "")));
+  }
+
+  /** A development launch from a link loads its plugins from the Maven repository of the option. */
+  @Test
+  void linkLoadsPluginsFromTheMavenRepositoryOfTheJavaOption() {
+    String repo = tmp.resolve("m2 repo").toAbsolutePath().toString();
+    System.setProperty(MAVEN_REPO, repo);
+    new ConfigData(new String[] {linkTo("$dicom:close --all")});
+    String uri = System.getProperty(MAVEN_REPO);
+    assertAll(
+        () -> assertEquals(Utils.adaptPathToUri(repo), uri),
+        () -> assertTrue(OriginPolicy.get().allows("file:" + uri + "/a/1.0/a-1.0.jar", "")),
+        () -> assertTrue(OriginPolicy.get().allows(Path.of(repo, "b.jar").toUri().toString(), "")),
+        () ->
+            assertFalse(OriginPolicy.get().allows(tmp.resolve("evil.jar").toUri().toString(), "")));
+  }
+
+  /** Security: a link cannot name another local folder as the Maven repository. */
+  @Test
+  void linkCannotSetTheMavenRepository() {
+    String other = Utils.adaptPathToUri(tmp.toAbsolutePath().toString());
+    new ConfigData(
+        new String[] {
+          linkTo(
+              "$weasis:config pro=\""
+                  + MAVEN_REPO
+                  + " "
+                  + other
+                  + "\" pro=\"maven.local.repo "
+                  + other
+                  + "\"")
+        });
+    assertAll(
+        () -> assertNotEquals(other, System.getProperty(MAVEN_REPO)),
+        () -> assertFalse(OriginPolicy.get().allows("file:" + other + "/a/1.0/a-1.0.jar", "")));
+  }
+
+  private static String linkTo(String query) {
+    return "weasis://?" + URLEncoder.encode(query, StandardCharsets.UTF_8); // NON-NLS
   }
 
   /** The command line of the workstation is not restricted. */
