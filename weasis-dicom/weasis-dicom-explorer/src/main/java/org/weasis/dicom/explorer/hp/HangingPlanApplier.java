@@ -85,6 +85,8 @@ public final class HangingPlanApplier {
   static final String TYPE_MPR = "mpr"; // NON-NLS
   static final String TYPE_3D = "3d"; // NON-NLS
   static final String TYPE_WAVEFORM = "waveform"; // NON-NLS
+  static final String TYPE_SR = "sr"; // NON-NLS
+  static final String TYPE_AUDIO = "audio"; // NON-NLS
 
   private static final Map<ViewerPlugin<?>, Applied> ACTIVE =
       Collections.synchronizedMap(new WeakHashMap<>());
@@ -550,15 +552,17 @@ public final class HangingPlanApplier {
       String screen = screens.getOrDefault(cell.displaySet(), "");
       switch (type) {
         case VIEWER_2D -> flatByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
-        case MPR, VOLUME_3D, WAVEFORM ->
+        case MPR, VOLUME_3D, WAVEFORM, SR, AUDIO ->
             ownByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
         default -> {
+          // a video or an encapsulated document opens in an application of the system, which
+          // has no place in the layout; a curved reformat needs a path drawn by the reader
           warnings.add(
               "cell "
                   + (cell.cell() + 1)
                   + ": viewer type "
                   + type.name().toLowerCase(Locale.ROOT)
-                  + " is not hung yet"); // NON-NLS
+                  + " is not hung"); // NON-NLS
           placed.add(new Placed(cell, null));
         }
       }
@@ -791,6 +795,8 @@ public final class HangingPlanApplier {
         switch (cell.viewer()) {
           case MPR -> TYPE_MPR;
           case WAVEFORM -> TYPE_WAVEFORM;
+          case SR -> TYPE_SR;
+          case AUDIO -> TYPE_AUDIO;
           default -> TYPE_3D;
         };
     String where = "cell " + (cell.cell() + 1) + " (" + type + ")"; // NON-NLS

@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -317,12 +318,64 @@ public final class HangingEngine {
   static Map<Integer, Resolution> resolveImageSets(
       Document document, List<StudySeries> study, List<PriorStudy> priors) {
     Map<Integer, Resolution> result = new LinkedHashMap<>();
+    Map<Integer, Set<ViewerType>> viewers = viewersByImageSet(document);
     for (HPImageSet imageSet : document.protocol().getImageSets()) {
       int number = imageSet.getImageSetNumber();
       ImageSet extension = document.weasis().imageSets().get(number);
-      result.put(number, resolve(imageSet, extension, study, priors));
+      Set<ViewerType> kinds = viewers.getOrDefault(number, Set.of());
+      List<PriorStudy> shown = priors.stream().map(p -> shownBy(p, kinds)).toList();
+      result.put(number, resolve(imageSet, extension, shownBy(study, kinds), shown));
     }
     return result;
+  }
+
+  /** The viewer types that show a series holding no image. */
+  static final Set<ViewerType> NON_IMAGE_VIEWERS =
+      EnumSet.of(
+          ViewerType.WAVEFORM,
+          ViewerType.SR,
+          ViewerType.AUDIO,
+          ViewerType.VIDEO,
+          ViewerType.DOCUMENT);
+
+  /** The viewer types of the display sets of each image set, by Image Set Number. */
+  static Map<Integer, Set<ViewerType>> viewersByImageSet(Document document) {
+    Map<Integer, Set<ViewerType>> viewers = new HashMap<>();
+    int position = 0;
+    for (HPDisplaySet displaySet : document.protocol().getDisplaySets()) {
+      position++;
+      HPImageSet imageSet = displaySet.getImageSet();
+      if (imageSet == null) {
+        continue;
+      }
+      int number =
+          displaySet.getDisplaySetNumber() == null ? position : displaySet.getDisplaySetNumber();
+      DisplaySet extension = document.weasis().displaySets().get(number);
+      viewers
+          .computeIfAbsent(imageSet.getImageSetNumber(), k -> EnumSet.noneOf(ViewerType.class))
+          .add(viewerOf(displaySet, extension));
+    }
+    return viewers;
+  }
+
+  /**
+   * The series the viewers of an image set can show: a series that holds no image (a waveform, a
+   * report, an audio object, a video, a document) is a candidate only for a display set of its own
+   * viewer type, and an image series only where an image viewer shows the set. So a protocol made
+   * for images never hangs a report in an image cell.
+   */
+  private static PriorStudy shownBy(PriorStudy prior, Set<ViewerType> viewers) {
+    List<StudySeries> series = shownBy(prior.series(), viewers);
+    return series.size() == prior.series().size()
+        ? prior
+        : new PriorStudy(prior.uid(), prior.date(), prior.rank(), series);
+  }
+
+  static List<StudySeries> shownBy(List<StudySeries> study, Set<ViewerType> viewers) {
+    boolean images = viewers.isEmpty() || !NON_IMAGE_VIEWERS.containsAll(viewers);
+    return study.stream()
+        .filter(s -> s.viewer() == null ? images : viewers.contains(s.viewer()))
+        .toList();
   }
 
   /**

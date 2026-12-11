@@ -17,10 +17,15 @@ import java.util.Map;
 import java.util.Objects;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
+import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.media.data.TagW;
+import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 
 /**
  * One series of the study the engine matches: the series, the id a plan refers to, its normalized
@@ -31,10 +36,14 @@ import org.weasis.dicom.codec.TagD;
  * one series) gives one entry per view, laterality and view code: each entry starts on the first
  * image of its view, which a cell then shows.
  *
+ * <p>A series that holds no image (a waveform, a structured report, an audio object, a video, an
+ * encapsulated document) gives one entry with the features its header carries: {@link #viewer()}
+ * names the viewer that shows it, and only a display set of that viewer type takes it.
+ *
  * @param series the series
  * @param uid the Series Instance UID, the id a {@link HangingPlan} stores
  * @param features the normalized features
- * @param dataset the dataset of the first image, empty when the series has no readable image
+ * @param dataset the dataset of the first image or object, empty when the series has none readable
  * @param image the image the entry starts on, from 1 in instance number order; 0 for the series
  * @param instance the SOP Instance UID of that image, null for the series
  */
@@ -61,19 +70,76 @@ public record StudySeries(
     this(series, uid, features, dataset, 0, null);
   }
 
-  /** Describes the study series of a collection, skipping those without an image. */
+  /** The series MIME types of the objects that are not images, with the viewer of each. */
+  private static final Map<String, ViewerType> NON_IMAGE =
+      Map.of(
+          "wf/dicom", // NON-NLS
+          ViewerType.WAVEFORM,
+          "sr/dicom", // NON-NLS
+          ViewerType.SR,
+          "au/dicom", // NON-NLS
+          ViewerType.AUDIO,
+          DicomMediaIO.SERIES_VIDEO_MIMETYPE,
+          ViewerType.VIDEO,
+          DicomMediaIO.SERIES_ENCAP_DOC_MIMETYPE,
+          ViewerType.DOCUMENT);
+
+  /**
+   * The viewer of a series that is not shown as images, by its MIME type; null for an image series
+   * and for the objects no viewer shows on their own (presentation states, key objects,
+   * segmentations).
+   */
+  public static ViewerType viewerOf(MediaSeries<?> series) {
+    String mime = series == null ? null : series.getMimeType();
+    return mime == null ? null : NON_IMAGE.get(mime);
+  }
+
+  /**
+   * The first object of a series: its first image, else the first of the objects it keeps beside
+   * the images (a waveform, a report and an audio object are kept there, the series itself is
+   * empty); null when it holds nothing.
+   */
+  static Object firstOf(MediaSeries<?> series) {
+    if (series.size(null) > 0) {
+      return series.getMedia(0, null, null);
+    }
+    return series.getTagValue(TagW.DicomSpecialElementList) instanceof List<?> objects
+            && !objects.isEmpty()
+        ? objects.getFirst()
+        : null;
+  }
+
+  /** The number of objects of a series: its images, else the objects kept beside them. */
+  static int countOf(MediaSeries<?> series) {
+    int size = series.size(null);
+    return size == 0 && series.getTagValue(TagW.DicomSpecialElementList) instanceof List<?> objects
+        ? objects.size()
+        : size;
+  }
+
+  /**
+   * Describes the study series of a collection: the image series, and the series a viewer of its
+   * own shows; the others are skipped.
+   */
   public static List<StudySeries> of(
       Collection<? extends MediaSeries<DicomImageElement>> series,
       SeriesFeatureExtractor extractor) {
     List<StudySeries> result = new ArrayList<>();
     for (MediaSeries<DicomImageElement> s : series) {
-      if (s == null || s.size(null) == 0) {
+      Object object = s == null ? null : firstOf(s);
+      if (object == null) {
         continue;
       }
-      DicomImageElement first = s.getMedia(0, null, null);
-      Attributes dataset = dataset(first);
       Object uid = s.getTagValue(s.getTagID());
       String id = uid == null ? null : uid.toString();
+      if (viewerOf(s) != null) {
+        result.add(new StudySeries(s, id, extractor.of(s), dataset(object)));
+        continue;
+      }
+      if (!(object instanceof DicomImageElement first)) {
+        continue;
+      }
+      Attributes dataset = dataset(first);
       SeriesFeatures features = extractor.of(s);
       List<StudySeries> views = views(s, id, features);
       if (views.size() > 1) {
@@ -130,10 +196,19 @@ public record StudySeries(
     return result;
   }
 
-  private static Attributes dataset(DicomImageElement image) {
-    return image == null || image.getMediaReader() == null
-        ? null
-        : image.getMediaReader().getDicomObject();
+  static Attributes dataset(Object object) {
+    return object instanceof MediaElement element
+            && element.getMediaReader() instanceof DcmMediaReader reader
+        ? reader.getDicomObject()
+        : null;
+  }
+
+  /**
+   * The viewer that shows the series when it holds no image, null for an image series: a display
+   * set takes the entry only when its viewer type is this one.
+   */
+  public ViewerType viewer() {
+    return viewerOf(series);
   }
 
   /** Whether the entry is one view of a multi-view series. */
@@ -143,10 +218,10 @@ public record StudySeries(
 
   /** The number of images, for the tie-breaks. */
   public int imageCount() {
-    return features == null ? series.size(null) : features.imageCount();
+    return features == null ? countOf(series) : features.imageCount();
   }
 
-  /** A short description for the reasons: modality, description tokens and image count. */
+  /** A short description for the reasons: modality, description tokens and object count. */
   public String describe() {
     StringBuilder text = new StringBuilder();
     if (features != null && features.modality() != null) {
@@ -155,6 +230,9 @@ public record StudySeries(
     if (features != null && features.descriptionTokens() != null) {
       text.append(String.join(" ", features.descriptionTokens())).append(' ');
     }
-    return text.append('(').append(imageCount()).append(" images)").toString(); // NON-NLS
+    return text.append('(')
+        .append(imageCount())
+        .append(viewer() == null ? " images)" : " objects)") // NON-NLS
+        .toString();
   }
 }

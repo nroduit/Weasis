@@ -31,6 +31,7 @@ import org.dcm4che3.data.UID;
 import org.dcm4che3.util.TagUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
@@ -171,7 +172,9 @@ public final class SeriesFeatureExtractor {
   /** Derives the features without touching the cache, then asks the providers. */
   public SeriesFeatures extract(MediaSeries<DicomImageElement> series) {
     SeriesFeatures own = derive(series);
-    return providers.isEmpty() ? own : withProviders(series, own);
+    // the providers read images: a series shown by another viewer keeps the features of its header
+    boolean images = StudySeries.viewerOf(series) == null;
+    return providers.isEmpty() || !images ? own : withProviders(series, own);
   }
 
   /**
@@ -233,6 +236,10 @@ public final class SeriesFeatureExtractor {
 
   /** Derives the features from the headers and the tables alone. */
   SeriesFeatures derive(MediaSeries<DicomImageElement> series) {
+    if (StudySeries.viewerOf(series) != null
+        && StudySeries.firstOf(series) instanceof MediaElement object) {
+      return deriveHeader(series, object);
+    }
     List<DicomImageElement> images = series.copyOfMedias(null, SortSeriesStack.instanceNumber);
     List<DicomImageElement> sample = sample(images);
     DicomImageElement first = images.isEmpty() ? null : images.getFirst();
@@ -358,6 +365,58 @@ public final class SeriesFeatureExtractor {
         Optional.ofNullable(interest.interestOf(series)).orElse(Interest.NONE),
         images.size(),
         provenance);
+  }
+
+  /**
+   * The features of a series that holds no image (a waveform, a report, an audio object, a video, a
+   * document): what its header says, and nothing that is measured on images.
+   */
+  private SeriesFeatures deriveHeader(MediaSeries<DicomImageElement> series, MediaElement object) {
+    Attributes dcm = StudySeries.dataset(object);
+    String modality = headerText(series, object, dcm, Tag.Modality);
+    String sopClass = headerText(series, object, dcm, Tag.SOPClassUID);
+    List<String> tokens = tokens(series, dcm);
+    Role role = role(modality, sopClass, List.of(), tokens);
+    Anatomy anatomy = anatomy(null, dcm);
+    Map<String, Provenance> provenance = new LinkedHashMap<>();
+    provenance.put(
+        Key.ROLE.id(),
+        role == Role.ORIGINAL
+            ? header(Tag.Modality, modality == null ? "" : modality)
+            : roleProvenance(role, sopClass, List.of(), tokens));
+    if (anatomy != null) {
+      provenance.put(Key.ANATOMY.id(), anatomyProvenance(dcm, anatomy));
+    }
+    return new SeriesFeatures(
+        modality,
+        sopClass,
+        role,
+        Orientation.UNKNOWN,
+        anatomy,
+        null,
+        null,
+        Contrast.UNKNOWN,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        Temporal.STATIC,
+        null,
+        tokens,
+        Interest.NONE,
+        StudySeries.countOf(series),
+        provenance);
+  }
+
+  private static String headerText(
+      MediaSeries<DicomImageElement> series, MediaElement object, Attributes dcm, int tag) {
+    Object value = series.getTagValue(TagD.get(tag));
+    if (value == null) {
+      value = object.getTagValue(TagD.get(tag));
+    }
+    return value instanceof String s && !s.isBlank() ? s.trim() : string(dcm, tag);
   }
 
   // ---- provenance: where each derived feature came from, said at derivation

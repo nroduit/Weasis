@@ -192,7 +192,8 @@ public class DicomSeries extends Series<DicomImageElement> {
       return DicomMediaIO.SERIES_WSI_MIMETYPE;
     }
     String modality = TagD.getTagValue(this, Tag.Modality, String.class);
-    DicomSpecialElementFactory factory = DicomMediaIO.DCM_ELEMENT_FACTORIES.get(modality);
+    DicomSpecialElementFactory factory =
+        modality == null ? null : DicomMediaIO.DCM_ELEMENT_FACTORIES.get(modality);
     if (factory != null) {
       return factory.getSeriesMimeType();
     }

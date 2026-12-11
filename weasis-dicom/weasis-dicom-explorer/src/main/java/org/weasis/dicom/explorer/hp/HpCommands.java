@@ -445,9 +445,11 @@ public class HpCommands implements CommandExtension {
   static List<StudySeries> studySeries(DicomModel model, MediaSeriesGroup study) {
     List<MediaSeries<DicomImageElement>> series = new ArrayList<>();
     for (MediaSeriesGroup child : model.getChildren(study)) {
+      // the image series, and the series a viewer of its own shows (waveform, report, audio,
+      // video, document), which only a display set of that viewer type takes
       if (child instanceof MediaSeries<?> s
-          && s.size(null) > 0
-          && s.getMedia(0, null, null) instanceof DicomImageElement) {
+          && (StudySeries.viewerOf(s) != null
+              || (s.size(null) > 0 && s.getMedia(0, null, null) instanceof DicomImageElement))) {
         series.add((MediaSeries<DicomImageElement>) s);
       }
     }

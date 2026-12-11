@@ -323,6 +323,27 @@ public class SRContainer extends DicomViewerPlugin implements PropertyChangeList
     return null;
   }
 
+  /** Shows the first series of a saved state or of a hanging protocol cell. */
+  @Override
+  @SuppressWarnings("unchecked")
+  public boolean restoreState(
+      jakarta.json.JsonObject state, org.weasis.core.ui.editor.SeriesResolver resolver) {
+    jakarta.json.JsonArray ids = state == null ? null : state.getJsonArray("series"); // NON-NLS
+    if (ids == null || ids.isEmpty() || srview == null) {
+      return false;
+    }
+    MediaSeries<?> series =
+        resolver
+            .resolve(ids.getString(0))
+            .filter(s -> SRElementFactory.SERIES_SR_MIMETYPE.equals(s.getMimeType()))
+            .orElse(null);
+    if (series == null) {
+      return false;
+    }
+    addSeries((MediaSeries<DicomImageElement>) series);
+    return getSeries() == series;
+  }
+
   @Override
   public void addSeries(MediaSeries<DicomImageElement> sequence) {
     if (srview != null && sequence instanceof Series && srview.getSeries() != sequence) {
