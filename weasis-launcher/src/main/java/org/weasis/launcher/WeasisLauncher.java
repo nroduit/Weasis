@@ -54,6 +54,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.management.ObjectName;
@@ -62,7 +63,6 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JTextPane;
-import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.UIManager.LookAndFeelInfo;
 import javax.swing.border.EmptyBorder;
@@ -113,6 +113,8 @@ public class WeasisLauncher {
 
   private final List<String> pendingCommands = new ArrayList<>();
   private volatile CommandManager commandManager;
+  // Completed on the event dispatch thread once the look and feel and the main frame are set
+  private final CompletableFuture<Void> lookAndFeelSet = new CompletableFuture<>();
 
   public WeasisLauncher(ConfigData configData) {
     this.configData = Objects.requireNonNull(configData);
@@ -207,6 +209,9 @@ public class WeasisLauncher {
       pluginManager.loadPlugins();
       LOGGER.info("Loaded {} plugins", pluginManager.getPlugins().size());
 
+      // Activators build components and read the theme: wait until the event dispatch thread has
+      // set it, which it does while this thread loads the configuration and the plugins
+      lookAndFeelSet.join();
       // Start plugins (instrumented: logs per-plugin *PERF* start times to rank slow activators)
       pluginManager.startPluginsTimed();
       LoadedPlugins manifest = pluginManager.manifest(Paths.get(cacheDir)).store();
@@ -813,28 +818,24 @@ Starting PF4J Plugins...
      */
     final WeasisMainFrame mainFrame = new WeasisMainFrame();
 
-    try {
-      SwingUtilities.invokeAndWait(
-          () -> {
-            // Set look and feels
-            look = lookAndFeels.setLookAndFeel(lookAndFeelInfo);
-
-            try {
-              mainFrame.setConfigData(configData);
-              // Build a JFrame which will be used later in base.ui module
-              ObjectName objectName2 = new ObjectName("weasis:name=MainWindow"); // NON-NLS
-              mainFrame.setRootPaneContainer(new JFrame());
-              ManagementFactory.getPlatformMBeanServer().registerMBean(mainFrame, objectName2);
-            } catch (Exception e1) {
-              LOGGER.error("Cannot register the main frame", e1);
-            }
-          });
-    } catch (Exception e) {
-      LOGGER.error("Unable to set the Look&Feel {}", look);
-      if (e instanceof InterruptedException) {
-        Thread.currentThread().interrupt();
-      }
-    }
+    // Set on the event dispatch thread without waiting: the loading window and every later Swing
+    // task are queued after it, and the plugins start once it is done (lookAndFeelSet)
+    look = lookAndFeels.className(lookAndFeelInfo);
+    EventQueue.invokeLater(
+        () -> {
+          try {
+            lookAndFeels.setLookAndFeel(lookAndFeelInfo);
+            mainFrame.setConfigData(configData);
+            // Build a JFrame which will be used later in base.ui module
+            ObjectName objectName2 = new ObjectName("weasis:name=MainWindow"); // NON-NLS
+            mainFrame.setRootPaneContainer(new JFrame());
+            ManagementFactory.getPlatformMBeanServer().registerMBean(mainFrame, objectName2);
+          } catch (Exception e) {
+            LOGGER.error("Cannot register the main frame", e);
+          } finally {
+            lookAndFeelSet.complete(null);
+          }
+        });
     currentProps.put(P_WEASIS_LOOK, look);
 
     Path sourceIDProps =

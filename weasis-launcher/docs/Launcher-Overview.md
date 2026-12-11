@@ -69,6 +69,8 @@ Two plain JARs, neither a plugin, start the application:
    already-running instance or to start a new one.
 8. **Plugin framework start** — the PF4J plugin manager loads and starts the plugins
    (`loadPlugins()` / `startPlugins()`); the launcher then prints `READY` for stage 1.
+   The event dispatch thread sets the look and feel and shows the loading window meanwhile,
+   without the main thread waiting for it, and the plugins start once the look and feel is set.
 
 ## Bootstrap and Launcher Set
 

@@ -97,13 +97,18 @@ public final class LookAndFeels {
 
   /** Changes the look and feel for the whole GUI */
   public String setLookAndFeel(ReadableLookAndFeelInfo look) {
-    ReadableLookAndFeelInfo info = look == null ? defaultDarkTheme : look;
+    String className = className(look);
     try {
-      install(info.getClassName());
+      install(className);
     } catch (Exception e) {
       LOGGER.error("Unable to set the Look&Feel", e);
     }
-    return info.getClassName();
+    return className;
+  }
+
+  /** The class name {@link #setLookAndFeel} sets for this look, the dark theme for none. */
+  public String className(ReadableLookAndFeelInfo look) {
+    return (look == null ? defaultDarkTheme : look).getClassName();
   }
 
   /**

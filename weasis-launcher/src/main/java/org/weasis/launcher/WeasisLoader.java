@@ -18,7 +18,6 @@ import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Window;
-import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Properties;
@@ -44,6 +43,7 @@ public class WeasisLoader {
   private JLabel loadingLabel;
   private JProgressBar downloadProgress;
   private Container container;
+  private volatile boolean closed;
 
   private final Path resPath;
   private final WeasisMainFrame mainFrame;
@@ -54,7 +54,7 @@ public class WeasisLoader {
   }
 
   public void writeLabel(String text) {
-    loadingLabel.setText(text);
+    onScreen(() -> loadingLabel.setText(text));
   }
 
   /*
@@ -125,20 +125,14 @@ public class WeasisLoader {
    * Set maximum value for progress bar
    */
   public void setMax(final int max) {
-    if (isClosed()) {
-      return;
-    }
-    EventQueue.invokeLater(() -> downloadProgress.setMaximum(max));
+    onScreen(() -> downloadProgress.setMaximum(max));
   }
 
   /*
    * Set actual value of progress bar
    */
   public void setValue(final int val) {
-    if (isClosed()) {
-      return;
-    }
-    EventQueue.invokeLater(
+    onScreen(
         () -> {
           downloadProgress.setString(
               Messages.format("WebStartLoader.end", val, downloadProgress.getMaximum()));
@@ -152,31 +146,53 @@ public class WeasisLoader {
   }
 
   public boolean isClosed() {
-    return container == null;
+    return closed;
   }
 
-  public void open() {
-    try {
-      EventQueue.invokeAndWait(
-          () -> {
-            if (container == null) {
-              initGUI();
-            }
-            displayOnScreen();
-          });
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    } catch (InvocationTargetException e) {
-      LOGGER.error("Display splashscreen", e);
-    }
-  }
-
-  public void close() {
-    if (isClosed()) {
+  /**
+   * Runs a change of the window on the event dispatch thread, after its creation queued by {@link
+   * #open()}; nothing once the window is closed, or when it could not be created.
+   */
+  private void onScreen(Runnable change) {
+    if (closed) {
       return;
     }
     EventQueue.invokeLater(
         () -> {
+          if (container != null) {
+            change.run();
+          }
+        });
+  }
+
+  /**
+   * Queues the creation and display of the window on the event dispatch thread without waiting for
+   * it, so the launch goes on meanwhile; the changes asked for later are queued after it.
+   */
+  public void open() {
+    EventQueue.invokeLater(
+        () -> {
+          try {
+            if (container == null) {
+              initGUI();
+            }
+            displayOnScreen();
+          } catch (RuntimeException e) {
+            LOGGER.error("Display splashscreen", e);
+          }
+        });
+  }
+
+  public void close() {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    EventQueue.invokeLater(
+        () -> {
+          if (container == null) {
+            return;
+          }
           container.setVisible(false);
           if (container.getParent() != null) {
             container.getParent().remove(container);
