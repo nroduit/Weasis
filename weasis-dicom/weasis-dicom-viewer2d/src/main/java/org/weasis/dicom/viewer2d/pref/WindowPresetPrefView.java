@@ -46,6 +46,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.util.LayeredEntries.Origin;
+import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.display.WindowPreset;
@@ -87,10 +88,13 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
   private final JTextField bodyPartField = new JTextField(10);
   private final JTextField preferredField = new JTextField(10);
   private final JComboBox<LutShape> shapeCombo =
-      new JComboBox<>(
-          LutShape.getAllPredefined().stream()
-              .sorted((a, b) -> a.toString().compareToIgnoreCase(b.toString()))
-              .toArray(LutShape[]::new));
+      LutNames.translate(
+          new JComboBox<>(
+              LutShape.getAllPredefined().stream()
+                  .sorted(
+                      (a, b) ->
+                          LutNames.displayName(a).compareToIgnoreCase(LutNames.displayName(b)))
+                  .toArray(LutShape[]::new)));
   private final JComboBox<String> keyCombo = new JComboBox<>(KEYS);
   private final JComboBox<DomainKind> domainCombo = new JComboBox<>(DomainKind.values());
   private final JComboBox<String> referenceCombo =

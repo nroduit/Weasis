@@ -162,7 +162,8 @@ public class PluginsPrefView extends AbstractItemDialogPage {
       return;
     }
     SystemFileChooser chooser = new SystemFileChooser();
-    chooser.setFileFilter(new FileNameExtensionFilter("Plugin (*.jar)", "jar")); // NON-NLS
+    chooser.setFileFilter(
+        new FileNameExtensionFilter(Messages.getString("PluginsPrefView.files"), "jar")); // NON-NLS
     if (chooser.showOpenDialog(this) != SystemFileChooser.APPROVE_OPTION
         || chooser.getSelectedFile() == null) {
       return;

@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 /**
  * A {@code messages*.properties} file read line by line, keeping what {@link java.util.Properties}
- * drops: the order of the keys, the comment lines above each key (the developer note shown by
+ * drops: the order of the keys, the comment lines above each key (the developer note sent to
  * Transifex) and the {@code # max:N} marker of a slot with a character limit.
  */
 public final class MessageSource {
@@ -33,6 +33,11 @@ public final class MessageSource {
     /** True when the value carries a {@code {n}} argument of {@code MessageFormat}. */
     public boolean hasArguments() {
       return ARGUMENT.matcher(value).find();
+    }
+
+    /** The characters of the value that count against a limit: the arguments do not. */
+    public int length() {
+      return ARGUMENT.matcher(value).replaceAll("").length();
     }
 
     /** The argument indexes of the value, as text ({@code 0}, {@code 1}...), in order of use. */

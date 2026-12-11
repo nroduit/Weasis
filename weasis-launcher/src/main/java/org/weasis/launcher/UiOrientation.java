@@ -203,6 +203,15 @@ public final class UiOrientation {
     return isolateArguments(format, values);
   }
 
+  /**
+   * A value as it goes next to a translated label: unchanged when the interface is left to right,
+   * wrapped in Unicode isolates when it is right to left, so that the value keeps its own order.
+   */
+  public static String isolate(Object value) {
+    String text = String.valueOf(value);
+    return text.isEmpty() || !isRightToLeft() ? text : FSI + text + PDI;
+  }
+
   static String isolateArguments(MessageFormat format, Object[] values) {
     AttributedCharacterIterator it = format.formatToCharacterIterator(values);
     StringBuilder out = new StringBuilder(it.getEndIndex() - it.getBeginIndex() + 8);

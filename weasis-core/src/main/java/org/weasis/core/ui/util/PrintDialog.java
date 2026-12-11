@@ -20,7 +20,6 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.awt.print.PrinterException;
-import java.text.MessageFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -675,10 +674,8 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     ExportLayout<? extends ImageElement> page = pages.page(pageIndex);
     figuresLabel.setText(figures(page, spec, options, dpi));
     resolutionLabel.setText(
-        MessageFormat.format(
-            Messages.getString(
-                known.isPresent() ? "PrintDialog.resolution" : "PrintDialog.resolution_assumed"),
-            dpi));
+        Messages.format(
+            known.isPresent() ? "PrintDialog.resolution" : "PrintDialog.resolution_assumed", dpi));
     pageLabel.setText(Messages.format("PrintDialog.page_of", pageIndex + 1, count));
     framesLabel.setText(
         pages instanceof SeriesPages<?> series

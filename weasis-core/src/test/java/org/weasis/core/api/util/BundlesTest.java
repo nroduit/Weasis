@@ -13,10 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.ComponentOrientation;
 import java.util.ListResourceBundle;
+import java.util.Locale;
 import java.util.ResourceBundle;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.Messages;
+import org.weasis.launcher.UiOrientation;
 
 class BundlesTest {
 
@@ -52,5 +55,36 @@ class BundlesTest {
         () -> assertEquals(Messages.common("series"), Bundles.common("series")),
         () -> assertEquals("Series", Messages.getString("common.series")),
         () -> assertTrue(Bundles.common("nope").startsWith("!common.nope!")));
+  }
+
+  @Test
+  void aValueFollowsItsLabelAndIsIsolatedOnlyInRightToLeft() {
+    ComponentOrientation before = UiOrientation.get();
+    try {
+      UiOrientation.install(ComponentOrientation.LEFT_TO_RIGHT);
+      assertEquals("Zoom: 50 %", Bundles.labeled("Zoom", "50 %"));
+      UiOrientation.install(ComponentOrientation.RIGHT_TO_LEFT);
+      assertEquals("Zoom: \u206850 %\u2069", Bundles.labeled("Zoom", "50 %"));
+      assertEquals("Zoom: ", Bundles.labeled("Zoom", ""));
+    } finally {
+      UiOrientation.install(before);
+    }
+  }
+
+  /** What a command answers does not follow the language of the interface. */
+  @Test
+  void theEnglishTextIsReadWhateverTheLanguage() {
+    Locale before = Locale.getDefault();
+    try {
+      Locale.setDefault(Locale.forLanguageTag("en-XA"));
+      assertAll(
+          () -> assertEquals("Cancel", Bundles.english(Messages.class, "common.cancel")),
+          () ->
+              assertEquals(
+                  "Pages: 1,200, frames: 3",
+                  Bundles.english(Messages.class, "PrintDialog.pages_frames", 1200, 3)));
+    } finally {
+      Locale.setDefault(before);
+    }
   }
 }

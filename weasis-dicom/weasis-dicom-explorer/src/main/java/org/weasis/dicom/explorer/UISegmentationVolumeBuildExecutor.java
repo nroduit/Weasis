@@ -43,7 +43,7 @@ public final class UISegmentationVolumeBuildExecutor implements SegmentationVolu
       SegSpecialElement seg, Callable<SegmentationVolume> work) {
 
     DataExplorerModel model = resolveModel(seg);
-    String message = "Building SEG";
+    String message = Messages.getString("SegmentationVolume.build");
 
     CompletableFuture<SegmentationVolume> result = new CompletableFuture<>();
     ExplorerTask<SegmentationVolume, Void> task =

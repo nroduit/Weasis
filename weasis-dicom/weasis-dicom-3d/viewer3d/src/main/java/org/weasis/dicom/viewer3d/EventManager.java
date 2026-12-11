@@ -56,6 +56,7 @@ import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewSynchData;
 import org.weasis.core.ui.editor.image.ZoomChangeListener;
 import org.weasis.core.ui.editor.image.ZoomToolBar;
+import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.ui.model.utils.bean.PanPoint;
 import org.weasis.dicom.codec.DicomImageElement;
@@ -873,7 +874,9 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement> {
     if (isMenuEnabled(prop)) {
       Optional<? extends ComboItemListener<?>> lutShapeAction = getAction(ActionW.LUT_SHAPE);
       if (lutShapeAction.isPresent()) {
-        menu = lutShapeAction.get().createUnregisteredRadioMenu(ActionW.LUT_SHAPE.getTitle());
+        menu =
+            LutNames.translate(
+                lutShapeAction.get().createUnregisteredRadioMenu(ActionW.LUT_SHAPE.getTitle()));
       }
     }
     return menu;

@@ -13,7 +13,7 @@ import javax.swing.BoundedRangeModel;
 import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.viewer2d.Messages;
 
 /**
@@ -50,12 +50,8 @@ public class FusionOpacityListener extends SliderChangeListener {
   @Override
   public void updateSliderProperties(JSliderW s) {
     String title =
-        modalityLabel
-            + StringUtil.SPACE
-            + Messages.common("opacity")
-            + StringUtil.COLON_AND_SPACE
-            + getSliderValue()
-            + "%"; // NON-NLS
+        Bundles.labeled(
+            Messages.format("FusionOpacity.label", modalityLabel), getSliderValue() + "%");
     SliderChangeListener.updateSliderProperties(s, title);
   }
 

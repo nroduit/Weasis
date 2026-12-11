@@ -385,7 +385,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
                   + " \u00B7 "
                   + (c.getLabel() != null
                       ? c.getLabel()
-                      : Messages.getString("WaveView.caliper") + " " + n)
+                      : Messages.format("WaveView.caliper_number", n))
                   + " ";
           if (c.isTime()) {
             double fs = samplesPerSecond;
@@ -863,7 +863,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
   private ChannelDefinition traceChannel(Attributes def, int index, java.util.Set<String> titles) {
     String title = ChannelDefinition.title(def);
     if (!StringUtil.hasText(title)) {
-      title = Messages.getString("WaveView.channel") + " " + (index + 1);
+      title = Messages.format("WaveView.channel_number", index + 1);
     }
     String unique = title;
     for (int n = 2; !titles.add(unique.toUpperCase()); n++) {
@@ -977,7 +977,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       groupOffsets[i] = item.getDouble(Tag.MultiplexGroupTimeOffset, 0) / 1000;
       String label = item.getString(Tag.MultiplexGroupLabel);
       if (!StringUtil.hasText(label)) {
-        label = Messages.getString("WaveView.group") + " " + (i + 1);
+        label = Messages.format("WaveView.group_number", i + 1);
       }
       double frequency = DicomUtils.getDoubleFromDicomElement(item, Tag.SamplingFrequency, 0.0);
       int samples = DicomUtils.getIntegerFromDicomElement(item, Tag.NumberOfWaveformSamples, 0);

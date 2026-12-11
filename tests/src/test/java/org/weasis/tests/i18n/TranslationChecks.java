@@ -35,7 +35,8 @@ import java.util.stream.Stream;
  *       l''image});
  *   <li>no {@code printf} placeholder ({@code %s}, {@code %d}) is left;
  *   <li>a translation uses the same arguments as its source, no more, no less;
- *   <li>a translation longer than the {@code # max:N} limit of its key fails;
+ *   <li>a translation longer than the {@code # max:N} limit of its key fails (the arguments are
+ *       not counted, as on Transifex);
  *   <li>a key present in a translation but not in the source is reported (a missing key is fine,
  *       the bundle falls back to English).
  * </ul>
@@ -66,7 +67,7 @@ public final class TranslationChecks {
       e.max()
           .ifPresent(
               max -> {
-                if (e.value().length() > max) {
+                if (e.length() > max) {
                   findings.add(
                       new Finding(
                           source.path(),
@@ -101,12 +102,12 @@ public final class TranslationChecks {
       s.max()
           .ifPresent(
               max -> {
-                if (t.value().length() > max) {
+                if (t.length() > max) {
                   findings.add(
                       new Finding(
                           translation.path(),
                           t.key(),
-                          t.value().length() + " characters, the slot allows max:" + max));
+                          t.length() + " characters, the slot allows max:" + max));
                 }
               });
     }

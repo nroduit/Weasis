@@ -334,7 +334,8 @@ public class ImageTool extends PluginTool {
         .ifPresent(
             comboItem -> {
               JLabel label = new JLabel(ActionW.LUT_SHAPE.getTitle() + StringUtil.COLON);
-              JComboBox<?> combo = GuiUtils.shrinkable(comboItem.createCombo(140));
+              JComboBox<?> combo =
+                  GuiUtils.shrinkable(LutNames.translate(comboItem.createCombo(140)));
               combo.setMaximumRowCount(10);
               winLevelPanel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, combo));
               winLevelPanel.add(GuiUtils.boxVerticalStrut(gabY));

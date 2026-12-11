@@ -25,9 +25,9 @@ import javax.swing.border.TitledBorder;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import org.weasis.core.api.service.AuditLog;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.util.MathUtil;
-import org.weasis.core.util.StringUtil;
 
 public abstract class SliderChangeListener extends MouseActionAdapter
     implements ChangeListener, ActionState {
@@ -312,8 +312,7 @@ public abstract class SliderChangeListener extends MouseActionAdapter
   }
 
   public void updateSliderProperties(JSliderW slider) {
-    String result =
-        basicState.getActionW().getTitle() + StringUtil.COLON_AND_SPACE + getValueToDisplay();
+    String result = Bundles.labeled(basicState.getActionW().getTitle(), getValueToDisplay());
     updateSliderProperties(slider, result);
   }
 

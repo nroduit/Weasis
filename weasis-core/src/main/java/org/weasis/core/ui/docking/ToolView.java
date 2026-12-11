@@ -14,7 +14,6 @@ import jakarta.json.JsonObject;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
-import java.text.MessageFormat;
 import java.util.Objects;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -116,10 +115,7 @@ public final class ToolView implements WorkspaceView {
     JPanel box = new JPanel();
     box.setLayout(new BoxLayout(box, BoxLayout.PAGE_AXIS));
     JLabel message =
-        new JLabel(
-            MessageFormat.format(Messages.getString("Docking.tool_absent"), title),
-            icon,
-            SwingConstants.CENTER);
+        new JLabel(Messages.format("Docking.tool_absent", title), icon, SwingConstants.CENTER);
     message.setHorizontalTextPosition(SwingConstants.CENTER);
     message.setVerticalTextPosition(SwingConstants.BOTTOM);
     message.setEnabled(false);

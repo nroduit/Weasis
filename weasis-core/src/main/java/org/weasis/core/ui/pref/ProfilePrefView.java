@@ -199,7 +199,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
 
   static String displayName(MeasurementProfile profile) {
     return profile.builtIn()
-        ? profile.name() + " (" + Messages.getString("ProfilePrefView.builtin") + ")"
+        ? Messages.format("ProfilePrefView.builtin_name", profile.name())
         : profile.name();
   }
 

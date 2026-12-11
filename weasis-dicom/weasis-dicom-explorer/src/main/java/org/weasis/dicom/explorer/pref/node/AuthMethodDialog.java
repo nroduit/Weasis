@@ -32,6 +32,7 @@ import org.weasis.core.api.net.auth.AuthProvider;
 import org.weasis.core.api.net.auth.AuthRegistration;
 import org.weasis.core.api.net.auth.DefaultAuthMethod;
 import org.weasis.core.api.net.auth.OAuth2ServiceFactory;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 
@@ -83,9 +84,7 @@ public class AuthMethodDialog extends JDialog {
     if (addAuth) {
       buildHeader(panel);
     }
-    panel.add(
-        new JLabel("ID" + StringUtil.COLON_AND_SPACE + authMethod.getUid()),
-        "newline, spanx"); // NON-NLS
+    panel.add(new JLabel(Bundles.labeled("ID", authMethod.getUid())), "newline, spanx"); // NON-NLS
     panel.add(getProvider(), "newline, spanx"); // NON-NLS
     panel.add(getRegistration(), "newline, spanx"); // NON-NLS
     buildFooter(panel);
@@ -125,9 +124,9 @@ public class AuthMethodDialog extends JDialog {
             Object[] inputFields = {
               Messages.common("name"),
               textFieldName,
-              "Base URL", // NON-NLS
+              Messages.getString("AuthMethodDialog.base_url"),
               textFieldURL,
-              "Realm", // NON-NLS
+              Messages.getString("AuthMethodDialog.realm"),
               textFieldRealm
             };
 
@@ -156,23 +155,28 @@ public class AuthMethodDialog extends JDialog {
         GuiUtils.NEWLINE);
   }
 
+  private static JLabel fieldLabel(String text) {
+    return new JLabel(text + StringUtil.COLON);
+  }
+
   public JPanel getProvider() {
     MigLayout layout = new MigLayout("fillx, insets 5lp", "[trailing]rel[grow,fill]"); // NON-NLS
     JPanel panel = new JPanel(layout);
     panel.setBorder(
         BorderFactory.createCompoundBorder(
-            spaceY, GuiUtils.getTitledBorder("Provider"))); // NON-NLS
+            spaceY, GuiUtils.getTitledBorder(Messages.getString("AuthMethodDialog.provider"))));
 
-    panel.add(new JLabel("Name" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.common("name")), GuiUtils.NEWLINE);
     panel.add(name, "");
     GuiUtils.addValidation(name, StringUtil::hasText);
-    panel.add(new JLabel("Authorization URI" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(
+        fieldLabel(Messages.getString("AuthMethodDialog.authorization_uri")), GuiUtils.NEWLINE);
     panel.add(authorizationURI, "");
     GuiUtils.addValidation(authorizationURI, NetworkUtil::isValidUrlLikeUri);
-    panel.add(new JLabel("Token URI" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.token_uri")), GuiUtils.NEWLINE);
     GuiUtils.addValidation(tokenURI, NetworkUtil::isValidUrlLikeUri);
     panel.add(tokenURI, "");
-    panel.add(new JLabel("Revoke URI" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.revoke_uri")), GuiUtils.NEWLINE);
     GuiUtils.addValidation(revokeTokenURI, NetworkUtil::isValidUrlLikeUri);
     panel.add(revokeTokenURI, "");
     return panel;
@@ -183,17 +187,17 @@ public class AuthMethodDialog extends JDialog {
     JPanel panel = new JPanel(layout);
     panel.setBorder(
         BorderFactory.createCompoundBorder(
-            spaceY, GuiUtils.getTitledBorder("Registration"))); // NON-NLS
+            spaceY, GuiUtils.getTitledBorder(Messages.getString("AuthMethodDialog.registration"))));
 
-    panel.add(new JLabel("Grant Type" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.grant_type")), GuiUtils.NEWLINE);
     panel.add(grantType, "");
-    panel.add(new JLabel("Client ID" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.client_id")), GuiUtils.NEWLINE);
     panel.add(clientID, "");
-    panel.add(new JLabel("Client Secret" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.client_secret")), GuiUtils.NEWLINE);
     panel.add(clientSecret, "");
-    panel.add(new JLabel("Scope" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.scope")), GuiUtils.NEWLINE);
     panel.add(scope, "");
-    panel.add(new JLabel("Audience" + StringUtil.COLON), GuiUtils.NEWLINE); // NON-NLS
+    panel.add(fieldLabel(Messages.getString("AuthMethodDialog.audience")), GuiUtils.NEWLINE);
     panel.add(audience, "");
     return panel;
   }

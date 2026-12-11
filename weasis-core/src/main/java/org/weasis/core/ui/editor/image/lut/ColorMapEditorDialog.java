@@ -75,6 +75,7 @@ import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -841,7 +842,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
   }
 
   private void duplicate() {
-    String name = current.name() + " " + Messages.getString("ColorMapEditor.copy");
+    String name = Messages.format("ColorMapEditor.copy_name", current.name());
     pushEdit(current.toBuilder().name(name).id("user." + ColorMap.slug(name)).build()); // NON-NLS
     nameField.requestFocusInWindow();
     nameField.selectAll();
@@ -859,9 +860,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
       LOGGER.error("Cannot save color map", e);
       JOptionPane.showMessageDialog(
           this,
-          Messages.getString("ColorMapEditor.saveError")
-              + StringUtil.COLON_AND_SPACE
-              + e.getMessage(),
+          Bundles.labeled(Messages.getString("ColorMapEditor.saveError"), e.getMessage()),
           getTitle(),
           JOptionPane.ERROR_MESSAGE);
     }

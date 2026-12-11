@@ -145,13 +145,17 @@ public class AnatomicRegionView extends JPanel {
     ratioGroup.add(radioButtonSeries);
     ratioGroup.add(radioButtonImage);
 
-    add(new JLabel("Category" + StringUtil.COLON), "trailing"); // NON-NLS
+    add(
+        new JLabel(Messages.getString("AnatomicRegionView.category") + StringUtil.COLON),
+        "trailing"); // NON-NLS
     add(comboBox1, "growx"); // NON-NLS
 
     add(new JLabel(Messages.getString("area") + StringUtil.COLON), "trailing"); // NON-NLS
     add(areaCombo, "growx"); // NON-NLS
 
-    add(new JLabel("Region" + StringUtil.COLON), "trailing"); // NON-NLS
+    add(
+        new JLabel(Messages.getString("AnatomicRegionView.region") + StringUtil.COLON),
+        "trailing"); // NON-NLS
     add(comboBox2, "growx 500"); // NON-NLS
 
     List<Object> list = Stream.of(AnatomicModifier.values()).collect(Collectors.toList());

@@ -40,10 +40,16 @@ public final class DicomEcho {
    * @param status the DICOM status, or dcm4che's unable-to-process on a connection failure
    * @param millis the round trip, connection included
    * @param message the failure named for what it is, null on success
+   * @param raw the failure as the toolkit words it, null on success
    * @param tlsKind the kind of TLS failure, null when the failure is not about TLS
    */
   public record Result(
-      boolean success, int status, long millis, String message, TlsErrors.Kind tlsKind) {}
+      boolean success,
+      int status,
+      long millis,
+      String message,
+      String raw,
+      TlsErrors.Kind tlsKind) {}
 
   private DicomEcho() {}
 
@@ -122,13 +128,13 @@ public final class DicomEcho {
     long millis = (System.nanoTime() - start) / 1_000_000;
     boolean ok = state.getStatus() == Status.Success;
     if (ok) {
-      return new Result(true, state.getStatus(), millis, null, null);
+      return new Result(true, state.getStatus(), millis, null, null, null);
     }
     String raw = state.getMessage() == null ? state.getErrorMessage() : state.getMessage();
     TlsErrors.Kind kind = tls == null ? null : TlsErrors.kindOf(raw);
     String message = tls == null ? raw : TlsErrors.describe(node.getHostname(), raw);
     return new Result(
-        false, state.getStatus(), millis, message, kind == TlsErrors.Kind.OTHER ? null : kind);
+        false, state.getStatus(), millis, message, raw, kind == TlsErrors.Kind.OTHER ? null : kind);
   }
 
   /** The echo with the TLS the node document says. */

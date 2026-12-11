@@ -589,11 +589,11 @@ public class SRReader {
     html.append(Messages.getString("SRReader.content_ref")).append("</i>");
     html.append(StringUtil.COLON_AND_SPACE);
     if (target == null) {
-      html.append(Messages.getString("SRReader.node")).append(" ").append(refId);
+      html.append(Messages.format("SRReader.node_id", refId));
       html.append(" (").append(Messages.getString("SRReader.ref_missing")).append(")");
     } else {
       html.append("<a href=\"#").append(refId).append("\">"); // NON-NLS
-      html.append(Messages.getString("SRReader.node")).append(" ").append(refId);
+      html.append(Messages.format("SRReader.node_id", refId));
       html.append("</a>"); // NON-NLS
       Code code = target.content.getConceptNameCode();
       if (code != null) {
@@ -860,9 +860,9 @@ public class SRReader {
     String[] dateTimes = c.getReferencedDateTime();
     if (samples != null && samples.length > 0) {
       html.append(StringUtil.COLON_AND_SPACE);
-      html.append(
-          IntStream.of(samples).mapToObj(String::valueOf).collect(Collectors.joining(", ")));
-      html.append(" ").append(Messages.getString("SRReader.samples"));
+      String list =
+          IntStream.of(samples).mapToObj(String::valueOf).collect(Collectors.joining(", "));
+      html.append(Messages.format("SRReader.sample_list", list));
     } else if (offsets != null && offsets.length > 0) {
       html.append(StringUtil.COLON_AND_SPACE);
       html.append(
@@ -1012,7 +1012,7 @@ public class SRReader {
       if (target != null) {
         text.append("<a href=\"#").append(refId).append("\">"); // NON-NLS
       }
-      text.append(Messages.getString("SRReader.node")).append(" ").append(refId);
+      text.append(Messages.format("SRReader.node_id", refId));
       if (target != null) {
         text.append("</a>"); // NON-NLS
         Code name = target.content.getConceptNameCode();

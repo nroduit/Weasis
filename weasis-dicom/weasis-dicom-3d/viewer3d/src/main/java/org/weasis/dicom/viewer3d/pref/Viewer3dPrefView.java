@@ -29,6 +29,7 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.pref.PreferenceDialog;
@@ -144,21 +145,14 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
     } else {
       JLabel labelCard =
           new JLabel(
-              Messages.getString("graphic.card")
-                  + StringUtil.COLON_AND_SPACE
-                  + info.vendor()
-                  + ", "
-                  + info.renderer());
+              Bundles.labeled(
+                  Messages.getString("graphic.card"), info.vendor() + ", " + info.renderer()));
       JLabel version =
-          new JLabel(
-              Messages.getString("driver.version")
-                  + StringUtil.COLON_AND_SPACE
-                  + info.shortVersion());
+          new JLabel(Bundles.labeled(Messages.getString("driver.version"), info.shortVersion()));
       JLabel texture =
           new JLabel(
-              Messages.getString("max.3d.texture.dimension.length")
-                  + StringUtil.COLON_AND_SPACE
-                  + info.max3dTextureSize());
+              Bundles.labeled(
+                  Messages.getString("max.3d.texture.dimension.length"), info.max3dTextureSize()));
       openglPanel.add(GuiUtils.getFlowLayoutPanel(labelCard));
       openglPanel.add(GuiUtils.getFlowLayoutPanel(version));
       openglPanel.add(GuiUtils.getFlowLayoutPanel(texture));
@@ -167,9 +161,8 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
         openglPanel.add(
             GuiUtils.getFlowLayoutPanel(
                 new JLabel(
-                    Messages.getString("rendering.backend")
-                        + StringUtil.COLON_AND_SPACE
-                        + glThread.context().name())));
+                    Bundles.labeled(
+                        Messages.getString("rendering.backend"), glThread.context().name()))));
       }
 
       // This minimal version must match with the shader version
@@ -185,20 +178,17 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
         openglPanel.add(GuiUtils.getFlowLayoutPanel(new JLabel(alert)));
         if (versionIssue) {
           alert =
-              GuiUtils.HTML_COLOR_PATTERN
-                  .formatted(
-                      IconColor.ACTIONS_RED.getHtmlCode(), Messages.getString("version.should.be"))
-                  .formatted(minimalVersion);
+              GuiUtils.HTML_COLOR_PATTERN.formatted(
+                  IconColor.ACTIONS_RED.getHtmlCode(),
+                  Messages.format("version.should.be", minimalVersion));
           openglPanel.add(GuiUtils.getFlowLayoutPanel(new JLabel(alert)));
         }
 
         if (software) {
           alert =
-              GuiUtils.HTML_COLOR_PATTERN
-                  .formatted(
-                      IconColor.ACTIONS_RED.getHtmlCode(),
-                      Messages.getString("hardware.acceleration"))
-                  .formatted(info.renderer());
+              GuiUtils.HTML_COLOR_PATTERN.formatted(
+                  IconColor.ACTIONS_RED.getHtmlCode(),
+                  Messages.format("hardware.acceleration", info.renderer()));
           openglPanel.add(GuiUtils.getFlowLayoutPanel(new JLabel(alert)));
         }
 

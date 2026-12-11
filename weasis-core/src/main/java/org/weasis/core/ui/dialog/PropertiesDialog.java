@@ -29,6 +29,7 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -150,7 +151,7 @@ public abstract class PropertiesDialog extends JDialog {
   }
 
   private static String getOpacityTitle(String titlePrefix, float value) {
-    return titlePrefix + StringUtil.COLON_AND_SPACE + DecFormatter.percentTwoDecimal(value);
+    return Bundles.labeled(titlePrefix, DecFormatter.percentTwoDecimal(value));
   }
 
   public static JSliderW createOpacitySlider(String titlePrefix) {

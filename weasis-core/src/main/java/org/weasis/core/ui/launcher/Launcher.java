@@ -48,6 +48,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.BundleTools;
 import org.weasis.core.api.setting.Scope;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.DocumentStore;
 import org.weasis.core.api.util.EntryIds;
 import org.weasis.core.api.util.JsonExtends;
@@ -603,25 +604,15 @@ public class Launcher implements LayeredEntries.Entry {
   }
 
   private String getToolTips() {
-    return Messages.common("name")
-        + StringUtil.COLON_AND_SPACE
-        + name
+    return Bundles.labeled(Messages.common("name"), name)
         + "\n"
-        + Messages.getString("icon.path")
-        + StringUtil.COLON_AND_SPACE
-        + iconPath
+        + Bundles.labeled(Messages.getString("icon.path"), iconPath)
         + "\n"
-        + Messages.common("enable")
-        + StringUtil.COLON_AND_SPACE
-        + enable
+        + Bundles.labeled(Messages.common("enable"), enable)
         + "\n"
-        + Messages.getString("button")
-        + StringUtil.COLON_AND_SPACE
-        + button
+        + Bundles.labeled(Messages.getString("button"), button)
         + "\n"
-        + Messages.getString("launcher.type")
-        + StringUtil.COLON_AND_SPACE
-        + configuration.getTypeLabel();
+        + Bundles.labeled(Messages.getString("launcher.type"), configuration.getTypeLabel());
   }
 
   JsonObject toJson() {

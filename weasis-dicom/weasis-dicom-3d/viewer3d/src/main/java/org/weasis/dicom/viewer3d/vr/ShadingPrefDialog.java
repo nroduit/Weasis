@@ -29,6 +29,7 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -251,7 +252,7 @@ public class ShadingPrefDialog extends JDialog {
   }
 
   private static String title(Param param, float value) {
-    return param.title() + StringUtil.COLON_AND_SPACE + param.formatter().apply(value);
+    return Bundles.labeled(param.title(), param.formatter().apply(value));
   }
 
   // Moves every control to the given value, then applies them all in one repaint.

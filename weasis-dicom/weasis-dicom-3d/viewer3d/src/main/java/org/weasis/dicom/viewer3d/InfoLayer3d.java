@@ -22,6 +22,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -217,9 +218,9 @@ public class InfoLayer3d extends AbstractInfoLayer<DicomImageElement> {
   private float paintZoom(Graphics2D g2d, float drawY, int fontHeight) {
     FontTools.paintFontOutline(
         g2d,
-        org.weasis.dicom.viewer2d.Messages.common("zoom")
-            + StringUtil.COLON_AND_SPACE
-            + DecFormatter.percentTwoDecimal(getView2DPane().getZoom()),
+        Bundles.labeled(
+            org.weasis.dicom.viewer2d.Messages.common("zoom"),
+            DecFormatter.percentTwoDecimal(getView2DPane().getZoom())),
         border,
         drawY);
     return drawY - fontHeight;
@@ -228,10 +229,9 @@ public class InfoLayer3d extends AbstractInfoLayer<DicomImageElement> {
   private float paintRotation(Graphics2D g2d, float drawY, int fontHeight) {
     FontTools.paintFontOutline(
         g2d,
-        org.weasis.dicom.viewer2d.Messages.getString("InfoLayer.angle")
-            + StringUtil.COLON_AND_SPACE
-            + view2DPane.getActionValue(ActionW.ROTATION.cmd())
-            + " °",
+        Bundles.labeled(
+            org.weasis.dicom.viewer2d.Messages.getString("InfoLayer.angle"),
+            view2DPane.getActionValue(ActionW.ROTATION.cmd()) + " °"),
         border,
         drawY);
     return drawY - fontHeight;

@@ -12,6 +12,7 @@ package org.weasis.dicom.viewer2d.fusion;
 import javax.swing.BoundedRangeModel;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -41,9 +42,12 @@ public class FusionWindowListener extends SliderChangeListener {
 
   @Override
   public void updateSliderProperties(JSliderW slider) {
-    String title = getActionW().getTitle() + StringUtil.COLON_AND_SPACE + getValueToDisplay();
-    SliderChangeListener.updateSliderProperties(
-        slider, StringUtil.hasText(unit) ? title + StringUtil.SPACE + unit : title);
+    String value = getValueToDisplay();
+    String title =
+        Bundles.labeled(
+            getActionW().getTitle(),
+            StringUtil.hasText(unit) ? value + StringUtil.SPACE + unit : value);
+    SliderChangeListener.updateSliderProperties(slider, title);
   }
 
   /**

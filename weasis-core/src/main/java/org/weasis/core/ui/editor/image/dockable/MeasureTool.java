@@ -59,6 +59,7 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -679,8 +680,7 @@ public class MeasureTool extends PluginTool
     List<String> lines = new ArrayList<>(2);
     String calibration = image.getPixelSizeCalibrationDescription();
     if (StringUtil.hasText(calibration)) {
-      lines.add(
-          Messages.getString("MeasureTool.calibration") + StringUtil.COLON + " " + calibration);
+      lines.add(Bundles.labeled(Messages.getString("MeasureTool.calibration"), calibration));
     }
     TagW thicknessTag = TagW.get("SliceThickness"); // NON-NLS
     if (thicknessTag != null && image.getTagValue(thicknessTag) instanceof Number thickness) {

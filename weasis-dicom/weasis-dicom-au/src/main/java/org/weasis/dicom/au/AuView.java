@@ -232,10 +232,11 @@ public class AuView extends JPanel implements SeriesViewerListener {
       SystemFileChooser fileChooser = new SystemFileChooser();
       fileChooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
       fileChooser.setAcceptAllFileFilterUsed(false);
-      FileNameExtensionFilter filter = new FileNameExtensionFilter("AU audio", "au"); // NON-NLS
+      FileNameExtensionFilter filter =
+          new FileNameExtensionFilter(Messages.format("AuView.files", "AU"), "au"); // NON-NLS
       fileChooser.addChoosableFileFilter(filter);
       fileChooser.addChoosableFileFilter(
-          new FileNameExtensionFilter("WAVE audio", "wav")); // NON-NLS
+          new FileNameExtensionFilter(Messages.format("AuView.files", "WAVE"), "wav")); // NON-NLS
       fileChooser.setFileFilter(filter);
 
       if (fileChooser.showSaveDialog(null) == SystemFileChooser.APPROVE_OPTION

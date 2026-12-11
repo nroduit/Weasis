@@ -27,6 +27,7 @@ import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.PixelMask.DeviceKey;
 import org.weasis.core.api.media.data.PixelMask.Reference;
 import org.weasis.core.api.media.data.TagCategory;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -42,7 +43,18 @@ import org.weasis.core.util.StringUtil;
 public final class KarnakMasks {
 
   /** What a conversion could not carry over. */
-  public record Loss(String maskId, String message) {}
+  public record Loss(String maskId, String key, Object... args) {
+
+    /** The remark in English, for the commands. */
+    public String message() {
+      return Bundles.english(Messages.class, key, args);
+    }
+
+    /** The remark in the language of the interface, for a dialog. */
+    public String localized() {
+      return Messages.format(key, args);
+    }
+  }
 
   /** Default fill color, black; a null color makes Karnak blur the region instead. */
   public static final String BLACK = "000000"; // NON-NLS
@@ -93,7 +105,7 @@ public final class KarnakMasks {
       written += appendMask(text, mask, profile, color, losses) ? 1 : 0;
     }
     if (written == 0) {
-      losses.add(new Loss(null, "No mask could be converted"));
+      losses.add(new Loss(null, "KarnakMasks.none"));
     }
     return text.toString();
   }
@@ -118,10 +130,7 @@ public final class KarnakMasks {
     DeviceKey key = mask.match();
     if (key.manufacturer() != null || key.modelName() != null || key.institutionName() != null) {
       // Karnak resolves on the station name alone: a wider rule would mask machines never checked
-      losses.add(
-          new Loss(
-              mask.id(),
-              "Keyed on manufacturer, model or institution, which Karnak cannot express"));
+      losses.add(new Loss(mask.id(), "KarnakMasks.wider_rule"));
       return false;
     }
     List<String> rectangles = new ArrayList<>();
@@ -130,14 +139,12 @@ public final class KarnakMasks {
         continue;
       }
       if (!(region instanceof MaskRegion.Rect)) {
-        losses.add(
-            new Loss(
-                mask.id(), "A %s is exported as its bounding rectangle".formatted(region.kind())));
+        losses.add(new Loss(mask.id(), "KarnakMasks.bounding", region.kind()));
       }
       rectangles.add(rectangle(region, mask.reference()));
     }
     if (rectangles.isEmpty()) {
-      losses.add(new Loss(mask.id(), "No region is hidden by this profile"));
+      losses.add(new Loss(mask.id(), "KarnakMasks.no_region"));
       return false;
     }
     text.append(INDENT)

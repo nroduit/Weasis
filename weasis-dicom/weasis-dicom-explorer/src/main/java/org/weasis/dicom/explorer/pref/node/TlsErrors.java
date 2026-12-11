@@ -10,6 +10,8 @@
 package org.weasis.dicom.explorer.pref.node;
 
 import java.util.Locale;
+import org.weasis.core.api.util.Bundles;
+import org.weasis.dicom.explorer.Messages;
 
 /**
  * Names a TLS handshake failure for what it is, so the user and the command caller learn whether
@@ -73,24 +75,29 @@ public final class TlsErrors {
    * @param host the host the association went to
    */
   public static String describe(String host, String message) {
-    Kind kind = kindOf(message);
-    String where = host == null ? "the archive" : host;
+    String key = keyOf(kindOf(message));
+    return key == null
+        ? message
+        : Bundles.english(
+            Messages.class, key, host == null ? "the archive" : host, message); // NON-NLS
+  }
+
+  /** {@link #describe} in the language of the interface, for a dialog. */
+  public static String describeLocalized(String host, String message) {
+    String key = keyOf(kindOf(message));
+    return key == null
+        ? message
+        : Messages.format(
+            key, host == null ? Messages.getString("TlsErrors.archive") : host, message);
+  }
+
+  private static String keyOf(Kind kind) {
     return switch (kind) {
-      case UNTRUSTED ->
-          "The certificate of "
-              + where
-              + " is not trusted: its issuer is not in the trust store (add the archive's CA to"
-              + " the platform certificates, or point the node at a trust store file). "
-              + message;
-      case EXPIRED -> "The certificate of " + where + " has expired. " + message;
-      case HOSTNAME ->
-          "The certificate of " + where + " was issued for another name than the host. " + message;
-      case PROTOCOL ->
-          "No TLS protocol or cipher suite in common with "
-              + where
-              + " (an old archive may need the legacy option of the node). "
-              + message;
-      case OTHER -> message;
+      case UNTRUSTED -> "TlsErrors.untrusted";
+      case EXPIRED -> "TlsErrors.expired";
+      case HOSTNAME -> "TlsErrors.hostname";
+      case PROTOCOL -> "TlsErrors.protocol";
+      case OTHER -> null;
     };
   }
 }

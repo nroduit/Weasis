@@ -157,7 +157,9 @@ public class DicomNodeDialog extends JDialog {
           } else {
             JOptionPane.showMessageDialog(
                 WinUtil.getValidComponent(self),
-                result.message(),
+                result.tlsKind() == null
+                    ? result.message()
+                    : TlsErrors.describeLocalized(probe.getHostname(), result.raw()),
                 Messages.getString("DicomNodeDialog.test_failed"),
                 JOptionPane.ERROR_MESSAGE);
           }

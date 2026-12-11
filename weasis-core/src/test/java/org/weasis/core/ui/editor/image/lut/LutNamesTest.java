@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.weasis.core.Messages;
 import org.weasis.opencv.op.lut.ByteLut;
 import org.weasis.opencv.op.lut.ColorLut;
+import org.weasis.opencv.op.lut.LutShape;
 
 class LutNamesTest {
 
@@ -30,5 +31,19 @@ class LutNamesTest {
   void otherLutsKeepTheirName() {
     ByteLut lut = new ByteLut("Site LUT", null); // NON-NLS
     assertEquals("Site LUT", LutNames.displayName(lut));
+  }
+
+  /** In English the translated name is the one of the library, the one the menu ids come from. */
+  @Test
+  void everyPredefinedShapeHasAName() {
+    for (LutShape shape : LutShape.getAllPredefined()) {
+      assertEquals(shape.toString(), LutNames.displayName(shape));
+    }
+  }
+
+  @Test
+  void aShapeNamedByTheImageKeepsItsName() {
+    LutShape shape = new LutShape(LutShape.Function.LINEAR, "Site curve");
+    assertEquals("Site curve", LutNames.displayName(shape));
   }
 }

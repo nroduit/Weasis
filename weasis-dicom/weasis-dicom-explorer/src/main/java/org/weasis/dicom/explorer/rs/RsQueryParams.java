@@ -30,6 +30,7 @@ import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.net.auth.AuthProvider;
 import org.weasis.core.api.net.auth.AuthRegistration;
 import org.weasis.core.api.net.auth.DefaultAuthMethod;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
@@ -268,9 +269,7 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
         LOGGER.error("Not supported IID request type: {}", requestType);
         showErrorMessage(
             Messages.getString("RsQueryParams.unexpect_req"),
-            Messages.getString("RsQueryParams.idd_type")
-                + StringUtil.COLON_AND_SPACE
-                + requestType);
+            Bundles.labeled(Messages.getString("RsQueryParams.idd_type"), requestType));
       } else {
         arcConfig.buildFromSopInstanceUID(getReqObjectUIDs());
         arcConfig.buildFromSeriesInstanceUID(getReqSeriesUIDs());

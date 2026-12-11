@@ -337,7 +337,7 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
       text.append(System.lineSeparator())
           .append("- ")
           .append(loss.maskId() == null ? "" : loss.maskId() + ": ")
-          .append(loss.message());
+          .append(loss.localized());
     }
     JOptionPane.showMessageDialog(
         this, text.toString(), getTitle(), JOptionPane.INFORMATION_MESSAGE);

@@ -365,7 +365,10 @@ class ToolPanel extends JPanel {
           ElectrodePositions positions = view.getElectrodes();
           button.setToolTipText(
               Messages.getString("ToolPanel.electrodes_tooltip")
-                  + (positions == null ? "" : " (" + positions.lps().size() + ")"));
+                  + (positions == null
+                      ? ""
+                      : "\n"
+                          + Messages.format("ToolPanel.electrodes_count", positions.lps().size())));
         };
     tooltip.run();
     button.addActionListener(
@@ -377,7 +380,7 @@ class ToolPanel extends JPanel {
           chooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
           chooser.addChoosableFileFilter(
               new SystemFileChooser.FileNameExtensionFilter(
-                  "BIDS electrodes (*.tsv)", "tsv")); // NON-NLS
+                  Messages.getString("ToolPanel.electrodes_files"), "tsv")); // NON-NLS
           if (chooser.showOpenDialog(this) != SystemFileChooser.APPROVE_OPTION
               || chooser.getSelectedFile() == null) {
             return;
@@ -684,10 +687,8 @@ class ToolPanel extends JPanel {
             super.getListCellRendererComponent(list, value, index, selected, focus);
             if (value == Format.DEFAULT && Math.abs(view.getSeconds() - 10) > 0.5) {
               setText(
-                  Messages.getString("Format.full")
-                      + " ("
-                      + WaveFormats.SECONDS.format(view.getSeconds())
-                      + ")");
+                  Messages.format(
+                      "Format.full_length", WaveFormats.SECONDS.format(view.getSeconds())));
             }
             if (twelveLeads && value instanceof Format format) {
               setToolTipText(reading(format));

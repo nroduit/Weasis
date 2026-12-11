@@ -47,6 +47,7 @@ import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.*;
 import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.ui.docking.PluginTool;
@@ -494,7 +495,7 @@ public class DicomExplorer extends PluginTool
       adjustDockableWidth();
     }
     displayModeButton.setToolTipText(
-        Messages.getString("DicomExplorer.mode") + StringUtil.COLON_AND_SPACE + newMode.getTitle());
+        Bundles.labeled(Messages.getString("DicomExplorer.mode"), newMode.getTitle()));
     refreshList();
     thumbnailView.revalidate();
     thumbnailView.repaint();
@@ -697,7 +698,7 @@ public class DicomExplorer extends PluginTool
     displayModeButton.putClientProperty(
         FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
     displayModeButton.setToolTipText(
-        Messages.getString("DicomExplorer.mode") + StringUtil.COLON_AND_SPACE + mode.getTitle());
+        Bundles.labeled(Messages.getString("DicomExplorer.mode"), mode.getTitle()));
     JPopupMenu popup = new JPopupMenu();
     ButtonGroup group = new ButtonGroup();
     for (ExplorerMode m : ExplorerMode.values()) {

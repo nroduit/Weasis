@@ -151,8 +151,7 @@ public final class SubtractionService {
             ? SubtractionCompatibility.pair(operand, maskOperand)
             : SubtractionCompatibility.pairFrames(operand, spec.dsa());
     if (result instanceof Refusal refusal) {
-      throw new IllegalStateException(
-          "The mask cannot be subtracted from the series: " + refusal.reason());
+      throw refusal.toException();
     }
     return SubtractionBuilder.normalize(spec, maskOperand, (Pairing) result, region);
   }
@@ -274,8 +273,7 @@ public final class SubtractionService {
             ? SubtractionCompatibility.pair(operand, maskOperand)
             : SubtractionCompatibility.pairFrames(operand, spec.dsa());
     if (result instanceof Refusal refusal) {
-      throw new IllegalStateException(
-          "The mask cannot be subtracted from the series: " + refusal.reason());
+      throw refusal.toException();
     }
     Pairing pairing = (Pairing) result;
     if (!pairing.sameFrameOfReference()) {

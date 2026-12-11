@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
@@ -168,12 +169,16 @@ public class StructRegion extends SegRegion<DicomImageElement> {
       buf.append(roiObservationLabel).append(GuiUtils.HTML_BR);
     }
 
-    buf.append(Messages.getString("thickness")).append(StringUtil.COLON_AND_SPACE);
-    buf.append("%s mm".formatted(DecFormatter.twoDecimal(thickness))); // NON-NLS
+    buf.append(
+        Bundles.labeled(
+            Messages.getString("thickness"),
+            "%s mm".formatted(DecFormatter.twoDecimal(thickness)))); // NON-NLS
     buf.append(GuiUtils.HTML_BR);
 
-    buf.append(Messages.getString("volume")).append(StringUtil.COLON_AND_SPACE);
-    buf.append("%s cm³".formatted(DecFormatter.fourDecimal(getVolume()))); // NON-NLS
+    buf.append(
+        Bundles.labeled(
+            Messages.getString("volume"),
+            "%s cm³".formatted(DecFormatter.fourDecimal(getVolume())))); // NON-NLS
     buf.append(GuiUtils.HTML_BR);
 
     if (dvh != null) {
@@ -194,9 +199,9 @@ public class StructRegion extends SegRegion<DicomImageElement> {
 
   private static void appendDoseLine(
       StringBuilder buf, String source, String i18nKey, double doseCGy, double rxDose) {
-    buf.append(source).append(' ').append(Messages.getString(i18nKey));
-    buf.append(StringUtil.COLON_AND_SPACE);
-    buf.append(DecFormatter.percentTwoDecimal(Dose.calculateRelativeDose(doseCGy, rxDose) / 100.0));
+    String value =
+        DecFormatter.percentTwoDecimal(Dose.calculateRelativeDose(doseCGy, rxDose) / 100.0);
+    buf.append(Bundles.labeled("%s (%s)".formatted(Messages.getString(i18nKey), source), value));
     buf.append(GuiUtils.HTML_BR);
   }
 

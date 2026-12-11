@@ -68,10 +68,8 @@ public final class InterestBadge implements Supplier<Badge> {
       parts.add(FacetChipBar.sourceLabel(source) + " " + interest.count(source));
     }
     String tooltip =
-        Messages.format("DicomExplorer.interest_tip", interest.count())
-            + " ("
-            + String.join(", ", parts)
-            + ")";
+        Messages.format(
+            "DicomExplorer.interest_by_source", interest.count(), String.join(", ", parts));
     if (derived) {
       return new Badge(
           derivation + " ★" + interest.count(),

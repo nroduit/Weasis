@@ -77,7 +77,7 @@ public class IsoImageExport extends LocalExport {
     getPreferences().put("force.dicomdir", Boolean.TRUE.toString());
     checkBoxAddJpeg = new JCheckBox(Messages.getString("add.jpeg.images"));
     checkBoxAddWeasisViewer =
-        new JCheckBox(Messages.common("add") + StringUtil.SPACE + AppProperties.WEASIS_NAME);
+        new JCheckBox(Messages.format("IsoImageExport.add_viewer", AppProperties.WEASIS_NAME));
     comboBoxImgFormat.setModel(new DefaultComboBoxModel<>(new Format[] {Format.DICOM}));
     checkBoxAddWeasisViewer.setEnabled(SystemInfo.isWindows);
 
@@ -215,7 +215,8 @@ public class IsoImageExport extends LocalExport {
     SystemFileChooser fileChooser = new SystemFileChooser(outputFile);
     fileChooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
     fileChooser.setMultiSelectionEnabled(false);
-    FileNameExtensionFilter filter = new FileNameExtensionFilter("ISO image", "iso"); // NON-NLS
+    FileNameExtensionFilter filter =
+        new FileNameExtensionFilter(Messages.getString("IsoImageExport.files"), "iso"); // NON-NLS
     fileChooser.addChoosableFileFilter(filter);
     fileChooser.setFileFilter(filter);
 

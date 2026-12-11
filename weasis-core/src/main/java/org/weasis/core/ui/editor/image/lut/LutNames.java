@@ -13,13 +13,17 @@ import java.awt.Component;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
 import javax.swing.JList;
+import javax.swing.JMenu;
 import org.weasis.core.Messages;
+import org.weasis.core.api.gui.util.RadioMenuItem;
 import org.weasis.opencv.op.lut.ByteLut;
 import org.weasis.opencv.op.lut.ColorLut;
+import org.weasis.opencv.op.lut.LutShape;
 
 /**
- * The names of the LUTs shown to the user. The name of a {@link ColorLut} also identifies it where
- * a LUT is compared or saved, so it stays in English and only its display is translated.
+ * The names of the LUTs and of the VOI LUT shapes shown to the user. The name of a {@link ColorLut}
+ * or of a {@link LutShape} also identifies it where it is compared, saved or answered by a command,
+ * so it stays in English and only its display is translated.
  */
 public final class LutNames {
 
@@ -38,15 +42,49 @@ public final class LutNames {
     return lut.toString();
   }
 
-  /** Shows the translated names in a combo box of LUTs, and returns the combo box. */
+  /** The translated name of a predefined shape, the own name of a table stored in an image. */
+  public static String displayName(LutShape shape) {
+    LutShape.Function function = shape.getFunctionType();
+    if (function == null || !function.getDescription().equals(shape.toString())) {
+      return shape.toString();
+    }
+    return Messages.getString(
+        switch (function) {
+          case LINEAR -> "LutShape.linear";
+          case LINEAR_EXACT -> "LutShape.linear_exact";
+          case SIGMOID -> "LutShape.sigmoid";
+          case SIGMOID_NORM -> "LutShape.sigmoid_norm";
+          case LOG -> "LutShape.log";
+          case LOG_INV -> "LutShape.log_inv";
+        });
+  }
+
+  private static Object shown(Object value) {
+    return switch (value) {
+      case ByteLut lut -> displayName(lut);
+      case LutShape shape -> displayName(shape);
+      case null, default -> value;
+    };
+  }
+
+  /** Shows the translated names in a menu of LUTs or of shapes, and returns the menu. */
+  public static JMenu translate(JMenu menu) {
+    for (Component c : menu.getMenuComponents()) {
+      if (c instanceof RadioMenuItem item && item.getUserObject() != null) {
+        item.setText(shown(item.getUserObject()).toString());
+      }
+    }
+    return menu;
+  }
+
+  /** Shows the translated names in a combo box of LUTs or of shapes, and returns the combo box. */
   public static <T> JComboBox<T> translate(JComboBox<T> combo) {
     combo.setRenderer(
         new DefaultListCellRenderer() {
           @Override
           public Component getListCellRendererComponent(
               JList<?> list, Object value, int index, boolean selected, boolean focus) {
-            Object shown = value instanceof ByteLut lut ? displayName(lut) : value;
-            return super.getListCellRendererComponent(list, shown, index, selected, focus);
+            return super.getListCellRendererComponent(list, shown(value), index, selected, focus);
           }
         });
     return combo;

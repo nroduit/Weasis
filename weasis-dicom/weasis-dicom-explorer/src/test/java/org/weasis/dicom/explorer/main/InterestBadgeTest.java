@@ -47,7 +47,7 @@ class InterestBadgeTest {
     Badge derived = InterestBadge.of(interest, "SUB");
     assertAll(
         () -> assertEquals("★4", badge.text()),
-        () -> assertEquals("4 images of interest (KO 3, Drawn graphics 2)", badge.tooltip()),
+        () -> assertEquals("Images of interest: 4 (KO 3, Drawn graphics 2)", badge.tooltip()),
         () -> assertEquals("SUB ★4", derived.text()),
         () -> assertTrue(derived.tooltip().startsWith("Series derived by Weasis (SUB)")));
   }

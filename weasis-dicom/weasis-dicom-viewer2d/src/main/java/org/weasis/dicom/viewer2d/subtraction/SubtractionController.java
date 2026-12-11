@@ -115,8 +115,7 @@ public final class SubtractionController {
             ? SubtractionCompatibility.pair(view.getSeries(), mask)
             : SubtractionCompatibility.pairFrames(view.getSeries(), dsa);
     if (result instanceof SubtractionCompatibility.Refusal refusal) {
-      throw new IllegalStateException(
-          "The mask cannot be subtracted from the series shown: " + refusal.reason());
+      throw refusal.toException();
     }
     return SubtractionView.enter(container, view, mask, factor, dsa);
   }
@@ -275,7 +274,7 @@ public final class SubtractionController {
               LOGGER.error("Subtraction failed", cause);
               JOptionPane.showMessageDialog(
                   GuiUtils.getUICore().getApplicationWindow(),
-                  Messages.getString("SubtractionTool.failed") + "\n" + cause.getMessage(),
+                  Messages.getString("SubtractionTool.failed") + "\n" + cause.getLocalizedMessage(),
                   Messages.getString("SubtractionTool.title"),
                   JOptionPane.ERROR_MESSAGE);
             }

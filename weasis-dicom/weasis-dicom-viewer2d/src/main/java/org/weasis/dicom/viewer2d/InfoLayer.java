@@ -40,6 +40,7 @@ import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -337,7 +338,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       return drawY;
     }
     String prefix = Messages.getString("Slab.title") + StringUtil.COLON_AND_SPACE;
-    String text = prefix + summary;
+    String text = Bundles.labeled(Messages.getString("Slab.title"), summary);
     paintInfoValue(
         g2,
         SLAB,
@@ -549,7 +550,9 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   protected float paintZoom(Graphics2D g2, float drawY, int fontHeight) {
     String prefix = Messages.common("zoom") + StringUtil.COLON_AND_SPACE;
     String zoomText =
-        prefix + DecFormatter.percentTwoDecimal(view2DPane.getViewModel().getViewScale());
+        Bundles.labeled(
+            Messages.common("zoom"),
+            DecFormatter.percentTwoDecimal(view2DPane.getViewModel().getViewScale()));
     paintInfoValue(
         g2,
         InfoValueEditors.ZOOM,
@@ -566,7 +569,10 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
   protected float paintRotation(Graphics2D g2, float drawY, int fontHeight) {
     String prefix = Messages.getString("InfoLayer.angle") + StringUtil.COLON_AND_SPACE;
-    String rotationText = prefix + view2DPane.getActionValue(ActionW.ROTATION.cmd()) + " °";
+    String rotationText =
+        Bundles.labeled(
+            Messages.getString("InfoLayer.angle"),
+            view2DPane.getActionValue(ActionW.ROTATION.cmd()) + " °");
     paintInfoValue(
         g2,
         InfoValueEditors.ROTATION,
@@ -1132,7 +1138,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       Graphics2D g2, DicomImageElement image, float midX, float y, float fontHeight) {
     String tsuid = TagD.getTagValue(image, Tag.TransferSyntaxUID, String.class);
     if (StringUtil.hasText(tsuid)) {
-      tsuid = Messages.getString("InfoLayer.tsuid") + StringUtil.COLON_AND_SPACE + tsuid;
+      tsuid = Bundles.labeled(Messages.getString("InfoLayer.tsuid"), tsuid);
       y += fontHeight;
       FontTools.paintColorFontOutline(
           g2,

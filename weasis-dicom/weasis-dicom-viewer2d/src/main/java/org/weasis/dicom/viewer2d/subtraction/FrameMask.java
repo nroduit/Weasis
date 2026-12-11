@@ -31,7 +31,7 @@ public record FrameMask(Dsa base, String label) {
   /** The mask of that frame, labelled by its number. */
   public static FrameMask ofFrame(int frame) {
     return new FrameMask(
-        Dsa.ofFrame(frame), Messages.getString("SubtractionTool.frame") + " " + frame);
+        Dsa.ofFrame(frame), Messages.format("SubtractionTool.frame_number", frame));
   }
 
   /** The masks of a run: the one its DICOM encodes first, then every frame. */
@@ -45,8 +45,7 @@ public record FrameMask(Dsa base, String label) {
             dsa ->
                 masks.add(
                     new FrameMask(
-                        dsa,
-                        Messages.getString("SubtractionTool.encoded_mask") + " " + dsa.label())));
+                        dsa, Messages.format("SubtractionTool.encoded_frames", dsa.label()))));
     int count = series.size(null);
     for (int frame = 1; frame <= count; frame++) {
       FrameMask mask = ofFrame(frame);

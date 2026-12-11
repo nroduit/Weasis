@@ -61,7 +61,7 @@ class DicomSeriesWholeSlideTest {
     assertAll(
         () -> assertTrue(series.isWholeSlide()),
         () -> assertEquals(DicomMediaIO.SERIES_WSI_MIMETYPE, series.getMimeType()),
-        () -> assertTrue(series.getToolTips().contains("3 levels, 47003 × 80672 pixels")));
+        () -> assertTrue(series.getToolTips().contains("Levels: 3, 47003 × 80672 pixels")));
   }
 
   @Test

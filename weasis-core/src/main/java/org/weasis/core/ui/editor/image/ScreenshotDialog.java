@@ -110,16 +110,11 @@ public class ScreenshotDialog<I extends ImageElement> extends JDialog {
   private final JCheckBox paddingCheckBox =
       new JCheckBox(DICOM + StringUtil.SPACE + ActionW.IMAGE_PIX_PADDING.getTitle(), true);
   private final JCheckBox overlayCheckBox =
-      new JCheckBox(DICOM + StringUtil.SPACE + ActionW.IMAGE_OVERLAY.getTitle(), true);
+      new JCheckBox(Messages.getString("ScreenshotDialog.overlay"), true);
   private final JCheckBox shutterCheckBox =
-      new JCheckBox(DICOM + StringUtil.SPACE + ActionW.IMAGE_SHUTTER.getTitle(), true);
+      new JCheckBox(Messages.getString("ScreenshotDialog.shutter"), true);
   private final JCheckBox preservePixelCheckBox =
-      new JCheckBox(
-          Messages.getString("preserve.16.bit")
-              + " ("
-              + Messages.format("not.supported.with.s", Format.JPEG.title)
-              + ")",
-          false);
+      new JCheckBox(Messages.format("ScreenshotDialog.preserve_depth", Format.JPEG.title), false);
 
   private final MaskingProfileSelector maskingProfile =
       MaskingProfileSelector.withDefault(MaskingProfile.DISPLAY_ID);

@@ -38,6 +38,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -316,7 +317,8 @@ final class MontageEditor extends JDialog {
             GuiUtils.getUICore().getLocalPersistence().getProperty(P_MONTAGE_DIR, ""));
     chooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
     chooser.addChoosableFileFilter(
-        new SystemFileChooser.FileNameExtensionFilter("Montage (*.mtg)", "mtg")); // NON-NLS
+        new SystemFileChooser.FileNameExtensionFilter(
+            Messages.getString("MontageEditor.files"), "mtg")); // NON-NLS
     return chooser;
   }
 
@@ -343,10 +345,7 @@ final class MontageEditor extends JDialog {
       name.setText(montage.name());
     } catch (IOException | RuntimeException e) {
       JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("MontageEditor.read_error")
-              + StringUtil.COLON_AND_SPACE
-              + e.getMessage());
+          this, Bundles.labeled(Messages.getString("MontageEditor.read_error"), e.getMessage()));
     }
   }
 

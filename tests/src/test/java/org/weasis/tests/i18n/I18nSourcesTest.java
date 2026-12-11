@@ -38,8 +38,10 @@ import org.junit.jupiter.api.Test;
  * under {@code src/main/java}), run on the repository itself: valid {@code MessageFormat} patterns
  * and no {@code printf} placeholder, every key referenced by the code exists, every key of a bundle
  * is used, a developer note on the strings that are ambiguous out of context (one word, arguments,
- * a character limit), no hard-coded label in the Swing code, the common words defined once, and
- * every file in UTF-8 with real characters rather than {@code \\uXXXX} escapes.
+ * a character limit), no text with arguments read without them, no text joined to another or to a
+ * value, American spelling, notes that Transifex accepts, no hard-coded label in the Swing code,
+ * the common words defined once, and every file in UTF-8 with real characters rather than {@code
+ * \\uXXXX} escapes.
  */
 class I18nSourcesTest {
 
@@ -66,6 +68,26 @@ class I18nSourcesTest {
   /** A {@code \\uXXXX} escape, not itself escaped by a preceding backslash. */
   private static final Pattern UNICODE_ESCAPE =
       Pattern.compile("(?<!\\\\)(?:\\\\\\\\)*\\\\u([0-9a-fA-F]{4})");
+
+  /** A translated text followed by a space or a parenthesis and something else. */
+  private static final Pattern JOINED =
+      Pattern.compile(
+          "Messages\\.(?:getString|common|format)\\((?:[^()]|\\([^()]*\\))*\\)\\s*\\+\\s*"
+              + "(?:StringUtil\\.SPACE|StringUtil\\.COLON_AND_SPACE\\s*\\+|' '|\" (?:\\(?\"|\\([^)\"]*\"))");
+
+  private static final Pattern GET_STRING =
+      Pattern.compile("(?<![.\\w])Messages\\.getString\\(\\s*\"([^\"]+)\"\\s*\\)");
+
+  private static final Pattern BRITISH =
+      Pattern.compile(
+          "(?i)\\b(colour\\w*|grey\\w*|centre\\w*|millimetre\\w*|catalogue\\w*"
+              + "|behaviour\\w*|favourite\\w*|neighbour\\w*|licence\\w*|analyse\\w*|cancell(?:ed|ing)"
+              + "|labell(?:ed|ing)|dialogue\\w*|\\w{3,}(?:isation|ising|ised))\\b");
+
+  /** The longest note Transifex accepts as the instructions of a text. */
+  private static final int NOTE_LIMIT = 1000;
+
+  private static final Pattern MAX_ANYWHERE = Pattern.compile("\\bmax:\\d+");
 
   private static Path repo;
   private static List<Module> modules;
@@ -222,6 +244,93 @@ class I18nSourcesTest {
     assertEquals(List.of(), without);
   }
 
+  /**
+   * A label that is the same in every language may carry {@code NON-NLS}: a name, a default value.
+   */
+  private static final Set<String> NAMES = Set.of("OpenID Connect", "localhost");
+
+  @Test
+  void a_visible_label_is_not_marked_as_untranslatable() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      for (String line : m.mainJava().split("\n")) {
+        Matcher h = HARD_CODED.matcher(line);
+        if (line.contains("NON-NLS") && h.find() && !NAMES.contains(h.group(1))) {
+          findings.add(m.name() + ": " + line.strip());
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  /** A pattern kept in a constant and filled by {@code Bundles.format} where it is used. */
+  private static final Set<String> PATTERNS = Set.of("ImageViewerPlugin.2");
+
+  /** {@code getString} on a text with arguments shows the {@code {0}} to the user. */
+  @Test
+  void a_text_with_arguments_is_read_with_them() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      Matcher c = GET_STRING.matcher(m.mainJava());
+      while (c.find()) {
+        MessageSource.Entry e = m.bundle().get(c.group(1));
+        if (e != null && e.hasArguments() && !PATTERNS.contains(e.key())) {
+          findings.add(m.name() + ": " + e.key() + " is read without its arguments");
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  /**
+   * The order of the words belongs to the translator: a value inside a text is an argument, and a
+   * value after a label goes through {@code Bundles.labeled}. A unit after a label, {@code "
+   * (mm)"}, is accepted.
+   */
+  @Test
+  void texts_are_not_joined() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      Matcher j = JOINED.matcher(m.mainJava());
+      while (j.find()) {
+        findings.add(m.name() + ": " + j.group().replaceAll("\\s+", " "));
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  @Test
+  void the_sources_are_in_american_english() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      for (MessageSource.Entry e : m.bundle().entries().values()) {
+        Matcher b = BRITISH.matcher(e.value());
+        if (b.find()) {
+          findings.add(m.name() + ": " + e.key() + " " + b.group());
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  /** The note goes to Transifex as the instructions of the text, its limit apart. */
+  @Test
+  void notes_fit_transifex_and_start_with_their_limit() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      for (MessageSource.Entry e : m.bundle().entries().values()) {
+        String note = String.join("\n", e.note());
+        if (note.length() > NOTE_LIMIT) {
+          findings.add(m.name() + ": " + e.key() + " has a note over " + NOTE_LIMIT);
+        }
+        if (e.max().isEmpty() && MAX_ANYWHERE.matcher(note).find()) {
+          findings.add(m.name() + ": " + e.key() + " has a max:N that does not start its line");
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
   @Test
   void swing_labels_are_not_hard_coded() {
     List<String> findings = new ArrayList<>();
@@ -243,9 +352,9 @@ class I18nSourcesTest {
   /**
    * The sources are UTF-8 with real characters: the files, the diffs and the developer notes read
    * as text, and Transifex receives them as such ({@code UNICODEPROPERTIES} resources of {@code
-   * weasis-5}). Since Java 9 a {@code PropertyResourceBundle} reads UTF-8 (JEP 226). An escape
-   * stays allowed for a character that cannot be seen: a control, format or space character other
-   * than the plain space (a non-breaking space, a zero-width joiner).
+   * weasis}). Since Java 9 a {@code PropertyResourceBundle} reads UTF-8 (JEP 226). An escape stays
+   * allowed for a character that cannot be seen: a control, format or space character other than
+   * the plain space (a non-breaking space, a zero-width joiner).
    */
   @Test
   void sources_are_utf8_without_unicode_escapes() throws IOException {

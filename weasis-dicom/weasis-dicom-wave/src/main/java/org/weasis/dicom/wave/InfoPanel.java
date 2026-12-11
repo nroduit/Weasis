@@ -22,11 +22,11 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.model.utils.imp.DefaultViewModel;
-import org.weasis.core.util.StringUtil;
 
 /** The zoom slider, the lead under the cursor with its range and value, and the heart rate. */
 class InfoPanel extends JPanel {
@@ -130,17 +130,11 @@ class InfoPanel extends JPanel {
   /** The range of the lead under the cursor, in its display unit. */
   public void setMinMax(double minimum, double maximum, String unit) {
     this.minimum.setText(
-        Messages.getString("InfoPanel.min")
-            + StringUtil.COLON_AND_SPACE
-            + VALUE_FORMAT.format(minimum)
-            + " "
-            + unit);
+        Bundles.labeled(
+            Messages.getString("InfoPanel.min"), VALUE_FORMAT.format(minimum) + " " + unit));
     this.maximum.setText(
-        Messages.getString("InfoPanel.max")
-            + StringUtil.COLON_AND_SPACE
-            + VALUE_FORMAT.format(maximum)
-            + " "
-            + unit);
+        Bundles.labeled(
+            Messages.getString("InfoPanel.max"), VALUE_FORMAT.format(maximum) + " " + unit));
   }
 
   /** The time and value under the cursor; a negative time clears them. */

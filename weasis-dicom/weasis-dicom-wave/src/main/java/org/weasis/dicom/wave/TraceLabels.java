@@ -123,7 +123,7 @@ class TraceLabels extends JComponent {
       String name = sources.get(i).getTitle();
       javax.swing.JCheckBoxMenuItem item =
           new javax.swing.JCheckBoxMenuItem(
-              Messages.getString("TraceLabels.bad_channel") + " " + name, view.isBadChannel(name));
+              Messages.format("TraceLabels.bad_channel_name", name), view.isBadChannel(name));
       item.addActionListener(a -> view.setBadChannel(name, item.isSelected()));
       menu.add(item);
     }

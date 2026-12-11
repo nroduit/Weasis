@@ -13,15 +13,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import org.dcm4che3.data.Tag;
 import org.joml.Vector3d;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.geometry.GeometryOfSlice;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
+import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.subtraction.SubtractionSpec.Dsa;
 
 /**
@@ -59,7 +60,26 @@ public final class SubtractionCompatibility {
     }
   }
 
-  public record Refusal(String reason) implements Result {}
+  /** Why two operands cannot be subtracted: a key of the bundle and its arguments. */
+  public record Refusal(String key, Object... args) implements Result {
+
+    /** The reason in English, for the commands and the log. */
+    public String reason() {
+      return Bundles.english(Messages.class, key, args);
+    }
+
+    /** The exception a caller throws: in English, with the translated text as its localized one. */
+    public IllegalStateException toException() {
+      String text = Messages.format("SubtractionRefusal.message", Messages.format(key, args));
+      return new IllegalStateException(
+          Bundles.english(Messages.class, "SubtractionRefusal.message", reason())) {
+        @Override
+        public String getLocalizedMessage() {
+          return text;
+        }
+      };
+    }
+  }
 
   /**
    * A slice and its mask; the mask of a DSA frame may be several frames averaged, listed in {@code
@@ -88,20 +108,20 @@ public final class SubtractionCompatibility {
   public static Result pair(
       MediaSeries<DicomImageElement> series, MediaSeries<DicomImageElement> mask) {
     if (series == null || mask == null) {
-      return new Refusal("Both a series and a mask are needed");
+      return new Refusal("SubtractionRefusal.operands");
     }
     if (series == mask) {
-      return new Refusal("A series cannot be subtracted from itself");
+      return new Refusal("SubtractionRefusal.same_series");
     }
     List<DicomImageElement> images = sortedSlices(series);
     List<DicomImageElement> masks = sortedSlices(mask);
     if (images.isEmpty() || masks.isEmpty()) {
-      return new Refusal("An operand has no image");
+      return new Refusal("SubtractionRefusal.no_image");
     }
     String modality = modality(series, images.getFirst());
     String maskModality = modality(mask, masks.getFirst());
     if (modality == null || !modality.equals(maskModality)) {
-      return new Refusal("Different modalities: " + modality + " and " + maskModality);
+      return new Refusal("SubtractionRefusal.modalities", modality, maskModality);
     }
     String study = text(images.getFirst(), Tag.StudyInstanceUID);
     if (study == null || !study.equals(text(masks.getFirst(), Tag.StudyInstanceUID))) {
@@ -111,31 +131,31 @@ public final class SubtractionCompatibility {
       if (!isNuclear(modality)
           || patient == null
           || !patient.equals(text(masks.getFirst(), Tag.PatientID))) {
-        return new Refusal("The operands belong to different studies");
+        return new Refusal("SubtractionRefusal.studies");
       }
     }
     String frame = frameOfReference(series, images.getFirst());
     String maskFrame = frameOfReference(mask, masks.getFirst());
     boolean sameFrame = frame != null && frame.equals(maskFrame);
     if (!sameFrame && frame != null && maskFrame != null) {
-      return new Refusal("The operands have different frames of reference");
+      return new Refusal("SubtractionRefusal.frames_of_reference");
     }
     GeometryOfSlice geometry = images.getFirst().getSliceGeometry();
     GeometryOfSlice maskGeometry = masks.getFirst().getSliceGeometry();
     if (geometry == null || maskGeometry == null) {
       if (!sameMatrix(images.getFirst(), masks.getFirst())) {
-        return new Refusal("The operands have different matrices (rows and columns)");
+        return new Refusal("SubtractionRefusal.matrices");
       }
       return pairByIndex(images, masks, geometry == null && maskGeometry == null, sameFrame);
     }
     Refusal grid = null;
     if (!sameMatrix(images.getFirst(), masks.getFirst())) {
-      grid = new Refusal("The operands have different matrices (rows and columns)");
+      grid = new Refusal("SubtractionRefusal.matrices");
     } else if (!within(geometry.getVoxelSpacing(), maskGeometry.getVoxelSpacing())) {
-      grid = new Refusal("The operands have different pixel spacings");
+      grid = new Refusal("SubtractionRefusal.spacings");
     } else if (!within(geometry.getRow(), maskGeometry.getRow())
         || !within(geometry.getColumn(), maskGeometry.getColumn())) {
-      grid = new Refusal("The operands have different orientations");
+      grid = new Refusal("SubtractionRefusal.orientations");
     }
     Result direct = grid == null ? pairByPosition(images, masks, sameFrame) : grid;
     if (direct instanceof Pairing || !sameFrame) {
@@ -166,16 +186,16 @@ public final class SubtractionCompatibility {
    */
   public static Result pairFrames(MediaSeries<DicomImageElement> series, Dsa dsa) {
     if (series == null || dsa == null) {
-      return new Refusal("A run and its mask are needed");
+      return new Refusal("SubtractionRefusal.run_operands");
     }
     if (!DsaMask.isRun(series)) {
-      return new Refusal("The series is not an X-ray run of several frames");
+      return new Refusal("SubtractionRefusal.not_a_run");
     }
     List<DicomImageElement> frames = DsaMask.frames(series);
     List<DicomImageElement> maskFrames = new ArrayList<>();
     for (int number : dsa.maskFrames()) {
       if (number > frames.size()) {
-        return new Refusal("The run has no frame " + number);
+        return new Refusal("SubtractionRefusal.no_frame", number);
       }
       maskFrames.add(frames.get(number - 1));
     }
@@ -187,7 +207,7 @@ public final class SubtractionCompatibility {
       DicomImageElement frame = frames.get(i);
       if (dsa.tidOffset() == null) {
         if (!sameMatrix(frame, maskFrames.getFirst())) {
-          return new Refusal("The frames of the run have different matrices");
+          return new Refusal("SubtractionRefusal.run_matrices");
         }
         pairs.add(new SlicePair(frame, maskFrames.getFirst(), maskFrames));
       } else {
@@ -198,7 +218,7 @@ public final class SubtractionCompatibility {
       }
     }
     if (pairs.isEmpty()) {
-      return new Refusal("No frame of the run has a mask frame");
+      return new Refusal("SubtractionRefusal.run_no_mask");
     }
     return new Pairing(pairs, true);
   }
@@ -210,14 +230,10 @@ public final class SubtractionCompatibility {
       boolean bothPlanar,
       boolean sameFrame) {
     if (!bothPlanar) {
-      return new Refusal("Only one operand has a geometry (position and orientation)");
+      return new Refusal("SubtractionRefusal.one_geometry");
     }
     if (images.size() != masks.size()) {
-      return new Refusal(
-          "Without geometry the operands need the same number of images: "
-              + images.size()
-              + " and "
-              + masks.size());
+      return new Refusal("SubtractionRefusal.image_count", images.size(), masks.size());
     }
     List<SlicePair> pairs = new ArrayList<>(images.size());
     for (int i = 0; i < images.size(); i++) {
@@ -237,12 +253,7 @@ public final class SubtractionCompatibility {
       double position = position(image);
       int index = nearest(maskPositions, position);
       if (Math.abs(maskPositions[index] - position) > tolerance) {
-        return new Refusal(
-            String.format(
-                Locale.ROOT,
-                "No mask slice within %.2f mm of the slice at %.2f mm",
-                tolerance,
-                position));
+        return new Refusal("SubtractionRefusal.no_mask_slice", tolerance, position);
       }
       pairs.add(new SlicePair(image, masks.get(index)));
     }

@@ -1560,9 +1560,9 @@ public class SidePanel extends JPanel {
       String name = tool.getComponentName() + familySuffix(tool.getFamily(), tool.isFamilyHead());
       button.setToolTipText(
           asView
-              ? name + " (" + Messages.getString("Docking.tab") + ")"
+              ? Messages.format("Docking.as_tab", name)
               : slot.filter(s -> s == Slot.BOTTOM)
-                  .map(s -> name + " (" + Messages.getString("Docking.bottom") + ")")
+                  .map(s -> Messages.format("Docking.at_bottom", name))
                   .orElse(name));
     }
     for (StripeAction action : actions) {

@@ -446,7 +446,7 @@ class SRReaderTest {
     assertFalse(r.getAnnotations().get(0).appliesToChannel(1));
     assertTrue(
         html.contains(
-            link("1.1.1") + "SEGMENT</a>: 100, 300 " + Messages.getString("SRReader.samples")),
+            link("1.1.1") + "SEGMENT</a>: " + Messages.format("SRReader.sample_list", "100, 300")),
         html);
   }
 
@@ -545,8 +545,8 @@ class SRReaderTest {
     assertTrue(
         html.contains(
             "<th align=\"left\">Lesion 2</th><td><a href=\"#1.2\">"
-                + Messages.getString("SRReader.node")
-                + " 1.2</a> Comment</td><td></td>"),
+                + Messages.format("SRReader.node_id", "1.2")
+                + "</a> Comment</td><td></td>"),
         html);
   }
 
@@ -602,7 +602,7 @@ class SRReaderTest {
     String html = render(root, new HashMap<>());
 
     assertTrue(
-        html.contains("<a href=\"#1.1\">" + Messages.getString("SRReader.node") + " 1.1</a>"),
+        html.contains("<a href=\"#1.1\">" + Messages.format("SRReader.node_id", "1.1") + "</a>"),
         html);
     assertTrue(html.contains("<a href=\"#1.1\">node 1.1</a> <B>Finding</B>"), html);
     assertTrue(html.contains("INFERRED FROM"), html);
@@ -710,7 +710,8 @@ class SRReaderTest {
     assertEquals(1, ref.getGraphics().size());
     assertTrue(ref.getGraphics().get(0).threeD());
     assertEquals("POLYGON", ref.getGraphics().get(0).getGraphicType());
-    assertTrue(html.contains("SEGMENT: 10, 200 " + Messages.getString("SRReader.samples")), html);
+    assertTrue(
+        html.contains("SEGMENT: " + Messages.format("SRReader.sample_list", "10, 200")), html);
   }
 
   @Test

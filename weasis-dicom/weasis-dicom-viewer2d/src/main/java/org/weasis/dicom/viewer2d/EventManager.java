@@ -93,6 +93,7 @@ import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.editor.image.ZoomToolBar;
 import org.weasis.core.ui.editor.image.lut.ColorMapRadioMenu;
+import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.ui.launcher.Launcher;
 import org.weasis.core.ui.model.utils.bean.PanPoint;
 import org.weasis.core.util.LangUtil;
@@ -1991,7 +1992,9 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     if (isMenuEnabled(prop)) {
       Optional<? extends ComboItemListener<?>> lutShapeAction = getAction(ActionW.LUT_SHAPE);
       if (lutShapeAction.isPresent()) {
-        menu = lutShapeAction.get().createUnregisteredRadioMenu(ActionW.LUT_SHAPE.getTitle());
+        menu =
+            LutNames.translate(
+                lutShapeAction.get().createUnregisteredRadioMenu(ActionW.LUT_SHAPE.getTitle()));
       }
     }
     return menu;

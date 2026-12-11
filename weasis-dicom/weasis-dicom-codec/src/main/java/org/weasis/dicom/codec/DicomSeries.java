@@ -28,10 +28,10 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.SeriesEvent;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.MathUtil;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.codec.seg.SegSpecialElement;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
@@ -118,9 +118,9 @@ public class DicomSeries extends Series<DicomImageElement> {
       addWholeSlideToolTips(toolTips);
     }
     if (getFileSize() > 0.0) {
-      toolTips.append(Messages.common("size"));
-      toolTips.append(StringUtil.COLON_AND_SPACE);
-      toolTips.append(FileUtil.humanReadableByte(getFileSize(), false));
+      toolTips.append(
+          Bundles.labeled(
+              Messages.common("size"), FileUtil.humanReadableByte(getFileSize(), false)));
       toolTips.append(GuiUtils.HTML_BR);
     }
     toolTips.append(GuiUtils.HTML_END);
@@ -150,9 +150,10 @@ public class DicomSeries extends Series<DicomImageElement> {
       }
     }
     if (levels > 0) {
-      toolTips.append(Messages.getString("DicomSeries.slide"));
-      toolTips.append(StringUtil.COLON_AND_SPACE);
-      toolTips.append(Messages.format("DicomSeries.slide_levels", levels, width, height));
+      toolTips.append(
+          Bundles.labeled(
+              Messages.getString("DicomSeries.slide"),
+              Messages.format("DicomSeries.slide_levels", levels, width, height)));
       toolTips.append(GuiUtils.HTML_BR);
     }
   }
@@ -172,9 +173,8 @@ public class DicomSeries extends Series<DicomImageElement> {
 
   public static void addToolTipsDateTime(
       StringBuilder toolTips, String title, Series<?> series, int dateTag, int timeTag) {
-    toolTips.append(title);
-    toolTips.append(StringUtil.COLON_AND_SPACE);
-    toolTips.append(DcmMediaReader.buildDateTimeWithTimeZone(series, dateTag, timeTag));
+    toolTips.append(
+        Bundles.labeled(title, DcmMediaReader.buildDateTimeWithTimeZone(series, dateTag, timeTag)));
     toolTips.append(GuiUtils.HTML_BR);
   }
 

@@ -15,6 +15,7 @@ import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.util.StringUtil;
 import org.weasis.launcher.PseudoLocale;
 import org.weasis.launcher.UiOrientation;
 
@@ -85,6 +86,27 @@ public final class Bundles {
       LOGGER.warn("Invalid message pattern \"{}\": {}", pattern, e.getMessage());
       return pattern;
     }
+  }
+
+  /**
+   * A translated label followed by its value: {@code Zoom: 100 %}. The value is isolated when the
+   * interface is right to left ({@link UiOrientation#isolate}).
+   */
+  public static String labeled(String label, Object value) {
+    return label + StringUtil.COLON_AND_SPACE + UiOrientation.isolate(value);
+  }
+
+  /**
+   * The English text of a key, whatever the language of the interface: for a text that a dialog
+   * shows translated and that a command, always in English, answers too.
+   *
+   * @param messages the {@code Messages} class of the module
+   */
+  public static String english(Class<?> messages, String key, Object... args) {
+    String baseName = messages.getPackageName() + ".messages"; // NON-NLS
+    String pattern =
+        get(ResourceBundle.getBundle(baseName, Locale.ROOT, messages.getClassLoader()), key);
+    return args.length == 0 ? pattern : new MessageFormat(pattern, Locale.ENGLISH).format(args);
   }
 
   /**

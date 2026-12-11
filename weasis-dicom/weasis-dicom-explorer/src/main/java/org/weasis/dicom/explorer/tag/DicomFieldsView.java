@@ -58,6 +58,7 @@ import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -119,7 +120,7 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
           // Get tooltip for the row
           Object value = getValueAt(row, column);
           if (value != null && comp instanceof JComponent jComponent) {
-            jComponent.setToolTipText(getColumnName(column) + StringUtil.COLON_AND_SPACE + value);
+            jComponent.setToolTipText(Bundles.labeled(getColumnName(column), value));
           }
           return comp;
         }

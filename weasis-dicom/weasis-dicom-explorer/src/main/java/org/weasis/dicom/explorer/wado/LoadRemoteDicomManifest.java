@@ -28,6 +28,7 @@ import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.net.URIUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StreamIOException;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
@@ -146,9 +147,10 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
         String serverMessage = e.getCause().getMessage();
         if (StringUtil.hasText(serverMessage)) {
           buf.append("\n");
-          buf.append(Messages.getString("LoadRemoteDicomManifest.server_resp"));
-          buf.append(StringUtil.COLON_AND_SPACE);
-          buf.append(StringUtil.getTruncatedString(serverMessage, 100, Suffix.THREE_PTS));
+          buf.append(
+              Bundles.labeled(
+                  Messages.getString("LoadRemoteDicomManifest.server_resp"),
+                  StringUtil.getTruncatedString(serverMessage, 100, Suffix.THREE_PTS)));
         }
       }
     }

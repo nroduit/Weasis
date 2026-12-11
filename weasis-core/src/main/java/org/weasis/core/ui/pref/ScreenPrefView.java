@@ -250,7 +250,9 @@ public class ScreenPrefView extends AbstractItemDialogPage {
     SystemFileChooser chooser =
         new SystemFileChooser(current.map(Path::getParent).map(Path::toString).orElse(""));
     chooser.setFileSelectionMode(SystemFileChooser.FILES_ONLY);
-    chooser.setFileFilter(new FileNameExtensionFilter("ICC profile", "icc", "icm")); // NON-NLS
+    chooser.setFileFilter(
+        new FileNameExtensionFilter(
+            Messages.getString("ScreenPrefView.icc_files"), "icc", "icm")); // NON-NLS
     return chooser.showOpenDialog(parent) == SystemFileChooser.APPROVE_OPTION
             && chooser.getSelectedFile() != null
         ? chooser.getSelectedFile().toPath()

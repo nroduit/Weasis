@@ -235,7 +235,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       return null;
     }
     if (href.startsWith("#")) {
-      return Messages.getString("SRReader.node") + " " + href.substring(1);
+      return Messages.format("SRReader.node_id", href.substring(1));
     }
     if (href.startsWith(SRReader.LINK_PREFIX)) {
       return href.substring(SRReader.LINK_PREFIX.length());
