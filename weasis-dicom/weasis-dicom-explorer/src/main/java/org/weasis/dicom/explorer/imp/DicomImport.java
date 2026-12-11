@@ -40,7 +40,7 @@ public class DicomImport extends AbstractWizardDialog {
         parent,
         Messages.getString("DicomImport.imp_dicom"),
         ModalityType.APPLICATION_MODAL,
-        new Dimension(650, 500));
+        new Dimension(700, 500));
     this.dicomModel = dicomModel;
 
     JButton importAndClose = new JButton(Messages.getString("DicomImport.impAndClose0"));

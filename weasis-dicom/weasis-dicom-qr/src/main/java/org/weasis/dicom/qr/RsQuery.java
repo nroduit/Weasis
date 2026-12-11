@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.ElementDictionary;
 import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,6 +121,33 @@ public class RsQuery implements Callable<Boolean> {
     return query.toQueryString();
   }
 
+  /**
+   * The matching keys checked again on the query results. Patient's Sex and Patient's Birth Date
+   * are optional keys at the study level (PS3.4 C.6.2.1) and are not required QIDO-RS matching
+   * attributes (PS3.18 §10.6.1), so an archive may ignore them and return unfiltered results.
+   */
+  static Attributes clientSideMatchingKeys(List<DicomParam> queries) {
+    Attributes keys = new Attributes(2);
+    for (DicomParam param : queries) {
+      int tag = param.getTag();
+      String[] values = param.getValues();
+      if ((tag == Tag.PatientSex || tag == Tag.PatientBirthDate)
+          && values != null
+          && Arrays.stream(values).anyMatch(StringUtil::hasText)) {
+        keys.setString(tag, ElementDictionary.vrOf(tag, null), values);
+      }
+    }
+    return keys;
+  }
+
+  /**
+   * Whether a result matches the client-side keys. A result without a value for a key is kept, as
+   * the archive may simply not return this attribute.
+   */
+  static boolean matchesClientSide(Attributes item, Attributes clientKeys) {
+    return clientKeys == null || clientKeys.isEmpty() || item.matches(clientKeys, false, true);
+  }
+
   private void buildQueries(String queryString) {
     StringBuilder buf = new StringBuilder(getBaseUrl());
     buf.append("/studies?"); // NON-NLS
@@ -133,8 +161,11 @@ public class RsQuery implements Callable<Boolean> {
       SearchResponse response =
           RsQueryResult.search(buf.toString(), authMethod, new URLParameters(queryHeaders));
       warnings = List.copyOf(HttpWarning.parse(response.warnings()));
+      Attributes clientKeys = clientSideMatchingKeys(queries);
       for (Attributes studyDataSet : response.matches()) {
-        fillSeries(studyDataSet);
+        if (matchesClientSide(studyDataSet, clientKeys)) {
+          fillSeries(studyDataSet);
+        }
       }
     } catch (Exception e) {
       LOGGER.error("QIDO-RS", e);
