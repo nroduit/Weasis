@@ -11,6 +11,7 @@ package org.weasis.dicom.viewer2d;
 
 import java.awt.Dimension;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ForkJoinPool;
@@ -36,7 +37,9 @@ import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.SpecialElementRegion;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.seg.SegSpecialElement;
 import org.weasis.dicom.codec.seg.SegmentationVolume;
+import org.weasis.dicom.codec.seg.SegmentationVolumeBuilder;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.viewer2d.mpr.MprController;
 import org.weasis.dicom.viewer2d.mpr.MprView;
@@ -192,6 +195,15 @@ public final class SegRegionLocator {
       return null;
     }
     for (SpecialElementRegion source : preferOwners(sources, region)) {
+      // Without a cached volume, decode only the frames of the segment: building the volume can
+      // exceed its cache budget for a large SEG, which then rebuilds it on every request
+      if (source.peekCanonicalSegmentationVolume() == null
+          && source instanceof SegSpecialElement seg) {
+        DicomImageElement image = findByFrames(series, seg, region, progress);
+        if (image != null) {
+          return image;
+        }
+      }
       SegmentationVolume volume = source.getOrBuildSegmentationVolume();
       if (volume == null) {
         continue;
@@ -211,6 +223,31 @@ public final class SegRegionLocator {
       }
     }
     return null;
+  }
+
+  /**
+   * Locates the region from the frames of the segmentation that declare it, then maps the frame
+   * holding most of it back to the closest image of the series. Returns {@code null} when the
+   * segmentation cannot be read this way (e.g. a LABELMAP SEG).
+   */
+  private static DicomImageElement findByFrames(
+      DicomSeries series,
+      SegSpecialElement seg,
+      SegRegion<?> region,
+      BiConsumer<Integer, Integer> progress) {
+    Integer segment =
+        seg.getSegAttributes().entrySet().stream()
+            .filter(e -> e.getValue() == region)
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElse(null);
+    if (segment == null || seg.getMediaReader() == null) {
+      return null;
+    }
+    Vector3d position =
+        SegmentationVolumeBuilder.locateSegment(
+            seg, seg.getMediaReader().getMediaSeries(), segment, progress);
+    return position == null ? null : findClosestImage(series, position);
   }
 
   /**

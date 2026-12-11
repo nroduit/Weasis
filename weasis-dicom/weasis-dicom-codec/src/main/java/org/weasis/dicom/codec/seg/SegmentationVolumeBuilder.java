@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.function.BiConsumer;
 import java.util.stream.IntStream;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
@@ -22,6 +23,7 @@ import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.util.DicomUtils;
 import org.joml.Vector3d;
 import org.opencv.core.Core;
+import org.opencv.core.CvType;
 import org.opencv.core.Mat;
 import org.opencv.core.Scalar;
 import org.slf4j.Logger;
@@ -273,6 +275,132 @@ public final class SegmentationVolumeBuilder {
     }
     volume.applySegmentVoxelCounts();
     return volume;
+  }
+
+  /**
+   * Finds where a segment shows best without building the canonical volume: decodes only the frames
+   * that declare the segment and returns the patient position (LPS) of the in-plane centroid of the
+   * frame holding the most pixels of it, the slice {@link SegmentationVolume#findSegmentCenter}
+   * would choose. Holding a whole canonical volume only to pick one slice can exceed the volume
+   * cache budget, which then rebuilds it on every request.
+   *
+   * @return the position, or {@code null} for a LABELMAP SEG (frames are not per segment) or when
+   *     no frame of the segment has pixels
+   */
+  public static Vector3d locateSegment(
+      SegSpecialElement segElement,
+      DicomSeries segSeries,
+      int segmentNumber,
+      BiConsumer<Integer, Integer> progress) {
+    DicomMediaIO mediaIO = segElement == null ? null : segElement.getMediaReader();
+    Attributes dicom = mediaIO == null ? null : mediaIO.getDicomObject();
+    if (dicom == null || segSeries == null) {
+      return null;
+    }
+    Sequence perFrameSeq = dicom.getSequence(Tag.PerFrameFunctionalGroupsSequence);
+    if (perFrameSeq == null
+        || perFrameSeq.isEmpty()
+        || "LABELMAP".equalsIgnoreCase(dicom.getString(Tag.SegmentationType))) {
+      return null;
+    }
+    int sizeX = dicom.getInt(Tag.Columns, 0);
+    int sizeY = dicom.getInt(Tag.Rows, 0);
+    if (sizeX <= 0 || sizeY <= 0) {
+      return null;
+    }
+    Attributes sharedFG = dicom.getNestedDataset(Tag.SharedFunctionalGroupsSequence);
+    Map<Integer, ? extends RegionAttributes> segAttrs = segElement.getSegAttributes();
+    List<FrameTask> tasks = new ArrayList<>();
+    for (int i = 0; i < perFrameSeq.size(); i++) {
+      Attributes frame = perFrameSeq.get(i);
+      List<Integer> segs = resolveSegmentNumber(frame, segAttrs);
+      if (segs == null || segs.getFirst() != segmentNumber) continue;
+      FrameSpatialInfo info = extractSpatialInfo(frame, sharedFG, dicom);
+      DicomImageElement maskElement = info == null ? null : segSeries.getMedia(i, null, null);
+      if (maskElement != null) {
+        tasks.add(new FrameTask(i, info, segs, maskElement));
+      }
+    }
+    if (tasks.isEmpty()) {
+      return null;
+    }
+
+    String segUid = dicom.getString(Tag.SOPInstanceUID);
+    Attributes workaround = SegBinaryMaskWorkaround.isAffected(dicom) ? dicom : null;
+    int batchSize = Math.max(4, 2 * SegBuildScheduler.frameDecodePool().getParallelism());
+    long bestCount = 0;
+    Vector3d best = null;
+    for (int start = 0; start < tasks.size(); start += batchSize) {
+      checkInterrupted();
+      List<FrameTask> batch = tasks.subList(start, Math.min(start + batchSize, tasks.size()));
+      DecodedFrame[] decoded = decodeBatch(batch, sizeX, sizeY, segUid, workaround);
+      try {
+        for (int k = 0; k < batch.size(); k++) {
+          if (decoded[k] == null) continue;
+          double[] stat = maskCentroid(decoded[k].mask().toMat());
+          // Strictly greater: on equal counts the first frame wins, as in findSegmentCenter
+          if (stat[0] > bestCount) {
+            bestCount = (long) stat[0];
+            best = framePosition(batch.get(k).info(), stat[1], stat[2]);
+          }
+        }
+      } finally {
+        for (int k = 0; k < batch.size(); k++) {
+          if (decoded[k] != null) {
+            decoded[k].release(batch.get(k).element());
+          }
+        }
+      }
+      if (progress != null) {
+        progress.accept(Math.min(start + batchSize, tasks.size()), tasks.size());
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Counts the non-zero pixels of a single-channel mask and returns {count, mean column, mean row},
+   * from the column and row sums of the binarized mask.
+   */
+  private static double[] maskCentroid(Mat mask) {
+    Mat binary = new Mat();
+    Mat columnSums = new Mat();
+    Mat rowSums = new Mat();
+    try {
+      Core.compare(mask, new Scalar(0), binary, Core.CMP_GT);
+      Core.reduce(binary, columnSums, 0, Core.REDUCE_SUM, CvType.CV_32S);
+      Core.reduce(binary, rowSums, 1, Core.REDUCE_SUM, CvType.CV_32S);
+      int[] columns = new int[mask.cols()];
+      int[] rows = new int[mask.rows()];
+      columnSums.get(0, 0, columns);
+      rowSums.get(0, 0, rows);
+      double count = 0;
+      double sumX = 0;
+      for (int x = 0; x < columns.length; x++) {
+        count += columns[x];
+        sumX += (double) x * columns[x];
+      }
+      double sumY = 0;
+      for (int y = 0; y < rows.length; y++) {
+        sumY += (double) y * rows[y];
+      }
+      // A set pixel is 255 in the comparison result
+      return count == 0
+          ? new double[] {0, 0, 0}
+          : new double[] {count / 255, sumX / count, sumY / count};
+    } finally {
+      binary.release();
+      columnSums.release();
+      rowSums.release();
+    }
+  }
+
+  /** Patient position (LPS) of the pixel (column, row) of a frame. */
+  private static Vector3d framePosition(FrameSpatialInfo info, double column, double row) {
+    // PixelSpacing is (row spacing, column spacing): a column step moves along the row direction
+    return new Vector3d(info.position)
+        .fma(column * info.pixelSpacing[1], info.rowDir)
+        .fma(row * info.pixelSpacing[0], info.colDir);
   }
 
   /** Aggregated counts and first-frame size collected during the stamping loop. */
