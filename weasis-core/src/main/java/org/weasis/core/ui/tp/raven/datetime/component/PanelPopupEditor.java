@@ -75,10 +75,7 @@ public abstract class PanelPopupEditor extends JPanel {
 
     JButton closeButton = new JButton(Messages.getString("close"));
     closeButton.setFocusable(false);
-    closeButton.addActionListener(
-        _ -> {
-          SwingUtilities.getWindowAncestor(this).dispose();
-        });
+    closeButton.addActionListener(_ -> closePopup());
 
     return GuiUtils.getFlowLayoutPanel(FlowLayout.TRAILING, 10, 10, nowButton, closeButton);
   }
