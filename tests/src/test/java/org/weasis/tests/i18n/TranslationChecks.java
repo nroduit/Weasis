@@ -34,7 +34,8 @@ import java.util.stream.Stream;
  *       in it fails (it swallows the next quoted section: {@code l'image} must be {@code
  *       l''image});
  *   <li>no {@code printf} placeholder ({@code %s}, {@code %d}) is left;
- *   <li>a translation uses the same arguments as its source, no more, no less;
+ *   <li>a translation uses the same arguments as its source, no more, no less, each with the same
+ *       format ({@code {0,number,0.0}} is not {@code {0}});
  *   <li>a translation longer than the {@code # max:N} limit of its key fails (the arguments are
  *       not counted, as on Transifex);
  *   <li>a key present in a translation but not in the source is reported (a missing key is fine,
@@ -98,6 +99,12 @@ public final class TranslationChecks {
                 translation.path(),
                 t.key(),
                 "arguments " + found + " differ from the source " + expected));
+      } else if (!s.formats().equals(t.formats())) {
+        findings.add(
+            new Finding(
+                translation.path(),
+                t.key(),
+                "formats " + t.formats() + " differ from the source " + s.formats()));
       }
       s.max()
           .ifPresent(

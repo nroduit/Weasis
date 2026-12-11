@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +50,16 @@ public final class MessageSource {
         list.add(m.group(1));
       }
       return list;
+    }
+
+    /** The arguments with their format, without spaces ({@code {0}}, {@code {1,number,0.0}}). */
+    public Set<String> formats() {
+      Set<String> set = new TreeSet<>();
+      Matcher m = ARGUMENT.matcher(value);
+      while (m.find()) {
+        set.add(m.group().replaceAll("\\s", ""));
+      }
+      return set;
     }
   }
 

@@ -97,6 +97,24 @@ class TranslationChecksTest {
   }
 
   @Test
+  void aTranslationMustKeepTheFormatOfANumber() {
+    MessageSource en =
+        MessageSource.parse(
+            Path.of("messages.properties"),
+            List.of("Zoom.lost={0,number,0.0}×", "Zoom.kept={0,number,0.0}× of {1}"));
+    MessageSource fr =
+        MessageSource.parse(
+            Path.of("messages_fr.properties"),
+            List.of("Zoom.lost={0}×", "Zoom.kept={1} : {0, number, 0.0}×"));
+    List<String> findings =
+        TranslationChecks.checkTranslation(en, fr).stream()
+            .map(f -> f.key() + ": " + f.message())
+            .toList();
+    assertEquals(
+        List.of("Zoom.lost: formats [{0}] differ from the source [{0,number,0.0}]"), findings);
+  }
+
+  @Test
   void aDirectoryIsCheckedWithItsSiblingTranslations(@TempDir Path dir) throws IOException {
     Path pkg = dir.resolve("org/weasis/x");
     Files.createDirectories(pkg);
