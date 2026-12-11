@@ -70,6 +70,26 @@ public final class SourceTexts {
     return source == null || AMBIGUOUS.equals(source) ? text : source;
   }
 
+  /**
+   * The text of the interface under {@code key} in the language shown, as a sentence names it:
+   * without the ellipsis or the colon that ends a label. Null when no bundle loaded so far has the
+   * key.
+   */
+  public static String shown(String key) {
+    for (Loaded loaded : BUNDLES) {
+      if (loaded.bundle().containsKey(key)) {
+        return name(loaded.bundle().getString(key));
+      }
+    }
+    return null;
+  }
+
+  /** A label without the ellipsis or the colon that ends it. */
+  public static String name(String label) {
+    Matcher tail = TAIL.matcher(label);
+    return (tail.matches() ? tail.group(1) : label).strip();
+  }
+
   private static final Pattern TAIL = Pattern.compile("(?s)(.+?)(\\s*(?:\\.{3}|…|:))");
 
   private static synchronized Map<String, String> index() {

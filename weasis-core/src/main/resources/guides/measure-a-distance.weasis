@@ -18,7 +18,7 @@ guide:show --pane 1 --text "Then press on the image, drag, and release: the leng
 @hint "No line yet: pick the line tool in the panel, then drag on the image."
 $g = view2d:graphics
 @expect ${g.graphics[0].measurements[key=length].value} > 0
-@hint "That was not a line. Press Try again and pick the line tool first."
+@hint "That was not a line. Press ${ui:Guide.again} and pick the line tool first."
 guide:show --text "Well done: your line measures ${g.graphics[0].measurements[key=length].value:1} ${g.graphics[0].measurements[key=length].unit}."
 
 @end

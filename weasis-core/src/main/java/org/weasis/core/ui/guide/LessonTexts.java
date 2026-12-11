@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.weasis.core.api.command.ScriptValues;
 
 /**
  * The texts a packaged lesson shows to the person, and their translation.
@@ -34,6 +35,11 @@ import java.util.regex.Pattern;
  * {1}}... in the entry, which is then a {@link MessageFormat} pattern like the other messages with
  * arguments. When a lesson is unpacked to be played, each text is replaced by its translation with
  * the references put back.
+ *
+ * <p>A name the person reads on the screen, such as a menu entry, is written as a reference to its
+ * label ({@code ${ui:common.file > WeasisWin.open_files}}, see {@link ScriptValues}): the script
+ * engine fills it with the label in the language shown, so a lesson and the menus always say the
+ * same, and the translator has only the sentence around it to write.
  */
 public final class LessonTexts {
 
@@ -65,7 +71,15 @@ public final class LessonTexts {
       String english,
       String pattern,
       List<String> references,
-      String section) {}
+      String section) {
+
+    /**
+     * False for a text made of references only, such as the path of a menu: nothing to translate.
+     */
+    public boolean translatable() {
+      return REFERENCE.matcher(english).replaceAll("").codePoints().anyMatch(Character::isLetter);
+    }
+  }
 
   private static final String QUOTED = "\"((?:[^\"\\\\]|\\\\.)*)\""; // NON-NLS
   private static final Pattern DIRECTIVE =
@@ -204,8 +218,9 @@ public final class LessonTexts {
 
   /** The text of the title of a lesson in the language of the interface. */
   public static String title(String lesson, String english, UnaryOperator<String> lookup) {
-    String found = lookup.apply(key(lesson, english));
-    return found == null || found.isBlank() ? english : oneLine(found);
+    List<Text> texts = new ArrayList<>();
+    add(texts, lesson, Kind.TITLE, english, null);
+    return ScriptValues.withLabels(oneLine(translated(texts, lesson, english, lookup)));
   }
 
   private static String translated(

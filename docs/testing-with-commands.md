@@ -35,6 +35,8 @@ At the manual pace the run goes on when the person presses *Next* (Alt+Enter; *S
 When the person has to draw, wait for `graphic:completed` (the mouse is released on the finished graphic), not for `graphic:added`, which comes at the first press, before the graphic has its measurements.
 A `@wait` is the turn of the person: the bar offers *Skip*, and a `@hint "<text>"` under a `@wait` or an `@expect` is what the bar says when it fails, with *Try again*.
 A reference ending with `:n` gives a number with n decimals, for a text people read: `${g.graphics[0].measurements[key=length].value:1}`.
+A reference that starts with `ui:` gives a label of the interface in the language shown, by the key of its message: `${ui:common.file > WeasisWin.open_files}` is *File > Open files* in English.
+A caption that names a menu, a button or a panel uses it instead of the words, so it always says what the person sees; the ellipsis of the label is left out, and `script:check` reports a key that no loaded module has.
 A guided run answers its caller at once and continues in the viewer: its end is the event `script:run.finished`, its steps are in the `--report` file, and `guide:info` and `guide:answer next|restart|stop|close` read the bar and press its buttons from another device.
 A script answers the same whatever starts it: an answer kept under a name is asked as JSON also when the script comes from the menu or the launch arguments.
 The ids of the actions are made from the English text of their labels, so `--action` and `ui:action --id` name the same thing in every language of the interface.
@@ -48,6 +50,8 @@ Weasis ships its own in the jar of the core (`weasis-core/src/main/resources/gui
 A packaged lesson is written in English and translated like the interface.
 Every text it shows (its title, the titles of its sections, its captions, its hints) is an entry of `guides/messages.properties`, beside the scripts, generated from them: after a change of a lesson, `mvn test -pl weasis-core -Dtest=LessonTextsTest -Dweasis.lessons.update=true` writes the file again, and the build fails while it is out of date.
 The key of an entry comes from the name of the lesson and from the English text, so a caption that is reworded gets a new key and its old translation is never shown; a reference of the script (`${g.value:1}`) is `{0}`, `{1}`… in the entry.
+A name of the interface (`${ui:…}`) is such a reference too: the translator writes the sentence around it, and a text made of names only (the path of a menu offered as an answer) is not an entry.
+The build fails when a lesson names a key that no module has.
 The file is one Transifex resource (`weasis-lessons`), packaged with the translations of the core; when a lesson is started its texts are replaced by those of the language of the interface, and a text with no translation stays in English.
 The opening comments of a lesson may also hold `# @topic <name>`, the sub-menu of *Help > Show me* it is listed under (`getting-started`, `display`, `measure`, `compare`, `export`, or a name of the site, shown as written), and `# @tool <tool-id>`, the tool panel it is about; `guide:lessons` returns both.
 A lesson becomes a quiz with three things.

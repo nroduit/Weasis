@@ -214,7 +214,11 @@ public final class ScriptRunner {
         }
         if (step.isSection()) {
           sections.add(
-              new Section(sections.size() + 1, step.text(), step.line(), Integer.MAX_VALUE));
+              new Section(
+                  sections.size() + 1,
+                  ScriptValues.withLabels(step.text()),
+                  step.line(),
+                  Integer.MAX_VALUE));
         }
       }
     }
@@ -248,6 +252,10 @@ public final class ScriptRunner {
     for (int i = 0; i < steps.size(); i++) {
       ScriptStep step = steps.get(i);
       String text = step.text();
+      for (String reference : ScriptValues.unknownLabels(text)) {
+        problems.add(
+            "line " + step.line() + ": no text of the interface at '${" + reference + "}'");
+      }
       if (step.isSection()) {
         if (text.isEmpty()) {
           problems.add("line " + step.line() + ": a section has a title: @section \"<title>\"");
@@ -1291,9 +1299,9 @@ public final class ScriptRunner {
   }
 
   private static final Pattern REFERENCE_NAME =
-      Pattern.compile("\\$\\{\\s*([A-Za-z_][A-Za-z0-9_]*)"); // NON-NLS
+      Pattern.compile("\\$\\{\\s*(?!ui:)([A-Za-z_][A-Za-z0-9_]*)"); // NON-NLS
 
-  /** The first name of every {@code ${…}} reference of a line. */
+  /** The first name of every {@code ${…}} reference of a line, the labels left out. */
   static List<String> referencedNames(String text) {
     List<String> names = new ArrayList<>();
     Matcher matcher = REFERENCE_NAME.matcher(text);

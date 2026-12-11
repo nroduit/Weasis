@@ -13,11 +13,14 @@ import com.formdev.flatlaf.json.Json;
 import com.formdev.flatlaf.json.ParseException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.weasis.launcher.SourceTexts;
+import org.weasis.launcher.UiOrientation;
 
 /**
  * What a script knows while it runs: the parameters it was given and the body of each step kept
@@ -26,6 +29,10 @@ import java.util.regex.Pattern;
  * indexed by position, or by the value of one of its fields ({@code [key=length]}), which is how a
  * measurement is picked out of a list. A reference that ends with {@code :n} gives a number with n
  * decimals, for a text shown to a person: {@code ${m.value:1}}.
+ *
+ * <p>A reference that starts with {@value #LABEL} gives a label of the interface in the language
+ * shown, by the key of its message: {@code ${ui:common.file > WeasisWin.open_files}} is the path of
+ * a menu entry. A caption then says the very words the person sees on the screen.
  */
 public final class ScriptValues {
 
@@ -34,6 +41,9 @@ public final class ScriptValues {
 
   /** A reference that ends with a number of decimals, outside any index: {@code a.b[k=v]:1}. */
   private static final Pattern ROUNDED = Pattern.compile("^(.*[A-Za-z0-9_\\]])\\s*:([0-6])$");
+
+  /** What a reference to labels of the interface starts with. */
+  public static final String LABEL = "ui:"; // NON-NLS
 
   private final Map<String, Object> parameters = new LinkedHashMap<>();
   private final Map<String, Object> bodies = new LinkedHashMap<>();
@@ -74,6 +84,14 @@ public final class ScriptValues {
     StringBuilder out = new StringBuilder();
     while (matcher.find()) {
       String reference = matcher.group(1).strip();
+      if (reference.startsWith(LABEL)) {
+        String label = label(reference);
+        if (label == null) {
+          throw new IllegalArgumentException("No text of the interface at '" + reference + "'");
+        }
+        matcher.appendReplacement(out, Matcher.quoteReplacement(label));
+        continue;
+      }
       Matcher rounded = ROUNDED.matcher(reference);
       int decimals = -1;
       if (rounded.matches()) {
@@ -88,6 +106,57 @@ public final class ScriptValues {
     }
     matcher.appendTail(out);
     return out.toString();
+  }
+
+  /**
+   * {@code text} with its references to labels of the interface replaced, for a text read outside a
+   * run (the title of a script, of a section). The other references, and a label that is not known,
+   * are left as they are written.
+   */
+  public static String withLabels(String text) {
+    return REFERENCE
+        .matcher(text)
+        .replaceAll(
+            match -> {
+              String reference = match.group(1).strip();
+              String label = reference.startsWith(LABEL) ? label(reference) : null;
+              return Matcher.quoteReplacement(label == null ? match.group() : label);
+            });
+  }
+
+  /** The references of {@code text} to a label that no loaded message of the interface has. */
+  static List<String> unknownLabels(String text) {
+    return REFERENCE
+        .matcher(text)
+        .results()
+        .map(match -> match.group(1).strip())
+        .filter(reference -> reference.startsWith(LABEL) && label(reference) == null)
+        .toList();
+  }
+
+  /** The keys a reference to labels names, in the order of the path. */
+  public static List<String> labelKeys(String reference) {
+    return Arrays.stream(reference.substring(LABEL.length()).split(">", -1))
+        .map(String::strip)
+        .toList();
+  }
+
+  /**
+   * The labels of a reference, joined as a menu path, or null when one is not known. A quote or a
+   * backslash is taken out, so that a label cannot end the argument it stands in.
+   */
+  private static String label(String reference) {
+    List<String> labels = new ArrayList<>();
+    for (String key : labelKeys(reference)) {
+      String shown = SourceTexts.shown(key);
+      if (shown == null) {
+        return null;
+      }
+      labels.add(shown.replace('"', '\u201d').replace("\\", ""));
+    }
+    String path = String.join(" > ", labels);
+    // in a right-to-left sentence a label that is not translated keeps its own order
+    return UiOrientation.isRightToLeft() ? UiOrientation.FSI + path + UiOrientation.PDI : path;
   }
 
   /**

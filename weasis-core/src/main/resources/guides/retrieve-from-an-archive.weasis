@@ -5,9 +5,9 @@
 # stays in the explorer.
 $cp = state:checkpoint --label "before the lesson on retrieving"
 
-@section "The Retrieve tool"
+@section "The ${ui:common.retrieve} tool"
 workspace:explorer dicom-explorer
-guide:show --action stripe/retrieve --pulse --text "The Retrieve button of the DICOM explorer opens the tool that queries an archive."
+guide:show --action stripe/retrieve --pulse --text "The ${ui:common.retrieve} button of the ${ui:DicomExplorer.title} opens the tool that queries an archive."
 workspace:explorer dicom-explorer --companion retrieve
 guide:show --tool retrieve --text "The tool is open under the explorer. The archives it lists are those your site configured; without one, ask your administrator or add it in the preferences."
 

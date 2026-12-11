@@ -5,29 +5,29 @@
 $cp = state:checkpoint --label "before the quiz on the first steps"
 
 @section "Where images are opened"
-$a = guide:ask --title "Question 1" --text "Which menu opens image files of this computer?" --choice "Edit" --choice "File" --choice "Help"
+$a = guide:ask --title "Question 1" --text "Which menu opens image files of this computer?" --choice "${ui:common.edit}" --choice "${ui:common.file}" --choice "${ui:WeasisWin.help}"
 @expect ${a.answer} == 2
 @hint "Not that one. Think of where any application opens a document."
 @show
-guide:show --action menu/file/open-files --open --text "File > Open files shows the images you pick. Now answer again."
+guide:show --action menu/file/open-files --open --text "${ui:common.file > WeasisWin.open_files} shows the images you pick. Now answer again."
 
 @section "Where the lessons are"
-$b = guide:ask --title "Question 2" --text "Where do you find the lessons of Weasis?" --choice "Help > Show me" --choice "File > Scripts" --choice "View"
+$b = guide:ask --title "Question 2" --text "Where do you find the lessons of Weasis?" --choice "${ui:WeasisWin.help > WeasisWin.show_me}" --choice "${ui:common.file > WeasisWin.guided_script}" --choice "${ui:WeasisWin.display}"
 @expect ${b.answer} == 1
-@hint "File > Scripts runs any script file. The lessons that come with Weasis are elsewhere."
+@hint "${ui:common.file > WeasisWin.guided_script} runs any script file. The lessons that come with Weasis are elsewhere."
 @show
-guide:show --action menu/help/show-me/getting-started/run-a-script --open --text "Help > Show me lists the lessons by topic. Now answer again."
+guide:show --action menu/help/show-me/getting-started/run-a-script --open --text "${ui:WeasisWin.help > WeasisWin.show_me} lists the lessons by topic. Now answer again."
 
-@section "Open the Import panel"
+@section "Open the ${ui:common.import} panel"
 workspace:explorer dicom-explorer
-guide:show --text "Your turn: open the Import panel of the DICOM explorer, then press Next."
+guide:show --text "Your turn: open the ${ui:common.import} panel of the ${ui:DicomExplorer.title}, then press ${ui:Guide.next}."
 $p = workspace:panel
 @expect ${p.explorer.slots[1]} == import
-@hint "The Import panel is not open. Look at the buttons under the DICOM explorer, at the left edge of the window."
+@hint "The ${ui:common.import} panel is not open. Look at the buttons under the ${ui:DicomExplorer.title}, at the left edge of the window."
 @show
-guide:show --action stripe/import --pulse --text "This is the Import button."
+guide:show --action stripe/import --pulse --text "This is the ${ui:common.import} button."
 workspace:explorer dicom-explorer --companion import
-guide:show --tool import --text "It opens the Import panel under the explorer. The panel is closed again: now do it yourself."
+guide:show --tool import --text "It opens the ${ui:common.import} panel under the explorer. The panel is closed again: now do it yourself."
 
 @end
 $back = state:rollback --to ${cp.checkpoint}

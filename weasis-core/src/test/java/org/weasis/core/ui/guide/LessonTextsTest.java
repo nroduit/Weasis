@@ -13,16 +13,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.command.ScriptValues;
 import org.weasis.core.ui.guide.LessonTexts.Kind;
 import org.weasis.core.ui.guide.LessonTexts.Text;
+import org.weasis.launcher.SourceTexts;
 
 class LessonTextsTest {
 
@@ -152,7 +165,10 @@ class LessonTextsTest {
               new java.text.MessageFormat(text.pattern()).format(text.references().toArray());
           assertEquals(text.english(), back, text.key());
         }
-        assertEquals(text.pattern(), GuideLessons.message(text.key()), text.key());
+        assertEquals(
+            text.translatable() ? text.pattern() : null,
+            GuideLessons.message(text.key()),
+            text.key());
       }
     }
   }
@@ -165,8 +181,11 @@ class LessonTextsTest {
       String lesson = file.substring(0, file.length() - ".weasis".length()); // NON-NLS
       List<String> script = Files.readAllLines(GUIDES.resolve(file), StandardCharsets.UTF_8);
       List<Text> texts = LessonTexts.of(lesson, script);
-      String title = texts.isEmpty() ? lesson : texts.get(0).english();
+      String title = texts.isEmpty() ? lesson : named(texts.get(0).english());
       for (Text text : texts) {
+        if (!text.translatable()) {
+          continue;
+        }
         lines.add("# " + note(text, title)); // NON-NLS
         lines.add(text.key() + "=" + text.pattern());
       }
@@ -177,7 +196,7 @@ class LessonTextsTest {
   private static String note(Text text, String title) {
     String where = "Lesson \"" + title + "\"";
     if (text.section() != null && text.kind() != Kind.SECTION) {
-      where += ", section \"" + text.section() + "\"";
+      where += ", section \"" + named(text.section()) + "\"";
     }
     String what =
         switch (text.kind()) {
@@ -193,9 +212,121 @@ class LessonTextsTest {
                   + ": name of the display saved before the lesson, shown after 'Restore the"
                   + " display' in the Window menu";
         };
+    List<String> names = new ArrayList<>();
     for (int i = 0; i < text.references().size(); i++) {
-      what += "; {" + i + "} is a value read from the viewer (" + text.references().get(i) + ")";
+      String reference = text.references().get(i);
+      if (isLabel(reference)) {
+        names.add("{" + i + "} = \"" + named(reference) + "\"");
+      } else {
+        what += "; {" + i + "} is a value read from the viewer (" + reference + ")";
+      }
+    }
+    if (!names.isEmpty()) {
+      String first = names.getFirst().substring(0, names.getFirst().indexOf('}') + 1);
+      what +=
+          "; "
+              + String.join(", ", names)
+              + ": the exact text shown in the interface, already translated. Its ending cannot"
+              + " change: if your language needs that, write for example: the menu «"
+              + first
+              + "»";
     }
     return what;
+  }
+
+  @Test
+  void aNameOfTheInterfaceIsAReferenceTheTranslatorDoesNotWrite() {
+    List<String> script =
+        List.of(
+            "# Open: with the ${ui:common.file} menu",
+            "$a = guide:ask --text \"Which?\" --choice \"${ui:common.file > common.open}\"");
+    List<Text> texts = LessonTexts.of("open", script);
+    assertEquals("Open: with the {0} menu", texts.get(0).pattern());
+    assertEquals(
+        List.of(true, true, false), texts.stream().map(Text::translatable).toList(), "a path");
+
+    Map<String, String> french =
+        Map.of(texts.get(0).key(), "Ouvrir : avec le menu « {0} »", texts.get(1).key(), "Lequel ?");
+    assertEquals(
+        List.of(
+            "# Ouvrir : avec le menu « ${ui:common.file} »",
+            "$a = guide:ask --text \"Lequel ?\" --choice \"${ui:common.file > common.open}\""),
+        LessonTexts.translate("open", script, french::get));
+    // the title is read by the menu, outside a run: its labels are filled in
+    String file = org.weasis.core.Messages.common("file");
+    assertEquals(
+        "Ouvrir : avec le menu « " + file + " »",
+        LessonTexts.title("open", texts.get(0).english(), french::get));
+    assertEquals(
+        "Open: with the " + file + " menu",
+        LessonTexts.title("open", texts.get(0).english(), key -> null));
+  }
+
+  /** A label that was renamed or removed in any module fails the build here, not a lesson. */
+  @Test
+  void everyNameOfTheInterfaceInALessonIsOneMessageOfAModule() throws IOException {
+    for (String file : GuideLessons.packagedFiles()) {
+      for (String line : Files.readAllLines(GUIDES.resolve(file), StandardCharsets.UTF_8)) {
+        Matcher matcher = REFERENCE.matcher(line);
+        while (matcher.find()) {
+          if (isLabel(matcher.group())) {
+            for (String key : ScriptValues.labelKeys(matcher.group(1))) {
+              assertEquals(
+                  1, ENGLISH.getOrDefault(key, Set.of()).size(), file + ": " + key); // NON-NLS
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private static final Pattern REFERENCE = Pattern.compile("\\$\\{([^}]+)}");
+
+  /** The English texts of every key of every module, without the ellipsis of a label. */
+  private static final Map<String, Set<String>> ENGLISH = english();
+
+  private static Map<String, Set<String>> english() {
+    Map<String, Set<String>> texts = new HashMap<>();
+    try (Stream<Path> files =
+        Files.find(
+            Path.of(".."),
+            14,
+            (path, attributes) ->
+                path.endsWith("messages.properties")
+                    && path.toString().contains("src" + File.separator + "main")
+                    && !path.toString().contains(File.separator + "target" + File.separator))) {
+      for (Path path : files.toList()) {
+        Properties bundle = new Properties();
+        try (Reader in = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+          bundle.load(in);
+        }
+        bundle.forEach(
+            (key, value) ->
+                texts
+                    .computeIfAbsent((String) key, k -> new HashSet<>())
+                    .add(SourceTexts.name((String) value)));
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return texts;
+  }
+
+  private static boolean isLabel(String reference) {
+    return reference.startsWith("${" + ScriptValues.LABEL);
+  }
+
+  /** A text with its names of the interface in English, as the note of a translator says them. */
+  private static String named(String text) {
+    return REFERENCE
+        .matcher(text)
+        .replaceAll(
+            match ->
+                Matcher.quoteReplacement(
+                    isLabel(match.group())
+                        ? ScriptValues.labelKeys(match.group(1)).stream()
+                            .map(key -> String.join("|", ENGLISH.getOrDefault(key, Set.of(key))))
+                            .collect(Collectors.joining(" > "))
+                        : match.group()));
   }
 }

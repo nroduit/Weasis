@@ -44,6 +44,7 @@ import org.weasis.core.api.command.CommandResult;
 import org.weasis.core.api.command.ScriptParser;
 import org.weasis.core.api.command.ScriptRunner;
 import org.weasis.core.api.command.ScriptStep;
+import org.weasis.core.api.command.ScriptValues;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
@@ -430,6 +431,7 @@ public final class GuidedScriptStarter {
           .map(line -> line.substring(1).strip())
           .filter(line -> !line.isEmpty())
           .findFirst()
+          .map(ScriptValues::withLabels)
           .orElse(script.toString());
     } catch (IOException | java.io.UncheckedIOException e) {
       return script.toString();
