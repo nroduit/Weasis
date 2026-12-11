@@ -40,8 +40,9 @@ import org.junit.jupiter.api.Test;
  * is used, a developer note on the strings that are ambiguous out of context (one word, arguments,
  * a character limit), no text with arguments read without them, no text joined to another or to a
  * value, no exception shown by its message alone, commands and exceptions in English, American
- * spelling, notes that Transifex accepts, no hard-coded label in the Swing code, the common words
- * defined once, and every file in UTF-8 with real characters rather than {@code \\uXXXX} escapes.
+ * spelling, notes that Transifex accepts and that tell more than a class or a component, no
+ * hard-coded label in the Swing code, the common words defined once, and every file in UTF-8 with
+ * real characters rather than {@code \\uXXXX} escapes.
  */
 class I18nSourcesTest {
 
@@ -116,6 +117,19 @@ class I18nSourcesTest {
   private static final int NOTE_LIMIT = 1000;
 
   private static final Pattern MAX_ANYWHERE = Pattern.compile("\\bmax:\\d+");
+
+  /** A word written like the name of a class: {@code PrintDialog}, {@code View3DFactory}. */
+  private static final Pattern CLASS_LIKE =
+      Pattern.compile("\\b[A-Z]\\w*(?:[a-z0-9][A-Z]|[A-Z]{2}[a-z])\\w*\\b");
+
+  private static final Pattern CLASS_FILE = Pattern.compile("(\\w+)\\.java");
+
+  /** The kind of component and nothing about the text: "Tooltip", "Button or menu item". */
+  private static final Pattern ONLY_A_SLOT =
+      Pattern.compile(
+          "(?i)(?:(?:or|of|a|the|text|title|tooltip|button|label|menu|item|entry|message|dialog"
+              + "|section|check|radio|box|column|header|choice|list|tab|action|component|shown)"
+              + "[ .]*)+");
 
   private static Path repo;
   private static List<Module> modules;
@@ -503,6 +517,40 @@ class I18nSourcesTest {
         }
         if (e.max().isEmpty() && MAX_ANYWHERE.matcher(note).find()) {
           findings.add(m.name() + ": " + e.key() + " has a max:N that does not start its line");
+        }
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  /**
+   * A translator knows neither the code nor the screen: the note tells where the text shows and
+   * what it does, never the class that reads it ("Button of PrintDialog") nor the component alone
+   * ("Tooltip").
+   */
+  @Test
+  void a_note_tells_more_than_a_class_or_a_component() throws IOException {
+    Set<String> classes = new HashSet<>();
+    for (Module m : modules) {
+      try (Stream<Path> files = Files.walk(m.root().resolve("src/main/java"))) {
+        files
+            .map(f -> CLASS_FILE.matcher(f.getFileName().toString()))
+            .filter(Matcher::matches)
+            .forEach(f -> classes.add(f.group(1)));
+      }
+    }
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      for (MessageSource.Entry e : m.bundle().entries().values()) {
+        String note = String.join(" ", e.note()).replaceFirst("^max:\\d+\\s*", "");
+        CLASS_LIKE
+            .matcher(note)
+            .results()
+            .map(r -> r.group())
+            .filter(classes::contains)
+            .forEach(c -> findings.add(m.name() + ": " + e.key() + " names the class " + c));
+        if (ONLY_A_SLOT.matcher(note).matches()) {
+          findings.add(m.name() + ": " + e.key() + " says only \"" + note + "\"");
         }
       }
     }
