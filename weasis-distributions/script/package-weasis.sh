@@ -236,14 +236,16 @@ for f in "$INPUT_DIR"/launcher/*.jar "$INPUT_DIR"/launcher/*.jar.embedded; do
 done
 [ -f "$INPUT_DIR/weasis-bootstrap.jar" ] || die "weasis-bootstrap.jar is missing from $INPUT_DIR"
 rm -f "$INPUT_DIR"/weasis-launcher.jar
-# Safety: any other plain jar under --input would be added to the stage-1 class path by jpackage
+# Safety: any other plain jar under --input would be added to the stage-1 class path by jpackage.
+# find gets the POSIX path: -path reads a backslash of the Windows path as an escape.
+FIND_DIR="$INPUT_PATH_UNIX/weasis"
 if [ "$machine" = "macosx" ] ; then
-  OTHER_JARS=$(find "$INPUT_DIR" -name '*.jar' ! -path "$INPUT_DIR/weasis-bootstrap.jar" ! -path "$INPUT_DIR/launcher/*")
+  OTHER_JARS=$(find "$FIND_DIR" -name '*.jar' ! -path "$FIND_DIR/weasis-bootstrap.jar" ! -path "$FIND_DIR/launcher/*")
 else
-  OTHER_JARS=$(find "$INPUT_DIR" -name '*.jar' ! -path "$INPUT_DIR/weasis-bootstrap.jar")
+  OTHER_JARS=$(find "$FIND_DIR" -name '*.jar' ! -path "$FIND_DIR/weasis-bootstrap.jar")
 fi
 if [ -n "$OTHER_JARS" ]; then
-  die "Plain jars besides weasis-bootstrap.jar under $INPUT_DIR (build weasis-distributions with -P compressXZ):\n$OTHER_JARS"
+  die "Plain jars besides weasis-bootstrap.jar under $FIND_DIR (build weasis-distributions with -P compressXZ):\n$OTHER_JARS"
 fi
 
 # Optional deployment specific preparation of the input directory, absent from the public distribution
