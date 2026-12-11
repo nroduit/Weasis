@@ -116,7 +116,7 @@ public class WsiCommands implements CommandExtension {
       description =
           "Describes the slide of a pane: its size in base level pixels, pixel spacing, objective"
               + " magnification, pyramid levels, focal planes, optical paths and associated images,"
-              + " and what the pane shows: zoom, magnification, centre, viewport, level and tiles.")
+              + " and what the pane shows: zoom, magnification, center, viewport, level and tiles.")
   @Since("5.0")
   static class Info extends AbstractVerb {
     @Mixin ViewOptions target;
@@ -142,7 +142,7 @@ public class WsiCommands implements CommandExtension {
   @Command(
       name = "goto",
       description =
-          "Shows a place of the slide: --at centres the view on a base level pixel, --zoom sets the"
+          "Shows a place of the slide: --at centers the view on a base level pixel, --zoom sets the"
               + " scale (1: one base pixel per canvas pixel) or --objective the magnification shown"
               + " (20 for 20x), --focal-plane and --optical-path pick the plane of a Z-stack and the"
               + " channel of a multi-path slide; --complete answers once every tile of the view is"
@@ -155,7 +155,7 @@ public class WsiCommands implements CommandExtension {
     @Option(
         names = "--at",
         paramLabel = "<image-point>",
-        description = "Base level pixel x,y put at the centre of the view.")
+        description = "Base level pixel x,y put at the center of the view.")
     ImagePoint at;
 
     @Option(
@@ -205,9 +205,9 @@ public class WsiCommands implements CommandExtension {
               () -> {
                 SlideTarget slideTarget = SlideTarget.resolve(target);
                 Double scale = scale(slideTarget.slide());
-                Point2D centre = at == null ? null : at.toPoint();
+                Point2D center = at == null ? null : at.toPoint();
                 boolean plane = focalPlane != null || opticalPath != null;
-                if (scale != null || centre != null || plane) {
+                if (scale != null || center != null || plane) {
                   View2dCommands.focus(slideTarget.target());
                 }
                 if (plane) {
@@ -225,8 +225,8 @@ public class WsiCommands implements CommandExtension {
                   }
                   view.setPlane(focalPlane == null ? view.focalPlane() : focalPlane - 1, path);
                 }
-                if (scale != null || centre != null) {
-                  slideTarget.view().goTo(scale, centre);
+                if (scale != null || center != null) {
+                  slideTarget.view().goTo(scale, center);
                 } else if (plane) {
                   slideTarget.view().goTo(null, null); // paints: the tiles of the plane are planned
                 }
@@ -588,7 +588,7 @@ public class WsiCommands implements CommandExtension {
     Slide slide = resolved.slide();
     TiledImageLayer layer = resolved.layer();
     double scale = view.getViewModel().getViewScale();
-    Point2D centre = view.viewCentre();
+    Point2D center = view.viewCenter();
     Rectangle2D viewport = new Rectangle2D.Double();
     viewport.setFrameFromDiagonal(
         view.viewToModel(0.0, 0.0),
@@ -602,7 +602,7 @@ public class WsiCommands implements CommandExtension {
             .add("downsample", 1.0 / scale) // NON-NLS
             .add(
                 "center", // NON-NLS
-                Json.createObjectBuilder().add("x", centre.getX()).add("y", centre.getY()))
+                Json.createObjectBuilder().add("x", center.getX()).add("y", center.getY()))
             .add(
                 "viewport", // NON-NLS
                 Json.createObjectBuilder()

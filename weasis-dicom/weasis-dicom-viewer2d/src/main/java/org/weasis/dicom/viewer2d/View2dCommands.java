@@ -920,8 +920,8 @@ public class View2dCommands implements CommandExtension {
     }
   }
 
-  /** What a reset puts back to the state the image opened in. */
-  enum ResetTool {
+  /** A part of the display a reset puts back to the state the image opened in. */
+  enum ResetPart {
     WINDOW_LEVEL(ResetTools.WL),
     ZOOM(ResetTools.ZOOM),
     PAN(ResetTools.PAN),
@@ -929,7 +929,7 @@ public class View2dCommands implements CommandExtension {
 
     private final ResetTools tool;
 
-    ResetTool(ResetTools tool) {
+    ResetPart(ResetTools tool) {
       this.tool = tool;
     }
 
@@ -942,14 +942,14 @@ public class View2dCommands implements CommandExtension {
       return name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
-    /** Reads the name of a tool as the surface spells it, {@code window-level} included. */
-    static class Converter implements ITypeConverter<ResetTool> {
+    /** Reads the name of a part as the surface spells it, {@code window-level} included. */
+    static class Converter implements ITypeConverter<ResetPart> {
       @Override
-      public ResetTool convert(String value) {
+      public ResetPart convert(String value) {
         String text = value == null ? "" : value.trim();
-        for (ResetTool tool : values()) {
-          if (tool.toString().equalsIgnoreCase(text)) {
-            return tool;
+        for (ResetPart part : values()) {
+          if (part.toString().equalsIgnoreCase(text)) {
+            return part;
           }
         }
         throw new TypeConversionException(
@@ -961,29 +961,31 @@ public class View2dCommands implements CommandExtension {
   @Command(
       name = "reset",
       description =
-          "Puts the display of a pane back as the image opened, whole or tool by tool, and returns "
+          "Puts the display of a pane back as the image opened, whole or part by part, and returns "
               + "its state; with no argument the state is returned unchanged.")
   static class Reset extends DisplayVerb {
     @Option(names = "--all", description = "Reset everything to the original display.")
     boolean all;
 
     @Option(
-        names = "--tool",
-        paramLabel = "<reset-tool>",
-        converter = ResetTool.Converter.class,
-        description = "window-level, zoom, pan or rotation; repeat it for several.")
+        names = "--part",
+        paramLabel = "<reset-part>",
+        converter = ResetPart.Converter.class,
+        description =
+            "The part of the display to reset: window-level, zoom, pan or rotation; repeat it for "
+                + "several.")
     @Since("5.0")
-    List<ResetTool> tools = new ArrayList<>();
+    List<ResetPart> parts = new ArrayList<>();
 
     @Override
     boolean hasChange() {
-      return all || !tools.isEmpty();
+      return all || !parts.isEmpty();
     }
 
     @Override
     void apply(Target target) {
       List<ResetTools> chosen =
-          all ? List.of(ResetTools.ALL) : tools.stream().map(ResetTool::tool).toList();
+          all ? List.of(ResetTools.ALL) : parts.stream().map(ResetPart::tool).toList();
       ImageViewerEventManager<DicomImageElement> manager = target.container().getEventManager();
       if (manager instanceof EventManager dicom) {
         chosen.forEach(dicom::reset);

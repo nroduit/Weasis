@@ -573,33 +573,33 @@ public class WsiView2d extends View2d {
     return session.layer();
   }
 
-  /** The point of the slide at the centre of the view, in base level pixels. */
-  public Point2D viewCentre() {
+  /** The point of the slide at the center of the view, in base level pixels. */
+  public Point2D viewCenter() {
     return viewToModel(getWidth() / 2.0, getHeight() / 2.0);
   }
 
   /**
-   * Shows the slide at a scale and centred on a base level pixel, at once, and paints the view so
+   * Shows the slide at a scale and centerd on a base level pixel, at once, and paints the view so
    * that the tiles it needs are planned.
    *
    * @param scale the view scale, null to keep it
-   * @param centre the base level pixel at the centre of the view, null to keep it
+   * @param center the base level pixel at the center of the view, null to keep it
    */
-  public void goTo(Double scale, Point2D centre) {
+  public void goTo(Double scale, Point2D center) {
     inertia.stop();
     if (scale != null) {
       zoom(scale);
     }
-    if (centre != null) {
-      centreOn(centre);
+    if (center != null) {
+      centerOn(center);
     }
     if (getWidth() > 0 && getHeight() > 0) {
       paintImmediately(0, 0, getWidth(), getHeight());
     }
   }
 
-  // The model offset is the displacement of the view centre from the centre of the slide
-  private void centreOn(Point2D model) {
+  // The model offset is the displacement of the view center from the center of the slide
+  private void centerOn(Point2D model) {
     Rectangle2D area = getViewModel().getModelArea();
     setCenter(model.getX() - area.getWidth() / 2, model.getY() - area.getHeight() / 2);
   }
@@ -934,7 +934,7 @@ public class WsiView2d extends View2d {
     }
   }
 
-  // A click or a drag in the overview centres the view on that place of the slide
+  // A click or a drag in the overview centers the view on that place of the slide
   private class OverviewMouse extends MouseAdapter {
     private boolean dragging;
 
@@ -942,7 +942,7 @@ public class WsiView2d extends View2d {
     public void mousePressed(MouseEvent e) {
       dragging = overview != null && overview.contains(e.getPoint());
       if (dragging) {
-        centreOn(e);
+        centerOn(e);
         e.consume();
       }
     }
@@ -950,7 +950,7 @@ public class WsiView2d extends View2d {
     @Override
     public void mouseDragged(MouseEvent e) {
       if (dragging) {
-        centreOn(e);
+        centerOn(e);
         e.consume();
       }
     }
@@ -975,8 +975,8 @@ public class WsiView2d extends View2d {
       }
     }
 
-    private void centreOn(MouseEvent e) {
-      WsiView2d.this.centreOn(overview.toModel(e.getPoint()));
+    private void centerOn(MouseEvent e) {
+      WsiView2d.this.centerOn(overview.toModel(e.getPoint()));
       repaint();
     }
   }

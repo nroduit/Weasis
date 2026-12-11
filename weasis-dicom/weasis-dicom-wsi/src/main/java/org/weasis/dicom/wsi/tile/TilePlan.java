@@ -23,19 +23,19 @@ import org.weasis.dicom.wsi.model.TileId;
 /**
  * The tiles a viewport needs, in loading order: the tiles of the top level and of the next coarser
  * level covering it (few and quick, they give a picture at once and a fallback while the finer
- * tiles load), the visible tiles of the chosen level from the centre outwards, then one ring of
+ * tiles load), the visible tiles of the chosen level from the center outwards, then one ring of
  * tiles around them. Background tiles of sparse levels are left out, they have nothing to load.
  *
  * <p>The painted tiles are bounded in pixels. When the visible tiles of the level of the zoom
  * exceed the bound, a coarser level is planned instead; when even the top level does (a slide
- * without a pyramid, zoomed out), the plan keeps the centre-most tiles, plans no ring, and is
+ * without a pyramid, zoomed out), the plan keeps the center-most tiles, plans no ring, and is
  * marked truncated so that the view fills the rest otherwise.
  *
  * @param level the index of the level chosen for the downsample, or a coarser one within the bound;
  *     -1 for an empty plan
  * @param coarse tiles of the top level, then of the next coarser level, covering the viewport;
  *     empty at the top level
- * @param visible tiles of the chosen level intersecting the viewport, centre first
+ * @param visible tiles of the chosen level intersecting the viewport, center first
  * @param ring tiles of the chosen level touching the visible ones
  * @param truncated whether tiles of the viewport were left out of the plan
  */
@@ -67,7 +67,7 @@ public record TilePlan(
 
   /**
    * @param motion how the viewport moved since the previous plan, in base level pixels: the ring
-   *     then loads the tiles ahead of the pan first; null or zero for centre-out
+   *     then loads the tiles ahead of the pan first; null or zero for center-out
    */
   public static TilePlan of(
       Slide slide,
@@ -84,10 +84,10 @@ public record TilePlan(
     if (range.isEmpty()) {
       return EMPTY;
     }
-    double centreX = viewport.getCenterX() / level.downsampleX();
-    double centreY = viewport.getCenterY() / level.downsampleY();
-    Comparator<TileId> centreOut =
-        Comparator.comparingDouble(t -> distanceSq(level, t.column(), t.row(), centreX, centreY));
+    double centerX = viewport.getCenterX() / level.downsampleX();
+    double centerY = viewport.getCenterY() / level.downsampleY();
+    Comparator<TileId> centerOut =
+        Comparator.comparingDouble(t -> distanceSq(level, t.column(), t.row(), centerX, centerY));
 
     List<TileId> visible = new ArrayList<>();
     List<TileId> ring = new ArrayList<>();
@@ -102,10 +102,10 @@ public record TilePlan(
         (range.contains(col, row) ? visible : ring).add(tile);
       }
     }
-    visible.sort(centreOut);
+    visible.sort(centerOut);
     boolean moving = motion != null && (motion.getX() != 0 || motion.getY() != 0);
     ring.sort(
-        moving ? aheadFirst(level, centreX, centreY, motion).thenComparing(centreOut) : centreOut);
+        moving ? aheadFirst(level, centerX, centerY, motion).thenComparing(centerOut) : centerOut);
 
     List<TileId> coarse = new ArrayList<>();
     long budget = MAX_PAINTED_PIXELS;
@@ -169,14 +169,14 @@ public record TilePlan(
 
   // Tiles in the direction of the motion first: the further ahead, the sooner
   private static Comparator<TileId> aheadFirst(
-      PyramidLevel level, double centreX, double centreY, Point2D motion) {
+      PyramidLevel level, double centerX, double centerY, Point2D motion) {
     double length = Math.hypot(motion.getX(), motion.getY());
     double ux = motion.getX() / length;
     double uy = motion.getY() / length;
     return Comparator.comparingDouble(
         t -> {
-          double dx = (t.column() + 0.5) * level.tileWidth() - centreX;
-          double dy = (t.row() + 0.5) * level.tileHeight() - centreY;
+          double dx = (t.column() + 0.5) * level.tileWidth() - centerX;
+          double dy = (t.row() + 0.5) * level.tileHeight() - centerY;
           return -(dx * ux + dy * uy);
         });
   }
@@ -211,9 +211,9 @@ public record TilePlan(
   }
 
   private static double distanceSq(
-      PyramidLevel level, int column, int row, double centreX, double centreY) {
-    double dx = (column + 0.5) * level.tileWidth() - centreX;
-    double dy = (row + 0.5) * level.tileHeight() - centreY;
+      PyramidLevel level, int column, int row, double centerX, double centerY) {
+    double dx = (column + 0.5) * level.tileWidth() - centerX;
+    double dy = (row + 0.5) * level.tileHeight() - centerY;
     return dx * dx + dy * dy;
   }
 }

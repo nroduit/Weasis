@@ -44,7 +44,7 @@ class TilePlanTest {
   }
 
   @Test
-  void visible_tiles_start_at_the_centre_and_the_ring_surrounds_them() {
+  void visible_tiles_start_at_the_center_and_the_ring_surrounds_them() {
     TilePlan plan = plan(1000, 1000, 1024, 768, 1.0);
     assertAll(
         () -> assertEquals(0, plan.level()),
@@ -104,7 +104,7 @@ class TilePlanTest {
             assertTrue(
                 List.of(63, 64).contains(plan.visible().getFirst().column())
                     && List.of(63, 64).contains(plan.visible().getFirst().row()),
-                "one of the four tiles at the centre"),
+                "one of the four tiles at the center"),
         () -> assertTrue(plan.ring().isEmpty()),
         () -> assertFalse(plan(1000, 1000, 1024, 768, 1.0).truncated()));
   }

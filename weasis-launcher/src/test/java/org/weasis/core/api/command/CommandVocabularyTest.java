@@ -58,7 +58,7 @@ class CommandVocabularyTest {
   @Test
   void theScriptNamespaceFollowsTheRules() {
     List<String> violations =
-        CommandVocabulary.violations("script", new ScriptCommands(null)); // NON-NLS
+        CommandVocabulary.allViolations("script", new ScriptCommands(null)); // NON-NLS
     assertTrue(violations.isEmpty(), violations.toString());
   }
 

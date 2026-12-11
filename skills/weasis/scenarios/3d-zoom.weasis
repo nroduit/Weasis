@@ -14,7 +14,7 @@ $open = dicom:open --series ${list.patients[0].studies[0].series[modality=CT].id
 $zoom = view2d:zoom --view ${open.target.view} --set 2
 @expect ${zoom.zoom} ~ 2 +-0.01
 $fit = view2d:zoom --view ${open.target.view} --fit best-fit
-$reset = view2d:reset --view ${open.target.view} --tool zoom
+$reset = view2d:reset --view ${open.target.view} --part zoom
 
 # S2: a coronal reformat built as a series of the study, from the volume the service keeps
 $coronal = mpr:reformat --series ${open.target.series} --plane CORONAL --no-open

@@ -57,7 +57,7 @@ Needs: file write
 
 Converts the legacy XML documents of a site package into JSON.
 
-Usage: `config:export [-h] [--force] [--json] [--source=<folder>] [--target=<folder>]`
+Usage: `config:export [-h] [--force] [--json] [--out=<output-path>] [--source=<folder>]`
 
 Needs: file read, file write
 
@@ -65,8 +65,8 @@ Needs: file read, file write
 |---|---|---|---|
 | --force | boolean |  | Overwrite a JSON document that exists. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+| --out | output-path |  | Folder to write the JSON documents into (default: the config folder of the preference directory). |
 | --source | path |  | Root of the resources package holding the XML documents (default: the current one). |
-| --target | path |  | Folder to write the JSON documents into (default: the config folder of the preference directory). |
 
 ### config:import-legacy (since 5.0)
 
@@ -2926,16 +2926,16 @@ Usage: `view2d:redo [-h] [--json] [--pane=<pane-index>] [--view=<view-id>]`
 
 ### view2d:reset
 
-Puts the display of a pane back as the image opened, whole or tool by tool, and returns its state; with no argument the state is returned unchanged.
+Puts the display of a pane back as the image opened, whole or part by part, and returns its state; with no argument the state is returned unchanged.
 
-Usage: `view2d:reset [-h] [--all] [--json] [--pane=<pane-index>] [--view=<view-id>] [--tool=<reset-tool>]...`
+Usage: `view2d:reset [-h] [--all] [--json] [--pane=<pane-index>] [--view=<view-id>] [--part=<reset-part>]...`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --all | boolean |  | Reset everything to the original display. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
-| --tool | enum | [] | window-level, zoom, pan or rotation; repeat it for several. (since 5.0) |
+| --part | enum | [] | The part of the display to reset: window-level, zoom, pan or rotation; repeat it for several. (since 5.0) |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### view2d:rotate (since 5.0)
@@ -3778,13 +3778,13 @@ Needs: file write
 
 ### wsi:goto (since 5.0)
 
-Shows a place of the slide: --at centres the view on a base level pixel, --zoom sets the scale (1: one base pixel per canvas pixel) or --objective the magnification shown (20 for 20x), --focal-plane and --optical-path pick the plane of a Z-stack and the channel of a multi-path slide; --complete answers once every tile of the view is loaded, so that a capture is sharp. With no argument the display comes back unchanged.
+Shows a place of the slide: --at centers the view on a base level pixel, --zoom sets the scale (1: one base pixel per canvas pixel) or --objective the magnification shown (20 for 20x), --focal-plane and --optical-path pick the plane of a Z-stack and the channel of a multi-path slide; --complete answers once every tile of the view is loaded, so that a capture is sharp. With no argument the display comes back unchanged.
 
 Usage: `wsi:goto [-h] [--complete] [--json] [--at=<image-point>] [--focal-plane=<index>] [--objective=<number>] [--optical-path=<optical-path-id>] [--pane=<pane-index>] [--view=<view-id>] [--zoom=<magnification>]`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| --at | image-point |  | Base level pixel x,y put at the centre of the view. |
+| --at | image-point |  | Base level pixel x,y put at the center of the view. |
 | --complete | boolean |  | Answer once every tile of the view is loaded, after 10 s at the latest. |
 | --focal-plane | integer |  | Focal plane of a Z-stack shown, from 1 ('focalPlanes' of 'wsi:info'). |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
@@ -3796,7 +3796,7 @@ Usage: `wsi:goto [-h] [--complete] [--json] [--at=<image-point>] [--focal-plane=
 
 ### wsi:info (since 5.0)
 
-Describes the slide of a pane: its size in base level pixels, pixel spacing, objective magnification, pyramid levels, focal planes, optical paths and associated images, and what the pane shows: zoom, magnification, centre, viewport, level and tiles.
+Describes the slide of a pane: its size in base level pixels, pixel spacing, objective magnification, pyramid levels, focal planes, optical paths and associated images, and what the pane shows: zoom, magnification, center, viewport, level and tiles.
 
 Usage: `wsi:info [-h] [--json] [--pane=<pane-index>] [--view=<view-id>]`
 
@@ -3909,7 +3909,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
 | pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
@@ -3932,16 +3932,16 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | anatomic region | the coded region of the anatomy a series shows, with Body Part Examined as alias |  |
 | anatomy | the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups |  |
 | anchor | the view a new split or stack is placed against |  |
-| annotation | a text graphic |  |
+| annotation | a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics |  |
 | baseline | the slow wander of an ECG a display filter removes |  |
 | canceled | a cancellation request was accepted |  |
-| candidate | a protocol that matches a study, with its match quality |  |
+| candidate | a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare |  |
 | canvas | the pixel space of a pane after zoom, pan, rotation and flip |  |
 | caption | a text shown to the person at the screen by a script or an agent, in the guide bar or next to what it points at |  |
 | capture | the pixels of a pane, a layout or a window written to an image file |  |
 | catalog | the tasks a server offers |  |
 | cd | the layout of a disc: a DICOMDIR and a DICOM folder |  |
-| cell | one image place of a printed page or of a protocol layout |  |
+| cell | one image place of a printed page, of a protocol layout or of a hang |  |
 | channel | the notification channel of a UPS-RS server |  |
 | checkpoint | a saved display state a transaction can roll back to |  |
 | checkpoint id | the handle of a checkpoint, from state:checkpoints |  |
@@ -3961,7 +3961,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | event | a change of state the instance publishes on its bus, named like the commands |  |
 | family | an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown |  |
 | format | the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds |  |
-| frame | one frame of a multiframe DICOM instance |  |
+| frame | one frame of a multiframe DICOM instance, or one picture of an exported animation |  |
 | graphic | any drawn object on a pane (measurement, annotation, region) with a graphic id | shape |
 | grid | the arrangement of panes inside a view; a grid size is written <rows>x<cols> everywhere (2x3 is two rows of three): grid ids, tiles of a viewport, cells of a printed page |  |
 | handle | an id a verb returns and another verb accepts; never invented by the caller |  |
@@ -3969,15 +3969,15 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | image | one displayable item of a series: an instance, or one frame of a multiframe instance |  |
 | job | a print job: the pages prepared for a destination |  |
 | later | a waveform acquired after the displayed one |  |
-| layer | the named group a graphic belongs to; the AI layer holds what a remote caller drew |  |
-| layout | the arrangement of windows, tab groups and views, saved as a snapshot |  |
+| layer | the named group a graphic belongs to, the AI layer holding what a remote caller drew; for a document, one of its sources: built-in, site, machine or user |  |
+| layout | the arrangement of windows, tab groups and views, saved as a snapshot; the layout of a view is its grid of panes, the layout of a protocol its cells |  |
 | lead | a channel of a waveform as displayed, by its name |  |
 | legacy installation | the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written |  |
 | lesson | a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user |  |
-| level | one resolution of the pyramid of a slide, or one entry of a layered document |  |
+| level | in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level |  |
 | load | bring data into the explorer model, from files, a URL or an archive |  |
 | lowpass | a display filter that removes the frequencies above its cut-off |  |
-| mask | the series or frames subtracted from another in a subtraction |  |
+| mask | the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared |  |
 | masking | identity values hidden in text, lists and events; redaction is reserved for pixels |  |
 | masking profile | a named set of rules of the configuration that decides which identity values are hidden |  |
 | meaning | the text of a task code |  |
@@ -3988,7 +3988,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | object | a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID |  |
 | open | show a series in a view |  |
 | outputs | the result instances a completed workitem names |  |
-| page | one printed page, with its cells |  |
+| page | one printed page, with its cells; for a waveform, the stretch of the recording shown at a time |  |
 | pane | one image canvas inside the grid of a view, addressed by its index within the view | canvas index |
 | param | a parameter of a task: code, type and value |  |
 | patient | the DICOM patient as loaded in the explorer model | exam |
@@ -4017,12 +4017,12 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | selected | the view, pane or series that receives a command when no handle is given | current view, active view, current pane, active pane, focused view |
 | sensitivity | the voltage scale of traces, in microvolts per millimeter |  |
 | series | the DICOM series as loaded in the explorer model |  |
-| session | a reading state kept as an exact restore of a study: views, panes, protocol and sidecar |  |
-| slide | a whole slide image, with its pyramid of levels |  |
+| session | a reading state kept as an exact restore of a study: views, panes, protocol and sidecar; this session, in a description, is the run of the instance |  |
+| slide | a whole slide image (wsi), with its pyramid of levels |  |
 | slot | one of the two places of a side of the shell that holds a tool |  |
 | speed | the time scale of the leads, in millimeters per second |  |
 | started | how many downloads a request started |  |
-| step | one reading step of a protocol, or one line of a script |  |
+| step | one reading step of a protocol, or one line of a script; with a number, an increment: slider steps, images between two frames |  |
 | study | the DICOM study as loaded in the explorer model |  |
 | syntax | a DICOM transfer syntax, by UID or by name |  |
 | tab group | a set of views shown as tabs in one area of a window | container, dock |
@@ -4030,18 +4030,18 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | task | what a workitem asks for: a code, its scheme and its meaning |  |
 | thickness | the depth of a thick slab around its center, in millimeters |  |
 | tid offset | time interval differencing: the number of frames between a frame and its mask |  |
-| tile | one square of a level of a slide |  |
-| tool | a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view |  |
+| tile | in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode |  |
+| tool | a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key |  |
 | tool key | the stable id of a measurement or drawing tool, from measure:tools |  |
-| uid | a DICOM unique identifier, the handle of a study or a series |  |
+| uid | a DICOM unique identifier, the handle of a study, a series, an object or a workitem |  |
 | unload | remove data from the explorer model |  |
 | view | one tab of the workspace, an instance of a viewer type showing series; its handle is the view id | viewer id |
 | viewer type | a kind of view (2d, mpr, 3d, sr, …) able to open a given series |  |
-| viewport | a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8 |  |
-| window | a top-level frame of the application, main or detached |  |
-| window center | DICOM Window Center (0028,1050), the middle of the range of pixel values shown | window centre |
+| viewport | a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows |  |
+| window | a top-level area of the application on a screen, the main one or a detached one |  |
+| window center | DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it | window centre |
 | window level | the window width and window center pair of a pane, always these words |  |
-| window width | DICOM Window Width (0028,1051), the range of the pixel values shown |  |
+| window width | DICOM Window Width (0028,1051), the range of the pixel values shown; --window and the key window carry it |  |
 | workitem | a task on a UPS-RS server, by its SOP Instance UID |  |
 | writable | tasks may be created and canceled on the server |  |
 

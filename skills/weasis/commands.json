@@ -181,7 +181,7 @@
         {
           "name": "export",
           "description": "Converts the legacy XML documents of a site package into JSON.",
-          "usage": "config:export [-h] [--force] [--json] [--source=<folder>] [--target=<folder>]",
+          "usage": "config:export [-h] [--force] [--json] [--out=<output-path>] [--source=<folder>]",
           "needs": [
             "file-read",
             "file-write"
@@ -210,6 +210,19 @@
             },
             {
               "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": false,
+              "description": "Folder to write the JSON documents into (default: the config folder of the preference directory).",
+              "needs": [
+                "file-write"
+              ]
+            },
+            {
+              "names": [
                 "--source"
               ],
               "label": "<folder>",
@@ -217,16 +230,6 @@
               "arity": "1",
               "required": false,
               "description": "Root of the resources package holding the XML documents (default: the current one)."
-            },
-            {
-              "names": [
-                "--target"
-              ],
-              "label": "<folder>",
-              "type": "path",
-              "arity": "1",
-              "required": false,
-              "description": "Folder to write the JSON documents into (default: the config folder of the preference directory)."
             }
           ]
         },
@@ -11639,8 +11642,8 @@
         },
         {
           "name": "reset",
-          "description": "Puts the display of a pane back as the image opened, whole or tool by tool, and returns its state; with no argument the state is returned unchanged.",
-          "usage": "view2d:reset [-h] [--all] [--json] [--pane=<pane-index>] [--view=<view-id>] [--tool=<reset-tool>]...",
+          "description": "Puts the display of a pane back as the image opened, whole or part by part, and returns its state; with no argument the state is returned unchanged.",
+          "usage": "view2d:reset [-h] [--all] [--json] [--pane=<pane-index>] [--view=<view-id>] [--part=<reset-part>]...",
           "parameters": [],
           "options": [
             {
@@ -11675,9 +11678,9 @@
             },
             {
               "names": [
-                "--tool"
+                "--part"
               ],
-              "label": "<reset-tool>",
+              "label": "<reset-part>",
               "type": "enum",
               "values": [
                 "window-level",
@@ -11688,7 +11691,7 @@
               "arity": "1",
               "required": false,
               "default": "[]",
-              "description": "window-level, zoom, pan or rotation; repeat it for several.",
+              "description": "The part of the display to reset: window-level, zoom, pan or rotation; repeat it for several.",
               "since": "5.0"
             },
             {
@@ -15227,7 +15230,7 @@
         },
         {
           "name": "goto",
-          "description": "Shows a place of the slide: --at centres the view on a base level pixel, --zoom sets the scale (1: one base pixel per canvas pixel) or --objective the magnification shown (20 for 20x), --focal-plane and --optical-path pick the plane of a Z-stack and the channel of a multi-path slide; --complete answers once every tile of the view is loaded, so that a capture is sharp. With no argument the display comes back unchanged.",
+          "description": "Shows a place of the slide: --at centers the view on a base level pixel, --zoom sets the scale (1: one base pixel per canvas pixel) or --objective the magnification shown (20 for 20x), --focal-plane and --optical-path pick the plane of a Z-stack and the channel of a multi-path slide; --complete answers once every tile of the view is loaded, so that a capture is sharp. With no argument the display comes back unchanged.",
           "since": "5.0",
           "usage": "wsi:goto [-h] [--complete] [--json] [--at=<image-point>] [--focal-plane=<index>] [--objective=<number>] [--optical-path=<optical-path-id>] [--pane=<pane-index>] [--view=<view-id>] [--zoom=<magnification>]",
           "parameters": [],
@@ -15240,7 +15243,7 @@
               "type": "image-point",
               "arity": "1",
               "required": false,
-              "description": "Base level pixel x,y put at the centre of the view."
+              "description": "Base level pixel x,y put at the center of the view."
             },
             {
               "names": [
@@ -15326,7 +15329,7 @@
         },
         {
           "name": "info",
-          "description": "Describes the slide of a pane: its size in base level pixels, pixel spacing, objective magnification, pyramid levels, focal planes, optical paths and associated images, and what the pane shows: zoom, magnification, centre, viewport, level and tiles.",
+          "description": "Describes the slide of a pane: its size in base level pixels, pixel spacing, objective magnification, pyramid levels, focal planes, optical paths and associated images, and what the pane shows: zoom, magnification, center, viewport, level and tiles.",
           "since": "5.0",
           "usage": "wsi:info [-h] [--json] [--pane=<pane-index>] [--view=<view-id>]",
           "parameters": [],
@@ -16437,6 +16440,7 @@
       "producedBy": [],
       "consumedBy": [
         "config:catalog",
+        "config:export",
         "config:pack",
         "dicom:export",
         "hp:export",
@@ -16789,7 +16793,7 @@
     },
     {
       "term": "annotation",
-      "definition": "a text graphic"
+      "definition": "a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics"
     },
     {
       "term": "baseline",
@@ -16801,7 +16805,7 @@
     },
     {
       "term": "candidate",
-      "definition": "a protocol that matches a study, with its match quality"
+      "definition": "a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare"
     },
     {
       "term": "canvas",
@@ -16825,7 +16829,7 @@
     },
     {
       "term": "cell",
-      "definition": "one image place of a printed page or of a protocol layout"
+      "definition": "one image place of a printed page, of a protocol layout or of a hang"
     },
     {
       "term": "channel",
@@ -16911,7 +16915,7 @@
     },
     {
       "term": "frame",
-      "definition": "one frame of a multiframe DICOM instance"
+      "definition": "one frame of a multiframe DICOM instance, or one picture of an exported animation"
     },
     {
       "term": "graphic",
@@ -16946,11 +16950,11 @@
     },
     {
       "term": "layer",
-      "definition": "the named group a graphic belongs to; the AI layer holds what a remote caller drew"
+      "definition": "the named group a graphic belongs to, the AI layer holding what a remote caller drew; for a document, one of its sources: built-in, site, machine or user"
     },
     {
       "term": "layout",
-      "definition": "the arrangement of windows, tab groups and views, saved as a snapshot"
+      "definition": "the arrangement of windows, tab groups and views, saved as a snapshot; the layout of a view is its grid of panes, the layout of a protocol its cells"
     },
     {
       "term": "lead",
@@ -16966,7 +16970,7 @@
     },
     {
       "term": "level",
-      "definition": "one resolution of the pyramid of a slide, or one entry of a layered document"
+      "definition": "in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level"
     },
     {
       "term": "load",
@@ -16978,7 +16982,7 @@
     },
     {
       "term": "mask",
-      "definition": "the series or frames subtracted from another in a subtraction"
+      "definition": "the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared"
     },
     {
       "term": "masking",
@@ -17025,7 +17029,7 @@
     },
     {
       "term": "page",
-      "definition": "one printed page, with its cells"
+      "definition": "one printed page, with its cells; for a waveform, the stretch of the recording shown at a time"
     },
     {
       "term": "pane",
@@ -17158,11 +17162,11 @@
     },
     {
       "term": "session",
-      "definition": "a reading state kept as an exact restore of a study: views, panes, protocol and sidecar"
+      "definition": "a reading state kept as an exact restore of a study: views, panes, protocol and sidecar; this session, in a description, is the run of the instance"
     },
     {
       "term": "slide",
-      "definition": "a whole slide image, with its pyramid of levels"
+      "definition": "a whole slide image (wsi), with its pyramid of levels"
     },
     {
       "term": "slot",
@@ -17178,7 +17182,7 @@
     },
     {
       "term": "step",
-      "definition": "one reading step of a protocol, or one line of a script"
+      "definition": "one reading step of a protocol, or one line of a script; with a number, an increment: slider steps, images between two frames"
     },
     {
       "term": "study",
@@ -17214,11 +17218,11 @@
     },
     {
       "term": "tile",
-      "definition": "one square of a level of a slide"
+      "definition": "in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode"
     },
     {
       "term": "tool",
-      "definition": "a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view"
+      "definition": "a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key"
     },
     {
       "term": "tool key",
@@ -17226,7 +17230,7 @@
     },
     {
       "term": "uid",
-      "definition": "a DICOM unique identifier, the handle of a study or a series"
+      "definition": "a DICOM unique identifier, the handle of a study, a series, an object or a workitem"
     },
     {
       "term": "unload",
@@ -17245,15 +17249,15 @@
     },
     {
       "term": "viewport",
-      "definition": "a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8"
+      "definition": "a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows"
     },
     {
       "term": "window",
-      "definition": "a top-level frame of the application, main or detached"
+      "definition": "a top-level area of the application on a screen, the main one or a detached one"
     },
     {
       "term": "window center",
-      "definition": "DICOM Window Center (0028,1050), the middle of the range of pixel values shown",
+      "definition": "DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it",
       "avoid": [
         "window centre"
       ]
@@ -17264,7 +17268,7 @@
     },
     {
       "term": "window width",
-      "definition": "DICOM Window Width (0028,1051), the range of the pixel values shown"
+      "definition": "DICOM Window Width (0028,1051), the range of the pixel values shown; --window and the key window carry it"
     },
     {
       "term": "workitem",

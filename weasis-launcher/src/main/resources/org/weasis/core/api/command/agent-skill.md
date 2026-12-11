@@ -87,7 +87,7 @@ line naming the current spelling. Use the current one everywhere.
   `cols` fields of the JSON answer instead of the text form.
 - Values go on options, so nothing needs quoting tricks and no `--` is ever required:
   `view2d:pan --dx 10 --dy -5`, `view2d:window-level --window-by 200 --level-by -100`,
-  `view2d:scroll --by -3`, `view2d:reset --tool window-level --tool zoom`.
+  `view2d:scroll --by -3`, `view2d:reset --part window-level --part zoom`.
 
 ## Workflow
 

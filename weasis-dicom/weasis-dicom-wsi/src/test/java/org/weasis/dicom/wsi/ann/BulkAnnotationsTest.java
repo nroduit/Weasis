@@ -66,7 +66,7 @@ class BulkAnnotationsTest {
     groups.add(polygons);
     Attributes points = new Attributes();
     points.setInt(Tag.AnnotationGroupNumber, VR.US, 2);
-    points.setString(Tag.AnnotationGroupLabel, VR.LO, "Centres"); // NON-NLS
+    points.setString(Tag.AnnotationGroupLabel, VR.LO, "Centers"); // NON-NLS
     points.setString(Tag.GraphicType, VR.CS, "POINT"); // NON-NLS
     points.setInt(Tag.NumberOfAnnotations, VR.UL, 3);
     points.setFloat(Tag.PointCoordinatesData, VR.OF, 1, 1, 200, 200, 250, 5);
@@ -79,7 +79,7 @@ class BulkAnnotationsTest {
     BulkAnnotations read =
         BulkAnnotations.read(annotations("L1"), slide()).orElseThrow(); // NON-NLS
     Group nuclei = read.groups().getFirst();
-    Group centres = read.groups().get(1);
+    Group centers = read.groups().get(1);
     assertAll(
         () -> assertEquals(2, read.groups().size()),
         () -> assertEquals("Nuclei", nuclei.label()), // NON-NLS
@@ -88,8 +88,8 @@ class BulkAnnotationsTest {
         () -> assertArrayEquals(new int[] {0, 3, 6}, nuclei.starts()),
         () -> assertEquals(2.0, nuclei.scaleX(), 1e-9, "level 1 is the half of the base"),
         () -> assertEquals(Color.WHITE, nuclei.color(), "L* 100, a* b* 0"),
-        () -> assertEquals(3, centres.count()),
-        () -> assertEquals(250.0, centres.points().x(2), 1e-6),
+        () -> assertEquals(3, centers.count()),
+        () -> assertEquals(250.0, centers.points().x(2), 1e-6),
         () -> assertTrue(read.referencedInstanceUIDs().contains("L1"))); // NON-NLS
   }
 
@@ -107,7 +107,7 @@ class BulkAnnotationsTest {
     BulkAnnotations read =
         BulkAnnotations.read(annotations("L1"), slide()).orElseThrow(); // NON-NLS
     AnnotationIndex nuclei = AnnotationIndex.build(read.groups().getFirst(), 1024, 1024);
-    AnnotationIndex centres = AnnotationIndex.build(read.groups().get(1), 1024, 1024);
+    AnnotationIndex centers = AnnotationIndex.build(read.groups().get(1), 1024, 1024);
     float[] bounds = nuclei.bounds(1, new float[4]);
     assertAll(
         () -> assertArrayEquals(new float[] {200, 200, 240, 260}, bounds, "base pixels"),
@@ -119,7 +119,7 @@ class BulkAnnotationsTest {
             assertEquals(
                 1, nuclei.query(new Rectangle2D.Double(0, 0, 1024, 1024), 1).length, "cap"),
         () -> assertEquals(0, nuclei.query(new Rectangle2D.Double(500, 500, 10, 10), 10).length),
-        () -> assertEquals(3, centres.query(new Rectangle2D.Double(0, 0, 1024, 1024), 10).length));
+        () -> assertEquals(3, centers.query(new Rectangle2D.Double(0, 0, 1024, 1024), 10).length));
   }
 
   @Test

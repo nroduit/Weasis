@@ -86,7 +86,7 @@ class View2dCommandsTest {
                 "view2d:scroll --by -5",
                 "view2d:pan --dx 10 --dy -5",
                 "view2d:reset --view v1 --pane 2 --all",
-                "view2d:reset --tool window-level --tool zoom",
+                "view2d:reset --part window-level --part zoom",
                 "view2d:window-level --window-by 50 --level-by -20",
                 "view2d:window-level --level-by -20",
                 "view2d:stats --ellipse 326.5,272,12,15",
@@ -144,8 +144,8 @@ class View2dCommandsTest {
   }
 
   @Test
-  void resetNamesTheToolsItAccepts() {
-    CommandResult unknown = run("reset", "--tool", "rotate");
+  void resetNamesThePartsItAccepts() {
+    CommandResult unknown = run("reset", "--part", "rotate");
     assertAll(
         () -> assertEquals(CommandResult.USAGE, unknown.status()),
         () -> assertTrue(unknown.error().contains("window-level"), unknown.error()),

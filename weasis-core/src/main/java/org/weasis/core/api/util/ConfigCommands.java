@@ -168,12 +168,12 @@ public class ConfigCommands implements CommandExtension {
     Path source;
 
     @Option(
-        names = "--target",
-        paramLabel = "<folder>",
+        names = "--out",
+        paramLabel = "<output-path>",
         description =
             "Folder to write the JSON documents into (default: the config folder of the "
                 + "preference directory).")
-    Path target;
+    OutputPath out;
 
     @Option(names = "--force", description = "Overwrite a JSON document that exists.")
     boolean force;
@@ -181,15 +181,15 @@ public class ConfigCommands implements CommandExtension {
     @Override
     protected void run() {
       Path from = source != null ? source : SiteDocuments.folder().toAbsolutePath().getParent();
-      Path out = target;
-      if (out == null) {
+      Path to = out == null ? null : out.toAbsolutePath();
+      if (to == null) {
         String prefDir = UICore.getInstance().getSystemPreferences().getProperty(PREF_DIR_PROPERTY);
         if (!StringUtil.hasText(prefDir)) {
           throw new IllegalStateException("No preference directory");
         }
-        out = Path.of(prefDir).resolve(SiteDocuments.FOLDER);
+        to = Path.of(prefDir).resolve(SiteDocuments.FOLDER);
       }
-      print(export(from, out, force).toString());
+      print(export(from, to, force).toString());
     }
   }
 

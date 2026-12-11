@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.weasis.core.api.command.CommandModel;
 import org.weasis.core.api.util.ConfigCommands;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LegacyConverters;
@@ -77,15 +78,12 @@ class ConfigExportPackageTest {
             SplittingRulesJson::convert));
 
     StringWriter captured = new StringWriter();
-    CommandLine cli = new CommandLine(new ConfigCommands()).setOut(new PrintWriter(captured));
+    // the factory of the commands registers the converters of their types (output-path)
+    CommandLine cli =
+        CommandModel.newCommandLine(new ConfigCommands()).setOut(new PrintWriter(captured));
     int status =
         cli.execute(
-            "export",
-            "--source",
-            source.toString(),
-            "--target",
-            out.toString(),
-            "--force"); // NON-NLS
+            "export", "--source", source.toString(), "--out", out.toString(), "--force"); // NON-NLS
     assertEquals(0, status, "config export exit status");
     JsonObject body = JsonUtil.readObject(captured.toString().trim());
     PrintStream console = System.out;

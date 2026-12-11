@@ -93,7 +93,7 @@ line naming the current spelling. Use the current one everywhere.
   `cols` fields of the JSON answer instead of the text form.
 - Values go on options, so nothing needs quoting tricks and no `--` is ever required:
   `view2d:pan --dx 10 --dy -5`, `view2d:window-level --window-by 200 --level-by -100`,
-  `view2d:scroll --by -3`, `view2d:reset --tool window-level --tool zoom`.
+  `view2d:scroll --by -3`, `view2d:reset --part window-level --part zoom`.
 
 ## Workflow
 
@@ -289,16 +289,16 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **anatomic region**: the coded region of the anatomy a series shows, with Body Part Examined as alias
 - **anatomy**: the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups
 - **anchor**: the view a new split or stack is placed against
-- **annotation**: a text graphic
+- **annotation**: a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics
 - **baseline**: the slow wander of an ECG a display filter removes
 - **canceled**: a cancellation request was accepted
-- **candidate**: a protocol that matches a study, with its match quality
+- **candidate**: a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare
 - **canvas**: the pixel space of a pane after zoom, pan, rotation and flip
 - **caption**: a text shown to the person at the screen by a script or an agent, in the guide bar or next to what it points at
 - **capture**: the pixels of a pane, a layout or a window written to an image file
 - **catalog**: the tasks a server offers
 - **cd**: the layout of a disc: a DICOMDIR and a DICOM folder
-- **cell**: one image place of a printed page or of a protocol layout
+- **cell**: one image place of a printed page, of a protocol layout or of a hang
 - **channel**: the notification channel of a UPS-RS server
 - **checkpoint**: a saved display state a transaction can roll back to
 - **checkpoint id**: the handle of a checkpoint, from state:checkpoints
@@ -318,7 +318,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **event**: a change of state the instance publishes on its bus, named like the commands
 - **family**: an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown
 - **format**: the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds
-- **frame**: one frame of a multiframe DICOM instance
+- **frame**: one frame of a multiframe DICOM instance, or one picture of an exported animation
 - **graphic**: any drawn object on a pane (measurement, annotation, region) with a graphic id (not shape)
 - **grid**: the arrangement of panes inside a view; a grid size is written <rows>x<cols> everywhere (2x3 is two rows of three): grid ids, tiles of a viewport, cells of a printed page
 - **handle**: an id a verb returns and another verb accepts; never invented by the caller
@@ -326,15 +326,15 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **image**: one displayable item of a series: an instance, or one frame of a multiframe instance
 - **job**: a print job: the pages prepared for a destination
 - **later**: a waveform acquired after the displayed one
-- **layer**: the named group a graphic belongs to; the AI layer holds what a remote caller drew
-- **layout**: the arrangement of windows, tab groups and views, saved as a snapshot
+- **layer**: the named group a graphic belongs to, the AI layer holding what a remote caller drew; for a document, one of its sources: built-in, site, machine or user
+- **layout**: the arrangement of windows, tab groups and views, saved as a snapshot; the layout of a view is its grid of panes, the layout of a protocol its cells
 - **lead**: a channel of a waveform as displayed, by its name
 - **legacy installation**: the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written
 - **lesson**: a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user
-- **level**: one resolution of the pyramid of a slide, or one entry of a layered document
+- **level**: in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level
 - **load**: bring data into the explorer model, from files, a URL or an archive
 - **lowpass**: a display filter that removes the frequencies above its cut-off
-- **mask**: the series or frames subtracted from another in a subtraction
+- **mask**: the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared
 - **masking**: identity values hidden in text, lists and events; redaction is reserved for pixels
 - **masking profile**: a named set of rules of the configuration that decides which identity values are hidden
 - **meaning**: the text of a task code
@@ -345,7 +345,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **object**: a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID
 - **open**: show a series in a view
 - **outputs**: the result instances a completed workitem names
-- **page**: one printed page, with its cells
+- **page**: one printed page, with its cells; for a waveform, the stretch of the recording shown at a time
 - **pane**: one image canvas inside the grid of a view, addressed by its index within the view (not canvas index)
 - **param**: a parameter of a task: code, type and value
 - **patient**: the DICOM patient as loaded in the explorer model (not exam)
@@ -374,12 +374,12 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **selected**: the view, pane or series that receives a command when no handle is given (not current view, active view, current pane, active pane, focused view)
 - **sensitivity**: the voltage scale of traces, in microvolts per millimeter
 - **series**: the DICOM series as loaded in the explorer model
-- **session**: a reading state kept as an exact restore of a study: views, panes, protocol and sidecar
-- **slide**: a whole slide image, with its pyramid of levels
+- **session**: a reading state kept as an exact restore of a study: views, panes, protocol and sidecar; this session, in a description, is the run of the instance
+- **slide**: a whole slide image (wsi), with its pyramid of levels
 - **slot**: one of the two places of a side of the shell that holds a tool
 - **speed**: the time scale of the leads, in millimeters per second
 - **started**: how many downloads a request started
-- **step**: one reading step of a protocol, or one line of a script
+- **step**: one reading step of a protocol, or one line of a script; with a number, an increment: slider steps, images between two frames
 - **study**: the DICOM study as loaded in the explorer model
 - **syntax**: a DICOM transfer syntax, by UID or by name
 - **tab group**: a set of views shown as tabs in one area of a window (not container, dock)
@@ -387,18 +387,18 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **task**: what a workitem asks for: a code, its scheme and its meaning
 - **thickness**: the depth of a thick slab around its center, in millimeters
 - **tid offset**: time interval differencing: the number of frames between a frame and its mask
-- **tile**: one square of a level of a slide
-- **tool**: a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view
+- **tile**: in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode
+- **tool**: a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key
 - **tool key**: the stable id of a measurement or drawing tool, from measure:tools
-- **uid**: a DICOM unique identifier, the handle of a study or a series
+- **uid**: a DICOM unique identifier, the handle of a study, a series, an object or a workitem
 - **unload**: remove data from the explorer model
 - **view**: one tab of the workspace, an instance of a viewer type showing series; its handle is the view id (not viewer id)
 - **viewer type**: a kind of view (2d, mpr, 3d, sr, …) able to open a given series
-- **viewport**: a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8
-- **window**: a top-level frame of the application, main or detached
-- **window center**: DICOM Window Center (0028,1050), the middle of the range of pixel values shown (not window centre)
+- **viewport**: a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows
+- **window**: a top-level area of the application on a screen, the main one or a detached one
+- **window center**: DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it (not window centre)
 - **window level**: the window width and window center pair of a pane, always these words
-- **window width**: DICOM Window Width (0028,1051), the range of the pixel values shown
+- **window width**: DICOM Window Width (0028,1051), the range of the pixel values shown; --window and the key window carry it
 - **workitem**: a task on a UPS-RS server, by its SOP Instance UID
 - **writable**: tasks may be created and canceled on the server
 

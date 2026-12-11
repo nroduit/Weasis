@@ -175,7 +175,7 @@ class EventCommandsTest {
 
   @Test
   void theEventVerbsFollowTheVocabulary() {
-    assertEquals(List.of(), CommandVocabulary.violations("events", new EventCommands(bus)));
+    assertEquals(List.of(), CommandVocabulary.allViolations("events", new EventCommands(bus)));
   }
 
   @Test
