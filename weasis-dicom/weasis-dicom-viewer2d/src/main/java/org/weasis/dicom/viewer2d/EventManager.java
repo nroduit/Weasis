@@ -124,6 +124,8 @@ import org.weasis.dicom.viewer2d.mpr.MprAxis;
 import org.weasis.dicom.viewer2d.mpr.MprContainer;
 import org.weasis.dicom.viewer2d.mpr.MprController;
 import org.weasis.dicom.viewer2d.mpr.MprView;
+import org.weasis.dicom.viewer2d.mpr.ReformatMenu;
+import org.weasis.dicom.viewer2d.mpr.ReformatService;
 import org.weasis.dicom.viewer2d.mpr.Volume;
 import org.weasis.dicom.viewer2d.subtraction.FrameMask;
 import org.weasis.dicom.viewer2d.subtraction.SubtractionAction;
@@ -1263,7 +1265,35 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         .on(ShortcutManager.ID_DICOM_LAST_PATIENT, () -> movePatient(ListPosition.LAST))
         .on(
             ShortcutManager.ID_DICOM_TOGGLE_SEG,
-            () -> SegComponentFactory.toggleSegmentationsVisibility(selectedView2dContainer));
+            () -> SegComponentFactory.toggleSegmentationsVisibility(selectedView2dContainer))
+        .on(ShortcutManager.ID_DICOM_PLANE_AXIAL, () -> showPlane(MprView.Plane.AXIAL))
+        .on(ShortcutManager.ID_DICOM_PLANE_CORONAL, () -> showPlane(MprView.Plane.CORONAL))
+        .on(ShortcutManager.ID_DICOM_PLANE_SAGITTAL, () -> showPlane(MprView.Plane.SAGITTAL));
+  }
+
+  /**
+   * Shows a plane in the selected view. In an orthogonal MPR the view of that plane becomes the
+   * selected one, and takes the place of a view that fills the viewer; in a stack the series is
+   * shown in that plane, as its reformat or as the acquired series.
+   */
+  private void showPlane(MprView.Plane plane) {
+    ImageViewerPlugin<DicomImageElement> container = selectedView2dContainer;
+    if (container == null) {
+      return;
+    }
+    if (container instanceof MprContainer mpr) {
+      MprView target = mpr.getMprView(plane);
+      if (target != null && target != mpr.getSelectedViewCanvas()) {
+        mpr.setSelectedImagePane(target);
+        mpr.showInCanvasFullscreen(target);
+        target.getJComponent().requestFocusInWindow();
+      }
+      return;
+    }
+    ViewCanvas<DicomImageElement> view = container.getSelectedViewCanvas();
+    if (ReformatMenu.applies(view)) {
+      ReformatService.switchPlane(container, view, plane);
+    }
   }
 
   /** Only dispatched while the selected container is an MPR. */

@@ -191,4 +191,46 @@ class NonImageSeriesTest {
         () -> assertNull(plan.orElseThrow().steps().getFirst().cells().get(0).series()),
         () -> assertEquals("ECG1", plan.orElseThrow().steps().getFirst().cells().get(1).series()));
   }
+
+  private static List<Candidate> library() {
+    return BuiltInProtocols.entries().stream()
+        .map(
+            e ->
+                new Candidate(
+                    ProtocolJson.fromJson(e),
+                    org.weasis.core.api.util.LayeredEntries.Origin.BUILT_IN,
+                    true))
+        .toList();
+  }
+
+  @Test
+  void theBuiltInLibraryHangsAnEcgStudyAndKeepsTheImagesOfAMixedOneFirst() {
+    List<MediaSeries<DicomImageElement>> alone = new ArrayList<>();
+    alone.add(object("ECG9", "ECG", UID.TwelveLeadECGWaveformStorage, "wf/dicom")); // NON-NLS
+    List<StudySeries> ecgStudy = StudySeries.of(alone, EXTRACTOR);
+
+    List<ProtocolScore> forEcg = HangingEngine.select(library(), ecgStudy);
+    List<ProtocolScore> forMixed = HangingEngine.select(library(), study());
+
+    assertAll(
+        () -> assertEquals("weasis.ecg", forEcg.getFirst().candidate().document().id()),
+        () ->
+            assertEquals(
+                ViewerType.WAVEFORM,
+                HangingEngine.plan(forEcg.getFirst(), ecgStudy)
+                    .firstStep()
+                    .orElseThrow()
+                    .cells()
+                    .getFirst()
+                    .viewer()),
+        () ->
+            assertTrue(
+                forMixed.getFirst().candidate().document().id().startsWith("weasis.ct"),
+                "a CT protocol hangs the mixed study"),
+        () ->
+            assertEquals(
+                "weasis.ecg",
+                forMixed.getLast().candidate().document().id(),
+                "after the last resort, which hangs the images"));
+  }
 }

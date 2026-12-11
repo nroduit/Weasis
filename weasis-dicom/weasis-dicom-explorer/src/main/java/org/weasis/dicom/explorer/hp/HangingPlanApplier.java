@@ -804,6 +804,13 @@ public final class HangingPlanApplier {
       warnings.add(where + ": no series to show"); // NON-NLS
       return null;
     }
+    if (group != null && cell.viewer() != ViewerType.MPR && cell.viewer() != ViewerType.VOLUME_3D) {
+      // a waveform, a report or an audio object already shown keeps its viewer
+      Optional<ViewerPlugin<?>> open = showing(type, group, cell.series());
+      if (open.isPresent()) {
+        return open.get();
+      }
+    }
     SeriesViewerFactory factory = factoryOf(type).orElse(null);
     if (factory == null) {
       warnings.add(where + ": no such viewer is installed"); // NON-NLS
@@ -884,6 +891,20 @@ public final class HangingPlanApplier {
       ViewerPlugin<?> p = open.get(i);
       if (group.equals(p.getGroupID()) && type.equals(p.typeId())) {
         return Optional.of(p);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /** The open viewer of a type and a patient that shows the series, if any. */
+  private Optional<ViewerPlugin<?>> showing(String type, MediaSeriesGroup group, String seriesUid) {
+    for (ViewerPlugin<?> p : viewers.get()) {
+      if (group.equals(p.getGroupID()) && type.equals(p.typeId())) {
+        for (MediaSeries<?> s : p.getOpenSeries()) {
+          if (seriesUid.equals(String.valueOf(s.getTagValue(s.getTagID())))) {
+            return Optional.of(p);
+          }
+        }
       }
     }
     return Optional.empty();

@@ -13,6 +13,7 @@ import javax.swing.ButtonGroup;
 import javax.swing.JMenu;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
+import org.weasis.core.api.gui.util.ShortcutManager;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -65,9 +66,19 @@ public final class ReformatMenu {
       }
       JRadioButtonMenuItem item = new JRadioButtonMenuItem(label, plane == current);
       item.addActionListener(e -> ReformatService.switchPlane(container, view, plane));
+      item.setAccelerator(ShortcutManager.getInstance().getKeyStroke(shortcutOf(plane)));
       group.add(item);
       menu.add(item);
     }
+  }
+
+  /** The id of the keyboard shortcut that shows the selected view in a plane. */
+  public static String shortcutOf(Plane plane) {
+    return switch (plane) {
+      case AXIAL -> ShortcutManager.ID_DICOM_PLANE_AXIAL;
+      case CORONAL -> ShortcutManager.ID_DICOM_PLANE_CORONAL;
+      case SAGITTAL -> ShortcutManager.ID_DICOM_PLANE_SAGITTAL;
+    };
   }
 
   public static String label(Plane plane) {

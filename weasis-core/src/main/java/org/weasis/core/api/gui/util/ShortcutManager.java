@@ -398,6 +398,9 @@ public final class ShortcutManager {
   public static final String ID_DICOM_FIRST_PATIENT = "dicom.firstPatient";
   public static final String ID_DICOM_LAST_PATIENT = "dicom.lastPatient";
   public static final String ID_DICOM_TOGGLE_SEG = "dicom.toggleSegmentation";
+  public static final String ID_DICOM_PLANE_AXIAL = "dicom.plane.axial";
+  public static final String ID_DICOM_PLANE_CORONAL = "dicom.plane.coronal";
+  public static final String ID_DICOM_PLANE_SAGITTAL = "dicom.plane.sagittal";
 
   // -- Shortcut IDs: Docking --
   public static final String ID_DOCKING_MAXIMIZE = "docking.maximize";
@@ -848,6 +851,28 @@ public final class ShortcutManager {
         ShortcutContext.DICOM_VIEWER,
         KeyEvent.VK_S,
         InputEvent.ALT_DOWN_MASK);
+    // the plane of the selected view: no default key, the reader assigns one
+    register(
+        ID_DICOM_PLANE_AXIAL,
+        Messages.getString("ShortcutManager.plane_axial"),
+        CATEGORY_DISPLAY,
+        ShortcutContext.DICOM_VIEWER,
+        0,
+        0);
+    register(
+        ID_DICOM_PLANE_CORONAL,
+        Messages.getString("ShortcutManager.plane_coronal"),
+        CATEGORY_DISPLAY,
+        ShortcutContext.DICOM_VIEWER,
+        0,
+        0);
+    register(
+        ID_DICOM_PLANE_SAGITTAL,
+        Messages.getString("ShortcutManager.plane_sagittal"),
+        CATEGORY_DISPLAY,
+        ShortcutContext.DICOM_VIEWER,
+        0,
+        0);
 
     // ---- MPR-specific shortcuts (dicom viewer2d EventManager.keyPressed() for MPR) ----
     register(

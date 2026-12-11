@@ -267,9 +267,15 @@ public final class HangingEngine {
       reasons.add("level " + levelName(candidate.origin(), protocol)); // NON-NLS
     }
     Integer screens = protocol.getNumberOfScreens();
+    // a protocol that shows no image comes after every protocol that hangs the images of the study
+    boolean besideImages =
+        study.stream().anyMatch(s -> s.viewer() == null) && !showsImages(candidate.document());
+    if (besideImages) {
+      reasons.add("shows none of the image series of the study"); // NON-NLS
+    }
     // a last resort scores below any protocol whose definition applies (specificity >= 1)
     double score =
-        (lastResort ? share : specificity + 3 * share)
+        (besideImages ? share - 1 : lastResort ? share : specificity + 3 * share)
             + priorBonus
             + levelBonus
             - (screens != null && screens > 1 ? 0.05 : 0);
@@ -337,6 +343,16 @@ public final class HangingEngine {
           ViewerType.AUDIO,
           ViewerType.VIDEO,
           ViewerType.DOCUMENT);
+
+  /**
+   * Whether a display set of the protocol shows images: one that is not for a viewer of objects.
+   */
+  static boolean showsImages(Document document) {
+    Map<Integer, Set<ViewerType>> viewers = viewersByImageSet(document);
+    return viewers.isEmpty()
+        || viewers.values().stream()
+            .anyMatch(v -> v.isEmpty() || !NON_IMAGE_VIEWERS.containsAll(v));
+  }
 
   /** The viewer types of the display sets of each image set, by Image Set Number. */
   static Map<Integer, Set<ViewerType>> viewersByImageSet(Document document) {

@@ -1233,6 +1233,24 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     return maximizedCanvas != null;
   }
 
+  /**
+   * Puts another canvas of this viewer in the canvas fullscreen, in place of the one that fills it;
+   * nothing happens when no canvas is fullscreen.
+   */
+  public void showInCanvasFullscreen(ViewCanvas<E> viewCanvas) {
+    if (maximizedCanvas == null || viewCanvas == null || maximizedCanvas == viewCanvas) {
+      return;
+    }
+    maximizedCanvas.getJComponent().removeFocusListener(maximizedCanvas);
+    maximizedCanvas = viewCanvas;
+    grid.removeAll();
+    grid.add(viewCanvas.getJComponent(), "grow"); // NON-NLS
+    viewCanvas.getJComponent().addFocusListener(viewCanvas);
+    grid.revalidate();
+    grid.repaint();
+    viewCanvas.getJComponent().requestFocusInWindow();
+  }
+
   /** Toggles the canvas fullscreen on the selected pane, as F11 does. */
   public void toggleCanvasFullscreen() {
     maximizedSelectedImagePane(getSelectedViewCanvas(), null);

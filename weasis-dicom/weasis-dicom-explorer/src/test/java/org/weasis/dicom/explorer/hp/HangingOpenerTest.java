@@ -25,13 +25,21 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.UID;
+import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.DicomSpecialElement;
+import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.BuiltInProtocols;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
 import org.weasis.dicom.codec.hp.HangingPlan;
@@ -73,6 +81,32 @@ class HangingOpenerTest {
 
   private static DicomSeries ctSeries(String uid, String kernel) {
     return ExplorerFixtures.ctSeries(uid, kernel);
+  }
+
+  /** A series whose only object is a waveform, kept beside the images as the loader does. */
+  private static DicomSeries ecgSeries(String uid) {
+    Attributes a = new Attributes();
+    a.setString(Tag.Modality, VR.CS, "ECG"); // NON-NLS
+    a.setString(Tag.SOPClassUID, VR.UI, UID.TwelveLeadECGWaveformStorage);
+    a.setString(Tag.SeriesInstanceUID, VR.UI, uid);
+    a.setString(Tag.StudyInstanceUID, VR.UI, "9.9"); // NON-NLS
+    DicomMediaIO reader = mock(DicomMediaIO.class);
+    when(reader.getDicomObject()).thenReturn(a);
+    when(reader.getTagValue(any())).thenAnswer(inv -> ((TagW) inv.getArgument(0)).getValue(a));
+    DicomSpecialElement element = mock(DicomSpecialElement.class);
+    org.mockito.Mockito.doReturn(reader).when(element).getMediaReader();
+    when(element.getTagValue(any())).thenAnswer(inv -> ((TagW) inv.getArgument(0)).getValue(a));
+    DicomSeries series =
+        new DicomSeries(uid) {
+          @Override
+          public String getMimeType() {
+            return "wf/dicom"; // NON-NLS
+          }
+        };
+    series.setTag(TagD.get(Tag.Modality), "ECG"); // NON-NLS
+    series.setTag(TagD.get(Tag.SOPClassUID), UID.TwelveLeadECGWaveformStorage);
+    series.setTag(TagW.DicomSpecialElementList, List.of(element));
+    return series;
   }
 
   private static DicomModel model(
@@ -183,6 +217,52 @@ class HangingOpenerTest {
         () -> assertFalse(HangingOpener.isImageSeries(empty)),
         () -> assertTrue(HangingOpener.isImageSeries(soft)),
         () -> assertTrue(soft.getMedia(0, null, null) instanceof DicomImageElement));
+  }
+
+  @Test
+  void aStudyOfWaveformsAloneIsHungByItsProtocol() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries ecg = ecgSeries("7.1"); // NON-NLS
+    DicomModel model = model(patient, study, ecg);
+    HangingOpener opener = opener(library());
+
+    boolean taken = opener.offer(patient, model, ecg);
+    await(() -> !hung.isEmpty());
+
+    assertAll(
+        () -> assertTrue(taken, "a waveform series is taken by the opener"),
+        () -> assertTrue(HangingOpener.isOwnViewerSeries(ecg)),
+        () -> assertFalse(HangingOpener.isImageSeries(ecg)),
+        () -> assertEquals(1, hung.size()),
+        () -> assertEquals("weasis.ecg", hung.getFirst().protocolId()), // NON-NLS
+        () -> assertEquals(Set.of("7.1"), HangingOpener.firstStepSeries(hung.getFirst())),
+        () -> assertTrue(legacy.isEmpty()));
+  }
+
+  @Test
+  void aWaveformArrivingFirstDoesNotHideTheImagesOfItsStudy() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries ecg = ecgSeries("8.1"); // NON-NLS
+    DicomSeries soft = ctSeries("8.2", "B30f"); // NON-NLS
+    DicomModel model = model(patient, study, ecg, soft);
+
+    HangingOpener opener = opener(library());
+    opener.offer(patient, model, ecg);
+    opener.offer(patient, model, soft);
+    await(() -> !hung.isEmpty());
+
+    HangingOpener none = opener(List.of());
+    open.clear();
+    none.offer(patient, model, ecg);
+    none.offer(patient, model, soft);
+    await(() -> !legacy.isEmpty());
+
+    assertAll(
+        () -> assertEquals("weasis.ct", hung.getFirst().protocolId()), // NON-NLS
+        () -> assertEquals(Set.of("8.2"), HangingOpener.firstStepSeries(hung.getFirst())),
+        () -> assertSame(soft, legacy.getFirst(), "without a protocol, the first image series"));
   }
 
   @Test

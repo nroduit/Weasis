@@ -109,4 +109,38 @@ class ShortcutActionsTest {
     assertFalse(actions.dispatch(pressed(0, 0)));
     assertEquals(List.of("first"), fired); // NON-NLS
   }
+
+  @Test
+  void the_plane_actions_are_listed_without_a_key_until_the_reader_assigns_one() {
+    ShortcutManager manager = ShortcutManager.getInstance();
+    manager.registerDefaults();
+    List<String> ids =
+        List.of(
+            ShortcutManager.ID_DICOM_PLANE_AXIAL,
+            ShortcutManager.ID_DICOM_PLANE_CORONAL,
+            ShortcutManager.ID_DICOM_PLANE_SAGITTAL);
+    KeyEvent anyKey = pressed(KeyEvent.VK_UNDEFINED, 0);
+
+    assertAll(
+        ids.stream()
+            .map(
+                id ->
+                    () -> {
+                      ShortcutManager.ShortcutEntry entry = manager.getEntry(id);
+                      assertTrue(entry != null && !entry.getDescription().isBlank(), id);
+                      assertFalse(entry.getBinding().isAssigned(), id + " has no default key");
+                      assertFalse(manager.matches(id, anyKey), id + " answers no key");
+                    }));
+
+    ShortcutManager.ShortcutEntry axial = manager.getEntry(ShortcutManager.ID_DICOM_PLANE_AXIAL);
+    axial.setBinding(new KeyBinding(KeyEvent.VK_1, InputEvent.ALT_DOWN_MASK));
+    try {
+      assertTrue(
+          manager.matches(
+              ShortcutManager.ID_DICOM_PLANE_AXIAL,
+              pressed(KeyEvent.VK_1, InputEvent.ALT_DOWN_MASK)));
+    } finally {
+      axial.setBinding(KeyBinding.NONE);
+    }
+  }
 }

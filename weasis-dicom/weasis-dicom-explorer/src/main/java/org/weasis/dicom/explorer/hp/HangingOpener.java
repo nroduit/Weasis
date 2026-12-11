@@ -44,17 +44,18 @@ import org.weasis.dicom.codec.hp.HangingPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.PriorStudy;
 import org.weasis.dicom.codec.hp.StudySeries;
+import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Context;
 
 /**
- * Opens a study through the hanging protocol engine instead of on its first series: the image
- * series of a patient are collected while they arrive, and once they stop arriving for a quiet
- * period (or a maximum wait is reached) the best protocol is matched on the most recent study of
- * the patient, the older ones being its priors, and its first step hung. A series arriving later
- * re-checks the plan: a cell the hanging left empty is filled by re-hanging the same viewer; a
- * series already shown is never replaced. When no protocol applies, or nothing could be hung, the
- * study opens on its first series as before.
+ * Opens a study through the hanging protocol engine instead of on its first series: the series of a
+ * patient the engine can hang (images, waveforms, reports, audio) are collected while they arrive,
+ * and once they stop arriving for a quiet period (or a maximum wait is reached) the best protocol
+ * is matched on the most recent study of the patient, the older ones being its priors, and its
+ * first step hung. A series arriving later re-checks the plan: a cell the hanging left empty is
+ * filled by re-hanging the same viewer; a series already shown is never replaced. When no protocol
+ * applies, or nothing could be hung, the study opens on its first series as before.
  */
 public final class HangingOpener {
 
@@ -90,7 +91,7 @@ public final class HangingOpener {
   private static final class Pending {
     final MediaSeriesGroup patient;
     final DicomModel model;
-    final Series<?> first;
+    Series<?> first;
     final Set<MediaSeriesGroup> studies = new LinkedHashSet<>();
     final long firstAt = System.currentTimeMillis();
     ScheduledFuture<?> scheduled;
@@ -200,12 +201,25 @@ public final class HangingOpener {
   }
 
   /**
+   * Whether the series is shown by a viewer of its own that a protocol cell can hang: a waveform, a
+   * structured report or an audio object.
+   */
+  public static boolean isOwnViewerSeries(Series<?> series) {
+    if (!(series instanceof DicomSeries ds) || DicomModel.isHiddenModality(ds)) {
+      return false;
+    }
+    ViewerType viewer = StudySeries.viewerOf(ds);
+    return viewer == ViewerType.WAVEFORM || viewer == ViewerType.SR || viewer == ViewerType.AUDIO;
+  }
+
+  /**
    * Takes a series that just arrived. Returns {@code false} when the opener leaves it to the old
-   * path: not an image series, or its patient is already shown by a viewer this opener did not
-   * produce.
+   * path: a series no protocol cell can hang, or one whose patient is already shown by a viewer
+   * this opener did not produce.
    */
   public boolean offer(MediaSeriesGroup patient, DicomModel model, Series<?> series) {
-    if (!isImageSeries(series)) {
+    boolean image = isImageSeries(series);
+    if (!image && !isOwnViewerSeries(series)) {
       return false;
     }
     if (isRestoring()) {
@@ -226,6 +240,8 @@ public final class HangingOpener {
         markOpen.accept(patient);
       } else if (p.legacy) {
         return true; // the patient opened the old way, nothing more to do
+      } else if (image && !isImageSeries(p.first)) {
+        p.first = series; // without a protocol the study opens on its first image series
       }
       p.studies.add(study);
       if (p.evaluating) {
