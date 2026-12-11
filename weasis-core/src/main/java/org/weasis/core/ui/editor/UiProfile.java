@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -129,7 +128,7 @@ public record UiProfile(
   }
 
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder().add(ListDocument.ID, id);
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder().add(ListDocument.ID, id);
     JsonUtil.addIfPresent(json, NAME, name);
     if (shell != null) {
       json.add(ShellState.SHELL, shell.toJson());
@@ -141,7 +140,7 @@ public record UiProfile(
       json.add(MENUS, strings(menus));
     }
     if (mouse != null) {
-      JsonObjectBuilder bindings = Json.createObjectBuilder();
+      JsonObjectBuilder bindings = JsonUtil.createObjectBuilder();
       mouse.forEach((button, action) -> bindings.add(button.key(), action.toString()));
       json.add(MOUSE, bindings);
     }
@@ -153,7 +152,7 @@ public record UiProfile(
   }
 
   private static JsonArrayBuilder strings(List<String> values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array;
   }

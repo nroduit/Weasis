@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.time.LocalDateTime;
@@ -33,6 +32,7 @@ import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.DefaultView2d.ZoomType;
@@ -1190,7 +1190,7 @@ public final class HangingEngine {
               + fusion.overlay()
               + " gives no overlay, the base is shown alone"); // NON-NLS
     }
-    JsonObjectBuilder params = Json.createObjectBuilder();
+    JsonObjectBuilder params = JsonUtil.createObjectBuilder();
     if (hasText(fusion.colorMap())) {
       params.add("colorMap", fusion.colorMap()); // NON-NLS
     }

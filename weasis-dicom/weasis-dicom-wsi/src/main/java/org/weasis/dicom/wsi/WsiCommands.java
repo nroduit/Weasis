@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.wsi;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -34,6 +33,7 @@ import org.weasis.core.api.command.Since;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.image.util.Unit;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.layer.LayerType;
@@ -127,7 +127,7 @@ public class WsiCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(
               () -> {
                 SlideTarget resolved = SlideTarget.resolve(target);
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add(
                         "target",
                         ViewDisplayState.target(resolved.target().container(), resolved.view()))
@@ -238,7 +238,7 @@ public class WsiCommands implements CommandExtension {
       print(
           GuiExecutor.invokeAndRethrow(
               () ->
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add(
                           "target",
                           ViewDisplayState.target(resolved.target().container(), resolved.view()))
@@ -310,12 +310,12 @@ public class WsiCommands implements CommandExtension {
                   }
                   resolved.view().repaint();
                 }
-                JsonArrayBuilder json = Json.createArrayBuilder();
+                JsonArrayBuilder json = JsonUtil.createArrayBuilder();
                 int id = 1;
                 for (WsiView2d.AnnotationGroup group : all) {
                   json.add(groupJson(id++, group));
                 }
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add(
                         "target",
                         ViewDisplayState.target(resolved.target().container(), resolved.view()))
@@ -349,7 +349,7 @@ public class WsiCommands implements CommandExtension {
     private static JsonObject groupJson(int id, WsiView2d.AnnotationGroup group) {
       Group g = group.group();
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("id", id) // NON-NLS
               .add("label", g.label()) // NON-NLS
               .add("graphicType", g.type().name().toLowerCase(java.util.Locale.ROOT)) // NON-NLS
@@ -458,7 +458,7 @@ public class WsiCommands implements CommandExtension {
       MeasurementReport.write(built.report(), file);
       CommandContext.current().addFile(file);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("target", built.target()) // NON-NLS
               .add("file", out.toAbsolutePath().toString()) // NON-NLS
               .add("sopInstanceUID", built.report().getString(Tag.SOPInstanceUID)) // NON-NLS
@@ -530,7 +530,7 @@ public class WsiCommands implements CommandExtension {
 
   static JsonObject slide(Slide slide) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("width", slide.width()) // NON-NLS
             .add("height", slide.height()); // NON-NLS
     slide
@@ -540,16 +540,16 @@ public class WsiCommands implements CommandExtension {
             s ->
                 json.add(
                         "pixelSpacing", // NON-NLS
-                        Json.createArrayBuilder()
+                        JsonUtil.createArrayBuilder()
                             .add(s.row() * MM_TO_MICROMETERS)
                             .add(s.column() * MM_TO_MICROMETERS))
                     .add("pixelSpacingUnit", "um")); // NON-NLS
     slide.objectiveLensPower().ifPresent(p -> json.add("objectivePower", p)); // NON-NLS
     slide.magnification().ifPresent(m -> json.add("magnification", m)); // NON-NLS
-    JsonArrayBuilder levels = Json.createArrayBuilder();
+    JsonArrayBuilder levels = JsonUtil.createArrayBuilder();
     for (PyramidLevel level : slide.levels()) {
       levels.add(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("index", level.index()) // NON-NLS
               .add("downsample", level.downsampleX()) // NON-NLS
               .add("width", level.totalColumns()) // NON-NLS
@@ -562,10 +562,10 @@ public class WsiCommands implements CommandExtension {
     }
     json.add("levels", levels); // NON-NLS
     json.add("focalPlanes", slide.base().focalPlanes()); // NON-NLS
-    JsonArrayBuilder paths = Json.createArrayBuilder();
+    JsonArrayBuilder paths = JsonUtil.createArrayBuilder();
     slide.base().opticalPaths().forEach(paths::add);
     json.add("opticalPaths", paths); // NON-NLS
-    JsonArrayBuilder images = Json.createArrayBuilder();
+    JsonArrayBuilder images = JsonUtil.createArrayBuilder();
     for (WsiImageType type :
         new WsiImageType[] {WsiImageType.THUMBNAIL, WsiImageType.OVERVIEW, WsiImageType.LABEL}) {
       slide
@@ -573,7 +573,7 @@ public class WsiCommands implements CommandExtension {
           .ifPresent(
               image ->
                   images.add(
-                      Json.createObjectBuilder()
+                      JsonUtil.createObjectBuilder()
                           .add("type", type.name().toLowerCase(java.util.Locale.ROOT)) // NON-NLS
                           .add("width", image.width()) // NON-NLS
                           .add("height", image.height()))); // NON-NLS
@@ -597,15 +597,15 @@ public class WsiCommands implements CommandExtension {
     viewport.add(view.viewToModel(0.0, (double) view.getHeight()));
     TilePlan plan = layer.plan();
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("zoom", scale) // NON-NLS
             .add("downsample", 1.0 / scale) // NON-NLS
             .add(
                 "center", // NON-NLS
-                Json.createObjectBuilder().add("x", center.getX()).add("y", center.getY()))
+                JsonUtil.createObjectBuilder().add("x", center.getX()).add("y", center.getY()))
             .add(
                 "viewport", // NON-NLS
-                Json.createObjectBuilder()
+                JsonUtil.createObjectBuilder()
                     .add("x", viewport.getX())
                     .add("y", viewport.getY())
                     .add("width", viewport.getWidth()) // NON-NLS
@@ -616,7 +616,7 @@ public class WsiCommands implements CommandExtension {
     json.add("level", plan.level()) // NON-NLS
         .add(
             "tiles", // NON-NLS
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("loaded", layer.readyTiles()) // NON-NLS
                 .add("planned", plan.painted().size()) // NON-NLS
                 .add("partial", plan.truncated())); // NON-NLS

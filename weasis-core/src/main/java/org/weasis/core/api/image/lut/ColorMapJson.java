@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.image.lut;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -123,13 +122,13 @@ public final class ColorMapJson {
   private ColorMapJson() {}
 
   public static JsonObject toJson(ColorMap map) {
-    JsonObjectBuilder b = Json.createObjectBuilder();
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder();
     b.add(ID, map.id());
     b.add(NAME, BuiltInNames.source(BuiltInNames.COLOR_MAP, map.id(), map.name()));
     JsonUtil.addIfPresent(
         b, CATEGORY, BuiltInNames.source(BuiltInNames.COLOR_MAP_CATEGORY, map.category()));
     if (!map.tags().isEmpty()) {
-      JsonArrayBuilder tags = Json.createArrayBuilder();
+      JsonArrayBuilder tags = JsonUtil.createArrayBuilder();
       new TreeSet<>(map.tags()).forEach(tags::add);
       b.add(TAGS, tags);
     }
@@ -138,7 +137,7 @@ public final class ColorMapJson {
     }
     b.add(TYPE, lower(map.type()));
     if (!map.modalities().isEmpty()) {
-      JsonArrayBuilder codes = Json.createArrayBuilder();
+      JsonArrayBuilder codes = JsonUtil.createArrayBuilder();
       new TreeSet<>(map.modalities()).forEach(codes::add);
       b.add(MODALITY, codes);
     }
@@ -153,7 +152,7 @@ public final class ColorMapJson {
     if (map.interpolation() != Interpolation.LINEAR) {
       b.add(INTERPOLATION, lower(map.interpolation()));
     }
-    JsonArrayBuilder stops = Json.createArrayBuilder();
+    JsonArrayBuilder stops = JsonUtil.createArrayBuilder();
     map.stops().forEach(stop -> stops.add(stopToJson(stop)));
     b.add(STOPS, stops);
     if (!OutsideColors.CLAMP.equals(map.outside())) {
@@ -161,15 +160,15 @@ public final class ColorMapJson {
     }
     if (map.lighting() != null) {
       JsonObjectBuilder lighting =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add(SHADE, map.lighting().shade())
               .add(SPECULAR_POWER, JsonUtil.decimal(map.lighting().specularPower()));
       GradientOpacity gradient = map.lighting().gradientOpacity();
       if (gradient != null) {
-        JsonArrayBuilder points = Json.createArrayBuilder();
+        JsonArrayBuilder points = JsonUtil.createArrayBuilder();
         for (GradientOpacity.Point point : gradient.points()) {
           points.add(
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add(MAGNITUDE, point.magnitude())
                   .add(FACTOR, JsonUtil.decimal(point.factor())));
         }
@@ -178,7 +177,7 @@ public final class ColorMapJson {
       b.add(LIGHTING, lighting);
     }
     if (!map.metadata().isEmpty()) {
-      JsonObjectBuilder meta = Json.createObjectBuilder();
+      JsonObjectBuilder meta = JsonUtil.createObjectBuilder();
       new TreeMap<>(map.metadata()).forEach(meta::add);
       b.add(METADATA, meta);
     }
@@ -236,13 +235,13 @@ public final class ColorMapJson {
    */
   public static Document readDocument(
       InputStream in, Function<String, Optional<JsonObject>> lowerBase) {
-    try (JsonReader reader = Json.createReader(in)) {
+    try (JsonReader reader = JsonUtil.createReader(in)) {
       JsonStructure structure = reader.read();
       return switch (structure) {
         case JsonArray array -> document(array, List.of(), lowerBase);
         case JsonObject object when object.containsKey(MAPS) -> readEnvelope(object, lowerBase);
         case JsonObject object ->
-            document(Json.createArrayBuilder().add(object).build(), List.of(), lowerBase);
+            document(JsonUtil.createArrayBuilder().add(object).build(), List.of(), lowerBase);
         default -> Document.EMPTY;
       };
     }
@@ -281,11 +280,11 @@ public final class ColorMapJson {
 
   /** The envelope of {@code maps}; the favorites are written only when there are some. */
   public static JsonObject toEnvelope(Collection<ColorMap> maps, Collection<String> favorites) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     maps.forEach(map -> array.add(toJson(map)));
     JsonObjectBuilder b = ListDocument.header(DOCUMENT_ID, SCHEMA_VERSION).add(MAPS, array);
     if (!favorites.isEmpty()) {
-      JsonArrayBuilder ids = Json.createArrayBuilder();
+      JsonArrayBuilder ids = JsonUtil.createArrayBuilder();
       favorites.forEach(ids::add);
       b.add(FAVORITES, ids);
     }
@@ -319,7 +318,7 @@ public final class ColorMapJson {
   }
 
   private static JsonObject domainToJson(ColorMapDomain domain) {
-    JsonObjectBuilder b = Json.createObjectBuilder().add(KIND, lower(domain.kind()));
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(KIND, lower(domain.kind()));
     JsonUtil.addIfPresent(b, UNIT, domain.unit());
     b.add(MIN, domain.min());
     b.add(MAX, domain.max());
@@ -344,7 +343,7 @@ public final class ColorMapJson {
   }
 
   private static JsonObject stopToJson(ColorStop stop) {
-    JsonObjectBuilder b = Json.createObjectBuilder().add(POS, stop.position());
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(POS, stop.position());
     if (stop.hasColor()) {
       b.add(COLOR, hex(stop.color()));
     }
@@ -382,7 +381,7 @@ public final class ColorMapJson {
   }
 
   private static JsonObject outsideToJson(OutsideColors outside) {
-    JsonObjectBuilder b = Json.createObjectBuilder();
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(b, LOW, format(outside.low()));
     JsonUtil.addIfPresent(b, HIGH, format(outside.high()));
     JsonUtil.addIfPresent(b, NAN, format(outside.nan()));

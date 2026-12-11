@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
@@ -32,6 +31,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeries.MEDIA_POSITION;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPluginBuilder;
@@ -82,7 +82,7 @@ public final class ReformatService {
 
     /** The spec a session keeps: the source and the plane. */
     public JsonObject spec() {
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("series", sourceUid) // NON-NLS
           .add("plane", plane.name()) // NON-NLS
           .build();
@@ -205,7 +205,7 @@ public final class ReformatService {
 
   /** The JSON of a reformat for the commands. */
   public static JsonObjectBuilder describe(Derived derived) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("series", derived.seriesUid()) // NON-NLS
         .add("derivation", ReformatBuilder.DERIVATION) // NON-NLS
         .add(

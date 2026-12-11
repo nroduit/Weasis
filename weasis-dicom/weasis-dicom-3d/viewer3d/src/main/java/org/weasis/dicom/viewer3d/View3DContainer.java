@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer3d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import java.awt.Component;
 import java.awt.image.BufferedImage;
@@ -55,6 +54,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.docking.DockableTool;
@@ -454,7 +454,9 @@ public class View3DContainer extends DicomViewerPlugin
   /** The base state plus the volume part: preset, camera and rendering of the view. */
   @Override
   public JsonObject saveState() {
-    return VolumeState.capture(this).writeTo(Json.createObjectBuilder(super.saveState())).build();
+    return VolumeState.capture(this)
+        .writeTo(JsonUtil.createObjectBuilder(super.saveState()))
+        .build();
   }
 
   /** Loads the volume again from the series and, once it is ready, restores the volume part. */

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
@@ -19,6 +18,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.core.ui.editor.UiProfiles;
 
@@ -42,7 +42,7 @@ public final class BuiltInProtocols {
       if (in == null) {
         return List.of();
       }
-      try (JsonReader reader = Json.createReader(in)) {
+      try (JsonReader reader = JsonUtil.createReader(in)) {
         JsonObject document = reader.readObject();
         JsonArray array = document.getJsonArray(HangingProtocolDocuments.PROTOCOL_ENTRIES);
         List<JsonObject> entries = array == null ? List.of() : array.getValuesAs(JsonObject.class);

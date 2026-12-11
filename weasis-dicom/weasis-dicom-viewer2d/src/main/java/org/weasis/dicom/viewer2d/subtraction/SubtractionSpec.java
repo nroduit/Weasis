@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.subtraction;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
@@ -19,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import org.dcm4che3.util.UIDUtils;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -127,9 +127,9 @@ public record SubtractionSpec(
     }
 
     public JsonObjectBuilder toJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (!maskFrames.isEmpty()) {
-        JsonArrayBuilder frames = Json.createArrayBuilder();
+        JsonArrayBuilder frames = JsonUtil.createArrayBuilder();
         maskFrames.forEach(frames::add);
         json.add("maskFrames", frames); // NON-NLS
       }
@@ -333,7 +333,7 @@ public record SubtractionSpec(
 
   public JsonObjectBuilder toJson() {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("series", seriesUid) // NON-NLS
             .add("mask", maskUid) // NON-NLS
             .add("phase", phase == null ? 0 : phase) // NON-NLS

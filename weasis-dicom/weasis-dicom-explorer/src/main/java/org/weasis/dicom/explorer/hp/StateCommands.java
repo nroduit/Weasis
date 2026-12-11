@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -44,6 +43,7 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot;
@@ -260,7 +260,7 @@ public class StateCommands implements CommandExtension {
 
   static JsonObjectBuilder summary(Session session) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("session", session.id()) // NON-NLS
             .add("pinned", session.pinned()) // NON-NLS
             .add("created", session.created().toString()) // NON-NLS
@@ -268,10 +268,10 @@ public class StateCommands implements CommandExtension {
     if (session.label() != null) {
       json.add("label", session.label()); // NON-NLS
     }
-    JsonArrayBuilder studies = Json.createArrayBuilder();
+    JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
     session.studies().forEach(studies::add);
     json.add("studies", studies); // NON-NLS
-    JsonArrayBuilder archives = Json.createArrayBuilder();
+    JsonArrayBuilder archives = JsonUtil.createArrayBuilder();
     session.sources().forEach(s -> archives.add(s.archive()));
     json.add("archives", archives); // NON-NLS
     if (session.protocol() != null) {
@@ -398,11 +398,11 @@ public class StateCommands implements CommandExtension {
     protected void run() {
       CheckpointService service = parent.checkpointSupplier.get();
       List<Checkpoint> checkpoints = service.list();
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       for (Checkpoint checkpoint : checkpoints) {
         array.add(checkpoint.summary());
       }
-      JsonObjectBuilder json = Json.createObjectBuilder().add("checkpoints", array); // NON-NLS
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("checkpoints", array); // NON-NLS
       if (!checkpoints.isEmpty()) {
         try {
           json.add("changedSinceLatest", service.diffFromNow(checkpoints.getFirst()).toJson());
@@ -511,7 +511,7 @@ public class StateCommands implements CommandExtension {
               ? service.diffFromNow(older)
               : CheckpointService.diff(older, parent.checkpoint(to));
       JsonObject json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("from", older.id()) // NON-NLS
               .add("to", to == null ? "now" : to) // NON-NLS
               .add("diff", diff.toJson()) // NON-NLS
@@ -541,10 +541,10 @@ public class StateCommands implements CommandExtension {
     @Override
     protected void run() {
       List<Session> sessions = parent.storeSupplier.get().all();
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       sessions.forEach(s -> array.add(summary(s)));
       if (isJson()) {
-        print(Json.createObjectBuilder().add("sessions", array).build().toString()); // NON-NLS
+        print(JsonUtil.createObjectBuilder().add("sessions", array).build().toString()); // NON-NLS
         return;
       }
       if (sessions.isEmpty()) {
@@ -625,7 +625,7 @@ public class StateCommands implements CommandExtension {
       } catch (IOException e) {
         throw new IllegalStateException("Cannot update the session: " + e.getMessage(), e);
       }
-      JsonArrayBuilder ids = Json.createArrayBuilder();
+      JsonArrayBuilder ids = JsonUtil.createArrayBuilder();
       views.forEach(ids::add);
       JsonObject json = summary(session).add("restored", true).add("views", ids).build(); // NON-NLS
       print(isJson() ? json.toString() : "restored session " + session.id()); // NON-NLS
@@ -722,7 +722,8 @@ public class StateCommands implements CommandExtension {
                               : "No session shows the study " + studyUid,
                           "state:list")); // NON-NLS
       Path dir = out.value();
-      JsonObjectBuilder json = Json.createObjectBuilder().add("session", session.id()); // NON-NLS
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder().add("session", session.id()); // NON-NLS
       if (dicom) {
         SessionDicomExport.Report report = SessionDicomExport.write(session, parent.model(), dir);
         report.toJson().forEach(json::add);
@@ -730,7 +731,7 @@ public class StateCommands implements CommandExtension {
         Files.createDirectories(dir);
         Path file = dir.resolve("session-" + session.id().replaceAll("[^\\w.-]", "_") + ".json");
         Files.writeString(file, session.toJson().toString());
-        json.add("files", Json.createArrayBuilder().add(file.toString())); // NON-NLS
+        json.add("files", JsonUtil.createArrayBuilder().add(file.toString())); // NON-NLS
       }
       print(json.build().toString());
     }
@@ -770,7 +771,7 @@ public class StateCommands implements CommandExtension {
             "Unknown session: " + sessionId, "state:list"); // NON-NLS
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("session", sessionId) // NON-NLS
               .add("deleted", true) // NON-NLS
               .build()

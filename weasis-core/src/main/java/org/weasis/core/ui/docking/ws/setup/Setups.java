@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.docking.ws.setup;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -20,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.setting.Scope;
 import org.weasis.core.api.util.DocumentStore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredDocument.Entry;
 import org.weasis.core.api.util.ListDocument;
@@ -109,7 +109,7 @@ public final class Setups {
     if (Setup.withData(setup) || !Setup.identifiers(setup).isEmpty()) {
       throw new IllegalArgumentException("A setup with data is saved to a file, not under a name");
     }
-    SETUPS.put(Json.createObjectBuilder(setup).add(ListDocument.ID, id).build());
+    SETUPS.put(JsonUtil.createObjectBuilder(setup).add(ListDocument.ID, id).build());
   }
 
   public static boolean remove(String id) throws IOException {

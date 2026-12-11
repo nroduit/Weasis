@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.gui.layout;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -28,6 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.setting.Scope;
 import org.weasis.core.api.util.DocumentStore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 
 /**
@@ -307,25 +307,25 @@ public final class CustomLayouts {
     }
 
     public JsonObject toJson() {
-      JsonArrayBuilder spans = Json.createArrayBuilder();
+      JsonArrayBuilder spans = JsonUtil.createArrayBuilder();
       for (Span s : merged) {
         spans.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("row", s.row()) // NON-NLS
                 .add("col", s.col()) // NON-NLS
                 .add("rows", s.rowSpan()) // NON-NLS
                 .add("cols", s.colSpan())); // NON-NLS
       }
-      JsonArrayBuilder components = Json.createArrayBuilder();
+      JsonArrayBuilder components = JsonUtil.createArrayBuilder();
       for (Content c : contents) {
         components.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("row", c.row()) // NON-NLS
                 .add("col", c.col()) // NON-NLS
                 .add("component", c.component())); // NON-NLS
       }
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("id", id) // NON-NLS
               .add(KIND, KIND_GRID)
               .add("name", name) // NON-NLS
@@ -488,7 +488,7 @@ public final class CustomLayouts {
     }
     for (Tiles t : tiles) {
       doc.put(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("id", t.id()) // NON-NLS
               .add(KIND, KIND_TILED)
               .add("rows", t.rows()) // NON-NLS

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.util.Collection;
@@ -18,6 +17,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.weasis.core.api.provenance.Provenance;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.hp.FeatureSelector.Key;
 
 /**
@@ -85,15 +85,15 @@ public final class ReasonProvenance {
    * series and the provenance of that value; a reason that is not a feature rule keeps the text.
    */
   public static JsonArrayBuilder evidence(List<String> reasons, SeriesFeatures features) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (String reason : reasons) {
-      JsonObjectBuilder entry = Json.createObjectBuilder().add("rule", reason); // NON-NLS
+      JsonObjectBuilder entry = JsonUtil.createObjectBuilder().add("rule", reason); // NON-NLS
       Optional<Key> key = keyOf(reason);
       if (key.isPresent() && features != null) {
         entry.add("feature", key.get().id()); // NON-NLS
         Object value = key.get().read(features);
         if (value instanceof Collection<?> values) {
-          JsonArrayBuilder list = Json.createArrayBuilder();
+          JsonArrayBuilder list = JsonUtil.createArrayBuilder();
           values.forEach(v -> list.add(String.valueOf(v)));
           entry.add("value", list); // NON-NLS
         } else if (value instanceof Boolean flag) {

@@ -9,12 +9,12 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredDocument.Entry;
 import org.weasis.core.api.util.LayeredEntries.Origin;
@@ -79,7 +79,7 @@ public final class ProtocolEntries {
       return true;
     }
     JsonObject json =
-        Json.createObjectBuilder(entry.json()).add(HangingEngine.ENABLED, enabled).build();
+        JsonUtil.createObjectBuilder(entry.json()).add(HangingEngine.ENABLED, enabled).build();
     document().put(json);
     return true;
   }
@@ -98,7 +98,7 @@ public final class ProtocolEntries {
     for (int i = 2; document().find(copy).isPresent(); i++) {
       copy = id + ".copy" + i; // NON-NLS
     }
-    document().put(Json.createObjectBuilder(entry.json()).add(ListDocument.ID, copy).build());
+    document().put(JsonUtil.createObjectBuilder(entry.json()).add(ListDocument.ID, copy).build());
     return copy;
   }
 

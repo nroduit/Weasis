@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -29,6 +28,7 @@ import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.editor.SeriesViewer;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
@@ -58,14 +58,14 @@ public final class ViewDisplayState {
   /** Full display state of a pane. */
   public static JsonObject of(ImageViewerPlugin<?> container, ViewCanvas<?> view) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("target", target(container, view)) // NON-NLS
             .add("zoom", view.getViewModel().getViewScale()) // NON-NLS
             .add("rotation", rotation(view)) // NON-NLS
             .add("flip", flip(view)) // NON-NLS
             .add(
                 "pan", // NON-NLS
-                Json.createObjectBuilder()
+                JsonUtil.createObjectBuilder()
                     .add("x", view.getViewModel().getModelOffsetX())
                     .add("y", view.getViewModel().getModelOffsetY()))
             .add("grid", container.getLayoutModel().getId()) // NON-NLS
@@ -97,7 +97,7 @@ public final class ViewDisplayState {
   public static JsonObjectBuilder pane(
       ImageViewerPlugin<?> container, ViewCanvas<?> view, boolean selected) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("pane", paneIndex(container, view)) // NON-NLS
             .add("selected", selected); // NON-NLS
     content(json, view);
@@ -107,7 +107,7 @@ public final class ViewDisplayState {
   /** State of a whole viewer: its grid, its synchronization and what each pane shows. */
   public static JsonObject ofViewer(ImageViewerPlugin<?> container) {
     ViewCanvas<?> selected = container.getSelectedViewCanvas();
-    JsonArrayBuilder panes = Json.createArrayBuilder();
+    JsonArrayBuilder panes = JsonUtil.createArrayBuilder();
     for (ViewCanvas<?> view : container.getImagePanels()) {
       panes.add(pane(container, view, view == selected));
     }
@@ -116,14 +116,16 @@ public final class ViewDisplayState {
       int index = 0;
       for (MediaSeries<?> series : container.getOpenSeries()) {
         JsonObjectBuilder pane =
-            Json.createObjectBuilder().add("pane", ++index).add("selected", index == 1); // NON-NLS
+            JsonUtil.createObjectBuilder()
+                .add("pane", ++index)
+                .add("selected", index == 1); // NON-NLS
         if (series.getTagValue(TagW.get("SeriesInstanceUID")) instanceof String uid) { // NON-NLS
           pane.add("series", uid); // NON-NLS
         }
         panes.add(pane);
       }
     }
-    JsonObjectBuilder target = Json.createObjectBuilder();
+    JsonObjectBuilder target = JsonUtil.createObjectBuilder();
     if (container instanceof WorkspaceView workspaceView) {
       target.add("view", workspaceView.viewId()); // NON-NLS
     }
@@ -132,7 +134,7 @@ public final class ViewDisplayState {
       target.add("viewerType", type); // NON-NLS
     }
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("target", target) // NON-NLS
             .add("grid", container.getLayoutModel().getId()) // NON-NLS
             .add("sync", sync(container, selected)) // NON-NLS
@@ -145,17 +147,17 @@ public final class ViewDisplayState {
 
   /** One entry per cell of the grid, from 1: its viewport mode and the indices of its panes. */
   private static JsonArrayBuilder cells(ImageViewerPlugin<?> container) {
-    JsonArrayBuilder cells = Json.createArrayBuilder();
+    JsonArrayBuilder cells = JsonUtil.createArrayBuilder();
     List<? extends ViewCanvas<?>> all = container.getImagePanels();
     for (MigCell cell : container.getLayoutModel().getCells()) {
       Component component = container.getCellManager().getComponent(cell.position());
       if (!(component instanceof ViewportPane<?> pane)) {
         continue;
       }
-      JsonArrayBuilder indices = Json.createArrayBuilder();
+      JsonArrayBuilder indices = JsonUtil.createArrayBuilder();
       pane.getAllViewCanvases().forEach(v -> indices.add(all.indexOf(v) + 1));
       JsonObjectBuilder entry =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("cell", cell.position() + 1) // NON-NLS
               .add("mode", pane.isTiled() ? "tiled" : "stack"); // NON-NLS
       if (pane.isTiled()) {
@@ -246,7 +248,7 @@ public final class ViewDisplayState {
 
   /** The thing a result acted on: the pane, and what it shows. */
   public static JsonObjectBuilder target(ImageViewerPlugin<?> container, ViewCanvas<?> view) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (container instanceof WorkspaceView workspaceView) {
       json.add("view", workspaceView.viewId()); // NON-NLS
     }
@@ -304,7 +306,7 @@ public final class ViewDisplayState {
       return Optional.empty();
     }
     JsonObjectBuilder json =
-        Json.createObjectBuilder().add("window", window).add("level", level); // NON-NLS
+        JsonUtil.createObjectBuilder().add("window", window).add("level", level); // NON-NLS
     manager
         .getParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd())
         .ifPresent(preset -> json.add("preset", preset.toString())); // NON-NLS

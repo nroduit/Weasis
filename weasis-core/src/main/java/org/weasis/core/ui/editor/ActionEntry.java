@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Component;
@@ -17,6 +16,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * One action of the workspace as the command palette and {@code ui:actions} list it: a menu entry,
@@ -112,7 +112,7 @@ public record ActionEntry(
 
   public JsonObject toJson() {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", id) // NON-NLS
             .add("label", englishLabel()) // NON-NLS
             .add("group", org.weasis.launcher.SourceTexts.of(group)) // NON-NLS

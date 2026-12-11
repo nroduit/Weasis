@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -39,6 +38,7 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.editor.DerivedSeriesProvider;
 import org.weasis.core.ui.editor.ExternalDisplay;
@@ -219,7 +219,7 @@ public final class HangingPlanApplier {
 
     /** The body of {@code hp:apply}: the cells with their view ids, the unmatched, the warnings. */
     public JsonObject toJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (plan.protocolId() != null) {
         json.add("protocol", plan.protocolId()); // NON-NLS
       }
@@ -235,12 +235,12 @@ public final class HangingPlanApplier {
       if (!viewers.isEmpty()) {
         json.add("window", viewers.getFirst().viewId()); // NON-NLS
       }
-      JsonArrayBuilder displaySets = Json.createArrayBuilder();
-      JsonArrayBuilder unmatched = Json.createArrayBuilder();
+      JsonArrayBuilder displaySets = JsonUtil.createArrayBuilder();
+      JsonArrayBuilder unmatched = JsonUtil.createArrayBuilder();
       for (Placed p : placed) {
         CellPlan cell = p.cell();
         JsonObjectBuilder d =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("index", cell.cell() + 1) // NON-NLS
                 .add("displaySet", cell.displaySet()) // NON-NLS
                 .add("imageSet", cell.imageSet()) // NON-NLS
@@ -274,7 +274,7 @@ public final class HangingPlanApplier {
                   + u.reason());
         }
       }
-      JsonArrayBuilder warningsJson = Json.createArrayBuilder();
+      JsonArrayBuilder warningsJson = JsonUtil.createArrayBuilder();
       warnings.forEach(warningsJson::add);
       return json.add("displaySets", displaySets) // NON-NLS
           .add("unmatched", unmatched) // NON-NLS
@@ -488,7 +488,7 @@ public final class HangingPlanApplier {
         continue;
       }
       try {
-        JsonObjectBuilder params = Json.createObjectBuilder();
+        JsonObjectBuilder params = JsonUtil.createObjectBuilder();
         if (derivation.factor() != null) {
           params.add("factor", derivation.factor()); // NON-NLS
         }
@@ -816,8 +816,8 @@ public final class HangingPlanApplier {
     }
     show.accept(viewer, options(placement, 1));
     JsonObject state =
-        Json.createObjectBuilder()
-            .add("series", Json.createArrayBuilder().add(cell.series())) // NON-NLS
+        JsonUtil.createObjectBuilder()
+            .add("series", JsonUtil.createArrayBuilder().add(cell.series())) // NON-NLS
             .build();
     boolean hung;
     try {

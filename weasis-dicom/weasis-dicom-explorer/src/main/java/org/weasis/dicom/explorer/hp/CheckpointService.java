@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Dialog;
@@ -49,6 +48,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.setting.SettingsPackage;
 import org.weasis.core.api.util.DocumentVersions;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.SiteDocuments;
 import org.weasis.core.ui.docking.Shell;
 import org.weasis.core.ui.docking.ShellState;
@@ -395,7 +395,7 @@ public final class CheckpointService implements StateBoundary {
     }
 
     public JsonObjectBuilder toJson() {
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("empty", isEmpty()) // NON-NLS
           .add("viewsAdded", array(viewsAdded)) // NON-NLS
           .add("viewsRemoved", array(viewsRemoved)) // NON-NLS
@@ -766,7 +766,7 @@ public final class CheckpointService implements StateBoundary {
   }
 
   static JsonArrayBuilder array(List<String> values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array;
   }

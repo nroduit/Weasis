@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.setting;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -20,6 +19,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * Every declared setting, by key. A setting registers itself when its declaring class is
@@ -91,9 +91,9 @@ public final class SettingCatalog {
 
   /** The catalog document: kind, schema and one object per setting. */
   public static JsonObject toJson() {
-    JsonArrayBuilder settings = Json.createArrayBuilder();
+    JsonArrayBuilder settings = JsonUtil.createArrayBuilder();
     all().forEach(s -> settings.add(toJson(s)));
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("kind", KIND) // NON-NLS
         .add("schema", SCHEMA) // NON-NLS
         .add("settings", settings) // NON-NLS
@@ -102,12 +102,12 @@ public final class SettingCatalog {
 
   static <T> JsonObject toJson(Setting<T> setting) {
     JsonObjectBuilder o =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("key", setting.key()) // NON-NLS
             .add("group", setting.group()) // NON-NLS
             .add("type", setting.type().name()); // NON-NLS
     if (!setting.type().values().isEmpty()) {
-      o.add("values", Json.createArrayBuilder(setting.type().values())); // NON-NLS
+      o.add("values", JsonUtil.createArrayBuilder(setting.type().values())); // NON-NLS
     }
     if (setting.defaultValue() != null && !setting.secret()) {
       o.add("default", setting.type().format(setting.defaultValue())); // NON-NLS

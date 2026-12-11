@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.image.BufferedImage;
@@ -142,8 +141,8 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
       AbstractFileModel dataModel = dataModel();
       dataModel.firePropertyChange(
           new ObservableEvent(ObservableEvent.BasicAction.SELECT, dataModel, null, dataModel));
-      JsonArrayBuilder opened = Json.createArrayBuilder();
-      JsonArrayBuilder failed = Json.createArrayBuilder();
+      JsonArrayBuilder opened = JsonUtil.createArrayBuilder();
+      JsonArrayBuilder failed = JsonUtil.createArrayBuilder();
       for (InputPath input : files) {
         Path file = input.value();
         if (Files.isRegularFile(file)) {
@@ -160,7 +159,7 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
           openOne(file, url.toString(), opened, failed);
         }
       }
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("opened", opened) // NON-NLS
           .add("failed", failed) // NON-NLS
           .build()
@@ -176,7 +175,7 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
         return;
       }
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("series", handle(series)) // NON-NLS
               .add("source", source) // NON-NLS
               .add("imageCount", series.size(null)); // NON-NLS
@@ -277,7 +276,7 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
                 + a.getHeight());
       }
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("a", first.value().toAbsolutePath().toString()) // NON-NLS
               .add("b", second.value().toAbsolutePath().toString()); // NON-NLS
       if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) {
@@ -329,7 +328,7 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
           }
         }
       }
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       ImageCV left = ImageConversion.toMat(kept(a, compared, box));
       ImageCV right = ImageConversion.toMat(kept(b, compared, box));
       try {
@@ -430,7 +429,7 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
           }
         }
       }
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("equal", different == 0) // NON-NLS
           .add("sameSize", true) // NON-NLS
           .add("width", width) // NON-NLS
@@ -467,22 +466,22 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
 
     private static String list() {
       AbstractFileModel dataModel = dataModel();
-      JsonArrayBuilder groups = Json.createArrayBuilder();
+      JsonArrayBuilder groups = JsonUtil.createArrayBuilder();
       for (MediaSeriesGroup group : dataModel.getChildren(MediaSeriesGroupNode.rootNode)) {
-        JsonArrayBuilder series = Json.createArrayBuilder();
+        JsonArrayBuilder series = JsonUtil.createArrayBuilder();
         for (MediaSeriesGroup node : dataModel.getChildren(group)) {
-          JsonObjectBuilder json = Json.createObjectBuilder().add("series", handle(node));
+          JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("series", handle(node));
           if (node instanceof MediaSeries<?> media) {
             json.add("imageCount", media.size(null)); // NON-NLS
           }
           series.add(json);
         }
         groups.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("group", handle(group)) // NON-NLS
                 .add("series", series)); // NON-NLS
       }
-      return Json.createObjectBuilder().add("groups", groups).build().toString(); // NON-NLS
+      return JsonUtil.createObjectBuilder().add("groups", groups).build().toString(); // NON-NLS
     }
   }
 
@@ -545,17 +544,17 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
 
       dataModel.firePropertyChange(
           new ObservableEvent(ObservableEvent.BasicAction.SELECT, dataModel, null, dataModel));
-      JsonArrayBuilder closedGroups = Json.createArrayBuilder();
+      JsonArrayBuilder closedGroups = JsonUtil.createArrayBuilder();
       for (MediaSeriesGroup node : topGroups) {
         closedGroups.add(handle(node));
         dataModel.removeTopGroup(node);
       }
-      JsonArrayBuilder closedSeries = Json.createArrayBuilder();
+      JsonArrayBuilder closedSeries = JsonUtil.createArrayBuilder();
       for (MediaSeriesGroup node : seriesNodes) {
         closedSeries.add(handle(node));
         dataModel.removeSeries(node);
       }
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("groups", closedGroups) // NON-NLS
           .add("series", closedSeries) // NON-NLS
           .build()

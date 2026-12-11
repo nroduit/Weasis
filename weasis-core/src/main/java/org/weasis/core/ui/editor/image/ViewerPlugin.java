@@ -10,7 +10,6 @@
 package org.weasis.core.ui.editor.image;
 
 import com.formdev.flatlaf.extras.FlatSVGIcon;
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -33,6 +32,7 @@ import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.editor.ExternalDisplay;
@@ -332,10 +332,10 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
   @Override
   public JsonObject saveState() {
     JsonObjectBuilder builder =
-        Json.createObjectBuilder().add("name", maskedPluginName()); // NON-NLS
+        JsonUtil.createObjectBuilder().add("name", maskedPluginName()); // NON-NLS
     List<MediaSeries<E>> openSeries = getOpenSeries();
     if (openSeries != null && !openSeries.isEmpty()) {
-      JsonArrayBuilder series = Json.createArrayBuilder();
+      JsonArrayBuilder series = JsonUtil.createArrayBuilder();
       for (MediaSeries<E> s : openSeries) {
         Object id = s.getTagValue(s.getTagID());
         if (id != null) {

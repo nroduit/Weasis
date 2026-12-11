@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer3d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -20,6 +19,7 @@ import java.util.Optional;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.viewer3d.geometry.Camera;
 import org.weasis.dicom.viewer3d.vr.DicomVolTexture;
@@ -161,19 +161,19 @@ public record VolumeState(
 
   public JsonObjectBuilder writeTo(JsonObjectBuilder json) {
     if (series != null) {
-      json.add("series", Json.createArrayBuilder().add(series)); // NON-NLS
+      json.add("series", JsonUtil.createArrayBuilder().add(series)); // NON-NLS
     }
     if (grid != null) {
       json.add("grid", grid); // NON-NLS
     }
-    JsonObjectBuilder volume = Json.createObjectBuilder();
+    JsonObjectBuilder volume = JsonUtil.createObjectBuilder();
     if (preset != null) {
       volume.add("preset", preset); // NON-NLS
     }
     if (camera != null) {
       volume.add(
           "camera", // NON-NLS
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("position", numbers(camera.position())) // NON-NLS
               .add("rotation", numbers(camera.rotation())) // NON-NLS
               .add("zoom", camera.zoom()) // NON-NLS
@@ -182,7 +182,7 @@ public record VolumeState(
     if (rendering != null) {
       volume.add(
           "rendering", // NON-NLS
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("type", rendering.type()) // NON-NLS
               .add("shading", rendering.shading()) // NON-NLS
               .add("cinematic", rendering.cinematic()) // NON-NLS
@@ -196,7 +196,7 @@ public record VolumeState(
   }
 
   public JsonObject toJson() {
-    return writeTo(Json.createObjectBuilder()).build();
+    return writeTo(JsonUtil.createObjectBuilder()).build();
   }
 
   public static VolumeState fromJson(JsonObject json) {
@@ -229,7 +229,7 @@ public record VolumeState(
   }
 
   private static JsonArrayBuilder numbers(double[] values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (double v : values) {
       array.add(v);
     }

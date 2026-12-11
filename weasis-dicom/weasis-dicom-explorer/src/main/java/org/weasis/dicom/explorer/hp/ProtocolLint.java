@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -25,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.dcm4che3.data.Tag;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.hp.FeatureSelector;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.ProtocolJson;
@@ -45,7 +45,7 @@ public final class ProtocolLint {
   /** The report of a file: one entry per protocol with its errors, and the total. */
   public static JsonObject check(Path file) {
     JsonArray entries;
-    try (JsonReader reader = Json.createReader(Files.newBufferedReader(file))) {
+    try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file))) {
       JsonValue value = reader.readValue();
       if (value instanceof JsonArray array) {
         entries = array;
@@ -58,7 +58,7 @@ public final class ProtocolLint {
     } catch (IOException | JsonException e) {
       throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage());
     }
-    JsonArrayBuilder protocols = Json.createArrayBuilder();
+    JsonArrayBuilder protocols = JsonUtil.createArrayBuilder();
     int errors = 0;
     Set<String> ids = new HashSet<>();
     for (JsonValue value : entries) {
@@ -78,16 +78,16 @@ public final class ProtocolLint {
           problems.add("cannot be read: " + e.getMessage()); // NON-NLS
         }
       }
-      JsonArrayBuilder list = Json.createArrayBuilder();
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
       problems.forEach(list::add);
-      JsonObjectBuilder p = Json.createObjectBuilder();
+      JsonObjectBuilder p = JsonUtil.createObjectBuilder();
       if (id != null) {
         p.add("protocol", id); // NON-NLS
       }
       protocols.add(p.add("errors", list)); // NON-NLS
       errors += problems.size();
     }
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("file", file.toString()) // NON-NLS
         .add("protocols", protocols) // NON-NLS
         .add("errors", errors) // NON-NLS

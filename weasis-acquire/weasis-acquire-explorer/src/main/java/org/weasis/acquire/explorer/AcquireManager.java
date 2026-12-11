@@ -9,7 +9,6 @@
  */
 package org.weasis.acquire.explorer;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Component;
 import java.beans.PropertyChangeListener;
@@ -79,6 +78,7 @@ import org.weasis.core.api.net.NetworkUtil;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.GzipManager;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.PromptPolicy;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.model.GraphicModel;
@@ -708,7 +708,7 @@ public class AcquireManager implements CommandExtension {
 
     /** The patient the acquisition now works for, under the mask in force. */
     private static String patientJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       put(json, "patientID", Tag.PatientID); // NON-NLS
       put(json, "patientName", Tag.PatientName); // NON-NLS
       put(json, "patientBirthDate", Tag.PatientBirthDate); // NON-NLS

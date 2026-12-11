@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.print;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Color;
@@ -43,6 +42,7 @@ import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.service.UICore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -219,14 +219,14 @@ public class PrintCommands implements CommandExtension {
   }
 
   static JsonObjectBuilder describe(PrintDestination d) {
-    JsonArrayBuilder papers = Json.createArrayBuilder();
+    JsonArrayBuilder papers = JsonUtil.createArrayBuilder();
     d.papers().forEach(p -> papers.add(p.id()));
     String kind =
         d instanceof SystemPrinterDestination
             ? "printer" // NON-NLS
             : d.id().substring(0, Math.max(0, d.id().indexOf(':')));
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", d.id()) // NON-NLS
             .add("title", SourceTexts.of(d.title())) // NON-NLS
             .add("kind", kind) // NON-NLS
@@ -245,7 +245,7 @@ public class PrintCommands implements CommandExtension {
 
   static JsonObjectBuilder describe(PageSpec spec) {
     var area = spec.printableArea();
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("paper", spec.paper().id()) // NON-NLS
         .add("orientation", spec.orientation().name().toLowerCase(Locale.ROOT)) // NON-NLS
         .add("widthMm", round(spec.widthMm())) // NON-NLS
@@ -265,14 +265,16 @@ public class PrintCommands implements CommandExtension {
             PrintResolution.MIN_DPI,
             PrintResolution.maxDpi());
     JsonObjectBuilder json =
-        Json.createObjectBuilder().add("job", job.id()).add("cells", job.cellCount()); // NON-NLS
+        JsonUtil.createObjectBuilder()
+            .add("job", job.id())
+            .add("cells", job.cellCount()); // NON-NLS
     job.viewId().ifPresent(v -> json.add("view", v)); // NON-NLS
     if (destination != null) {
       json.add("destination", destination.id()); // NON-NLS
     }
     json.add("page", describe(spec)); // NON-NLS
     JsonObjectBuilder opts =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("textSize", textName(options.getTextSize())) // NON-NLS
             .add(
                 "background", // NON-NLS
@@ -296,7 +298,7 @@ public class PrintCommands implements CommandExtension {
             f ->
                 json.add(
                     "figures", // NON-NLS
-                    Json.createObjectBuilder()
+                    JsonUtil.createObjectBuilder()
                         .add("cellWidthMm", round(f.cellWidthMm())) // NON-NLS
                         .add("cellHeightMm", round(f.cellHeightMm())) // NON-NLS
                         .add("imagePixelsPerInch", round(f.imagePixelsPerInch())) // NON-NLS
@@ -330,10 +332,10 @@ public class PrintCommands implements CommandExtension {
     @Override
     protected void run() {
       List<PrintDestination> all = owner.destinations.get();
-      JsonArrayBuilder list = Json.createArrayBuilder();
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
       all.forEach(d -> list.add(describe(d)));
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("destinations", list) // NON-NLS
               .add("count", all.size()) // NON-NLS
               .build()
@@ -717,7 +719,7 @@ public class PrintCommands implements CommandExtension {
         throw new IOException("Cannot write " + file);
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("job", job.id()) // NON-NLS
               .add("file", file.toString()) // NON-NLS
               .add("page", page) // NON-NLS

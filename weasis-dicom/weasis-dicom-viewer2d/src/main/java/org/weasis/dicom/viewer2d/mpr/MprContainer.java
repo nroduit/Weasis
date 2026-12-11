@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import java.awt.Dimension;
 import java.beans.PropertyChangeEvent;
@@ -46,6 +45,7 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ResourceMonitor;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -349,7 +349,7 @@ public class MprContainer extends DicomViewerPlugin
   /** The base state with the source series instead of the generated planes, plus the MPR part. */
   @Override
   public JsonObject saveState() {
-    return MprState.capture(this).writeTo(Json.createObjectBuilder(super.saveState())).build();
+    return MprState.capture(this).writeTo(JsonUtil.createObjectBuilder(super.saveState())).build();
   }
 
   /**

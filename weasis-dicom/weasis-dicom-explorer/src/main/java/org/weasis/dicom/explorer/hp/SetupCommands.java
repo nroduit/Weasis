@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -56,6 +55,7 @@ import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument.Entry;
 import org.weasis.core.ui.docking.Shell;
 import org.weasis.core.ui.docking.ShellState;
@@ -156,7 +156,7 @@ public class SetupCommands implements CommandExtension {
       }
       Session session = SessionActions.capture(model, manager, label, false);
       JsonObject json = session.toJson();
-      JsonObjectBuilder extra = Json.createObjectBuilder();
+      JsonObjectBuilder extra = JsonUtil.createObjectBuilder();
       for (String key : List.of(SOURCES, PROTOCOL, "step", "bindings", "derived")) { // NON-NLS
         if (json.containsKey(key)) {
           extra.add(key, json.get(key));
@@ -164,7 +164,7 @@ public class SetupCommands implements CommandExtension {
       }
       sources = extra.build();
       if (parts.contains(Part.GRAPHICS)) {
-        JsonObjectBuilder g = Json.createObjectBuilder();
+        JsonObjectBuilder g = JsonUtil.createObjectBuilder();
         CheckpointService.graphicsOf(manager).forEach(g::add);
         graphics = g.build();
       }
@@ -193,10 +193,10 @@ public class SetupCommands implements CommandExtension {
 
   /** What is around the viewers now, as a UI profile writes it, without the shell. */
   private static JsonObject around() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     ToolBarContainer container = GuiUtils.getUICore().getToolbarContainer();
     if (container != null) {
-      JsonArrayBuilder row = Json.createArrayBuilder();
+      JsonArrayBuilder row = JsonUtil.createArrayBuilder();
       container.shownBars().stream().map(Toolbar::getToolbarId).forEach(row::add);
       json.add(UiProfile.TOOLBARS, row);
     }
@@ -336,7 +336,7 @@ public class SetupCommands implements CommandExtension {
   private static Session session(JsonObject data, JsonObject snapshot) {
     Instant now = Instant.now();
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(Setup.ID, now.toString())
             .add("created", now.toString()) // NON-NLS
             .add("updated", now.toString()); // NON-NLS
@@ -348,7 +348,7 @@ public class SetupCommands implements CommandExtension {
     json.add(
         "workspace", // NON-NLS
         snapshot == null
-            ? Json.createObjectBuilder().add("windows", Json.createArrayBuilder()).build()
+            ? JsonUtil.createObjectBuilder().add("windows", JsonUtil.createArrayBuilder()).build()
             : snapshot);
     return Session.fromJson(json.build());
   }
@@ -389,7 +389,7 @@ public class SetupCommands implements CommandExtension {
             slot -> {
               int viewer = viewers.computeIfAbsent(slot.path(), k -> viewers.size() + 1);
               JsonObjectBuilder place =
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add("viewer", viewer) // NON-NLS
                       .add("viewerType", slot.viewerType()); // NON-NLS
               if (slot.pane() > 0) {
@@ -548,7 +548,7 @@ public class SetupCommands implements CommandExtension {
     Shell shell = Shell.current();
     ShellState state =
         around.get(ShellState.SHELL) instanceof JsonObject s ? ShellState.fromJson(s) : null;
-    JsonObjectBuilder json = Json.createObjectBuilder(around).add(Setup.ID, "setup"); // NON-NLS
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder(around).add(Setup.ID, "setup"); // NON-NLS
     json.remove(ShellState.SHELL);
     json.add(UiProfile.NAME, label);
     UiProfile profile;
@@ -623,7 +623,7 @@ public class SetupCommands implements CommandExtension {
 
   static JsonObject read(Path file) throws IOException {
     try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8);
-        JsonReader reader = Json.createReader(in)) {
+        JsonReader reader = JsonUtil.createReader(in)) {
       return Setup.check(reader.readObject());
     } catch (jakarta.json.JsonException | IllegalStateException e) {
       throw new IllegalArgumentException("Not a setup file: " + e.getMessage(), e);
@@ -635,19 +635,19 @@ public class SetupCommands implements CommandExtension {
       Files.createDirectories(file.getParent());
     }
     try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8);
-        JsonWriter writer = Json.createWriter(out)) {
+        JsonWriter writer = JsonUtil.createWriter(out)) {
       writer.writeObject(setup);
     }
   }
 
   private static JsonArrayBuilder strings(Iterable<String> values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array;
   }
 
   private static JsonArrayBuilder partNames(Set<Part> parts) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     parts.forEach(p -> array.add(p.key()));
     return array;
   }
@@ -743,7 +743,7 @@ public class SetupCommands implements CommandExtension {
                   IdentityMask.callForCommand(
                       () -> capture(model, StateCommands.manager(), text, chosen, widths)));
       Setup.check(setup);
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (file != null) {
         write(setup, file.value());
         CommandContext.current().addFile(file.value());
@@ -828,13 +828,13 @@ public class SetupCommands implements CommandExtension {
           setup.getString(Setup.LABEL, file != null ? file.value().getFileName().toString() : name);
       Opened opened = open(setup, asked, parent.modelSupplier.get(), origin, text);
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("label", text) // NON-NLS
               .add("parts", partNames(opened.parts())) // NON-NLS
               .add("data", Setup.withData(setup) && opened.parts().contains(Part.DATA)); // NON-NLS
-      JsonArrayBuilder filled = Json.createArrayBuilder();
+      JsonArrayBuilder filled = JsonUtil.createArrayBuilder();
       opened.filled().forEach(filled::add);
-      JsonArrayBuilder empty = Json.createArrayBuilder();
+      JsonArrayBuilder empty = JsonUtil.createArrayBuilder();
       opened.empty().forEach(empty::add);
       json.add("filled", filled) // NON-NLS
           .add("empty", empty) // NON-NLS
@@ -890,12 +890,12 @@ public class SetupCommands implements CommandExtension {
   static class ListSetups extends Verb {
     @Override
     protected void run() {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       StringBuilder text = new StringBuilder();
       for (Entry entry : Setups.entries()) {
         JsonObject setup = entry.json();
         JsonObjectBuilder json =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("setup", entry.id()) // NON-NLS
                 .add("origin", entry.origin().name().toLowerCase(java.util.Locale.ROOT)) // NON-NLS
                 .add("locked", entry.locked()) // NON-NLS
@@ -914,7 +914,7 @@ public class SetupCommands implements CommandExtension {
       }
       print(
           isJson()
-              ? Json.createObjectBuilder().add("setups", array).build().toString() // NON-NLS
+              ? JsonUtil.createObjectBuilder().add("setups", array).build().toString() // NON-NLS
               : text.toString().stripTrailing());
     }
 
@@ -944,7 +944,7 @@ public class SetupCommands implements CommandExtension {
       }
       print(
           isJson()
-              ? Json.createObjectBuilder()
+              ? JsonUtil.createObjectBuilder()
                   .add("setup", name) // NON-NLS
                   .add("deleted", true) // NON-NLS
                   .build()

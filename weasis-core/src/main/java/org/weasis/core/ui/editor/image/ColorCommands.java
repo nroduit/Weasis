@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -30,6 +29,7 @@ import org.weasis.core.api.image.color.ColorManagement;
 import org.weasis.core.api.image.color.IccProfile;
 import org.weasis.core.api.setting.CoreSettings;
 import org.weasis.core.api.setting.Settings;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.ScreenRoles;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
@@ -151,15 +151,15 @@ public class ColorCommands implements CommandExtension {
 
   static JsonObject status(PaneOptions target) {
     JsonObjectBuilder body =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("enabled", ColorManagement.isEnabled()) // NON-NLS
             .add("locked", Settings.isLocked(CoreSettings.DISPLAY_PROFILE)); // NON-NLS
     JsonObjectBuilder display = describe(ColorManagement.displayProfile());
     ColorManagement.displayProfileFile().ifPresent(f -> display.add("file", f.toString()));
     body.add("display", display); // NON-NLS
-    JsonArrayBuilder screens = Json.createArrayBuilder();
+    JsonArrayBuilder screens = JsonUtil.createArrayBuilder();
     for (String id : ScreenRoles.devices().keySet()) {
-      JsonObjectBuilder screen = Json.createObjectBuilder().add("id", id); // NON-NLS
+      JsonObjectBuilder screen = JsonUtil.createObjectBuilder().add("id", id); // NON-NLS
       Optional<Path> file = ColorManagement.screenProfileFile(id);
       screen.add("own", file.isPresent()); // NON-NLS
       if (file.isPresent()) {
@@ -180,7 +180,7 @@ public class ColorCommands implements CommandExtension {
               IccProfile source = value instanceof IccProfile p ? p : null;
               String screenId = DisplayColor.screenId(view.getJComponent());
               JsonObjectBuilder v =
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add(
                           "managed",
                           view.getDisplayOpManager()
@@ -203,7 +203,7 @@ public class ColorCommands implements CommandExtension {
   }
 
   private static JsonObjectBuilder describe(IccProfile profile) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("description", profile.description().orElse("")) // NON-NLS
         .add("srgb", ColorManagement.to(profile, IccProfile.SRGB).isIdentity()) // NON-NLS
         .add("class", profile.deviceClass()) // NON-NLS

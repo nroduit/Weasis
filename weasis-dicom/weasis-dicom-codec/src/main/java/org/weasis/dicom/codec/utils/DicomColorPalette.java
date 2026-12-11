@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.utils;
 
-import jakarta.json.Json;
 import jakarta.json.JsonException;
 import jakarta.json.JsonReader;
 import java.awt.Color;
@@ -35,6 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.image.lut.ColorMapJson;
 import org.weasis.core.api.util.BuiltInNames;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.lut.ColorMapFormat;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.Messages;
@@ -234,7 +234,7 @@ public final class DicomColorPalette {
       return Optional.empty();
     }
     ColorMap map;
-    try (JsonReader reader = Json.createReader(new StringReader(json))) {
+    try (JsonReader reader = JsonUtil.createReader(new StringReader(json))) {
       map = ColorMapJson.fromJson(reader.readObject());
     } catch (JsonException | IllegalArgumentException | ClassCastException e) {
       LOGGER.warn("Ignoring the color map JSON of a palette: {}", e.getMessage());

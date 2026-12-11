@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
@@ -38,6 +37,7 @@ import org.dcm4che3.io.DicomInputStream;
 import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.util.UIDUtils;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.dicom.codec.hp.ProtocolJson.Document;
 import org.weasis.dicom.hp.HangingProtocol;
@@ -61,7 +61,7 @@ public final class ProtocolExchange {
   private static final int PRIVATE_GROUP = 0x7777;
   private static final byte[] DICM = {'D', 'I', 'C', 'M'};
   private static final JsonWriterFactory PRETTY =
-      Json.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true));
+      JsonUtil.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true));
 
   /** What an import gives: the document and what was lost or assumed on the way. */
   public record Imported(Document document, List<String> warnings) {}
@@ -99,7 +99,7 @@ public final class ProtocolExchange {
     }
     if (withExtensions) {
       JsonObjectBuilder envelope =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add(ListDocument.ID, document.id())
               .add(ProtocolJson.SCHEMA_KEY, ProtocolJson.SCHEMA);
       JsonObject extensions = document.weasis().toJson();
@@ -184,7 +184,7 @@ public final class ProtocolExchange {
           "No Weasis extensions in the object: the feature selectors, viewer types and display "
               + "by reference are absent, the DICOM selectors alone apply");
     } else {
-      try (JsonReader reader = Json.createReader(new StringReader(envelope))) {
+      try (JsonReader reader = JsonUtil.createReader(new StringReader(envelope))) {
         JsonObject json = reader.readObject();
         id = json.getString(ListDocument.ID, null);
         weasis =
@@ -208,7 +208,7 @@ public final class ProtocolExchange {
   /** Reads a JSON file: one entry, an array of entries or an object with {@code protocols}. */
   public static List<Imported> readJson(Path file) throws IOException {
     JsonValue value;
-    try (JsonReader reader = Json.createReader(Files.newBufferedReader(file))) {
+    try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file))) {
       value = reader.readValue();
     } catch (JsonException e) {
       throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage(), e);

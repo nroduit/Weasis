@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.util.Comparator;
@@ -21,6 +20,7 @@ import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -98,7 +98,7 @@ final class DicomViewStateAdapter implements ViewStateAdapter<DicomImageElement>
     MediaSeries<DicomImageElement> overlay = fusion.series();
     Object id = overlay.getTagValue(overlay.getTagID());
     JsonObjectBuilder params =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("baseOpacity", fusion.baseOpacity()) // NON-NLS
             .add("overlayOpacity", fusion.overlayOpacity()); // NON-NLS
     if (fusion.lut() != null) {
@@ -109,7 +109,7 @@ final class DicomViewStateAdapter implements ViewStateAdapter<DicomImageElement>
     FusionWindow window = fusion.window();
     if (window != null) {
       JsonObjectBuilder w =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("min", window.min()) // NON-NLS
               .add("max", window.max()) // NON-NLS
               .add("factor", window.displayFactor()); // NON-NLS

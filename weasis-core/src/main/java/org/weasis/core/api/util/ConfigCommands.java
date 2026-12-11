@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.util;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -99,8 +98,8 @@ public class ConfigCommands implements CommandExtension {
     protected void run() {
       Path folder = SiteDocuments.folder();
       JsonObjectBuilder body =
-          Json.createObjectBuilder().add("folder", folder.toString()); // NON-NLS
-      JsonArrayBuilder documents = Json.createArrayBuilder();
+          JsonUtil.createObjectBuilder().add("folder", folder.toString()); // NON-NLS
+      JsonArrayBuilder documents = JsonUtil.createArrayBuilder();
       if (Files.isDirectory(folder)) {
         try (Stream<Path> files = Files.list(folder)) {
           files
@@ -120,17 +119,17 @@ public class ConfigCommands implements CommandExtension {
             .forEach(f -> documents.add(f + "/"));
       }
       body.add("documents", documents); // NON-NLS
-      JsonArrayBuilder layers = Json.createArrayBuilder();
+      JsonArrayBuilder layers = JsonUtil.createArrayBuilder();
       for (DocumentStore.Declared declared : DocumentStore.declared()) {
         layers.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("name", declared.name()) // NON-NLS
                 .add("scope", declared.scope().id()) // NON-NLS
                 .add("file", declared.file().toString()) // NON-NLS
                 .add("exists", Files.isRegularFile(declared.file()))); // NON-NLS
       }
       body.add("layers", layers); // NON-NLS
-      JsonArrayBuilder registries = Json.createArrayBuilder();
+      JsonArrayBuilder registries = JsonUtil.createArrayBuilder();
       SiteDocuments.reloadHooks().forEach(registries::add);
       body.add("registries", registries); // NON-NLS
       print(body.build().toString());
@@ -144,9 +143,10 @@ public class ConfigCommands implements CommandExtension {
     @Override
     protected void run() {
       SiteDocuments.reloadAll();
-      JsonArrayBuilder registries = Json.createArrayBuilder();
+      JsonArrayBuilder registries = JsonUtil.createArrayBuilder();
       SiteDocuments.reloadHooks().forEach(registries::add);
-      print(Json.createObjectBuilder().add("reloaded", registries).build().toString()); // NON-NLS
+      print(
+          JsonUtil.createObjectBuilder().add("reloaded", registries).build().toString()); // NON-NLS
     }
   }
 
@@ -216,7 +216,7 @@ public class ConfigCommands implements CommandExtension {
       Path file = out.toAbsolutePath();
       JsonUtil.write(file, catalog);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("out", file.toString()) // NON-NLS
               .add("settings", catalog.getJsonArray("settings").size()) // NON-NLS
               .build()
@@ -378,10 +378,10 @@ public class ConfigCommands implements CommandExtension {
               ? out.toAbsolutePath()
               : Path.of(SettingsPackage.defaultName(which, env.source())).toAbsolutePath();
       var manifest = SettingsPackage.write(file, which, withMachine, env);
-      JsonArrayBuilder missing = Json.createArrayBuilder();
+      JsonArrayBuilder missing = JsonUtil.createArrayBuilder();
       manifest.missing().forEach(m -> missing.add(m.from() + " → " + m.document() + "/" + m.id()));
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("out", file.toString()) // NON-NLS
               .add("layer", manifest.layer()) // NON-NLS
               .add("entries", manifest.entries().size()) // NON-NLS
@@ -439,7 +439,7 @@ public class ConfigCommands implements CommandExtension {
         checkpoint.ifPresent(id -> DocumentVersions.importBackup(id, plan.backup()));
         SiteDocuments.reloadAll();
       }
-      JsonObjectBuilder json = Json.createObjectBuilder(toJson(plan, dryRun, replace));
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder(toJson(plan, dryRun, replace));
       checkpoint.ifPresent(id -> json.add("checkpoint", id)); // NON-NLS
       print(json.build().toString());
     }
@@ -523,7 +523,7 @@ public class ConfigCommands implements CommandExtension {
                   .checkpoint(
                       "before the import of Weasis 4 settings", CommandContext.current().origin());
       LegacyInstallation.Report report = LegacyInstallation.run(roots.get(), replace, dryRun);
-      JsonObjectBuilder json = Json.createObjectBuilder(LegacyInstallation.toJson(report));
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder(LegacyInstallation.toJson(report));
       checkpoint.ifPresent(id -> json.add("checkpoint", id)); // NON-NLS
       print(json.build().toString());
     }
@@ -543,16 +543,16 @@ public class ConfigCommands implements CommandExtension {
     @Override
     protected void run() {
       RemoteSettings remote = RemoteSettings.getInstance();
-      JsonObjectBuilder body = Json.createObjectBuilder().add("enabled", remote.isEnabled());
-      JsonArrayBuilder errors = Json.createArrayBuilder();
+      JsonObjectBuilder body = JsonUtil.createObjectBuilder().add("enabled", remote.isEnabled());
+      JsonArrayBuilder errors = JsonUtil.createArrayBuilder();
       if (remote.isEnabled()) {
         if (pull) {
           RemoteSettings.Report pulled = remote.pull();
-          body.add("pulled", Json.createArrayBuilder(pulled.pulled())); // NON-NLS
+          body.add("pulled", JsonUtil.createArrayBuilder(pulled.pulled())); // NON-NLS
           pulled.errors().forEach(errors::add);
         }
         RemoteSettings.Report pushed = remote.push();
-        body.add("pushed", Json.createArrayBuilder(pushed.pushed())); // NON-NLS
+        body.add("pushed", JsonUtil.createArrayBuilder(pushed.pushed())); // NON-NLS
         pushed.errors().forEach(errors::add);
       }
       print(body.add("errors", errors).build().toString()); // NON-NLS
@@ -560,10 +560,10 @@ public class ConfigCommands implements CommandExtension {
   }
 
   static JsonObject toJson(Plan plan, boolean dryRun, boolean replace) {
-    JsonArrayBuilder changes = Json.createArrayBuilder();
+    JsonArrayBuilder changes = JsonUtil.createArrayBuilder();
     for (Change c : plan.changes()) {
       JsonObjectBuilder o =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("path", c.path()) // NON-NLS
               .add("target", c.target()) // NON-NLS
               .add("added", c.added()) // NON-NLS
@@ -573,12 +573,12 @@ public class ConfigCommands implements CommandExtension {
       JsonUtil.addIfPresent(o, "note", c.note()); // NON-NLS
       changes.add(o);
     }
-    JsonArrayBuilder errors = Json.createArrayBuilder();
+    JsonArrayBuilder errors = JsonUtil.createArrayBuilder();
     plan.errors().forEach(errors::add);
-    JsonArrayBuilder warnings = Json.createArrayBuilder();
+    JsonArrayBuilder warnings = JsonUtil.createArrayBuilder();
     plan.warnings().forEach(warnings::add);
     JsonObjectBuilder body =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("dryRun", dryRun) // NON-NLS
             .add("mode", replace ? "replace" : "merge") // NON-NLS
             .add("layer", plan.manifest().layer()) // NON-NLS
@@ -599,7 +599,7 @@ public class ConfigCommands implements CommandExtension {
   static <T> JsonObject describe(org.weasis.core.api.setting.Setting<T> setting) {
     Resolution<T> resolution = Settings.resolve(setting);
     JsonObjectBuilder body =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("key", setting.key()) // NON-NLS
             .add("group", setting.group()) // NON-NLS
             .add("scope", setting.scope().id()); // NON-NLS
@@ -622,9 +622,9 @@ public class ConfigCommands implements CommandExtension {
    *     the ones that failed, an existing JSON not overwritten among them
    */
   static JsonObject export(Path source, Path out, boolean force) {
-    JsonArrayBuilder written = Json.createArrayBuilder();
-    JsonArrayBuilder skipped = Json.createArrayBuilder();
-    JsonArrayBuilder failed = Json.createArrayBuilder();
+    JsonArrayBuilder written = JsonUtil.createArrayBuilder();
+    JsonArrayBuilder skipped = JsonUtil.createArrayBuilder();
+    JsonArrayBuilder failed = JsonUtil.createArrayBuilder();
     for (Conversion conversion : LegacyConverters.all()) {
       Path legacy = source.resolve(conversion.legacyName());
       Path json = out.resolve(conversion.jsonName());
@@ -648,7 +648,7 @@ public class ConfigCommands implements CommandExtension {
         failed.add(document(conversion).add("error", String.valueOf(e.getMessage()))); // NON-NLS
       }
     }
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("source", source.toString()) // NON-NLS
         .add("out", out.toString()) // NON-NLS
         .add("written", written) // NON-NLS
@@ -658,7 +658,7 @@ public class ConfigCommands implements CommandExtension {
   }
 
   private static JsonObjectBuilder document(Conversion conversion) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("legacy", conversion.legacyName()) // NON-NLS
         .add("json", conversion.jsonName()); // NON-NLS
   }

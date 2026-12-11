@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.setting;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -611,28 +610,28 @@ public final class SettingsPackage {
   }
 
   static JsonObject toJson(Manifest manifest) {
-    JsonObjectBuilder source = Json.createObjectBuilder();
+    JsonObjectBuilder source = JsonUtil.createObjectBuilder();
     manifest.source().forEach(source::add);
-    JsonArrayBuilder entries = Json.createArrayBuilder();
+    JsonArrayBuilder entries = JsonUtil.createArrayBuilder();
     for (Entry e : manifest.entries()) {
       JsonObjectBuilder o =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("path", e.path()) // NON-NLS
               .add("id", e.id()) // NON-NLS
               .add("schema", e.schema()); // NON-NLS
       JsonUtil.addIfPresent(o, "updated", e.updated()); // NON-NLS
       entries.add(o.add("sha256", e.sha256())); // NON-NLS
     }
-    JsonArrayBuilder references = Json.createArrayBuilder();
+    JsonArrayBuilder references = JsonUtil.createArrayBuilder();
     for (Reference ref : manifest.references()) {
       references.add(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("from", ref.from()) // NON-NLS
               .add("document", ref.document()) // NON-NLS
               .add("id", ref.id()) // NON-NLS
               .add("resolved", ref.resolved().id())); // NON-NLS
     }
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("kind", KIND) // NON-NLS
         .add("schema", SCHEMA) // NON-NLS
         .add("created", manifest.created()) // NON-NLS
@@ -959,7 +958,7 @@ public final class SettingsPackage {
         }
         merged.put(id == null ? "#" + merged.size() : id, o);
       }
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       merged.values().forEach(array::add);
       return array.build();
     }
@@ -969,7 +968,7 @@ public final class SettingsPackage {
       int before = union.size();
       union.addAll(incoming);
       counts[union.size() > before ? 0 : 2]++;
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       union.forEach(array::add);
       return array.build();
     }
@@ -1162,7 +1161,7 @@ public final class SettingsPackage {
 
   private static JsonObject readObject(byte[] bytes) {
     try (var reader =
-        Json.createReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)))) {
+        JsonUtil.createReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)))) {
       return reader.readObject();
     }
   }

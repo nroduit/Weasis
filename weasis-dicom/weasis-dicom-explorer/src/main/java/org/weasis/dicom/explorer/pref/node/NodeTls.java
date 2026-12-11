@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.pref.node;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
@@ -21,6 +20,7 @@ import java.util.Locale;
 import java.util.Objects;
 import org.dcm4che3.net.Connection;
 import org.weasis.core.api.service.SecretStore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.param.AdvancedParams;
 import org.weasis.dicom.param.TlsOptions;
 
@@ -104,14 +104,14 @@ public record NodeTls(boolean enabled, Trust trust, String trustStore, boolean l
   /** The object a node document carries; the protocols are stated for a reader of the file. */
   public JsonObject toJson() {
     JsonObjectBuilder b =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(T_ENABLED, enabled)
             .add(T_TRUST, trust.name().toLowerCase(Locale.ROOT));
     if (trustStore != null) {
       b.add(T_TRUST_STORE, trustStore);
     }
     b.add(T_LEGACY, legacy);
-    var protocols = Json.createArrayBuilder();
+    var protocols = JsonUtil.createArrayBuilder();
     protocols().forEach(protocols::add);
     b.add(T_PROTOCOLS, protocols);
     return b.build();

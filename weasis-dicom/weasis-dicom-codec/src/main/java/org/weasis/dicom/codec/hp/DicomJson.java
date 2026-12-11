@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -27,6 +26,7 @@ import org.dcm4che3.data.VR;
 import org.dcm4che3.util.TagUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * A readable JSON form of a dataset, one member per element keyed by its DICOM keyword: {@code
@@ -49,7 +49,7 @@ public final class DicomJson {
   private DicomJson() {}
 
   public static JsonObject toJson(Attributes dcm) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     for (int tag : dcm.tags()) {
       if (TagUtils.isGroupLength(tag)) {
         continue;
@@ -63,7 +63,7 @@ public final class DicomJson {
       if (TagUtils.isPrivateTag(tag) || TagUtils.isPrivateCreator(tag)) {
         json.add(
             TagUtils.toHexString(tag),
-            Json.createObjectBuilder().add(VR, vr.name()).add(VALUE, value));
+            JsonUtil.createObjectBuilder().add(VR, vr.name()).add(VALUE, value));
       } else {
         String keyword = ElementDictionary.keywordOf(tag, null);
         json.add(keyword == null || keyword.isEmpty() ? TagUtils.toHexString(tag) : keyword, value);
@@ -75,7 +75,7 @@ public final class DicomJson {
   private static JsonValue value(Attributes dcm, int tag, VR vr, String creator) {
     if (vr == org.dcm4che3.data.VR.SQ) {
       Sequence seq = dcm.getSequence(creator, tag);
-      JsonArrayBuilder items = Json.createArrayBuilder();
+      JsonArrayBuilder items = JsonUtil.createArrayBuilder();
       if (seq != null) {
         for (Attributes item : seq) {
           items.add(toJson(item));
@@ -90,29 +90,29 @@ public final class DicomJson {
     switch (vr) {
       case AT -> {
         for (int v : dcm.getInts(creator, tag)) {
-          values.add(Json.createValue(TagUtils.toHexString(v)));
+          values.add(JsonUtil.createValue(TagUtils.toHexString(v)));
         }
       }
       case IS, SL, SS, UL, US -> {
         for (int v : dcm.getInts(creator, tag)) {
-          values.add(Json.createValue(v));
+          values.add(JsonUtil.createValue(v));
         }
       }
       case SV, UV -> {
         for (long v : dcm.getLongs(creator, tag)) {
-          values.add(Json.createValue(v));
+          values.add(JsonUtil.createValue(v));
         }
       }
       case DS, FD, FL -> {
         for (double v : dcm.getDoubles(creator, tag)) {
-          values.add(Json.createValue(v));
+          values.add(JsonUtil.createValue(v));
         }
       }
       default -> {
         String[] strings = dcm.getStrings(creator, tag);
         if (strings != null) {
           for (String s : strings) {
-            values.add(Json.createValue(s));
+            values.add(JsonUtil.createValue(s));
           }
         }
       }
@@ -123,7 +123,7 @@ public final class DicomJson {
     if (values.size() == 1) {
       return values.getFirst();
     }
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array.build();
   }

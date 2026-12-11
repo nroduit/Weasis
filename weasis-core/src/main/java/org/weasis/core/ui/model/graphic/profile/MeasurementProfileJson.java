@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.model.graphic.profile;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -77,7 +76,7 @@ public final class MeasurementProfileJson {
 
   public static List<MeasurementProfile> read(
       InputStream in, Function<String, Optional<JsonObject>> lowerBase) {
-    try (JsonReader reader = Json.createReader(in)) {
+    try (JsonReader reader = JsonUtil.createReader(in)) {
       JsonObject root = reader.readObject();
       ListDocument.checkSchema(root, VERSION, "measurement profiles"); // NON-NLS
       List<MeasurementProfile> profiles = new ArrayList<>();
@@ -155,21 +154,21 @@ public final class MeasurementProfileJson {
 
   public static void write(Writer writer, List<MeasurementProfile> profiles) {
     JsonWriterFactory factory =
-        Json.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true));
+        JsonUtil.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true));
     try (JsonWriter jsonWriter = factory.createWriter(writer)) {
       jsonWriter.writeObject(toJson(profiles));
     }
   }
 
   public static JsonObject toJson(List<MeasurementProfile> profiles) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     profiles.forEach(p -> array.add(toJson(p)));
     return ListDocument.header(DOCUMENT_ID, VERSION).add("profiles", array).build(); // NON-NLS
   }
 
   public static JsonObject toJson(MeasurementProfile p) {
     JsonObjectBuilder b =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", p.id())
             .add(
                 "name", BuiltInNames.source(BuiltInNames.MEASUREMENT, p.id(), p.name())); // NON-NLS
@@ -178,7 +177,7 @@ public final class MeasurementProfileJson {
       b.add("tools", array(p.tools())); // NON-NLS
     }
     if (p.defaults() != null) {
-      JsonObjectBuilder d = Json.createObjectBuilder();
+      JsonObjectBuilder d = JsonUtil.createObjectBuilder();
       Defaults defaults = p.defaults();
       if (defaults.color() != null) {
         d.add("color", WProperties.color2Hexadecimal(defaults.color(), true)); // NON-NLS
@@ -205,7 +204,7 @@ public final class MeasurementProfileJson {
       b.add("defaults", d); // NON-NLS
     }
     if (!p.labels().isEmpty()) {
-      JsonObjectBuilder l = Json.createObjectBuilder();
+      JsonObjectBuilder l = JsonUtil.createObjectBuilder();
       p.labels().forEach((tool, keys) -> l.add(tool, array(keys)));
       b.add("labels", l); // NON-NLS
     }
@@ -222,7 +221,7 @@ public final class MeasurementProfileJson {
   }
 
   private static JsonArrayBuilder array(List<String> values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array;
   }

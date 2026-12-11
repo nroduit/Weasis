@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.utils;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -147,7 +146,7 @@ public final class SplittingRulesJson {
    * serve as the base of another entry.
    */
   public static JsonObject toJson(SplittingModalityRules rules) {
-    JsonObjectBuilder b = Json.createObjectBuilder().add(ID, rules.getModality().name());
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(ID, rules.getModality().name());
     b.add(SPLITTING_TAGS, rules(rules.getSingleFrameRules()));
     b.add(MULTIFRAME_SPLITTING_TAGS, rules(rules.getMultiFrameRules()));
     return b.build();
@@ -249,8 +248,8 @@ public final class SplittingRulesJson {
               extend);
         }
       }
-      JsonObjectBuilder b = Json.createObjectBuilder().add(ID, modality.name());
-      JsonObjectBuilder full = Json.createObjectBuilder().add(ID, modality.name());
+      JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(ID, modality.name());
+      JsonObjectBuilder full = JsonUtil.createObjectBuilder().add(ID, modality.name());
       if (base != null) {
         b.add(JsonExtends.KEY, extend);
       }
@@ -258,7 +257,7 @@ public final class SplittingRulesJson {
         JsonArray inherited = base != null && base.get(list) instanceof JsonArray a ? a : null;
         JsonArray own = modality.lists().get(list);
         if (own != null) {
-          JsonArrayBuilder merged = Json.createArrayBuilder();
+          JsonArrayBuilder merged = JsonUtil.createArrayBuilder();
           if (inherited != null) {
             inherited.forEach(merged::add);
           }
@@ -333,13 +332,13 @@ public final class SplittingRulesJson {
   // Each child element is a tag keyword, holding its optional <conditions>
   private static JsonArray readTags(XMLStreamReader xmler, String endElement)
       throws XMLStreamException {
-    JsonArrayBuilder tags = Json.createArrayBuilder();
+    JsonArrayBuilder tags = JsonUtil.createArrayBuilder();
     while (xmler.hasNext()) {
       switch (xmler.next()) {
         case XMLStreamConstants.START_ELEMENT -> {
           String keyword = xmler.getName().getLocalPart();
           JsonObject condition = readTag(xmler, keyword);
-          JsonObjectBuilder item = Json.createObjectBuilder().add(TAG, keyword);
+          JsonObjectBuilder item = JsonUtil.createObjectBuilder().add(TAG, keyword);
           if (condition != null) {
             item.add(CONDITION, condition);
           }
@@ -389,7 +388,7 @@ public final class SplittingRulesJson {
   private static JsonObject readConditions(XMLStreamReader xmler) throws XMLStreamException {
     String group =
         "anyOf".equals(xmler.getAttributeValue(null, LEGACY_TYPE)) ? ANY_OF : ALL_OF; // NON-NLS
-    JsonArrayBuilder children = Json.createArrayBuilder();
+    JsonArrayBuilder children = JsonUtil.createArrayBuilder();
     String tag = null;
     String type = null;
     StringBuilder value = null;
@@ -422,7 +421,7 @@ public final class SplittingRulesJson {
             type = null;
             value = null;
           } else if ("conditions".equals(element)) { // NON-NLS
-            return Json.createObjectBuilder().add(group, children).build();
+            return JsonUtil.createObjectBuilder().add(group, children).build();
           }
         }
         default -> {
@@ -430,15 +429,15 @@ public final class SplittingRulesJson {
         }
       }
     }
-    return Json.createObjectBuilder().add(group, children).build();
+    return JsonUtil.createObjectBuilder().add(group, children).build();
   }
 
   // ── writing ──
 
   private static JsonArray rules(List<Rule> rules) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (Rule rule : rules) {
-      JsonObjectBuilder item = Json.createObjectBuilder().add(TAG, rule.getTag().getKeyword());
+      JsonObjectBuilder item = JsonUtil.createObjectBuilder().add(TAG, rule.getTag().getKeyword());
       if (rule.getCondition() != null) {
         item.add(CONDITION, condition(rule.getCondition()));
       }
@@ -461,14 +460,14 @@ public final class SplittingRulesJson {
   }
 
   private static JsonObject group(String name, CompositeCondition composite) {
-    JsonArrayBuilder children = Json.createArrayBuilder();
+    JsonArrayBuilder children = JsonUtil.createArrayBuilder();
     for (Condition child : composite.childs) {
       JsonValue value = condition(child);
       if (value != JsonValue.NULL) {
         children.add(value);
       }
     }
-    return Json.createObjectBuilder().add(name, children).build();
+    return JsonUtil.createObjectBuilder().add(name, children).build();
   }
 
   /**
@@ -478,7 +477,7 @@ public final class SplittingRulesJson {
    * @param values the values as one string, separated by {@value #VALUE_SEPARATOR}, or null
    */
   private static JsonObject leaf(String keyword, Type type, String values) {
-    JsonObjectBuilder b = Json.createObjectBuilder();
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(b, TAG, keyword);
     if (type != null) {
       String name = type.name();
@@ -492,7 +491,7 @@ public final class SplittingRulesJson {
         b.add(IGNORE_CASE, true);
       }
     }
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     if (StringUtil.hasText(values)) {
       Arrays.stream(VALUE_SPLIT.split(values.trim(), -1)).forEach(array::add);
     }

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.pref.node;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
@@ -323,7 +322,7 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
    *     live in the {@link SecretStore}
    */
   public JsonObject toJson(boolean userDocument) {
-    JsonObjectBuilder b = Json.createObjectBuilder();
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(b, T_ID, id);
     b.add(T_TYPE, type.name());
     JsonUtil.addIfPresent(b, T_DESCRIPTION, description);
@@ -612,7 +611,7 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
           && !json.containsKey(JsonExtends.KEY)
           && id != null
           && lowerBase.apply(id).isPresent()) {
-        json = Json.createObjectBuilder(json).add(JsonExtends.KEY, id).build();
+        json = JsonUtil.createObjectBuilder(json).add(JsonExtends.KEY, id).build();
       }
       result.add(json);
     }

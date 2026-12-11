@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.aiw;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -25,6 +24,7 @@ import java.util.Set;
 import org.dcm4che3.data.Code;
 import org.weasis.core.api.setting.Scope;
 import org.weasis.core.api.util.DocumentStore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.DicomWebOrigin;
@@ -115,15 +115,15 @@ public final class UpsNodes {
     }
 
     JsonObject toJson() {
-      JsonArrayBuilder codes = Json.createArrayBuilder();
+      JsonArrayBuilder codes = JsonUtil.createArrayBuilder();
       for (Code code : catalog) {
         codes.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("value", code.getCodeValue()) // NON-NLS
                 .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
                 .add("meaning", String.valueOf(code.getCodeMeaning()))); // NON-NLS
       }
-      JsonObjectBuilder json = Json.createObjectBuilder().add("id", id); // NON-NLS
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("id", id); // NON-NLS
       if (url != null) {
         json.add("url", url); // NON-NLS
       }

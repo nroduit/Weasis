@@ -9,11 +9,11 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.geom.Point2D;
 import java.util.Locale;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * Where a view places its image when the image does not fill it, as the Display Set Horizontal and
@@ -106,7 +106,7 @@ public record Justification(Horizontal horizontal, Vertical vertical) {
   }
 
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     json.add("horizontal", horizontal.name().toLowerCase(Locale.ROOT)); // NON-NLS
     json.add("vertical", vertical.name().toLowerCase(Locale.ROOT)); // NON-NLS
     return json.build();

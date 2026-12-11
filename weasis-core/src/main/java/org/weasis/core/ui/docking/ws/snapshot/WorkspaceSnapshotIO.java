@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.docking.ws.snapshot;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -24,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ShellState;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.GroupNode;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.Node;
@@ -37,9 +37,9 @@ public final class WorkspaceSnapshotIO {
   private WorkspaceSnapshotIO() {}
 
   public static JsonObject toJson(WorkspaceSnapshot snapshot) {
-    JsonArrayBuilder windows = Json.createArrayBuilder();
+    JsonArrayBuilder windows = JsonUtil.createArrayBuilder();
     for (WindowSnapshot window : snapshot.windows()) {
-      JsonObjectBuilder w = Json.createObjectBuilder();
+      JsonObjectBuilder w = JsonUtil.createObjectBuilder();
       if (window.screenId() != null) {
         w.add("screenId", window.screenId());
       }
@@ -63,7 +63,7 @@ public final class WorkspaceSnapshotIO {
       windows.add(w);
     }
     JsonObjectBuilder json =
-        Json.createObjectBuilder().add("version", snapshot.version()).add("windows", windows);
+        JsonUtil.createObjectBuilder().add("version", snapshot.version()).add("windows", windows);
     if (snapshot.shell() != null) {
       json.add(ShellState.SHELL, snapshot.shell().toJson());
     }
@@ -71,7 +71,7 @@ public final class WorkspaceSnapshotIO {
   }
 
   private static JsonObject toJson(Rectangle r) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("x", r.x)
         .add("y", r.y)
         .add("width", r.width)
@@ -82,7 +82,7 @@ public final class WorkspaceSnapshotIO {
   private static JsonObject toJson(Node node) {
     return switch (node) {
       case SplitNode(boolean vertical, double ratio, Node first, Node second) ->
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("type", "split")
               .add("vertical", vertical)
               .add("ratio", ratio)
@@ -90,15 +90,15 @@ public final class WorkspaceSnapshotIO {
               .add("second", toJson(second))
               .build();
       case GroupNode(List<ViewDescriptor> views, int selectedIndex) -> {
-        JsonArrayBuilder array = Json.createArrayBuilder();
+        JsonArrayBuilder array = JsonUtil.createArrayBuilder();
         for (ViewDescriptor view : views) {
           array.add(
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("id", view.viewId())
                   .add("type", view.typeId())
                   .add("state", view.state() == null ? JsonValue.EMPTY_JSON_OBJECT : view.state()));
         }
-        yield Json.createObjectBuilder()
+        yield JsonUtil.createObjectBuilder()
             .add("type", "group")
             .add("selected", selectedIndex)
             .add("views", array)
@@ -160,14 +160,14 @@ public final class WorkspaceSnapshotIO {
 
   public static void write(WorkspaceSnapshot snapshot, Path path) throws IOException {
     try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8);
-        JsonWriter jsonWriter = Json.createWriter(writer)) {
+        JsonWriter jsonWriter = JsonUtil.createWriter(writer)) {
       jsonWriter.writeObject(toJson(snapshot));
     }
   }
 
   public static WorkspaceSnapshot read(Path path) throws IOException {
     try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8);
-        JsonReader jsonReader = Json.createReader(reader)) {
+        JsonReader jsonReader = JsonUtil.createReader(reader)) {
       return fromJson(jsonReader.readObject());
     }
   }

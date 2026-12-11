@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -23,6 +22,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewState.ViewPresentation;
 import org.weasis.dicom.codec.DicomImageElement;
@@ -132,12 +132,12 @@ public record MprState(
   /** Writes this state into {@code json}, replacing the series list with the source series. */
   public JsonObjectBuilder writeTo(JsonObjectBuilder json) {
     if (series != null) {
-      json.add("series", Json.createArrayBuilder().add(series)); // NON-NLS
+      json.add("series", JsonUtil.createArrayBuilder().add(series)); // NON-NLS
     }
     if (grid != null) {
       json.add("grid", grid); // NON-NLS
     }
-    JsonObjectBuilder mprJson = Json.createObjectBuilder();
+    JsonObjectBuilder mprJson = JsonUtil.createObjectBuilder();
     if (crosshair != null) {
       mprJson.add("crosshair", numbers(crosshair)); // NON-NLS
     }
@@ -147,19 +147,19 @@ public record MprState(
     if (mip != null) {
       mprJson.add("mip", mip); // NON-NLS
     }
-    JsonObjectBuilder planesJson = Json.createObjectBuilder();
+    JsonObjectBuilder planesJson = JsonUtil.createObjectBuilder();
     planes.forEach(
         (plane, state) ->
             planesJson.add(
                 plane.name().toLowerCase(Locale.ROOT),
-                Json.createObjectBuilder()
+                JsonUtil.createObjectBuilder()
                     .add("thickness", state.thickness()) // NON-NLS
                     .add("view", state.view().toJson()))); // NON-NLS
     return json.add("mpr", mprJson.add("planes", planesJson)); // NON-NLS
   }
 
   public JsonObject toJson() {
-    return writeTo(Json.createObjectBuilder()).build();
+    return writeTo(JsonUtil.createObjectBuilder()).build();
   }
 
   public static MprState fromJson(JsonObject json) {
@@ -190,7 +190,7 @@ public record MprState(
   }
 
   private static JsonArrayBuilder numbers(double[] values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (double v : values) {
       array.add(v);
     }

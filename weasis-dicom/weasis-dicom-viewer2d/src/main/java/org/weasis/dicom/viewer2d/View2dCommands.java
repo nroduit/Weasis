@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
@@ -796,15 +795,15 @@ public class View2dCommands implements CommandExtension {
 
     private String list(ImageViewerPlugin<DicomImageElement> container) {
       String current = container.getLayoutModel().getId();
-      JsonArrayBuilder grids = Json.createArrayBuilder();
+      JsonArrayBuilder grids = JsonUtil.createArrayBuilder();
       for (MigLayoutModel layout : layouts(container)) {
         grids.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("grid", layout.getId()) // NON-NLS
                 .add("panes", ImageViewerPlugin.getViewTypeNumber(layout)) // NON-NLS
                 .add("selected", layout.getId().equals(current))); // NON-NLS
       }
-      JsonObject body = Json.createObjectBuilder().add("grids", grids).build(); // NON-NLS
+      JsonObject body = JsonUtil.createObjectBuilder().add("grids", grids).build(); // NON-NLS
       if (isJson()) {
         return body.toString();
       }
@@ -817,7 +816,7 @@ public class View2dCommands implements CommandExtension {
     private String best(ImageViewerPlugin<DicomImageElement> container, int panes) {
       MigLayoutModel layout = container.getBestDefaultViewLayout(panes);
       JsonObject body =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("grid", layout.getId()) // NON-NLS
               .add("panes", ImageViewerPlugin.getViewTypeNumber(layout)) // NON-NLS
               .build();
@@ -885,7 +884,7 @@ public class View2dCommands implements CommandExtension {
 
     private String bindings() {
       MouseActions actions = EventManager.getInstance().getMouseActions();
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       for (MouseButton value : MouseButton.values()) {
         json.add(
             value.toString(), MouseActionType.ofCommand(actions.getAction(value.key())).toString());
@@ -1086,11 +1085,11 @@ public class View2dCommands implements CommandExtension {
    */
   static JsonArrayBuilder measurementsJson(
       List<MeasureItem> items, Unit spatial, String pixelValueUnit, Provenance calibration) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (MeasureItem item : items) {
       Measurement m = item.getMeasurement();
       JsonObjectBuilder o =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("key", m.getKey()) // NON-NLS
               .add("name", MeasurementVocabulary.nameOf(m)); // NON-NLS
       Object value = item.getValue();
@@ -1129,7 +1128,7 @@ public class View2dCommands implements CommandExtension {
 
   /** A graphic layer as JSON: its name and its kind. */
   static JsonObjectBuilder layerJson(GraphicLayer layer) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (layer.getName() != null) {
       json.add("name", layer.getName()); // NON-NLS
     }
@@ -1265,12 +1264,12 @@ public class View2dCommands implements CommandExtension {
 
       int dx = cropped == null ? 0 : cropped.x;
       int dy = cropped == null ? 0 : cropped.y;
-      JsonArrayBuilder corners = Json.createArrayBuilder();
+      JsonArrayBuilder corners = JsonUtil.createArrayBuilder();
       for (Point p : r.corners()) {
-        corners.add(Json.createArrayBuilder().add((p.x - dx) * scale).add((p.y - dy) * scale));
+        corners.add(JsonUtil.createArrayBuilder().add((p.x - dx) * scale).add((p.y - dy) * scale));
       }
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("target", r.target()) // NON-NLS
               .add("file", out.toAbsolutePath().toString()) // NON-NLS
               .add("format", format) // NON-NLS
@@ -1280,24 +1279,24 @@ public class View2dCommands implements CommandExtension {
               .add("frame", frame.toString()) // NON-NLS
               .add(
                   "canvas", // NON-NLS
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add("width", source.getWidth()) // NON-NLS
                       .add("height", source.getHeight())) // NON-NLS
               .add(
                   "imageSize", // NON-NLS
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add("width", r.modelArea().getWidth()) // NON-NLS
                       .add("height", r.modelArea().getHeight())) // NON-NLS
               .add("modality", r.modality() == null ? "" : r.modality()) // NON-NLS
               .add(
                   "pixelSpacing", // NON-NLS
-                  Json.createArrayBuilder().add(r.pixelSpacing()[0]).add(r.pixelSpacing()[1]))
+                  JsonUtil.createArrayBuilder().add(r.pixelSpacing()[0]).add(r.pixelSpacing()[1]))
               .add("pixelSpacingUnit", r.pixelSpacingUnit()) // NON-NLS
               .add("imageCorners", corners); // NON-NLS
       if (cropped != null) {
         json.add(
             "crop", // NON-NLS
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("x", cropped.x)
                 .add("y", cropped.y)
                 .add("width", cropped.width) // NON-NLS
@@ -1347,7 +1346,7 @@ public class View2dCommands implements CommandExtension {
       ViewCapture.write(result, format, file);
       CommandContext.current().addFile(file);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("file", out.toAbsolutePath().toString()) // NON-NLS
               .add("format", format) // NON-NLS
               .add("width", result.getWidth()) // NON-NLS
@@ -1551,7 +1550,7 @@ public class View2dCommands implements CommandExtension {
                         Measurement.computingAll(
                             () -> area.computeMeasurements(layer, true, spatial)));
                 String values = layer.getPixelValueUnit();
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
                     .add("statistics", measurementsJson(stats, spatial, values)) // NON-NLS
                     .add(
@@ -1705,7 +1704,7 @@ public class View2dCommands implements CommandExtension {
                 List<MeasureItem> items =
                     Measurement.computingAll(
                         () -> graphic.computeMeasurements(measurable, true, spatial));
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
                     .add("id", graphic.getUuid()) // NON-NLS
                     .add(
@@ -1759,7 +1758,7 @@ public class View2dCommands implements CommandExtension {
                         .toList();
                 ours.forEach(model::removeGraphic);
                 view.getJComponent().repaint();
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
                     .add("removed", ours.size()) // NON-NLS
                     .build()
@@ -2015,7 +2014,7 @@ public class View2dCommands implements CommandExtension {
     }
 
     private HangingLayout readFile() {
-      try (JsonReader reader = Json.createReader(Files.newBufferedReader(file.value()))) {
+      try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file.value()))) {
         return HangingLayout.fromJson(reader.readObject());
       } catch (IOException | JsonException e) {
         throw new IllegalArgumentException(
@@ -2156,13 +2155,13 @@ public class View2dCommands implements CommandExtension {
 
     private static String presetsJson(ComboItemListener<Object> presets) {
       Object selected = presets.getSelectedItem();
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       for (Object item : presets.getAllItem()) {
         if (item == null) {
           continue;
         }
         JsonObjectBuilder o =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("preset", presetId(item)) // NON-NLS
                 .add("name", PresetNames.englishName(item)) // NON-NLS
                 .add("selected", item.equals(selected)); // NON-NLS
@@ -2171,7 +2170,7 @@ public class View2dCommands implements CommandExtension {
         }
         array.add(o);
       }
-      return Json.createObjectBuilder().add("presets", array).build().toString(); // NON-NLS
+      return JsonUtil.createObjectBuilder().add("presets", array).build().toString(); // NON-NLS
     }
   }
 
@@ -2342,7 +2341,7 @@ public class View2dCommands implements CommandExtension {
                           () ->
                               CommandFailure.unknownHandle(
                                   "Unknown series id: " + series, "dicom:list")); // NON-NLS
-      JsonObjectBuilder params = Json.createObjectBuilder();
+      JsonObjectBuilder params = JsonUtil.createObjectBuilder();
       if (current != null && series == null) {
         view.getViewStateAdapter().blend(view).ifPresent(b -> b.params().forEach(params::add));
       }
@@ -2518,11 +2517,11 @@ public class View2dCommands implements CommandExtension {
               () -> {
                 Slab slab = applied[0];
                 JsonObjectBuilder body =
-                    Json.createObjectBuilder(
+                    JsonUtil.createObjectBuilder(
                         ViewDisplayState.of(resolved[0].container(), slab.view()));
                 return body.add(
                         "slab", // NON-NLS
-                        Json.createObjectBuilder()
+                        JsonUtil.createObjectBuilder()
                             .add("on", slab.isOn()) // NON-NLS
                             .add("mode", SlabMode.of(slab.type()).toString()) // NON-NLS
                             .add("thicknessMm", round2(slab.millimeters())) // NON-NLS
@@ -2606,7 +2605,7 @@ public class View2dCommands implements CommandExtension {
                 AbstractGraphicModel.addGraphicToModel(view, layer, graphic);
                 view.settleGraphicUndo(); // one undo step per command, not per 300 ms burst
                 view.getJComponent().repaint();
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
                     .add("id", graphic.getUuid()) // NON-NLS
                     .add("layer", layerJson(layer)) // NON-NLS
@@ -2643,7 +2642,7 @@ public class View2dCommands implements CommandExtension {
                 }
                 view.settleGraphicUndo();
                 boolean done = act(history);
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
                     .add(key(), done)
                     .add("canUndo", history.canUndo()) // NON-NLS
@@ -2945,16 +2944,16 @@ public class View2dCommands implements CommandExtension {
                     continue;
                   }
                   JsonObjectBuilder o =
-                      Json.createObjectBuilder()
+                      JsonUtil.createObjectBuilder()
                           .add("id", graphic.getUuid()) // NON-NLS
                           .add("type", typeName(graphic)); // NON-NLS
                   if (graphicLayer != null) {
                     o.add("layer", layerJson(graphicLayer)); // NON-NLS
                   }
-                  JsonArrayBuilder points = Json.createArrayBuilder();
+                  JsonArrayBuilder points = JsonUtil.createArrayBuilder();
                   for (Point2D p : graphic.getPts()) {
                     if (p != null) {
-                      points.add(Json.createArrayBuilder().add(p.getX()).add(p.getY()));
+                      points.add(JsonUtil.createArrayBuilder().add(p.getX()).add(p.getY()));
                     }
                   }
                   o.add("points", points); // NON-NLS
@@ -2963,7 +2962,7 @@ public class View2dCommands implements CommandExtension {
                           ? null
                           : graphic.getGraphicLabel().getLabels();
                   if (labels != null && labels.length > 0) {
-                    JsonArrayBuilder l = Json.createArrayBuilder();
+                    JsonArrayBuilder l = JsonUtil.createArrayBuilder();
                     for (String label : labels) {
                       l.add(label);
                     }
@@ -2982,7 +2981,7 @@ public class View2dCommands implements CommandExtension {
                   graphics.add(o.build());
                 }
                 JsonObjectBuilder listing =
-                    Json.createObjectBuilder()
+                    JsonUtil.createObjectBuilder()
                         .add(
                             "target", // NON-NLS
                             ViewDisplayState.target(resolved.container(), view));
@@ -3125,7 +3124,7 @@ public class View2dCommands implements CommandExtension {
                 var adapter = view.getMeasurableLayer().getMeasurementAdapter(spatialUnit());
                 double ratio = adapter == null ? 1 : adapter.calibrationRatio();
                 JsonObjectBuilder o =
-                    Json.createObjectBuilder()
+                    JsonUtil.createObjectBuilder()
                         .add(
                             "target",
                             ViewDisplayState.target(resolved.container(), view)) // NON-NLS
@@ -3133,7 +3132,7 @@ public class View2dCommands implements CommandExtension {
                         .add("type", Graphics.typeName(graphic)) // NON-NLS
                         .add(
                             "center", // NON-NLS
-                            Json.createArrayBuilder()
+                            JsonUtil.createArrayBuilder()
                                 .add(match.center().getX())
                                 .add(match.center().getY()))
                         .add("distance", match.distance() * ratio) // NON-NLS

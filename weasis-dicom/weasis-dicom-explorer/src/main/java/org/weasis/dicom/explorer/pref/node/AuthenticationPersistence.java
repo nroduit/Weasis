@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.pref.node;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonValue;
@@ -366,14 +365,14 @@ public final class AuthenticationPersistence {
     AuthProvider p = method.getAuthProvider();
     AuthRegistration r = method.getAuthRegistration();
 
-    JsonObjectBuilder provider = Json.createObjectBuilder();
+    JsonObjectBuilder provider = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(provider, NAME, p.name());
     JsonUtil.addIfPresent(provider, AUTHORIZATION_URI, p.authorizationUri());
     JsonUtil.addIfPresent(provider, TOKEN_URI, p.tokenUri());
     JsonUtil.addIfPresent(provider, REVOKE_TOKEN_URI, p.revokeTokenUri());
     provider.add(OPEN_ID, p.openId());
 
-    JsonObjectBuilder registration = Json.createObjectBuilder();
+    JsonObjectBuilder registration = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(registration, CLIENT_ID, r.clientId());
     if (withSecret) {
       JsonUtil.addIfPresent(registration, CLIENT_SECRET, r.clientSecret());
@@ -382,7 +381,7 @@ public final class AuthenticationPersistence {
     JsonUtil.addIfPresent(registration, AUDIENCE, r.audience());
     JsonUtil.addIfPresent(registration, GRANT_TYPE, r.getAuthorizationGrantType());
 
-    JsonObjectBuilder b = Json.createObjectBuilder().add(ID, entry.id());
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(ID, entry.id());
     JsonUtil.addIfPresent(b, UID, method.getUid());
     JsonUtil.addIfPresent(b, CODE, method.getCode());
     b.add(PROVIDER, provider).add(REGISTRATION, registration);
@@ -453,9 +452,9 @@ public final class AuthenticationPersistence {
       String secret = registration.getString(CLIENT_SECRET, null);
       if (StringUtil.hasText(secret)) {
         store.put(object.getString(ID), CLIENT_SECRET, secret);
-        JsonObjectBuilder stripped = Json.createObjectBuilder(registration);
+        JsonObjectBuilder stripped = JsonUtil.createObjectBuilder(registration);
         stripped.remove(CLIENT_SECRET);
-        result.add(Json.createObjectBuilder(object).add(REGISTRATION, stripped).build());
+        result.add(JsonUtil.createObjectBuilder(object).add(REGISTRATION, stripped).build());
       } else {
         result.add(object);
       }
@@ -498,8 +497,8 @@ public final class AuthenticationPersistence {
       throws XMLStreamException {
     String uid = xmler.getAttributeValue(null, T_UID);
     String code = xmler.getAttributeValue(null, T_CODE);
-    JsonObjectBuilder provider = Json.createObjectBuilder();
-    JsonObjectBuilder registration = Json.createObjectBuilder();
+    JsonObjectBuilder provider = JsonUtil.createObjectBuilder();
+    JsonObjectBuilder registration = JsonUtil.createObjectBuilder();
     while (xmler.hasNext()) {
       int eventType = xmler.next();
       if (eventType == XMLStreamConstants.START_ELEMENT) {
@@ -528,7 +527,7 @@ public final class AuthenticationPersistence {
       }
     }
     JsonObjectBuilder b =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ID, EntryIds.unique(EntryIds.derived(prefix, KIND, uid), used));
     JsonUtil.addIfPresent(b, UID, uid);
     JsonUtil.addIfPresent(b, CODE, code);

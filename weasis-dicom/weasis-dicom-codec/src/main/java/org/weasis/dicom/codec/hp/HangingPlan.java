@@ -9,13 +9,13 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 
@@ -265,7 +265,7 @@ public record HangingPlan(
   }
 
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (protocolId != null) {
       json.add("protocol", protocolId); // NON-NLS
     }
@@ -277,17 +277,17 @@ public record HangingPlan(
     }
     json.add("score", round(score)); // NON-NLS
     json.add("reasons", strings(reasons)); // NON-NLS
-    JsonArrayBuilder stepsJson = Json.createArrayBuilder();
+    JsonArrayBuilder stepsJson = JsonUtil.createArrayBuilder();
     for (Step step : steps) {
-      JsonObjectBuilder s = Json.createObjectBuilder().add("group", step.group()); // NON-NLS
+      JsonObjectBuilder s = JsonUtil.createObjectBuilder().add("group", step.group()); // NON-NLS
       if (step.label() != null) {
         s.add("label", ProtocolNames.englishLabel(step.label())); // NON-NLS
       }
       s.add("layout", step.layout().toJson()); // NON-NLS
-      JsonArrayBuilder cells = Json.createArrayBuilder();
+      JsonArrayBuilder cells = JsonUtil.createArrayBuilder();
       for (CellPlan cell : step.cells()) {
         JsonObjectBuilder c =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("cell", cell.cell() + 1) // NON-NLS
                 .add("displaySet", cell.displaySet()) // NON-NLS
                 .add("imageSet", cell.imageSet()) // NON-NLS
@@ -309,10 +309,10 @@ public record HangingPlan(
           c.add("viewer", cell.viewer().name().toLowerCase()); // NON-NLS
         }
         c.add("reasons", strings(cell.reasons())); // NON-NLS
-        JsonArrayBuilder alternatives = Json.createArrayBuilder();
+        JsonArrayBuilder alternatives = JsonUtil.createArrayBuilder();
         for (Alternative a : cell.alternatives()) {
           JsonObjectBuilder alt =
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("series", a.series())
                   .add("score", round(a.score())); // NON-NLS
           if (a.description() != null) {
@@ -325,9 +325,9 @@ public record HangingPlan(
       stepsJson.add(s.add("cells", cells)); // NON-NLS
     }
     json.add("steps", stepsJson); // NON-NLS
-    JsonArrayBuilder missing = Json.createArrayBuilder();
+    JsonArrayBuilder missing = JsonUtil.createArrayBuilder();
     for (Unresolved u : unresolved) {
-      JsonObjectBuilder m = Json.createObjectBuilder().add("imageSet", u.imageSet()); // NON-NLS
+      JsonObjectBuilder m = JsonUtil.createObjectBuilder().add("imageSet", u.imageSet()); // NON-NLS
       if (u.label() != null) {
         m.add("label", ProtocolNames.englishLabel(u.label())); // NON-NLS
       }
@@ -337,7 +337,7 @@ public record HangingPlan(
   }
 
   private static JsonArrayBuilder strings(List<String> values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array;
   }

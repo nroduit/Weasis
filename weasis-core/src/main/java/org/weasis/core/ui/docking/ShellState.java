@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.docking;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -22,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.SidePanel.Role;
 
 /**
@@ -96,7 +96,7 @@ public record ShellState(ShellSide explorer, ShellSide tools, String strip) {
     }
 
     public JsonObject toJson() {
-      JsonArrayBuilder ids = Json.createArrayBuilder();
+      JsonArrayBuilder ids = JsonUtil.createArrayBuilder();
       for (String id : slots) {
         if (id == null) {
           ids.addNull();
@@ -105,13 +105,13 @@ public record ShellState(ShellSide explorer, ShellSide tools, String strip) {
         }
       }
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add(SLOTS, ids)
               .add(WIDTH, width)
               .add(RATIO, ratio)
               .add(COLLAPSED, collapsed);
       if (!views.isEmpty()) {
-        JsonArrayBuilder array = Json.createArrayBuilder();
+        JsonArrayBuilder array = JsonUtil.createArrayBuilder();
         views.forEach(array::add);
         json.add(VIEWS, array);
       }
@@ -119,7 +119,7 @@ public record ShellState(ShellSide explorer, ShellSide tools, String strip) {
         json.add(FAMILY, family);
       }
       if (!bottoms.isEmpty()) {
-        JsonObjectBuilder map = Json.createObjectBuilder();
+        JsonObjectBuilder map = JsonUtil.createObjectBuilder();
         bottoms.forEach(
             (head, tool) -> {
               if (tool == null) {
@@ -180,7 +180,7 @@ public record ShellState(ShellSide explorer, ShellSide tools, String strip) {
   }
 
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (explorer != null) {
       json.add(Role.EXPLORER.key(), explorer.toJson());
     }

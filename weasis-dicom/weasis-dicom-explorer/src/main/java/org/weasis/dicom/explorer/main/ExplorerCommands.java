@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.main;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.util.ArrayList;
@@ -36,6 +35,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.ObjectKind;
@@ -329,19 +329,19 @@ public class ExplorerCommands implements CommandExtension {
   }
 
   static JsonObjectBuilder facetsJson(FacetCounts counts) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     json.add("total", counts.total()); // NON-NLS
-    JsonObjectBuilder modalities = Json.createObjectBuilder();
+    JsonObjectBuilder modalities = JsonUtil.createObjectBuilder();
     counts.modalities().forEach(modalities::add);
     json.add("modalities", modalities); // NON-NLS
-    JsonObjectBuilder objects = Json.createObjectBuilder();
+    JsonObjectBuilder objects = JsonUtil.createObjectBuilder();
     counts.objectKinds().forEach((kind, n) -> objects.add(kind.getId(), n));
     json.add("objects", objects); // NON-NLS
-    JsonObjectBuilder interest = Json.createObjectBuilder();
+    JsonObjectBuilder interest = JsonUtil.createObjectBuilder();
     interest.add("any", counts.interestAny()); // NON-NLS
     counts.interestSources().forEach((source, n) -> interest.add(source.getId(), n));
     json.add("interest", interest); // NON-NLS
-    JsonObjectBuilder states = Json.createObjectBuilder();
+    JsonObjectBuilder states = JsonUtil.createObjectBuilder();
     counts.downloadStates().forEach((state, n) -> states.add(state.getId(), n));
     json.add("states", states); // NON-NLS
     return json;
@@ -391,7 +391,7 @@ public class ExplorerCommands implements CommandExtension {
                 } else if (target != null) {
                   explorer.setMode(target);
                 }
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("mode", explorer.getMode().getId()) // NON-NLS
                     .add("modeSource", explorer.isModeChosenByUser() ? "user" : "auto") // NON-NLS
                     .build()
@@ -523,7 +523,7 @@ public class ExplorerCommands implements CommandExtension {
                                             "dicom:list")); // NON-NLS
                         boolean visible =
                             s instanceof DicomSeries dicomSeries && explorer.reveal(dicomSeries);
-                        JsonObjectBuilder json = Json.createObjectBuilder();
+                        JsonObjectBuilder json = JsonUtil.createObjectBuilder();
                         put(json, "id", String.valueOf(s.getTagValue(TagW.SubseriesInstanceUID)));
                         put(
                             json,
@@ -559,7 +559,7 @@ public class ExplorerCommands implements CommandExtension {
   // ---------------------------------------------------------------------------------------------
 
   static JsonObjectBuilder filterJson(SeriesFilter filter, int[] counts) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     json.add("mode", filter.getMode().name().toLowerCase()); // NON-NLS
     json.add("active", filter.isActive()); // NON-NLS
     put(json, "text", filter.getText().isEmpty() ? null : filter.getText()); // NON-NLS
@@ -601,32 +601,32 @@ public class ExplorerCommands implements CommandExtension {
     SeriesSelectionModel selection = explorer.getSelectionList();
     MediaSeriesGroup patient = explorer.getSelectedPatient();
 
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     json.add("explorer", "dicom"); // NON-NLS
     json.add("mode", explorer.getMode().getId()); // NON-NLS
     json.add("modeSource", explorer.isModeChosenByUser() ? "user" : "auto"); // NON-NLS
     json.add("objects", explorer.isObjectsShown()); // NON-NLS
     json.add("strip", explorer.isStripShown()); // NON-NLS
     if (patient != null) {
-      JsonObjectBuilder pt = Json.createObjectBuilder();
+      JsonObjectBuilder pt = JsonUtil.createObjectBuilder();
       put(pt, "patientID", masked(patient, Tag.PatientID)); // NON-NLS
       put(pt, "patientName", masked(patient, Tag.PatientName)); // NON-NLS
       json.add("patient", pt); // NON-NLS
     }
     json.add("filter", filterJson(filter, explorer.getFilterCounts())); // NON-NLS
 
-    JsonArrayBuilder studies = Json.createArrayBuilder();
-    JsonArrayBuilder selected = Json.createArrayBuilder();
+    JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
+    JsonArrayBuilder selected = JsonUtil.createArrayBuilder();
     if (patient != null) {
       for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
         StudyContents contents = StudyContents.of(model, study);
-        JsonObjectBuilder st = Json.createObjectBuilder();
+        JsonObjectBuilder st = JsonUtil.createObjectBuilder();
         put(st, "studyInstanceUID", contents.studyUID()); // NON-NLS
         put(st, "studyDescription", masked(study, Tag.StudyDescription)); // NON-NLS
         put(st, "studyDate", masked(study, Tag.StudyDate)); // NON-NLS
-        JsonArrayBuilder series = Json.createArrayBuilder();
+        JsonArrayBuilder series = JsonUtil.createArrayBuilder();
         for (SeriesItem item : contents.series()) {
-          JsonObjectBuilder se = Json.createObjectBuilder();
+          JsonObjectBuilder se = JsonUtil.createObjectBuilder();
           String id = item.id();
           put(se, "id", id); // NON-NLS
           if (item.splitNumber() != null) {
@@ -647,7 +647,7 @@ public class ExplorerCommands implements CommandExtension {
           if (isSelected) {
             selected.add(id);
           }
-          JsonArrayBuilder refs = Json.createArrayBuilder();
+          JsonArrayBuilder refs = JsonUtil.createArrayBuilder();
           for (ObjectItem o : contents.objectsReferencing(item.seriesUID())) {
             refs.add(o.kind().getId());
           }
@@ -655,9 +655,9 @@ public class ExplorerCommands implements CommandExtension {
           series.add(se);
         }
         st.add("series", series); // NON-NLS
-        JsonArrayBuilder objects = Json.createArrayBuilder();
+        JsonArrayBuilder objects = JsonUtil.createArrayBuilder();
         for (ObjectItem o : contents.objects()) {
-          JsonObjectBuilder ob = Json.createObjectBuilder();
+          JsonObjectBuilder ob = JsonUtil.createObjectBuilder();
           put(ob, "kind", o.kind().getId()); // NON-NLS
           put(ob, "label", o.label()); // NON-NLS
           put(ob, "seriesInstanceUID", o.seriesUID()); // NON-NLS
@@ -693,7 +693,7 @@ public class ExplorerCommands implements CommandExtension {
   }
 
   private static JsonArrayBuilder array(Iterable<String> values) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     values.forEach(array::add);
     return array;
   }

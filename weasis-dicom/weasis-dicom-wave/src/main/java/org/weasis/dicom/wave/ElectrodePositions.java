@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.wave;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
 import jakarta.json.JsonValue;
@@ -22,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * The positions of the electrodes of a recording in the space of an image, read from the files of
@@ -69,7 +69,7 @@ public record ElectrodePositions(
     String system = null;
     double scale = 1;
     if (coordsystem != null && !coordsystem.isBlank()) {
-      try (JsonReader reader = Json.createReader(new StringReader(coordsystem))) {
+      try (JsonReader reader = JsonUtil.createReader(new StringReader(coordsystem))) {
         JsonObject json = reader.readObject();
         // iEEGCoordinateSystem, EEGCoordinateSystem, MEGCoordinateSystem...: the first one found
         for (Map.Entry<String, JsonValue> entry : json.entrySet()) {

@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.model;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import org.weasis.core.api.util.JsonUtil;
@@ -47,7 +46,7 @@ public class PerformanceModel {
 
   /** Payload sent to the statistic service: the member names are part of that contract. */
   public JsonObject toJson() {
-    JsonObjectBuilder builder = Json.createObjectBuilder();
+    JsonObjectBuilder builder = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(builder, "type", type); // NON-NLS
     JsonUtil.addIfPresent(builder, "seriesUID", seriesUID); // NON-NLS
     JsonUtil.addIfPresent(builder, "modality", modality); // NON-NLS

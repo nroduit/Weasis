@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -245,15 +244,15 @@ final class DicomModelCommands {
    * its task ends.
    */
   static String loadReport(DicomModel model, List<DicomModel.QueuedLoad> queued, WaitOptions wait) {
-    JsonArrayBuilder sources = Json.createArrayBuilder();
+    JsonArrayBuilder sources = JsonUtil.createArrayBuilder();
     for (DicomModel.QueuedLoad load : queued) {
       sources.add(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("kind", load.kind()) // NON-NLS
               .add("source", load.source())); // NON-NLS
     }
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("queued", sources) // NON-NLS
             .add("wait", wait.level.toString()); // NON-NLS
     if (!wait.isWaiting() || queued.isEmpty()) {
@@ -300,7 +299,7 @@ final class DicomModelCommands {
       model.removePropertyChangeListener(listener);
     }
     refuseManifests(queued);
-    JsonArrayBuilder loadedSeries = Json.createArrayBuilder();
+    JsonArrayBuilder loadedSeries = JsonUtil.createArrayBuilder();
     series.forEach(loadedSeries::add);
     return json.add("loaded", loaded) // NON-NLS
         .add("series", loadedSeries) // NON-NLS
@@ -795,7 +794,7 @@ final class DicomModelCommands {
           CommandExport.export(model, selected, format.format, target, options);
       CommandContext.current().addFile(written.out());
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("out", written.out().toString()) // NON-NLS
               .add("format", format.toString()) // NON-NLS
               .add("series", written.series()) // NON-NLS
@@ -806,7 +805,7 @@ final class DicomModelCommands {
         if (ts != TransferSyntax.NONE) {
           json.add("syntax", ts.getTransferSyntaxUID()); // NON-NLS
         }
-        JsonArrayBuilder found = Json.createArrayBuilder();
+        JsonArrayBuilder found = JsonUtil.createArrayBuilder();
         written.syntaxes().forEach(found::add);
         if (format == ExportFormat.DICOM) {
           json.add("syntaxes", found); // NON-NLS
@@ -866,7 +865,7 @@ final class DicomModelCommands {
 
   /** The answer part that names a node. */
   private static JsonObjectBuilder nodeJson(DefaultDicomNode node) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("id", String.valueOf(node.getId())) // NON-NLS
         .add("description", String.valueOf(node.getDescription())) // NON-NLS
         .add("aet", node.getAeTitle()) // NON-NLS
@@ -997,7 +996,7 @@ final class DicomModelCommands {
                   CommandError.FAILED, "Send to " + target.getAeTitle() + " failed: " + message));
         }
         JsonObject body =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("node", nodeJson(target)) // NON-NLS
                 .add("aet", calling) // NON-NLS
                 .add("series", written.series()) // NON-NLS
@@ -1123,9 +1122,9 @@ final class DicomModelCommands {
               parent.model.getCommand(
                   List.of(folder.toString()), List.of(), List.of(), List.of(), List.of(), false),
               wait);
-      try (JsonReader reader = Json.createReader(new StringReader(report))) {
+      try (JsonReader reader = JsonUtil.createReader(new StringReader(report))) {
         JsonObjectBuilder json =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("node", nodeJson(target)) // NON-NLS
                 .add("callingAet", calling) // NON-NLS
                 .add("files", files.size()) // NON-NLS
@@ -1237,7 +1236,7 @@ final class DicomModelCommands {
       model.firePropertyChange(
           new ObservableEvent(ObservableEvent.BasicAction.SELECT, model, null, model));
 
-      JsonArrayBuilder closedPatients = Json.createArrayBuilder();
+      JsonArrayBuilder closedPatients = JsonUtil.createArrayBuilder();
       for (MediaSeriesGroup node : patientNodes) {
         String id = text(node, Tag.PatientID);
         model.removePatient(node);
@@ -1245,7 +1244,7 @@ final class DicomModelCommands {
           closedPatients.add(id);
         }
       }
-      JsonArrayBuilder closedStudies = Json.createArrayBuilder();
+      JsonArrayBuilder closedStudies = JsonUtil.createArrayBuilder();
       for (MediaSeriesGroup node : studyNodes) {
         closedStudies.add(TagD.getTagValue(node, Tag.StudyInstanceUID, String.class));
         model.removeStudy(node);
@@ -1256,13 +1255,13 @@ final class DicomModelCommands {
           seriesNodes.stream()
               .map(DicomModelCommands::seriesUid)
               .collect(Collectors.toCollection(LinkedHashSet::new));
-      JsonArrayBuilder closedSeries = Json.createArrayBuilder();
+      JsonArrayBuilder closedSeries = JsonUtil.createArrayBuilder();
       for (String uid : seriesUids) {
         closedSeries.add(uid);
         // removes the split series of the same acquisition together with the series itself
         model.removeSeriesByUid(uid);
       }
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("patients", closedPatients) // NON-NLS
           .add("studies", closedStudies) // NON-NLS
           .add("series", closedSeries) // NON-NLS
@@ -1481,7 +1480,7 @@ final class DicomModelCommands {
     if (value != null && Double.isFinite(value.doubleValue())) {
       json.add(
           key,
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("value", value.doubleValue()) // NON-NLS
               .add("unit", unit)); // NON-NLS
     }
@@ -1653,15 +1652,15 @@ final class DicomModelCommands {
     private static String listJson(DicomModel model, ListOptions bounds, AnatomySelector anatomy) {
       List<JsonObject> patients = new ArrayList<>();
       for (MediaSeriesGroup pt : model.getChildren(MediaSeriesGroupNode.rootNode)) {
-        JsonObjectBuilder patient = Json.createObjectBuilder();
+        JsonObjectBuilder patient = JsonUtil.createObjectBuilder();
         put(patient, "patientID", text(pt, Tag.PatientID)); // NON-NLS
         put(patient, "patientName", text(pt, Tag.PatientName)); // NON-NLS
         put(patient, "patientBirthDate", text(pt, Tag.PatientBirthDate)); // NON-NLS
         put(patient, "patientSex", text(pt, Tag.PatientSex)); // NON-NLS
-        JsonArrayBuilder studies = Json.createArrayBuilder();
+        JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
         int studyCount = 0;
         for (MediaSeriesGroup st : model.getChildren(pt)) {
-          JsonObjectBuilder study = Json.createObjectBuilder();
+          JsonObjectBuilder study = JsonUtil.createObjectBuilder();
           put(
               study,
               "studyInstanceUID", // NON-NLS
@@ -1671,7 +1670,7 @@ final class DicomModelCommands {
           put(study, "studyDescription", text(st, Tag.StudyDescription)); // NON-NLS
           put(study, "accessionNumber", text(st, Tag.AccessionNumber)); // NON-NLS
           put(study, "studyID", text(st, Tag.StudyID)); // NON-NLS
-          JsonArrayBuilder series = Json.createArrayBuilder();
+          JsonArrayBuilder series = JsonUtil.createArrayBuilder();
           int kept = 0;
           for (MediaSeriesGroup se : model.getChildren(st)) {
             if (anatomy != null) {
@@ -1681,7 +1680,7 @@ final class DicomModelCommands {
               }
             }
             kept++;
-            JsonObjectBuilder s = Json.createObjectBuilder();
+            JsonObjectBuilder s = JsonUtil.createObjectBuilder();
             put(s, "id", String.valueOf(se.getTagValue(TagW.SubseriesInstanceUID))); // NON-NLS
             put(s, "seriesInstanceUID", seriesUid(se)); // NON-NLS
             put(
@@ -1714,7 +1713,8 @@ final class DicomModelCommands {
         patient.add("studies", studies); // NON-NLS
         patients.add(patient.build());
       }
-      return JsonUtil.window(Json.createObjectBuilder(), "patients", patients, bounds) // NON-NLS
+      return JsonUtil.window(
+              JsonUtil.createObjectBuilder(), "patients", patients, bounds) // NON-NLS
           .build()
           .toString();
     }
@@ -1846,7 +1846,7 @@ final class DicomModelCommands {
       }
       if (isJson()) {
         JsonObjectBuilder json =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("target", GuiExecutor.invokeAndRethrow(() -> targetJson(view, viewer)));
         // a document without a viewer of its own goes to an application of the system, or stays
         if (after.refused() > before.refused()) {
@@ -1873,7 +1873,7 @@ final class DicomModelCommands {
           return ViewDisplayState.target(container, canvas).build();
         }
       }
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       put(json, "view", view); // NON-NLS
       String type = viewer == null ? null : ViewDisplayState.viewerTypeId(viewer);
       put(json, "viewerType", type); // NON-NLS
@@ -1991,7 +1991,7 @@ final class DicomModelCommands {
         case Number n -> put(json, key, n);
         case String s -> json.add(key, s);
         case Collection<?> items -> {
-          JsonArrayBuilder array = Json.createArrayBuilder();
+          JsonArrayBuilder array = JsonUtil.createArrayBuilder();
           items.forEach(item -> array.add(String.valueOf(item)));
           json.add(key, array);
         }
@@ -2142,10 +2142,10 @@ final class DicomModelCommands {
         throw new CommandFailure(CommandError.of(CommandError.NOT_APPLICABLE, e.getMessage()));
       }
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add(
                   "node", // NON-NLS
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add("id", String.valueOf(target.getId())) // NON-NLS
                       .add("description", String.valueOf(target.getDescription())) // NON-NLS
                       .add("aet", target.getAeTitle()) // NON-NLS
@@ -2192,7 +2192,7 @@ final class DicomModelCommands {
     }
 
     private static String infoJson(MediaSeries<? extends MediaElement> series) {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       put(json, "id", String.valueOf(series.getTagValue(TagW.SubseriesInstanceUID))); // NON-NLS
       put(json, "seriesInstanceUID", seriesUid(series)); // NON-NLS
       put(
@@ -2240,7 +2240,7 @@ final class DicomModelCommands {
             text(first, Tag.PhotometricInterpretation)); // NON-NLS
         double[] orientation = TagD.getTagValue(first, Tag.ImageOrientationPatient, double[].class);
         if (orientation != null) {
-          JsonArrayBuilder o = Json.createArrayBuilder();
+          JsonArrayBuilder o = JsonUtil.createArrayBuilder();
           for (double v : orientation) {
             o.add(v);
           }
@@ -2250,11 +2250,11 @@ final class DicomModelCommands {
           // DICOM orders pixel spacing as row then column spacing
           json.add(
               "pixelSpacing", // NON-NLS
-              Json.createArrayBuilder().add(image.getPixelSizeY()).add(image.getPixelSizeX()));
+              JsonUtil.createArrayBuilder().add(image.getPixelSizeY()).add(image.getPixelSizeX()));
           json.add("pixelSpacingUnit", image.getPixelSpacingUnit().getUcum()); // NON-NLS
         }
       }
-      JsonArrayBuilder viewers = Json.createArrayBuilder();
+      JsonArrayBuilder viewers = JsonUtil.createArrayBuilder();
       viewersFor(series).stream()
           .map(SeriesViewerFactory::getViewerTypeId)
           .filter(Objects::nonNull)
@@ -2329,7 +2329,7 @@ final class DicomModelCommands {
       if (seriesUid != null) {
         referencedUid = seriesUid(findSeries(model, seriesUid.value()));
       }
-      JsonArrayBuilder studies = Json.createArrayBuilder();
+      JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
       for (MediaSeriesGroup pt : model.getChildren(MediaSeriesGroupNode.rootNode)) {
         for (MediaSeriesGroup st : model.getChildren(pt)) {
           String uid = TagD.getTagValue(st, Tag.StudyInstanceUID, String.class);
@@ -2337,7 +2337,7 @@ final class DicomModelCommands {
             continue;
           }
           StudyContents contents = StudyContents.of(model, st);
-          JsonArrayBuilder objects = Json.createArrayBuilder();
+          JsonArrayBuilder objects = JsonUtil.createArrayBuilder();
           int count = 0;
           for (ObjectItem item : contents.objects()) {
             if ((kind != null && item.kind() != kind)
@@ -2350,18 +2350,18 @@ final class DicomModelCommands {
           if (count == 0 && (studyUid == null || !studyUid.equals(uid))) {
             continue;
           }
-          JsonObjectBuilder study = Json.createObjectBuilder();
+          JsonObjectBuilder study = JsonUtil.createObjectBuilder();
           put(study, "studyInstanceUID", uid); // NON-NLS
           study.add("seriesCount", contents.series().size()); // NON-NLS
           study.add("objects", objects); // NON-NLS
           studies.add(study);
         }
       }
-      return Json.createObjectBuilder().add("studies", studies).build().toString(); // NON-NLS
+      return JsonUtil.createObjectBuilder().add("studies", studies).build().toString(); // NON-NLS
     }
 
     private static JsonObjectBuilder objectJson(ObjectDescriptor d) {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       put(json, "kind", d.kind().getId()); // NON-NLS
       put(json, "modality", d.modality()); // NON-NLS
       put(json, "label", d.label()); // NON-NLS
@@ -2372,7 +2372,7 @@ final class DicomModelCommands {
       }
       put(json, "seriesInstanceUID", d.seriesUID()); // NON-NLS
       put(json, "sopInstanceUID", d.sopInstanceUID()); // NON-NLS
-      JsonArrayBuilder refs = Json.createArrayBuilder();
+      JsonArrayBuilder refs = JsonUtil.createArrayBuilder();
       d.referencedSeriesUIDs().forEach(refs::add);
       json.add("referencedSeries", refs); // NON-NLS
       json.add("referencedImages", d.referencedImages()); // NON-NLS
@@ -2424,7 +2424,7 @@ final class DicomModelCommands {
 
     private static String interestJson(
         DicomModel model, String studyUid, SeriesUid seriesUid, boolean withImages) {
-      JsonArrayBuilder out = Json.createArrayBuilder();
+      JsonArrayBuilder out = JsonUtil.createArrayBuilder();
       List<MediaSeries<? extends MediaElement>> targets = new ArrayList<>();
       if (seriesUid != null) {
         targets.add(findSeries(model, seriesUid.value()));
@@ -2449,7 +2449,7 @@ final class DicomModelCommands {
         if (interest.isEmpty()) {
           continue;
         }
-        JsonObjectBuilder se = Json.createObjectBuilder();
+        JsonObjectBuilder se = JsonUtil.createObjectBuilder();
         put(se, "id", String.valueOf(series.getTagValue(TagW.SubseriesInstanceUID))); // NON-NLS
         put(se, "seriesInstanceUID", seriesUid(series)); // NON-NLS
         put(
@@ -2457,8 +2457,8 @@ final class DicomModelCommands {
             "studyInstanceUID", // NON-NLS
             TagD.getTagValue(series, Tag.StudyInstanceUID, String.class));
         se.add("images", interest.count()); // NON-NLS
-        JsonObjectBuilder sources = Json.createObjectBuilder();
-        JsonObjectBuilder provenances = Json.createObjectBuilder();
+        JsonObjectBuilder sources = JsonUtil.createObjectBuilder();
+        JsonObjectBuilder provenances = JsonUtil.createObjectBuilder();
         for (InterestSource source : interest.sources()) {
           sources.add(source.getId(), interest.count(source));
           Provenance provenance = Interest.provenanceOf(series, source);
@@ -2469,13 +2469,13 @@ final class DicomModelCommands {
         se.add("sources", sources); // NON-NLS
         se.add("provenance", provenances); // NON-NLS
         if (withImages) {
-          JsonArrayBuilder uids = Json.createArrayBuilder();
+          JsonArrayBuilder uids = JsonUtil.createArrayBuilder();
           interest.images().forEach(uids::add);
           se.add("imageUIDs", uids); // NON-NLS
         }
         out.add(se);
       }
-      return Json.createObjectBuilder().add("series", out).build().toString(); // NON-NLS
+      return JsonUtil.createObjectBuilder().add("series", out).build().toString(); // NON-NLS
     }
   }
 
@@ -2533,7 +2533,7 @@ final class DicomModelCommands {
       }
       DownloadSummary before = DownloadSummary.of(items);
       int started = ItemActions.download(items);
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("requested", items.size()) // NON-NLS
           .add("started", started) // NON-NLS
           .add("downloading", before.downloading()) // NON-NLS
@@ -2626,8 +2626,8 @@ final class DicomModelCommands {
           IdentityMask.active()
               .map(m -> m.actionFor(tag) != AnonymizationAction.KEEP)
               .orElse(false);
-      JsonObjectBuilder json = Json.createObjectBuilder();
-      JsonObjectBuilder target = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
+      JsonObjectBuilder target = JsonUtil.createObjectBuilder();
       put(target, "series", seriesUid(series)); // NON-NLS
       target.add("image", image.value()); // NON-NLS
       target.add("imageCount", series.size(null)); // NON-NLS

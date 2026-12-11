@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -340,12 +339,12 @@ public class RedactionCommands implements CommandExtension {
     @Override
     protected void run() {
       MaskingModelRegistry registry = MaskingModelRegistry.getInstance();
-      JsonArrayBuilder entries = Json.createArrayBuilder();
+      JsonArrayBuilder entries = JsonUtil.createArrayBuilder();
       for (PixelMask mask : registry.masks().entries()) {
         entries.add(describe(mask, registry));
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("locked", registry.isLocked()) // NON-NLS
               .add("masks", entries) // NON-NLS
               .build()
@@ -369,7 +368,7 @@ public class RedactionCommands implements CommandExtension {
                 DefaultView2d<DicomImageElement> view = resolved.view();
                 MaskingModelRegistry registry = MaskingModelRegistry.getInstance();
                 String profileId = registry.sessionProfile().id();
-                JsonArrayBuilder entries = Json.createArrayBuilder();
+                JsonArrayBuilder entries = JsonUtil.createArrayBuilder();
                 for (Candidate candidate :
                     PixelMaskMatcher.evaluate(view.getSeries(), view.getImage(), profileId)) {
                   JsonObjectBuilder entry = describe(candidate.mask(), registry);
@@ -379,7 +378,7 @@ public class RedactionCommands implements CommandExtension {
                   }
                   entries.add(entry);
                 }
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
                     .add("profile", profileId) // NON-NLS
                     .add("masks", entries) // NON-NLS
@@ -507,7 +506,7 @@ public class RedactionCommands implements CommandExtension {
     @Override
     protected void run() throws IOException {
       boolean deleted = MaskingModelRegistry.getInstance().deleteUserMask(id.value());
-      print(Json.createObjectBuilder().add("deleted", deleted).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("deleted", deleted).build().toString()); // NON-NLS
     }
   }
 
@@ -547,7 +546,7 @@ public class RedactionCommands implements CommandExtension {
       MaskingModelRegistry registry = MaskingModelRegistry.getInstance();
       if (!karnak) {
         registry.userModel().write(file.value());
-        print(written(Json.createObjectBuilder()).build().toString());
+        print(written(JsonUtil.createObjectBuilder()).build().toString());
         return;
       }
       MaskingProfile maskingProfile = requireProfile(registry);
@@ -559,15 +558,15 @@ public class RedactionCommands implements CommandExtension {
           KarnakMasks.BLACK,
           complete,
           losses);
-      JsonArrayBuilder lost = Json.createArrayBuilder();
+      JsonArrayBuilder lost = JsonUtil.createArrayBuilder();
       losses.forEach(
           loss ->
               lost.add(
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add("mask", loss.maskId() == null ? "" : loss.maskId()) // NON-NLS
                       .add("message", loss.message()))); // NON-NLS
       print(
-          written(Json.createObjectBuilder())
+          written(JsonUtil.createObjectBuilder())
               .add("maskingProfile", maskingProfile.id()) // NON-NLS
               .add("losses", lost) // NON-NLS
               .build()
@@ -624,7 +623,11 @@ public class RedactionCommands implements CommandExtension {
       for (PixelMask mask : masks) {
         registry.saveUserMask(mask);
       }
-      print(Json.createObjectBuilder().add("imported", masks.size()).build().toString()); // NON-NLS
+      print(
+          JsonUtil.createObjectBuilder()
+              .add("imported", masks.size())
+              .build()
+              .toString()); // NON-NLS
     }
   }
 
@@ -653,11 +656,11 @@ public class RedactionCommands implements CommandExtension {
     DefaultView2d<DicomImageElement> view = resolved.view();
     Mask mask = Redaction.effective(view.getImage(), view.getSeries());
     JsonObjectBuilder body =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("target", ViewDisplayState.target(resolved.container(), view)); // NON-NLS
     JsonUtil.addIfPresent(body, "entry", mask == null ? null : mask.origin()); // NON-NLS
     body.add("regionCount", mask == null ? 0 : mask.shapes().size()); // NON-NLS
-    JsonArrayBuilder regions = Json.createArrayBuilder();
+    JsonArrayBuilder regions = JsonUtil.createArrayBuilder();
     if (mask != null) {
       mask.shapes().stream().map(RedactionCommands::bounds).forEach(regions::add);
     }
@@ -665,7 +668,7 @@ public class RedactionCommands implements CommandExtension {
     PixelAttestation attestation = PixelAttestation.effective(view.getImage(), view.getSeries());
     if (attestation != null) {
       JsonObjectBuilder attested =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("by", attestation.by()) // NON-NLS
               .add("at", attestation.at().toString()); // NON-NLS
       JsonUtil.addIfPresent(attested, "reason", attestation.reason()); // NON-NLS
@@ -688,7 +691,7 @@ public class RedactionCommands implements CommandExtension {
 
   private static JsonObjectBuilder describe(PixelMask mask, MaskingModelRegistry registry) {
     JsonObjectBuilder entry =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", mask.id()) // NON-NLS
             .add("name", mask.name()) // NON-NLS
             .add("regionCount", mask.regions().size()) // NON-NLS
@@ -698,7 +701,7 @@ public class RedactionCommands implements CommandExtension {
     JsonUtil.addIfPresent(entry, "stationName", mask.match().stationName()); // NON-NLS
     entry.add(
         "reference", // NON-NLS
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("columns", mask.reference().columns()) // NON-NLS
             .add("rows", mask.reference().rows())); // NON-NLS
     return entry;
@@ -706,7 +709,7 @@ public class RedactionCommands implements CommandExtension {
 
   private static JsonObject bounds(Shape shape) {
     Rectangle2D box = shape.getBounds2D();
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("x", JsonUtil.decimal((float) box.getX())) // NON-NLS
         .add("y", JsonUtil.decimal((float) box.getY())) // NON-NLS
         .add("width", JsonUtil.decimal((float) box.getWidth())) // NON-NLS

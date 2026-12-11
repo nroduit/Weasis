@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.util.List;
@@ -18,6 +17,7 @@ import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.dicom.hp.HPImageSet;
 import org.weasis.dicom.hp.HPSelector;
@@ -50,7 +50,7 @@ public final class ProtocolJson {
 
   public static JsonObject toJson(String id, HangingProtocol protocol, WeasisExtensions weasis) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ListDocument.ID, id)
             .add(SCHEMA_KEY, SCHEMA)
             .add(DICOM, DicomJson.toJson(dataset(protocol)));

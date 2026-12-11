@@ -9,7 +9,6 @@
  */
 package org.weasis.base.ui.gui;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -33,6 +32,7 @@ import org.weasis.core.api.command.Returns;
 import org.weasis.core.api.command.Since;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.launcher.integrity.Integrity;
 import org.weasis.plugin.WeasisManifestFinder;
 import org.weasis.plugin.WeasisPluginManager;
@@ -104,7 +104,7 @@ public class PluginCommands implements CommandExtension {
 
   static JsonObjectBuilder json(LoadedPlugin p) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder().add("id", p.id() == null ? "" : p.id()); // NON-NLS
+        JsonUtil.createObjectBuilder().add("id", p.id() == null ? "" : p.id()); // NON-NLS
     if (p.version() != null) {
       json.add("version", p.version()); // NON-NLS
     }
@@ -118,7 +118,7 @@ public class PluginCommands implements CommandExtension {
     if (p.publisherKeyId() != null && !p.publisherKeyId().isBlank()) {
       json.add("publisherKeyId", p.publisherKeyId()); // NON-NLS
     }
-    JsonArrayBuilder capabilities = Json.createArrayBuilder();
+    JsonArrayBuilder capabilities = JsonUtil.createArrayBuilder();
     p.capabilities().forEach(capabilities::add);
     json.add("capabilities", capabilities); // NON-NLS
     if (p.reason() != null) {
@@ -131,7 +131,7 @@ public class PluginCommands implements CommandExtension {
     LoadedPlugins manifest = LoadedPlugins.current();
     PluginGate gate = pluginManager().getGate();
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("policy", manifest.policy() == null ? "" : manifest.policy().key()) // NON-NLS
             .add("locked", manifest.locked()) // NON-NLS
             .add("fingerprint", manifest.fingerprint()); // NON-NLS
@@ -173,7 +173,7 @@ public class PluginCommands implements CommandExtension {
     @Override
     protected void run() {
       LoadedPlugins manifest = LoadedPlugins.current();
-      JsonArrayBuilder plugins = Json.createArrayBuilder();
+      JsonArrayBuilder plugins = JsonUtil.createArrayBuilder();
       manifest.plugins().forEach(p -> plugins.add(json(p)));
       JsonObject result = policyJson().add("plugins", plugins).build(); // NON-NLS
       if (isJson()) {
@@ -242,7 +242,7 @@ public class PluginCommands implements CommandExtension {
                   () ->
                       new CommandFailure(
                           CommandError.of(CommandError.UNKNOWN_HANDLE, "Unknown plugin: " + id)));
-      JsonObjectBuilder json = Json.createObjectBuilder().add("id", entry.id()); // NON-NLS
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("id", entry.id()); // NON-NLS
       if (entry.version() != null) {
         json.add("version", entry.version()); // NON-NLS
       }
@@ -257,7 +257,7 @@ public class PluginCommands implements CommandExtension {
         json.add("publisherKeyId", entry.publisherKeyId()); // NON-NLS
       }
       print(
-          json.add("capabilities", Json.createArrayBuilder()) // NON-NLS
+          json.add("capabilities", JsonUtil.createArrayBuilder()) // NON-NLS
               .add("reason", "imported since this start: loaded at the next one") // NON-NLS
               .build()
               .toString());
@@ -287,11 +287,13 @@ public class PluginCommands implements CommandExtension {
     @Override
     protected void run() {
       UserPluginRegistry registry = registry();
-      JsonArrayBuilder checks = Json.createArrayBuilder();
+      JsonArrayBuilder checks = JsonUtil.createArrayBuilder();
       for (UserPluginRegistry.Entry entry : registry.entries()) {
         Path jar = registry.dir().resolve(entry.file());
         JsonObjectBuilder check =
-            Json.createObjectBuilder().add("id", entry.id()).add("file", entry.file()); // NON-NLS
+            JsonUtil.createObjectBuilder()
+                .add("id", entry.id())
+                .add("file", entry.file()); // NON-NLS
         if (!Files.isRegularFile(jar)) {
           check.add("ok", false).add("reason", "the jar is gone"); // NON-NLS
         } else {
@@ -317,10 +319,10 @@ public class PluginCommands implements CommandExtension {
         }
         checks.add(check);
       }
-      JsonArrayBuilder candidates = Json.createArrayBuilder();
+      JsonArrayBuilder candidates = JsonUtil.createArrayBuilder();
       registry.candidates().forEach(c -> candidates.add(c.getFileName().toString()));
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("plugins", checks) // NON-NLS
               .add("candidates", candidates) // NON-NLS
               .build()
@@ -442,7 +444,7 @@ public class PluginCommands implements CommandExtension {
       Files.deleteIfExists(jar.resolveSibling(entry.file() + PluginSignature.SIDECAR_SUFFIX));
       registry.store();
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("id", id) // NON-NLS
               .add("removed", true) // NON-NLS
               .add("restart", true) // NON-NLS
@@ -479,7 +481,7 @@ public class PluginCommands implements CommandExtension {
       registry.put(entry.withEnabled(on()));
       registry.store();
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("id", id) // NON-NLS
               .add("enabled", on()) // NON-NLS
               .add("restart", true) // NON-NLS

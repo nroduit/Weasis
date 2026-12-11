@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.util.Collections;
@@ -17,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * What is displayed and why, for the parts of the workspace that decide whether they are relevant:
@@ -85,7 +85,7 @@ public record ViewContext(
 
   /** The context as the commands report it: type, series id, the facts (scalars as they are). */
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (viewerTypeId != null) {
       json.add("viewerType", viewerTypeId); // NON-NLS
     }
@@ -95,7 +95,7 @@ public record ViewContext(
         json.add("series", String.valueOf(id)); // NON-NLS
       }
     }
-    JsonObjectBuilder factJson = Json.createObjectBuilder();
+    JsonObjectBuilder factJson = JsonUtil.createObjectBuilder();
     facts.forEach(
         (name, value) -> {
           switch (value) {

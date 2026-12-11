@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.service;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonString;
@@ -183,14 +182,14 @@ public final class SecretStore {
       if (parent != null) {
         Files.createDirectories(parent);
       }
-      JsonObjectBuilder all = Json.createObjectBuilder();
+      JsonObjectBuilder all = JsonUtil.createObjectBuilder();
       secrets.forEach(
           (entryId, entry) -> {
-            JsonObjectBuilder b = Json.createObjectBuilder();
+            JsonObjectBuilder b = JsonUtil.createObjectBuilder();
             entry.forEach(b::add);
             all.add(entryId, b);
           });
-      JsonObject root = Json.createObjectBuilder().add(SCHEMA, 1).add(SECRETS, all).build();
+      JsonObject root = JsonUtil.createObjectBuilder().add(SCHEMA, 1).add(SECRETS, all).build();
       Path temp = Files.createTempFile(parent, FILE, ".tmp"); // NON-NLS
       try {
         restrictToOwner(temp);

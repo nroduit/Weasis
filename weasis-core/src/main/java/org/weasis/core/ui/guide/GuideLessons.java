@@ -29,6 +29,7 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AppProperties;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.SiteDocuments;
 
 /**
@@ -334,7 +335,7 @@ public final class GuideLessons {
       return false;
     }
     try (java.io.Reader in = Files.newBufferedReader(beside, StandardCharsets.UTF_8);
-        jakarta.json.JsonReader reader = jakarta.json.Json.createReader(in)) {
+        jakarta.json.JsonReader reader = JsonUtil.createReader(in)) {
       org.weasis.core.ui.docking.ws.setup.Setups.lend(id, reader.readObject());
       return true;
     } catch (IOException | RuntimeException e) {

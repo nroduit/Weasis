@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -27,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.provenance.Provenance;
 import org.weasis.core.api.setting.Scope;
 import org.weasis.core.api.util.DocumentStore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.dicom.codec.hp.FeatureSelector;
@@ -103,7 +103,7 @@ public final class Corrections {
 
     public JsonObject toJson() {
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add(ListDocument.ID, id)
               .add("protocol", protocol) // NON-NLS
               .add("imageSet", imageSet) // NON-NLS
@@ -115,7 +115,7 @@ public final class Corrections {
       }
       json.add("expectedFeatures", expectedFeatures) // NON-NLS
           .add("chosenFeatures", chosenFeatures); // NON-NLS
-      JsonArrayBuilder rule = Json.createArrayBuilder();
+      JsonArrayBuilder rule = JsonUtil.createArrayBuilder();
       proposal.forEach(s -> rule.add(s.toJson()));
       json.add("proposal", rule); // NON-NLS
       if (overriddenKind != null) {
@@ -196,7 +196,7 @@ public final class Corrections {
           .computeIfAbsent(c.protocol() == null ? "" : c.protocol(), k -> new ArrayList<>())
           .add(c);
     }
-    JsonArrayBuilder protocols = Json.createArrayBuilder();
+    JsonArrayBuilder protocols = JsonUtil.createArrayBuilder();
     byProtocol.forEach(
         (protocol, list) -> {
           Map<String, Integer> cells = new TreeMap<>();
@@ -218,7 +218,7 @@ public final class Corrections {
             }
           }
           JsonObjectBuilder entry =
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("protocol", protocol) // NON-NLS
                   .add("corrections", list.size()) // NON-NLS
                   .add("cells", counts(cells)) // NON-NLS
@@ -230,7 +230,7 @@ public final class Corrections {
           }
           protocols.add(entry);
         });
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("corrections", corrections.size()) // NON-NLS
         .add("protocols", protocols) // NON-NLS
         .build();
@@ -255,7 +255,7 @@ public final class Corrections {
   }
 
   private static JsonObjectBuilder counts(Map<String, Integer> counts) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     counts.forEach(json::add);
     return json;
   }

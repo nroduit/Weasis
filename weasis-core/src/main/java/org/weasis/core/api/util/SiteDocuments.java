@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.util;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -149,7 +148,7 @@ public final class SiteDocuments {
       LOGGER.error("Cannot list the site folder {}", folder, e);
     }
     JsonObjectBuilder document =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ListDocument.KIND_KEY, ListDocument.KIND)
             .add(ListDocument.ID, ListDocument.documentId(Path.of(name)))
             .add(ListDocument.SCHEMA, ListDocument.SCHEMA_VERSION);
@@ -161,7 +160,7 @@ public final class SiteDocuments {
                     document.add(k, v);
                   }
                 }));
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     entries.values().forEach(array::add);
     return Optional.of(document.add(declared.entries(), array).build());
   }
@@ -189,7 +188,7 @@ public final class SiteDocuments {
     if (id == null) {
       id = "#" + entries.size();
     } else if (!entry.containsKey(ListDocument.ID)) {
-      entry = Json.createObjectBuilder(entry).add(ListDocument.ID, id).build();
+      entry = JsonUtil.createObjectBuilder(entry).add(ListDocument.ID, id).build();
     }
     entries.put(id, entry);
   }

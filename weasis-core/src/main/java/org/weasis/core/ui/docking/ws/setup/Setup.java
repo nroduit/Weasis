@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.docking.ws.setup;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -25,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ShellState;
 
 /**
@@ -181,14 +181,14 @@ public final class Setup {
       JsonObject graphics) {
     boolean withData = parts.contains(Part.DATA);
     JsonObjectBuilder json =
-        Json.createObjectBuilder().add(KIND_KEY, KIND).add(VERSION_KEY, VERSION);
+        JsonUtil.createObjectBuilder().add(KIND_KEY, KIND).add(VERSION_KEY, VERSION);
     if (label != null && !label.isBlank()) {
       json.add(LABEL, label);
     }
     json.add(CREATED, created).add(WEASIS, weasis).add(API, api).add(WITH_DATA, withData);
     if (parts.contains(Part.AROUND)) {
       JsonObjectBuilder part =
-          around == null ? Json.createObjectBuilder() : Json.createObjectBuilder(around);
+          around == null ? JsonUtil.createObjectBuilder() : JsonUtil.createObjectBuilder(around);
       if (snapshot.get(ShellState.SHELL) instanceof JsonObject shell) {
         part.add(ShellState.SHELL, widths ? shell : withoutSizes(shell));
       }
@@ -203,7 +203,8 @@ public final class Setup {
         json.add(Part.VIEWS.key(), object(views));
       }
       if (withData) {
-        JsonObjectBuilder part = Json.createObjectBuilder().add("places", object(data)); // NON-NLS
+        JsonObjectBuilder part =
+            JsonUtil.createObjectBuilder().add("places", object(data)); // NON-NLS
         if (sources != null) {
           sources.forEach(part::add);
         }
@@ -217,17 +218,17 @@ public final class Setup {
   }
 
   private static JsonObject object(Map<String, JsonValue> map) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     map.forEach(json::add);
     return json.build();
   }
 
   private static JsonObject withoutSizes(JsonObject shell) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     shell.forEach(
         (key, value) -> {
           if (value instanceof JsonObject side) {
-            JsonObjectBuilder s = Json.createObjectBuilder();
+            JsonObjectBuilder s = JsonUtil.createObjectBuilder();
             side.forEach(
                 (k, v) -> {
                   if (!"width".equals(k) && !"ratio".equals(k)) { // NON-NLS
@@ -245,11 +246,11 @@ public final class Setup {
   /** The windows of a snapshot without the view ids, the data keys and the view keys. */
   private static JsonObject split(
       JsonObject snapshot, Map<String, JsonValue> views, Map<String, JsonValue> data) {
-    JsonArrayBuilder windows = Json.createArrayBuilder();
+    JsonArrayBuilder windows = JsonUtil.createArrayBuilder();
     JsonArray array = snapshot.getJsonArray(WINDOWS);
     for (int i = 0; array != null && i < array.size(); i++) {
       JsonObject window = array.getJsonObject(i);
-      JsonObjectBuilder w = Json.createObjectBuilder();
+      JsonObjectBuilder w = JsonUtil.createObjectBuilder();
       String path = "w" + i; // NON-NLS
       window.forEach(
           (key, value) -> {
@@ -265,7 +266,7 @@ public final class Setup {
       }
       windows.add(w);
     }
-    return Json.createObjectBuilder().add(WINDOWS, windows).build();
+    return JsonUtil.createObjectBuilder().add(WINDOWS, windows).build();
   }
 
   private static java.util.Optional<String> indexOfView(JsonObject node, String id, String path) {
@@ -286,7 +287,7 @@ public final class Setup {
 
   private static JsonObject splitNode(
       JsonObject node, String path, Map<String, JsonValue> views, Map<String, JsonValue> data) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if ("split".equals(node.getString(TYPE, null))) { // NON-NLS
       node.forEach(
           (key, value) -> {
@@ -303,11 +304,11 @@ public final class Setup {
     node.forEach(
         (key, value) -> {
           if (VIEWS.equals(key)) {
-            JsonArrayBuilder list = Json.createArrayBuilder();
+            JsonArrayBuilder list = JsonUtil.createArrayBuilder();
             JsonArray array = value.asJsonArray();
             for (int i = 0; i < array.size(); i++) {
               JsonObject view = array.getJsonObject(i);
-              JsonObjectBuilder v = Json.createObjectBuilder().add(TYPE, view.getString(TYPE));
+              JsonObjectBuilder v = JsonUtil.createObjectBuilder().add(TYPE, view.getString(TYPE));
               if (view.get(STATE) instanceof JsonObject state) {
                 v.add(STATE, strip(state, path + "/v" + i, views, data)); // NON-NLS
               }
@@ -324,7 +325,7 @@ public final class Setup {
   private static JsonValue strip(
       JsonValue value, String path, Map<String, JsonValue> views, Map<String, JsonValue> data) {
     if (value instanceof JsonObject object) {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       object.forEach(
           (key, child) -> {
             String at = path + "/" + key;
@@ -339,7 +340,7 @@ public final class Setup {
       return json.build();
     }
     if (value instanceof JsonArray array) {
-      JsonArrayBuilder json = Json.createArrayBuilder();
+      JsonArrayBuilder json = JsonUtil.createArrayBuilder();
       for (int i = 0; i < array.size(); i++) {
         json.add(strip(array.get(i), path + "/" + i, views, data));
       }
@@ -450,13 +451,13 @@ public final class Setup {
         && data.get("places") instanceof JsonObject places) { // NON-NLS
       put.putAll(places);
     }
-    JsonArrayBuilder windows = Json.createArrayBuilder();
+    JsonArrayBuilder windows = JsonUtil.createArrayBuilder();
     JsonArray array = layout.getJsonArray(WINDOWS);
     for (int i = 0; array != null && i < array.size(); i++) {
       JsonObject window = array.getJsonObject(i);
       String path = "w" + i; // NON-NLS
       Map<String, String> ids = new LinkedHashMap<>();
-      JsonObjectBuilder w = Json.createObjectBuilder();
+      JsonObjectBuilder w = JsonUtil.createObjectBuilder();
       window.forEach(
           (key, value) -> {
             if ("root".equals(key)) { // NON-NLS
@@ -471,12 +472,15 @@ public final class Setup {
       }
       windows.add(w);
     }
-    return Json.createObjectBuilder().add("version", "1").add(WINDOWS, windows).build(); // NON-NLS
+    return JsonUtil.createObjectBuilder()
+        .add("version", "1")
+        .add(WINDOWS, windows)
+        .build(); // NON-NLS
   }
 
   private static JsonObject mergeNode(
       JsonObject node, String path, Map<String, JsonValue> put, Map<String, String> ids) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if ("split".equals(node.getString(TYPE, null))) { // NON-NLS
       node.forEach(
           (key, value) -> {
@@ -493,7 +497,7 @@ public final class Setup {
     node.forEach(
         (key, value) -> {
           if (VIEWS.equals(key)) {
-            JsonArrayBuilder list = Json.createArrayBuilder();
+            JsonArrayBuilder list = JsonUtil.createArrayBuilder();
             JsonArray array = value.asJsonArray();
             for (int i = 0; i < array.size(); i++) {
               JsonObject view = array.getJsonObject(i);
@@ -505,7 +509,7 @@ public final class Setup {
                       ? merge(s, at, put)
                       : JsonValue.EMPTY_JSON_OBJECT;
               list.add(
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add(ID, id)
                       .add(TYPE, view.getString(TYPE))
                       .add(STATE, state));
@@ -520,7 +524,7 @@ public final class Setup {
 
   private static JsonValue merge(JsonValue value, String path, Map<String, JsonValue> put) {
     if (value instanceof JsonObject object) {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       object.forEach((key, child) -> json.add(key, merge(child, path + "/" + key, put)));
       String prefix = path + "/";
       put.forEach(
@@ -532,7 +536,7 @@ public final class Setup {
       return json.build();
     }
     if (value instanceof JsonArray array) {
-      JsonArrayBuilder json = Json.createArrayBuilder();
+      JsonArrayBuilder json = JsonUtil.createArrayBuilder();
       for (int i = 0; i < array.size(); i++) {
         json.add(merge(array.get(i), path + "/" + i, put));
       }
@@ -614,12 +618,12 @@ public final class Setup {
             return view;
           }
           List<String> series = new ArrayList<>();
-          JsonObjectBuilder filled = Json.createObjectBuilder(state);
+          JsonObjectBuilder filled = JsonUtil.createObjectBuilder(state);
           if (state.get(CELLS) instanceof JsonArray cells) {
             int pane = 0;
-            JsonArrayBuilder outCells = Json.createArrayBuilder();
+            JsonArrayBuilder outCells = JsonUtil.createArrayBuilder();
             for (JsonObject cell : cells.getValuesAs(JsonObject.class)) {
-              JsonArrayBuilder outPanes = Json.createArrayBuilder();
+              JsonArrayBuilder outPanes = JsonUtil.createArrayBuilder();
               JsonArray panes = cell.getJsonArray(VIEWS);
               for (int i = 0; panes != null && i < panes.size(); i++) {
                 JsonObject p = panes.getJsonObject(i);
@@ -631,16 +635,16 @@ public final class Setup {
                 if (id != null && id.equals(named)) {
                   outPanes.add(p);
                 } else {
-                  JsonObjectBuilder pane2 = Json.createObjectBuilder(p);
+                  JsonObjectBuilder pane2 = JsonUtil.createObjectBuilder(p);
                   pane2.remove(DATA);
                   pane2.remove("blend"); // NON-NLS
                   if (id != null) {
-                    pane2.add(DATA, Json.createObjectBuilder().add(SERIES, id));
+                    pane2.add(DATA, JsonUtil.createObjectBuilder().add(SERIES, id));
                   }
                   outPanes.add(pane2);
                 }
               }
-              outCells.add(Json.createObjectBuilder(cell).add(VIEWS, outPanes));
+              outCells.add(JsonUtil.createObjectBuilder(cell).add(VIEWS, outPanes));
             }
             filled.add(CELLS, outCells);
           } else {
@@ -651,9 +655,9 @@ public final class Setup {
           }
           filled.remove(SERIES);
           if (!series.isEmpty()) {
-            filled.add(SERIES, Json.createArrayBuilder(series));
+            filled.add(SERIES, JsonUtil.createArrayBuilder(series));
           }
-          return Json.createObjectBuilder(view).add(STATE, filled).build();
+          return JsonUtil.createObjectBuilder(view).add(STATE, filled).build();
         });
   }
 
@@ -678,18 +682,18 @@ public final class Setup {
 
   /** The snapshot without the viewers that name no series. */
   public static JsonObject withoutEmptyViewers(JsonObject snapshot, List<String> dropped) {
-    JsonArrayBuilder windows = Json.createArrayBuilder();
+    JsonArrayBuilder windows = JsonUtil.createArrayBuilder();
     JsonArray array = snapshot.getJsonArray(WINDOWS);
     boolean any = false;
     for (int i = 0; array != null && i < array.size(); i++) {
       JsonObject window = array.getJsonObject(i);
       JsonObject root = prune(window.getJsonObject("root"), "w" + i, dropped); // NON-NLS
       if (root != null) {
-        windows.add(Json.createObjectBuilder(window).add("root", root)); // NON-NLS
+        windows.add(JsonUtil.createObjectBuilder(window).add("root", root)); // NON-NLS
         any = true;
       }
     }
-    return any ? Json.createObjectBuilder(snapshot).add(WINDOWS, windows).build() : null;
+    return any ? JsonUtil.createObjectBuilder(snapshot).add(WINDOWS, windows).build() : null;
   }
 
   private static JsonObject prune(JsonObject node, String path, List<String> dropped) {
@@ -702,9 +706,9 @@ public final class Setup {
       if (second == null) {
         return first;
       }
-      return Json.createObjectBuilder(node).add("first", first).add("second", second).build();
+      return JsonUtil.createObjectBuilder(node).add("first", first).add("second", second).build();
     }
-    JsonArrayBuilder kept = Json.createArrayBuilder();
+    JsonArrayBuilder kept = JsonUtil.createArrayBuilder();
     int count = 0;
     JsonArray list = node.getJsonArray(VIEWS);
     for (int i = 0; list != null && i < list.size(); i++) {
@@ -725,7 +729,7 @@ public final class Setup {
       return null;
     }
     int selected = Math.min(node.getInt("selected", 0), count - 1); // NON-NLS
-    return Json.createObjectBuilder(node)
+    return JsonUtil.createObjectBuilder(node)
         .add(VIEWS, kept)
         .add("selected", Math.max(0, selected)) // NON-NLS
         .build();
@@ -733,15 +737,15 @@ public final class Setup {
 
   private static JsonObject visit(
       JsonObject snapshot, java.util.function.BiFunction<String, JsonObject, JsonObject> onView) {
-    JsonArrayBuilder windows = Json.createArrayBuilder();
+    JsonArrayBuilder windows = JsonUtil.createArrayBuilder();
     JsonArray array = snapshot.getJsonArray(WINDOWS);
     for (int i = 0; array != null && i < array.size(); i++) {
       JsonObject window = array.getJsonObject(i);
       windows.add(
-          Json.createObjectBuilder(window)
+          JsonUtil.createObjectBuilder(window)
               .add("root", visitNode(window.getJsonObject("root"), "w" + i, onView))); // NON-NLS
     }
-    return Json.createObjectBuilder(snapshot).add(WINDOWS, windows).build();
+    return JsonUtil.createObjectBuilder(snapshot).add(WINDOWS, windows).build();
   }
 
   private static JsonObject visitNode(
@@ -749,16 +753,16 @@ public final class Setup {
       String path,
       java.util.function.BiFunction<String, JsonObject, JsonObject> onView) {
     if ("split".equals(node.getString(TYPE, null))) { // NON-NLS
-      return Json.createObjectBuilder(node)
+      return JsonUtil.createObjectBuilder(node)
           .add("first", visitNode(node.getJsonObject("first"), path + "/0", onView)) // NON-NLS
           .add("second", visitNode(node.getJsonObject("second"), path + "/1", onView)) // NON-NLS
           .build();
     }
-    JsonArrayBuilder views = Json.createArrayBuilder();
+    JsonArrayBuilder views = JsonUtil.createArrayBuilder();
     JsonArray list = node.getJsonArray(VIEWS);
     for (int i = 0; list != null && i < list.size(); i++) {
       views.add(onView.apply(path + "/v" + i, list.getJsonObject(i))); // NON-NLS
     }
-    return Json.createObjectBuilder(node).add(VIEWS, views).build();
+    return JsonUtil.createObjectBuilder(node).add(VIEWS, views).build();
   }
 }

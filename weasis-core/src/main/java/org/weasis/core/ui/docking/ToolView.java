@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.docking;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -27,6 +26,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
 import org.weasis.core.Messages;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.editor.image.TabPlacement;
 
@@ -193,7 +193,7 @@ public final class ToolView implements WorkspaceView {
 
   @Override
   public JsonObject saveState() {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add(TOOL, toolId)
         .add(SIDE, side.getRole().key())
         .add(TITLE, title)

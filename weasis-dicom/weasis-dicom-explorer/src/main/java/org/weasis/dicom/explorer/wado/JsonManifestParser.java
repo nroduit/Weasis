@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.wado;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
 import jakarta.json.JsonValue;
@@ -23,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
@@ -41,7 +41,7 @@ final class JsonManifestParser {
 
   static void parse(Path jsonFile, ReaderParams params) throws IOException {
     try (Reader reader = Files.newBufferedReader(jsonFile, StandardCharsets.UTF_8);
-        JsonReader jsonReader = Json.createReader(reader)) {
+        JsonReader jsonReader = JsonUtil.createReader(reader)) {
       JsonObject manifest = jsonReader.readObject().getJsonObject(ArcParameters.TAG_DOCUMENT_ROOT);
       if (manifest != null) {
         for (JsonObject arcQuery : children(manifest, ArcParameters.TAG_ARC_QUERY)) {

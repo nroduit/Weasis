@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.setting;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -30,6 +29,7 @@ import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.setting.SettingsFileStore.Counts;
 import org.weasis.core.api.setting.SettingsNode.Data;
 import org.weasis.core.api.util.DocumentStore;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.pref.PlatformDirectories;
 
 /**
@@ -323,16 +323,16 @@ public final class LegacyInstallation {
   /** The report as the verb and the dialog print it. */
   public static JsonObject toJson(Report report) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("root", String.valueOf(report.roots().root())) // NON-NLS
             .add("preferences", String.valueOf(report.roots().prefDir())) // NON-NLS
             .add("data", String.valueOf(report.roots().dataDir())) // NON-NLS
             .add("dryRun", report.dryRun()) // NON-NLS
             .add("replace", report.replace()); // NON-NLS
-    JsonArrayBuilder items = Json.createArrayBuilder();
+    JsonArrayBuilder items = JsonUtil.createArrayBuilder();
     for (Item item : report.items()) {
       JsonObjectBuilder o =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("kind", item.kind()) // NON-NLS
               .add("name", item.name()) // NON-NLS
               .add("source", String.valueOf(item.source())) // NON-NLS

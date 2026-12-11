@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.setting;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonString;
@@ -386,7 +385,7 @@ public final class SettingsFileStore {
 
   private void readFile(Group group, Path file) {
     try (InputStream in = Files.newInputStream(file)) {
-      JsonObject json = Json.createReader(in).readObject();
+      JsonObject json = JsonUtil.createReader(in).readObject();
       int schema = json.getInt(K_SCHEMA, 0);
       if (schema > SCHEMA) {
         group.readOnly = true;
@@ -446,7 +445,7 @@ public final class SettingsFileStore {
 
   static JsonObject toJson(String id, Data data, Instant updated) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(K_KIND, KIND)
             .add(K_ID, id)
             .add(K_SCHEMA, SCHEMA)
@@ -459,15 +458,15 @@ public final class SettingsFileStore {
 
   private static void addContent(JsonObjectBuilder json, Data data) {
     if (!data.values.isEmpty()) {
-      JsonObjectBuilder values = Json.createObjectBuilder();
+      JsonObjectBuilder values = JsonUtil.createObjectBuilder();
       data.values.forEach(values::add);
       json.add(K_VALUES, values);
     }
-    JsonObjectBuilder nodes = Json.createObjectBuilder();
+    JsonObjectBuilder nodes = JsonUtil.createObjectBuilder();
     boolean any = false;
     for (Map.Entry<String, Data> child : data.children.entrySet()) {
       if (!isEmpty(child.getValue())) {
-        JsonObjectBuilder node = Json.createObjectBuilder();
+        JsonObjectBuilder node = JsonUtil.createObjectBuilder();
         addContent(node, child.getValue());
         nodes.add(child.getKey(), node);
         any = true;

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer3d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -28,6 +27,7 @@ import org.weasis.core.api.command.Since;
 import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.PaneOptions;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.core.ui.editor.image.export.CaptureScope;
@@ -189,7 +189,7 @@ public class Viewer3dCommands implements CommandExtension {
       ViewCapture.write(result, format, file);
       CommandContext.current().addFile(file);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("target", rendered.target()) // NON-NLS
               .add("file", file.toAbsolutePath().toString()) // NON-NLS
               .add("format", format) // NON-NLS
@@ -422,7 +422,7 @@ public class Viewer3dCommands implements CommandExtension {
     /** The report as the agents read it; pure, so its shape is pinned by a test. */
     static JsonObjectBuilder json(
         boolean available, String context, String description, OpenGLInfo info, boolean fboForced) {
-      JsonObjectBuilder object = Json.createObjectBuilder().add("available", available);
+      JsonObjectBuilder object = JsonUtil.createObjectBuilder().add("available", available);
       if (context != null) {
         object.add("context", context);
       }

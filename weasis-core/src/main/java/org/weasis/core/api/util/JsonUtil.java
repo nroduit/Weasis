@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.util;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -21,19 +20,25 @@ import jakarta.json.JsonStructure;
 import jakarta.json.JsonValue;
 import jakarta.json.JsonWriter;
 import jakarta.json.JsonWriterFactory;
+import jakarta.json.spi.JsonProvider;
 import jakarta.json.stream.JsonGenerator;
+import jakarta.json.stream.JsonParser;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.Reader;
 import java.io.StringReader;
+import java.io.Writer;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,16 +48,101 @@ import org.weasis.core.util.StringUtil;
 /**
  * Helpers for the JSON-P (jakarta.json) documents read and written by Weasis. Reading is lenient:
  * missing, null or mistyped values fall back to the given default instead of failing.
+ *
+ * <p>The {@code create*} methods stand in for those of {@link jakarta.json.Json}, which looks the
+ * provider up through a {@link java.util.ServiceLoader} at every call: here it is looked up once.
  */
 public final class JsonUtil {
 
   /** MIME type of the JSON documents Weasis writes and exchanges with the preference service. */
   public static final String CONTENT_TYPE = "application/json;charset=UTF-8"; // NON-NLS
 
+  private static final JsonProvider PROVIDER = JsonProvider.provider();
+
   private static final JsonWriterFactory PRETTY_WRITER =
-      Json.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, Boolean.TRUE));
+      createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, Boolean.TRUE));
 
   private JsonUtil() {}
+
+  public static JsonObjectBuilder createObjectBuilder() {
+    return PROVIDER.createObjectBuilder();
+  }
+
+  public static JsonObjectBuilder createObjectBuilder(JsonObject object) {
+    return PROVIDER.createObjectBuilder(object);
+  }
+
+  public static JsonObjectBuilder createObjectBuilder(Map<String, ?> map) {
+    return PROVIDER.createObjectBuilder(map);
+  }
+
+  public static JsonArrayBuilder createArrayBuilder() {
+    return PROVIDER.createArrayBuilder();
+  }
+
+  public static JsonArrayBuilder createArrayBuilder(JsonArray array) {
+    return PROVIDER.createArrayBuilder(array);
+  }
+
+  public static JsonArrayBuilder createArrayBuilder(Collection<?> collection) {
+    return PROVIDER.createArrayBuilder(collection);
+  }
+
+  public static JsonReader createReader(Reader reader) {
+    return PROVIDER.createReader(reader);
+  }
+
+  public static JsonReader createReader(InputStream in) {
+    return PROVIDER.createReader(in);
+  }
+
+  public static JsonWriter createWriter(Writer writer) {
+    return PROVIDER.createWriter(writer);
+  }
+
+  public static JsonWriter createWriter(OutputStream out) {
+    return PROVIDER.createWriter(out);
+  }
+
+  public static JsonWriterFactory createWriterFactory(Map<String, ?> config) {
+    return PROVIDER.createWriterFactory(config);
+  }
+
+  public static JsonParser createParser(Reader reader) {
+    return PROVIDER.createParser(reader);
+  }
+
+  public static JsonParser createParser(InputStream in) {
+    return PROVIDER.createParser(in);
+  }
+
+  public static JsonString createValue(String value) {
+    return PROVIDER.createValue(value);
+  }
+
+  public static JsonNumber createValue(int value) {
+    return PROVIDER.createValue(value);
+  }
+
+  public static JsonNumber createValue(long value) {
+    return PROVIDER.createValue(value);
+  }
+
+  public static JsonNumber createValue(double value) {
+    return PROVIDER.createValue(value);
+  }
+
+  public static JsonNumber createValue(BigDecimal value) {
+    return PROVIDER.createValue(value);
+  }
+
+  public static JsonNumber createValue(BigInteger value) {
+    return PROVIDER.createValue(value);
+  }
+
+  public static JsonNumber createValue(Number value) {
+    return PROVIDER.createValue(value);
+  }
 
   /**
    * Adds the entries of a listing under {@code name}, as many as the caller asked for: the window
@@ -64,7 +154,7 @@ public final class JsonUtil {
     int total = entries.size();
     int from = Math.min(bounds.from(), total);
     int to = Math.max(from, bounds.to(total));
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = createArrayBuilder();
     entries.subList(from, to).forEach(array::add);
     json.add(name, array);
     if (bounds.bounded() || to < total) {
@@ -81,7 +171,7 @@ public final class JsonUtil {
    * @throws jakarta.json.JsonException if the content is not a JSON object
    */
   public static JsonObject readObject(byte[] content) {
-    try (JsonReader reader = Json.createReader(new ByteArrayInputStream(content))) {
+    try (JsonReader reader = createReader(new ByteArrayInputStream(content))) {
       return reader.readObject();
     }
   }
@@ -90,7 +180,7 @@ public final class JsonUtil {
    * @throws jakarta.json.JsonException if the content is not a JSON object
    */
   public static JsonObject readObject(String content) {
-    try (JsonReader reader = Json.createReader(new StringReader(content))) {
+    try (JsonReader reader = createReader(new StringReader(content))) {
       return reader.readObject();
     }
   }
@@ -99,7 +189,7 @@ public final class JsonUtil {
    * @throws jakarta.json.JsonException if the stream does not contain a JSON array
    */
   public static JsonArray readArray(InputStream in) {
-    try (JsonReader reader = Json.createReader(in)) {
+    try (JsonReader reader = createReader(in)) {
       return reader.readArray();
     }
   }

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.wave;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -28,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * The montages of the user, kept as JSON in the data folder of the plugin (montages.json): {@code
@@ -41,11 +41,11 @@ public final class MontageStore {
   private MontageStore() {}
 
   public static String toJson(List<Montage> montages) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (Montage montage : montages) {
-      JsonArrayBuilder rows = Json.createArrayBuilder();
+      JsonArrayBuilder rows = JsonUtil.createArrayBuilder();
       for (Montage.Row row : montage.rows()) {
-        JsonObjectBuilder object = Json.createObjectBuilder();
+        JsonObjectBuilder object = JsonUtil.createObjectBuilder();
         add(object, "label", row.label()); // NON-NLS
         add(object, "active", row.active()); // NON-NLS
         add(object, "reference", row.reference()); // NON-NLS
@@ -54,12 +54,13 @@ public final class MontageStore {
         rows.add(object);
       }
       array.add(
-          Json.createObjectBuilder().add("name", montage.name()).add("rows", rows)); // NON-NLS
+          JsonUtil.createObjectBuilder().add("name", montage.name()).add("rows", rows)); // NON-NLS
     }
     StringWriter text = new StringWriter();
     try (JsonWriter writer =
-        Json.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true)).createWriter(text)) {
-      writer.writeObject(Json.createObjectBuilder().add("montages", array).build()); // NON-NLS
+        JsonUtil.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true))
+            .createWriter(text)) {
+      writer.writeObject(JsonUtil.createObjectBuilder().add("montages", array).build()); // NON-NLS
     }
     return text.toString();
   }
@@ -73,7 +74,7 @@ public final class MontageStore {
   /** The montages of a JSON text; rows without an active electrode are skipped. */
   public static List<Montage> fromJson(String json) {
     List<Montage> montages = new ArrayList<>();
-    try (JsonReader reader = Json.createReader(new StringReader(json))) {
+    try (JsonReader reader = JsonUtil.createReader(new StringReader(json))) {
       JsonObject root = reader.readObject();
       for (JsonValue value : root.getJsonArray("montages")) { // NON-NLS
         JsonObject object = value.asJsonObject();

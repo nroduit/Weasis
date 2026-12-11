@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.subtraction;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -217,9 +216,9 @@ public class SubtractionCommands implements CommandExtension {
       if (!(view instanceof SubtractionView preview) || preview.getMask() == null) {
         return state;
       }
-      JsonObjectBuilder json = Json.createObjectBuilder(state);
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder(state);
       JsonObjectBuilder subtraction =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("mask", uidOf(preview.getMask())) // NON-NLS
               .add("factor", preview.getFactor()) // NON-NLS
               .add("path", preview.isResampled() ? "resampled" : "direct") // NON-NLS
@@ -385,11 +384,11 @@ public class SubtractionCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(
               () -> {
                 String uid = series == null ? selectedSeriesUid() : series.value();
-                JsonArrayBuilder phases = Json.createArrayBuilder();
+                JsonArrayBuilder phases = JsonUtil.createArrayBuilder();
                 List<PhaseGrouper.Phase> found = SubtractionService.phases(uid);
                 for (PhaseGrouper.Phase phase : found) {
                   JsonObjectBuilder json =
-                      Json.createObjectBuilder()
+                      JsonUtil.createObjectBuilder()
                           .add("index", phase.index()) // NON-NLS
                           .add("count", phase.count()); // NON-NLS
                   if (phase.time() != null) {
@@ -397,7 +396,7 @@ public class SubtractionCommands implements CommandExtension {
                   }
                   phases.add(json);
                 }
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("series", uid) // NON-NLS
                     .add("dynamic", found.size() > 1) // NON-NLS
                     .add("phases", phases) // NON-NLS
@@ -545,10 +544,10 @@ public class SubtractionCommands implements CommandExtension {
       Derived shown;
       if (allPhases) {
         List<Derived> all = SubtractionService.createAll(spec);
-        JsonArrayBuilder derived = Json.createArrayBuilder();
+        JsonArrayBuilder derived = JsonUtil.createArrayBuilder();
         all.forEach(d -> derived.add(describe(d)));
         body =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("mask", spec.maskUid()) // NON-NLS
                 .add("maskPhase", spec.maskPhase() == null ? 0 : spec.maskPhase()) // NON-NLS
                 .add("derived", derived); // NON-NLS
@@ -559,7 +558,7 @@ public class SubtractionCommands implements CommandExtension {
       }
       if (normalization != null) {
         JsonObjectBuilder measured =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("factor", normalization.factor()) // NON-NLS
                 .add("meanSeries", normalization.meanSeries()) // NON-NLS
                 .add("meanMask", normalization.meanMask()); // NON-NLS
@@ -567,7 +566,7 @@ public class SubtractionCommands implements CommandExtension {
           Rect r = normalization.region();
           measured.add(
               "region", // NON-NLS
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("x", r.x)
                   .add("y", r.y)
                   .add("width", r.width) // NON-NLS
@@ -593,7 +592,7 @@ public class SubtractionCommands implements CommandExtension {
         if (mip) {
           body.add(
               "mip", // NON-NLS
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("type", "max") // NON-NLS
                   .add("thickness", opened.slices())); // NON-NLS
         }
@@ -766,11 +765,11 @@ public class SubtractionCommands implements CommandExtension {
 
     @Override
     protected void run() {
-      JsonArrayBuilder series = Json.createArrayBuilder();
+      JsonArrayBuilder series = JsonUtil.createArrayBuilder();
       for (Derived derived : SubtractionService.list(study == null ? null : study.value())) {
         series.add(describe(derived));
       }
-      print(Json.createObjectBuilder().add("series", series).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("series", series).build().toString()); // NON-NLS
     }
   }
 
@@ -807,7 +806,7 @@ public class SubtractionCommands implements CommandExtension {
       Derived derived = derived(series);
       boolean deleted = SubtractionService.delete(derived.seriesUid());
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("series", derived.seriesUid()) // NON-NLS
               .add("deleted", deleted) // NON-NLS
               .build()
@@ -833,7 +832,7 @@ public class SubtractionCommands implements CommandExtension {
 
   static JsonObjectBuilder describe(Derived derived) {
     JsonObjectBuilder body =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("series", derived.seriesUid()) // NON-NLS
             .add("derivation", SubtractionBuilder.DERIVATION); // NON-NLS
     JsonUtil.addIfPresent(
@@ -847,7 +846,7 @@ public class SubtractionCommands implements CommandExtension {
         TagD.getTagValue(derived.series(), Tag.Modality, String.class)); // NON-NLS
     body.add(
         "sources", // NON-NLS
-        Json.createArrayBuilder()
+        JsonUtil.createArrayBuilder()
             .add(source(derived.source(), derived.spec().phase(), "series")) // NON-NLS
             .add(source(derived.mask(), derived.spec().maskPhase(), "mask"))); // NON-NLS
     body.add("factor", derived.spec().factor()) // NON-NLS
@@ -864,7 +863,7 @@ public class SubtractionCommands implements CommandExtension {
     if (derived.spec().motionCorrection()) {
       body.add(
           "motionCorrection", // NON-NLS
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("slices", derived.corrected()) // NON-NLS
               .add("maxShift", derived.maxShift())); // NON-NLS
     }
@@ -873,7 +872,7 @@ public class SubtractionCommands implements CommandExtension {
 
   private static JsonObjectBuilder source(
       MediaSeries<DicomImageElement> series, Integer phase, String role) {
-    JsonObjectBuilder json = Json.createObjectBuilder().add("series", uidOf(series)); // NON-NLS
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("series", uidOf(series)); // NON-NLS
     JsonUtil.addIfPresent(
         json,
         "description",

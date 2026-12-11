@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.util.ArrayList;
@@ -23,6 +22,7 @@ import java.util.stream.Collectors;
 import org.weasis.core.api.provenance.Provenance;
 import org.weasis.core.api.provenance.Sourced;
 import org.weasis.core.api.provenance.Sourced.Contest;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.hp.FeatureSelector.Key;
 
 /**
@@ -181,7 +181,7 @@ public record SeriesFeatures(
 
   /** The provenance of every derived feature, by key id. */
   public jakarta.json.JsonObject provenanceJson() {
-    jakarta.json.JsonObjectBuilder json = jakarta.json.Json.createObjectBuilder();
+    jakarta.json.JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     provenance.forEach((key, p) -> json.add(key, p.toJsonBuilder()));
     return json.build();
   }
@@ -418,12 +418,12 @@ public record SeriesFeatures(
 
   /** The contests by feature, for {@code hp:features}. */
   public JsonObjectBuilder contestsJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     contests.forEach(
         (key, list) -> {
-          JsonArrayBuilder array = Json.createArrayBuilder();
+          JsonArrayBuilder array = JsonUtil.createArrayBuilder();
           for (Contest contest : list) {
-            JsonObjectBuilder entry = Json.createObjectBuilder();
+            JsonObjectBuilder entry = JsonUtil.createObjectBuilder();
             if (contest.value() != null) {
               entry.add("value", contest.value()); // NON-NLS
             }
@@ -505,7 +505,7 @@ public record SeriesFeatures(
 
   /** The features as JSON, one member per feature, absent when unknown. */
   public jakarta.json.JsonObject toJson() {
-    jakarta.json.JsonObjectBuilder json = jakarta.json.Json.createObjectBuilder();
+    jakarta.json.JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     for (FeatureSelector.Key key : FeatureSelector.Key.values()) {
       Object value = key.read(this);
       switch (value) {
@@ -515,7 +515,7 @@ public record SeriesFeatures(
         case Integer number -> json.add(key.id(), number);
         case Number number -> json.add(key.id(), number.doubleValue());
         case java.util.Collection<?> values -> {
-          jakarta.json.JsonArrayBuilder array = jakarta.json.Json.createArrayBuilder();
+          jakarta.json.JsonArrayBuilder array = JsonUtil.createArrayBuilder();
           values.forEach(v -> array.add(String.valueOf(v)));
           json.add(key.id(), array);
         }

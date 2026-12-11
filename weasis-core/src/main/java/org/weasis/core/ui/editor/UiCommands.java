@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -26,6 +25,7 @@ import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.Since;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredDocument.Entry;
 import org.weasis.core.ui.docking.DockableTool;
@@ -95,7 +95,7 @@ public class UiCommands implements CommandExtension {
 
   /** The active profile, what the shell shows now and what the selected view hides. */
   JsonObject state() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     String active = UiProfiles.activeId();
     if (active != null) {
       json.add("active", active); // NON-NLS
@@ -104,17 +104,17 @@ public class UiCommands implements CommandExtension {
     if (current != null) {
       json.add(ShellState.SHELL, ShellState.capture(current).toJson());
     }
-    JsonObjectBuilder hidden = Json.createObjectBuilder();
+    JsonObjectBuilder hidden = JsonUtil.createObjectBuilder();
     ToolBarContainer container = toolbars.get();
     if (container != null) {
-      JsonArrayBuilder row = Json.createArrayBuilder();
+      JsonArrayBuilder row = JsonUtil.createArrayBuilder();
       container.shownBars().stream().map(Toolbar::getToolbarId).forEach(row::add);
       json.add(UiProfile.TOOLBARS, row);
-      JsonArrayBuilder out = Json.createArrayBuilder();
+      JsonArrayBuilder out = JsonUtil.createArrayBuilder();
       container.hiddenBars().stream().map(Toolbar::getToolbarId).forEach(out::add);
       hidden.add(UiProfile.TOOLBARS, out);
     }
-    JsonArrayBuilder tools = Json.createArrayBuilder();
+    JsonArrayBuilder tools = JsonUtil.createArrayBuilder();
     Relevance.hiddenTools(ViewContexts.current()).stream()
         .map(DockableTool::getToolId)
         .forEach(tools::add);
@@ -124,7 +124,7 @@ public class UiCommands implements CommandExtension {
 
   static JsonObject describe(Entry entry, UiProfile profile) {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", entry.id()) // NON-NLS
             .add("origin", entry.origin().name().toLowerCase(Locale.ROOT)) // NON-NLS
             .add("locked", entry.locked()) // NON-NLS
@@ -148,14 +148,14 @@ public class UiCommands implements CommandExtension {
   static class Profiles extends Verb {
     @Override
     protected void run() {
-      JsonArrayBuilder list = Json.createArrayBuilder();
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
       LayeredDocument document = UiProfiles.document();
       for (Entry entry : document.entries()) {
         UiProfiles.find(entry.id()).ifPresent(p -> list.add(describe(entry, p)));
       }
       JsonObject state = GuiExecutor.invokeAndRethrow(parent::state);
       JsonObject body =
-          Json.createObjectBuilder(state).add(UiProfiles.ENTRIES, list).build(); // NON-NLS
+          JsonUtil.createObjectBuilder(state).add(UiProfiles.ENTRIES, list).build(); // NON-NLS
       if (isJson()) {
         print(body.toString());
         return;
@@ -236,7 +236,7 @@ public class UiCommands implements CommandExtension {
         return;
       }
       JsonObject json =
-          Json.createObjectBuilder(describe(entry, profile))
+          JsonUtil.createObjectBuilder(describe(entry, profile))
               .add("profile", profile.toJson()) // NON-NLS
               .build();
       print(json.toString());
@@ -293,7 +293,7 @@ public class UiCommands implements CommandExtension {
   }
 
   static JsonArrayBuilder actionsJson(List<ActionEntry> entries) {
-    JsonArrayBuilder list = Json.createArrayBuilder();
+    JsonArrayBuilder list = JsonUtil.createArrayBuilder();
     entries.forEach(entry -> list.add(entry.toJson()));
     return list;
   }
@@ -340,7 +340,7 @@ public class UiCommands implements CommandExtension {
         entries = entries.stream().filter(ActionEntry::relevant).toList();
       }
       if (isJson()) {
-        print(Json.createObjectBuilder().add(ACTIONS, actionsJson(entries)).build().toString());
+        print(JsonUtil.createObjectBuilder().add(ACTIONS, actionsJson(entries)).build().toString());
       } else {
         print(actionsText(entries));
       }
@@ -388,7 +388,7 @@ public class UiCommands implements CommandExtension {
       JsonObject body =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                JsonObjectBuilder json = Json.createObjectBuilder();
+                JsonObjectBuilder json = JsonUtil.createObjectBuilder();
                 json.add("context", ViewContexts.current().toJson()); // NON-NLS
                 UiProfiles.active()
                     .ifPresent(
@@ -399,7 +399,7 @@ public class UiCommands implements CommandExtension {
                                     entry ->
                                         json.add(
                                             "profile", // NON-NLS
-                                            Json.createObjectBuilder(describe(entry, profile))
+                                            JsonUtil.createObjectBuilder(describe(entry, profile))
                                                 .add("profile", profile.toJson()) // NON-NLS
                                                 .build())));
                 parent.state().forEach(json::add);

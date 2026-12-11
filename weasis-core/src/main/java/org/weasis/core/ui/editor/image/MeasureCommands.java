@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.geom.Point2D;
@@ -46,6 +45,7 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.util.BuiltInNames;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.model.graphic.DragGraphic;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicRegistry;
@@ -163,7 +163,7 @@ public class MeasureCommands implements CommandExtension {
 
     @Override
     protected void run() {
-      JsonArrayBuilder tools = Json.createArrayBuilder();
+      JsonArrayBuilder tools = JsonUtil.createArrayBuilder();
       GraphicRegistry registry = GraphicRegistry.getInstance();
       Class<?> selection = registry.selectionGraphic().getClass();
       for (GraphicToolDescriptor d : registry.descriptors()) {
@@ -175,15 +175,15 @@ public class MeasureCommands implements CommandExtension {
         if (selection.isInstance(prototype)) {
           continue; // the selection rectangle draws nothing
         }
-        JsonArrayBuilder measurements = Json.createArrayBuilder();
+        JsonArrayBuilder measurements = JsonUtil.createArrayBuilder();
         for (Measurement m : prototype.getMeasurementList()) {
           measurements.add(
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("key", m.getKey()) // NON-NLS
                   .add("name", SourceTexts.of(m.getName()))); // NON-NLS
         }
         tools.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("tool", d.key()) // NON-NLS
                 .add("category", cat) // NON-NLS
                 .add(
@@ -194,7 +194,7 @@ public class MeasureCommands implements CommandExtension {
                 .add("points", d.minPoints()) // NON-NLS
                 .add("measurements", measurements)); // NON-NLS
       }
-      print(Json.createObjectBuilder().add("tools", tools).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("tools", tools).build().toString()); // NON-NLS
     }
   }
 
@@ -225,18 +225,18 @@ public class MeasureCommands implements CommandExtension {
     @Override
     protected void run() {
       MeasurementProfileRegistry registry = MeasurementProfileRegistry.getInstance();
-      JsonArrayBuilder profiles = Json.createArrayBuilder();
+      JsonArrayBuilder profiles = JsonUtil.createArrayBuilder();
       for (MeasurementProfile p : registry.profiles()) {
-        JsonArrayBuilder modalities = Json.createArrayBuilder();
+        JsonArrayBuilder modalities = JsonUtil.createArrayBuilder();
         if (p.modalities() != null) {
           p.modalities().forEach(modalities::add);
         }
-        JsonArrayBuilder tools = Json.createArrayBuilder();
+        JsonArrayBuilder tools = JsonUtil.createArrayBuilder();
         if (p.tools() != null) {
           p.tools().forEach(tools::add);
         }
         profiles.add(
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("id", p.id()) // NON-NLS
                 .add(
                     "name", // NON-NLS
@@ -246,7 +246,7 @@ public class MeasureCommands implements CommandExtension {
                 .add("origin", registry.origin(p.id()).name().toLowerCase(Locale.ROOT)) // NON-NLS
                 .add("locked", registry.isLocked(p.id()))); // NON-NLS
       }
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (registry.selectedId() != null) {
         json.add("selected", registry.selectedId()); // NON-NLS
       }
@@ -317,7 +317,7 @@ public class MeasureCommands implements CommandExtension {
     @Override
     protected void run() throws IOException {
       MeasurementProfileRegistry registry = MeasurementProfileRegistry.getInstance();
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (action.select != null) {
         if (registry.profile(action.select).isEmpty()) {
           throw CommandFailure.unknownHandle(
@@ -348,13 +348,13 @@ public class MeasureCommands implements CommandExtension {
         registry.exportTo(file, profiles);
         CommandContext.current().addFile(file);
         json.add("file", file.toAbsolutePath().toString()); // NON-NLS
-        JsonArrayBuilder written = Json.createArrayBuilder();
+        JsonArrayBuilder written = JsonUtil.createArrayBuilder();
         profiles.forEach(p -> written.add(p.id()));
         json.add("profiles", written); // NON-NLS
       } else if (action.importFile != null) {
         List<MeasurementProfile> read = registry.importFrom(action.importFile.value());
         json.add("file", action.importFile.value().toAbsolutePath().toString()); // NON-NLS
-        JsonArrayBuilder imported = Json.createArrayBuilder();
+        JsonArrayBuilder imported = JsonUtil.createArrayBuilder();
         read.forEach(p -> imported.add(p.id()));
         json.add("profiles", imported); // NON-NLS
       }
@@ -416,14 +416,14 @@ public class MeasureCommands implements CommandExtension {
     protected void run() throws IOException {
       Map<String, GraphicsExporter> exporters = exporters();
       if ("?".equals(format)) {
-        JsonArrayBuilder formats = Json.createArrayBuilder();
+        JsonArrayBuilder formats = JsonUtil.createArrayBuilder();
         exporters.forEach(
             (id, e) ->
                 formats.add(
-                    Json.createObjectBuilder()
+                    JsonUtil.createObjectBuilder()
                         .add("format", id) // NON-NLS
                         .add("description", e.description()))); // NON-NLS
-        print(Json.createObjectBuilder().add("formats", formats).build().toString()); // NON-NLS
+        print(JsonUtil.createObjectBuilder().add("formats", formats).build().toString()); // NON-NLS
         return;
       }
       GraphicsExporter exporter = exporters.get(format.toLowerCase(Locale.ROOT));
@@ -458,10 +458,10 @@ public class MeasureCommands implements CommandExtension {
                 }
               });
       CommandContext.current().addFile(written.file());
-      JsonObjectBuilder details = Json.createObjectBuilder();
+      JsonObjectBuilder details = JsonUtil.createObjectBuilder();
       written.details().forEach(details::add);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("format", exporter.format()) // NON-NLS
               .add("file", written.file().toAbsolutePath().toString()) // NON-NLS
               .add("graphics", written.graphics()) // NON-NLS
@@ -662,7 +662,7 @@ public class MeasureCommands implements CommandExtension {
                                       "view2d:graphics")); // NON-NLS
                   Calibration.apply(view, Calibration.ratio(line, length), spatial, series);
                 }
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("pixelSize", image.getPixelSize()) // NON-NLS
                     .add(
                         "unit",
@@ -761,7 +761,7 @@ public class MeasureCommands implements CommandExtension {
                     chosen, GraphicClipboard.valuesAsText(view, chosen));
                 return chosen.size();
               });
-      print(Json.createObjectBuilder().add("graphics", copied).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("graphics", copied).build().toString()); // NON-NLS
     }
   }
 
@@ -809,7 +809,7 @@ public class MeasureCommands implements CommandExtension {
                 return new int[] {chosen.size(), removable};
               });
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("graphics", counts[0]) // NON-NLS
               .add("removed", counts[1]) // NON-NLS
               .build()
@@ -879,9 +879,9 @@ public class MeasureCommands implements CommandExtension {
                 settleUndo(view);
                 List<Graphic> pasted = shown ? clipboard.paste(view, mode, point) : List.of();
                 settleUndo(view);
-                JsonArrayBuilder ids = Json.createArrayBuilder();
+                JsonArrayBuilder ids = JsonUtil.createArrayBuilder();
                 pasted.forEach(g -> ids.add(g.getUuid()));
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("graphics", ids) // NON-NLS
                     .add("images", others + (shown ? 1 : 0)) // NON-NLS
                     .build()
@@ -1048,7 +1048,7 @@ public class MeasureCommands implements CommandExtension {
                 found.anchorOn(view);
                 view.getJComponent().repaint();
                 settleUndo(view);
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("graphic", found.getUuid()) // NON-NLS
                     .add("index", position + 1) // NON-NLS
                     .add("point", point.getX() + "," + point.getY()) // NON-NLS

@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.util;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -75,7 +74,7 @@ public final class ListDocument {
    * @throws JsonException when the content is not JSON
    */
   public static Content read(InputStream in, String entries) {
-    try (JsonReader reader = Json.createReader(in)) {
+    try (JsonReader reader = JsonUtil.createReader(in)) {
       JsonStructure structure = reader.read();
       return switch (structure) {
         case JsonArray array -> new Content(SCHEMA_VERSION, null, JsonUtil.objects(array));
@@ -92,7 +91,7 @@ public final class ListDocument {
 
   /** The header of a document: kind, id, schema and the instant now. */
   public static JsonObjectBuilder header(String id, int schema) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add(KIND_KEY, KIND)
         .add(ID, id)
         .add(SCHEMA, schema)
@@ -122,7 +121,7 @@ public final class ListDocument {
 
   /** The envelope of the entries, at the current schema, stamped now. */
   public static JsonObject envelope(String id, String entries, Collection<JsonObject> objects) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     objects.forEach(array::add);
     return header(id, SCHEMA_VERSION).add(entries, array).build();
   }

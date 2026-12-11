@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.display;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -130,7 +129,7 @@ public final class ModalityViewJson {
    * serve as the base of another entry.
    */
   public static JsonObject toJson(ModalityInfoData data) {
-    JsonObjectBuilder b = Json.createObjectBuilder().add(ID, data.getModality().name());
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(ID, data.getModality().name());
     for (CornerDisplay corner : CornerDisplay.values()) {
       CornerInfoData info = data.getCornerInfo(corner);
       JsonArray lines = lines(slots(info == null ? new TagView[0] : info.getInfos()));
@@ -256,7 +255,7 @@ public final class ModalityViewJson {
               extend);
         }
       }
-      JsonObjectBuilder b = Json.createObjectBuilder().add(ID, modality.name());
+      JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(ID, modality.name());
       if (base != null) {
         b.add(JsonExtends.KEY, extend);
       }
@@ -399,12 +398,12 @@ public final class ModalityViewJson {
     if (!StringUtil.hasText(keywords)) {
       return null;
     }
-    JsonArrayBuilder tags = Json.createArrayBuilder();
+    JsonArrayBuilder tags = JsonUtil.createArrayBuilder();
     Arrays.stream(keywords.split(","))
         .map(String::trim)
         .filter(StringUtil::hasText)
         .forEach(tags::add);
-    JsonObjectBuilder b = Json.createObjectBuilder().add(TAGS, tags);
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(TAGS, tags);
     JsonUtil.addIfPresent(b, FORMAT, format);
     return b.build();
   }
@@ -413,11 +412,11 @@ public final class ModalityViewJson {
     if (view == null || view.getTag() == null || view.getTag().length == 0) {
       return null;
     }
-    JsonArrayBuilder tags = Json.createArrayBuilder();
+    JsonArrayBuilder tags = JsonUtil.createArrayBuilder();
     for (TagW tag : view.getTag()) {
       tags.add(tag.getKeyword());
     }
-    JsonObjectBuilder b = Json.createObjectBuilder().add(TAGS, tags);
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder().add(TAGS, tags);
     JsonUtil.addIfPresent(b, FORMAT, view.getFormat());
     return b.build();
   }
@@ -490,7 +489,7 @@ public final class ModalityViewJson {
     if (!object.containsKey(LINE)) {
       return object;
     }
-    JsonObjectBuilder b = Json.createObjectBuilder();
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder();
     object.forEach(
         (name, value) -> {
           if (!LINE.equals(name)) {
@@ -502,10 +501,10 @@ public final class ModalityViewJson {
 
   /** The lines of the corner that are set, numbered, in order. */
   private static JsonArray lines(JsonValue[] slots) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (int i = 0; i < slots.length; i++) {
       if (slots[i] instanceof JsonObject object) {
-        JsonObjectBuilder line = Json.createObjectBuilder().add(LINE, i + 1);
+        JsonObjectBuilder line = JsonUtil.createObjectBuilder().add(LINE, i + 1);
         object.forEach(
             (name, value) -> {
               if (!LINE.equals(name)) {
@@ -514,7 +513,7 @@ public final class ModalityViewJson {
             });
         array.add(line);
       } else if (slots[i] instanceof JsonString text) {
-        array.add(Json.createObjectBuilder().add(LINE, i + 1).add(TAGS, text));
+        array.add(JsonUtil.createObjectBuilder().add(LINE, i + 1).add(TAGS, text));
       }
     }
     return array.build();

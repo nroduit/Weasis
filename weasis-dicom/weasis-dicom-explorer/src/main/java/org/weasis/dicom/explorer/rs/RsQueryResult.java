@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.rs;
 
-import jakarta.json.Json;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
@@ -39,6 +38,7 @@ import org.weasis.core.api.net.HttpStream;
 import org.weasis.core.api.net.HttpUtils;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.net.auth.AuthMethod;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
@@ -204,7 +204,7 @@ public class RsQueryResult extends AbstractQueryResult {
       }
       int code = response.getResponseCode();
       if (code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) {
-        JSONReader reader = new JSONReader(Json.createParser(instream));
+        JSONReader reader = new JSONReader(JsonUtil.createParser(instream));
         Callback callback = (fmi, dataset) -> items.add(dataset);
         reader.readDatasets(callback);
       }

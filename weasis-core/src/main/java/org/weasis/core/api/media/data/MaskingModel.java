@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.media.data;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -177,17 +176,17 @@ public record MaskingModel(
       root.add("locked", true); // NON-NLS
     }
     if (!tags.isEmpty()) {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       tags.forEach(rule -> array.add(toJson(rule)));
       root.add("tags", array); // NON-NLS
     }
     if (!profiles.isEmpty()) {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       profiles.forEach(profile -> array.add(toJson(profile)));
       root.add("profiles", array); // NON-NLS
     }
     if (!masks.isEmpty()) {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       masks.forEach(mask -> array.add(toJson(mask)));
       root.add("masks", array); // NON-NLS
     }
@@ -198,7 +197,7 @@ public record MaskingModel(
 
   private static JsonObject toJson(TagRule rule) {
     // The key holds the private creator after '@', where the reader expects it back
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("tag", rule.key()) // NON-NLS
         .add("category", rule.category().name()) // NON-NLS
         .build();
@@ -206,13 +205,13 @@ public record MaskingModel(
 
   public static JsonObject toJson(MaskingProfile profile) {
     JsonObjectBuilder entry =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", profile.id()) // NON-NLS
             .add(
                 "name",
                 BuiltInNames.source(BuiltInNames.MASKING, profile.id(), profile.name())); // NON-NLS
     addMap(entry, "label", profile.labels()); // NON-NLS
-    JsonObjectBuilder actions = Json.createObjectBuilder();
+    JsonObjectBuilder actions = JsonUtil.createObjectBuilder();
     // Categories in their declaration order, so two writes of the same profile are identical
     for (TagCategory category : TagCategory.values()) {
       AnonymizationAction action = profile.actions().get(category);
@@ -235,10 +234,10 @@ public record MaskingModel(
 
   public static JsonObject toJson(PixelMask mask) {
     JsonObjectBuilder entry =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("id", mask.id()) // NON-NLS
             .add("name", mask.name()); // NON-NLS
-    JsonObjectBuilder match = Json.createObjectBuilder();
+    JsonObjectBuilder match = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(match, "modality", mask.match().modality()); // NON-NLS
     JsonUtil.addIfPresent(match, "stationName", mask.match().stationName()); // NON-NLS
     JsonUtil.addIfPresent(match, "manufacturer", mask.match().manufacturer()); // NON-NLS
@@ -247,14 +246,14 @@ public record MaskingModel(
     entry.add("match", match); // NON-NLS
     entry.add(
         "reference", // NON-NLS
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("columns", mask.reference().columns()) // NON-NLS
             .add("rows", mask.reference().rows())); // NON-NLS
-    JsonArrayBuilder regions = Json.createArrayBuilder();
+    JsonArrayBuilder regions = JsonUtil.createArrayBuilder();
     mask.regions().forEach(region -> regions.add(toJson(region)));
     entry.add("regions", regions); // NON-NLS
     if (!mask.profiles().isEmpty()) {
-      JsonArrayBuilder profileIds = Json.createArrayBuilder();
+      JsonArrayBuilder profileIds = JsonUtil.createArrayBuilder();
       mask.profiles().forEach(profileIds::add);
       entry.add("profiles", profileIds); // NON-NLS
     }
@@ -269,14 +268,14 @@ public record MaskingModel(
 
   private static JsonObject toJson(MaskRegion region) {
     JsonObjectBuilder entry =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("type", region.kind()) // NON-NLS
             .add("category", region.category().name()); // NON-NLS
     switch (region) {
       case MaskRegion.Rect rect -> addBox(entry, rect.x(), rect.y(), rect.w(), rect.h());
       case MaskRegion.Ellipse e -> addBox(entry, e.x(), e.y(), e.w(), e.h());
       case MaskRegion.Polygon polygon -> {
-        JsonArrayBuilder points = Json.createArrayBuilder();
+        JsonArrayBuilder points = JsonUtil.createArrayBuilder();
         polygon.points().forEach(value -> points.add(JsonUtil.decimal(value.floatValue())));
         entry.add("points", points); // NON-NLS
       }
@@ -295,7 +294,7 @@ public record MaskingModel(
     if (values.isEmpty()) {
       return;
     }
-    JsonObjectBuilder builder = Json.createObjectBuilder();
+    JsonObjectBuilder builder = JsonUtil.createObjectBuilder();
     new TreeMap<>(values).forEach(builder::add);
     entry.add(name, builder);
   }
@@ -365,7 +364,7 @@ public record MaskingModel(
       Function<String, Optional<JsonObject>> profileBase,
       Function<String, Optional<JsonObject>> maskBase) {
     JsonObject root;
-    try (JsonReader reader = Json.createReader(in)) {
+    try (JsonReader reader = JsonUtil.createReader(in)) {
       root = reader.readObject();
     }
     int schema = JsonUtil.getInt(root, "schema", SCHEMA_VERSION); // NON-NLS

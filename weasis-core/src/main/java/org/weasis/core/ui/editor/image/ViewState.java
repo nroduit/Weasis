@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -30,6 +29,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.Taggable;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.image.DefaultView2d.ZoomType;
 import org.weasis.opencv.op.lut.ByteLut;
@@ -126,7 +126,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
   }
 
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (data.series() != null) {
       json.add("data", data.toJson()); // NON-NLS
     }
@@ -196,12 +196,12 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
 
     public Blend {
       if (params == null) {
-        params = Json.createObjectBuilder().build();
+        params = JsonUtil.createObjectBuilder().build();
       }
     }
 
     public JsonObject toJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (overlay != null) {
         json.add("overlay", overlay); // NON-NLS
       }
@@ -244,7 +244,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     }
 
     public JsonObject toJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (series != null) {
         json.add("series", series); // NON-NLS
       }
@@ -293,7 +293,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
 
     public JsonObject toJson() {
       JsonObjectBuilder json =
-          Json.createObjectBuilder().add("type", type.toLowerCase(Locale.ROOT)); // NON-NLS
+          JsonUtil.createObjectBuilder().add("type", type.toLowerCase(Locale.ROOT)); // NON-NLS
       if (extent != null) {
         json.add("extent", extent); // NON-NLS
       }
@@ -749,14 +749,14 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     }
 
     public JsonObject toJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       JsonObjectBuilder pos =
-          Json.createObjectBuilder().add("relative", position.relative()); // NON-NLS
+          JsonUtil.createObjectBuilder().add("relative", position.relative()); // NON-NLS
       if (position.location() != null) {
         pos.add("location", position.location()); // NON-NLS
       }
       json.add("position", pos); // NON-NLS
-      JsonObjectBuilder ctx = Json.createObjectBuilder();
+      JsonObjectBuilder ctx = JsonUtil.createObjectBuilder();
       if (context.modality() != null) {
         ctx.add("modality", context.modality()); // NON-NLS
       }
@@ -766,13 +766,13 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       json.add("context", ctx) // NON-NLS
           .add("zoomType", zoomType.name().toLowerCase(Locale.ROOT)) // NON-NLS
           .add("zoom", zoom) // NON-NLS
-          .add("pan", Json.createObjectBuilder().add("x", panX).add("y", panY)) // NON-NLS
+          .add("pan", JsonUtil.createObjectBuilder().add("x", panX).add("y", panY)) // NON-NLS
           .add("rotation", rotation) // NON-NLS
           .add("flip", flip); // NON-NLS
       boolean values = window != null && level != null;
       if (values || preset != null || lutShape != null) {
         // a protocol names a preset or a LUT shape without values: they come from the image
-        JsonObjectBuilder wl = Json.createObjectBuilder();
+        JsonObjectBuilder wl = JsonUtil.createObjectBuilder();
         if (values) {
           wl.add("window", window).add("level", level); // NON-NLS
         }
@@ -788,7 +788,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
         json.add("colorMap", colorMap); // NON-NLS
       }
       json.add("invert", invert); // NON-NLS
-      JsonObjectBuilder stack = Json.createObjectBuilder();
+      JsonObjectBuilder stack = JsonUtil.createObjectBuilder();
       if (sort != null) {
         stack.add("sort", sort); // NON-NLS
       }

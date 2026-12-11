@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.audit;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +24,7 @@ import java.util.stream.Stream;
 import org.dcm4che3.audit.AuditMessage;
 import org.dcm4che3.audit.EventIdentification;
 import org.weasis.core.api.event.Event;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * The local audit file: one JSON object per line in {@code audit-YYYY-MM-DD.jsonl} of the audit
@@ -51,7 +51,7 @@ public final class JsonLinesSink {
   public static String line(Event event, AuditMessage message, String xml, boolean sent) {
     EventIdentification id = message.getEventIdentification();
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("time", Instant.now().toString()) // NON-NLS
             .add("event", event.name()) // NON-NLS
             .add("seq", event.seq()) // NON-NLS

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,6 +20,7 @@ import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.export.AnimatedImageSink;
 import org.weasis.core.ui.editor.image.export.AnimationExportTask;
 import org.weasis.core.ui.editor.image.export.AnimationFormat;
@@ -148,7 +148,7 @@ public final class AnimationVerbs {
       int frameDurationMs,
       FrameGrabber grabber,
       String scope) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("file", file.toAbsolutePath().toString()) // NON-NLS
         .add("format", format) // NON-NLS
         .add("frames", frames) // NON-NLS

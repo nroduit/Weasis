@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import java.awt.geom.Rectangle2D;
@@ -34,6 +33,7 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.GroupNode;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.Node;
@@ -70,11 +70,11 @@ public final class SessionDicomExport {
   /** What was written: the display object, one presentation state per box, the warnings. */
   public record Report(Path display, List<Path> presentations, int boxes, List<String> warnings) {
     public JsonObject toJson() {
-      JsonArrayBuilder files = Json.createArrayBuilder().add(display.toString());
+      JsonArrayBuilder files = JsonUtil.createArrayBuilder().add(display.toString());
       presentations.forEach(p -> files.add(p.toString()));
-      JsonArrayBuilder warn = Json.createArrayBuilder();
+      JsonArrayBuilder warn = JsonUtil.createArrayBuilder();
       warnings.forEach(warn::add);
-      return Json.createObjectBuilder()
+      return JsonUtil.createObjectBuilder()
           .add("files", files) // NON-NLS
           .add("boxes", boxes) // NON-NLS
           .add("warnings", warn) // NON-NLS

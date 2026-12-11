@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.setting;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
@@ -445,10 +444,10 @@ public final class RemoteSettings {
   }
 
   private String indexBody() {
-    JsonArrayBuilder list = Json.createArrayBuilder();
+    JsonArrayBuilder list = JsonUtil.createArrayBuilder();
     new TreeSet<>(modules).forEach(list::add);
     return canonical(
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ListDocument.KIND_KEY, INDEX_KIND)
             .add(ListDocument.SCHEMA, 1)
             .add("modules", list) // NON-NLS
@@ -499,12 +498,12 @@ public final class RemoteSettings {
     if (stateFile == null) {
       return;
     }
-    JsonObjectBuilder sent = Json.createObjectBuilder();
+    JsonObjectBuilder sent = JsonUtil.createObjectBuilder();
     pushed.forEach(sent::add);
     try {
       ListDocument.writeAtomic(
           stateFile,
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add(ListDocument.SCHEMA, 1)
               .add("pushed", sent) // NON-NLS
               .build());
@@ -538,7 +537,7 @@ public final class RemoteSettings {
   }
 
   private static JsonObject parse(String text) throws IOException {
-    try (var reader = Json.createReader(new StringReader(text))) {
+    try (var reader = JsonUtil.createReader(new StringReader(text))) {
       return reader.readObject();
     } catch (JsonException | ClassCastException e) {
       throw new IOException("Not a JSON object", e);

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObjectBuilder;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -20,6 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.core.api.util.DocumentVersions;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.GroupNode;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.Node;
@@ -150,7 +150,7 @@ public record Checkpoint(
   /** The summary a verb prints: identity, label, what it holds, never the content. */
   public JsonObjectBuilder summary() {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("checkpoint", id) // NON-NLS
             .add("seq", seq) // NON-NLS
             .add("at", at.toString()); // NON-NLS

@@ -9,7 +9,6 @@
  */
 package org.weasis.base.ui.gui;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonReader;
@@ -43,6 +42,7 @@ import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MaskingProfile;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.export.AnimatedImageSink;
@@ -165,20 +165,20 @@ public class WeasisCommands implements CommandExtension {
       Map<String, String> specs = specifications();
       Integrity.Report report = integrity ? Integrity.report() : null;
       if (isJson()) {
-        JsonObjectBuilder json = Json.createObjectBuilder();
+        JsonObjectBuilder json = JsonUtil.createObjectBuilder();
         specs.forEach(json::add);
         if (report != null) {
           json.add("integrity", integrityJson(report)); // NON-NLS
         }
         if (plugins) {
-          JsonArrayBuilder list = Json.createArrayBuilder();
+          JsonArrayBuilder list = JsonUtil.createArrayBuilder();
           LoadedPlugins.current().plugins().forEach(p -> list.add(PluginCommands.json(p)));
           json.add("plugins", PluginCommands.policyJson().add("plugins", list)); // NON-NLS
         }
         CommandPolicy policy = CommandContext.current().policy();
         org.weasis.core.api.command.JsonWriter out = new org.weasis.core.api.command.JsonWriter();
         policy.write(out);
-        try (JsonReader reader = Json.createReader(new StringReader(out.toString()))) {
+        try (JsonReader reader = JsonUtil.createReader(new StringReader(out.toString()))) {
           json.add("policy", reader.readObject()); // NON-NLS
         }
         json.add("policyLocked", policy.locked()); // NON-NLS
@@ -252,7 +252,7 @@ public class WeasisCommands implements CommandExtension {
 
     static JsonObjectBuilder integrityJson(Integrity.Report report) {
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("level", report.level().key()) // NON-NLS
               .add("entries", report.entries()) // NON-NLS
               .add("verified", report.verified()) // NON-NLS
@@ -263,7 +263,7 @@ public class WeasisCommands implements CommandExtension {
       if (report.source() != null) {
         json.add("source", report.source()); // NON-NLS
       }
-      JsonArrayBuilder failures = Json.createArrayBuilder();
+      JsonArrayBuilder failures = JsonUtil.createArrayBuilder();
       report.failures().forEach(failures::add);
       return json.add("failures", failures); // NON-NLS
     }
@@ -321,7 +321,7 @@ public class WeasisCommands implements CommandExtension {
               });
       print(
           isJson()
-              ? Json.createObjectBuilder().add("quitting", true).build().toString() // NON-NLS
+              ? JsonUtil.createObjectBuilder().add("quitting", true).build().toString() // NON-NLS
               : "quitting"); // NON-NLS
     }
 
@@ -340,13 +340,13 @@ public class WeasisCommands implements CommandExtension {
       String state = windowState(frame);
       if (isJson()) {
         Rectangle bounds = frame.getBounds();
-        return Json.createObjectBuilder()
+        return JsonUtil.createObjectBuilder()
             .add("state", state) // NON-NLS
             .add("visible", frame.isVisible()) // NON-NLS
             .add("focused", frame.isFocused()) // NON-NLS
             .add(
                 "bounds", // NON-NLS
-                Json.createObjectBuilder()
+                JsonUtil.createObjectBuilder()
                     .add("x", bounds.x)
                     .add("y", bounds.y)
                     .add("width", bounds.width) // NON-NLS
@@ -410,7 +410,7 @@ public class WeasisCommands implements CommandExtension {
       }
       if (isJson()) {
         JsonObjectBuilder json =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("url", url) // NON-NLS
                 .add("discussions", FeedbackLink.DISCUSSIONS) // NON-NLS
                 .add("version", AppProperties.WEASIS_VERSION) // NON-NLS
@@ -614,7 +614,7 @@ public class WeasisCommands implements CommandExtension {
               });
       CommandContext.current().addFile(file);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("recording", recording.file().toAbsolutePath().toString()) // NON-NLS
               .add("file", recording.file().toAbsolutePath().toString()) // NON-NLS
               .add("format", recording.format()) // NON-NLS
@@ -647,7 +647,7 @@ public class WeasisCommands implements CommandExtension {
         throw new IllegalStateException("The recording did not close in two minutes", e);
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("recording", recording.file().toAbsolutePath().toString()) // NON-NLS
               .add("file", recording.file().toAbsolutePath().toString()) // NON-NLS
               .add("format", recording.format()) // NON-NLS

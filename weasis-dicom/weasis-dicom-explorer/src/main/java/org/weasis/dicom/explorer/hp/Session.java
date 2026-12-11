@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -24,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshotIO;
@@ -125,7 +125,7 @@ public record Session(
 
   public JsonObject toJson() {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ListDocument.ID, id)
             .add("pinned", pinned) // NON-NLS
             .add("created", created.toString()) // NON-NLS
@@ -133,27 +133,27 @@ public record Session(
     if (label != null) {
       json.add("label", label); // NON-NLS
     }
-    JsonArrayBuilder sourcesJson = Json.createArrayBuilder();
+    JsonArrayBuilder sourcesJson = JsonUtil.createArrayBuilder();
     for (Source source : sources) {
-      JsonArrayBuilder studies = Json.createArrayBuilder();
+      JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
       source.studies().forEach(studies::add);
       sourcesJson.add(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("archive", source.archive()) // NON-NLS
               .add("studies", studies)); // NON-NLS
     }
     json.add("sources", sourcesJson); // NON-NLS
     if (protocol != null) {
       json.add("protocol", protocol).add("step", step); // NON-NLS
-      JsonObjectBuilder b = Json.createObjectBuilder();
+      JsonObjectBuilder b = JsonUtil.createObjectBuilder();
       bindings.forEach((k, v) -> b.add(String.valueOf(k), v));
       json.add("bindings", b); // NON-NLS
     }
     if (!derived.isEmpty()) {
-      JsonArrayBuilder derivedJson = Json.createArrayBuilder();
+      JsonArrayBuilder derivedJson = JsonUtil.createArrayBuilder();
       for (Derived d : derived) {
         derivedJson.add(
-            Json.createObjectBuilder().add("kind", d.kind()).add("spec", d.spec())); // NON-NLS
+            JsonUtil.createObjectBuilder().add("kind", d.kind()).add("spec", d.spec())); // NON-NLS
       }
       json.add("derived", derivedJson); // NON-NLS
     }

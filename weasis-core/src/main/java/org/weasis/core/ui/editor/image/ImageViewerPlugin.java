@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -46,6 +45,7 @@ import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.SeriesViewer;
@@ -525,7 +525,7 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     if (!supportsViewportPanes()) {
       return super.saveState(); // MPR and 3D containers store their own part
     }
-    return captureLayout().writeTo(Json.createObjectBuilder(super.saveState())).build();
+    return captureLayout().writeTo(JsonUtil.createObjectBuilder(super.saveState())).build();
   }
 
   /** What this viewer hangs now; the typed form of {@link #saveState()}. */

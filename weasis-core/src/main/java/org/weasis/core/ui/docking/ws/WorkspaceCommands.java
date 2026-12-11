@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.docking.ws;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -194,16 +193,16 @@ public class WorkspaceCommands implements CommandExtension {
     int index = 0;
     for (WorkspaceSnapshot.WindowSnapshot win : manager.capture().windows()) {
       JsonObjectBuilder w =
-          Json.createObjectBuilder().add("window", ++index).add("main", win.main()); // NON-NLS
+          JsonUtil.createObjectBuilder().add("window", ++index).add("main", win.main()); // NON-NLS
       if (win.maximizedViewId() != null) {
         w.add("maximized", win.maximizedViewId()); // NON-NLS
       }
-      JsonArrayBuilder groups = Json.createArrayBuilder();
+      JsonArrayBuilder groups = JsonUtil.createArrayBuilder();
       appendGroups(win.root(), groups, new int[1], manager);
       w.add("groups", groups);
       windows.add(w.build());
     }
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     // the application's selection: the view whose window is the active one
     manager.selectedView().ifPresent(view -> json.add("selected", view.viewId())); // NON-NLS
     return JsonUtil.window(json, "windows", windows, bounds).build().toString(); // NON-NLS
@@ -217,18 +216,18 @@ public class WorkspaceCommands implements CommandExtension {
         appendGroups(second, groups, counter, m);
       }
       case WorkspaceSnapshot.GroupNode(List<WorkspaceSnapshot.ViewDescriptor> views, int sel) -> {
-        JsonArrayBuilder array = Json.createArrayBuilder();
+        JsonArrayBuilder array = JsonUtil.createArrayBuilder();
         for (int i = 0; i < views.size(); i++) {
           WorkspaceSnapshot.ViewDescriptor d = views.get(i);
           JsonObjectBuilder view =
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("id", d.viewId())
                   .add("name", d.state().getString("name", "")) // NON-NLS
                   .add("selected", i == sel);
           m.findView(d.viewId()).ifPresent(live -> describe(live, view));
           array.add(view);
         }
-        groups.add(Json.createObjectBuilder().add("group", ++counter[0]).add("views", array));
+        groups.add(JsonUtil.createObjectBuilder().add("group", ++counter[0]).add("views", array));
       }
       case null -> {
         // empty window
@@ -596,7 +595,7 @@ public class WorkspaceCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(() -> ScreenRoles.mapping(manager.mainWindow()));
       ScreenRoles.Screen main = mapping.screen(ScreenRole.CONTROL);
       if (isJson()) {
-        JsonArrayBuilder array = Json.createArrayBuilder();
+        JsonArrayBuilder array = JsonUtil.createArrayBuilder();
         for (ScreenRole r : ScreenRole.values()) {
           ScreenRoles.Screen screen = mapping.screen(r);
           if (screen == null) {
@@ -604,12 +603,12 @@ public class WorkspaceCommands implements CommandExtension {
           }
           Rectangle b = screen.bounds();
           array.add(
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("role", r.key())
                   .add("screen", screen.id())
                   .add(
                       "bounds",
-                      Json.createObjectBuilder()
+                      JsonUtil.createObjectBuilder()
                           .add("x", b.x)
                           .add("y", b.y)
                           .add("width", b.width)
@@ -618,7 +617,7 @@ public class WorkspaceCommands implements CommandExtension {
                   .add("fulfilled", mapping.isFulfilled(r))
                   .add("source", mapping.isExplicit(r) ? "explicit" : "derived")); // NON-NLS
         }
-        print(Json.createObjectBuilder().add("screens", array).build().toString());
+        print(JsonUtil.createObjectBuilder().add("screens", array).build().toString());
       } else {
         StringBuilder text = new StringBuilder();
         for (ScreenRole r : ScreenRole.values()) {
@@ -676,7 +675,7 @@ public class WorkspaceCommands implements CommandExtension {
         CommandContext.current().addFile(file.value());
         if (isJson()) {
           print(
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("file", file.toAbsolutePath().toString())
                   .build()
                   .toString());
@@ -730,9 +729,9 @@ public class WorkspaceCommands implements CommandExtension {
           });
       if (isJson()) {
         JsonObject state = JsonUtil.readObject(state(manager));
-        JsonObjectBuilder json = Json.createObjectBuilder(state);
-        json.add("folded", Json.createArrayBuilder(folded)); // NON-NLS
-        json.add("skippedTools", Json.createArrayBuilder(skippedTools)); // NON-NLS
+        JsonObjectBuilder json = JsonUtil.createObjectBuilder(state);
+        json.add("folded", JsonUtil.createArrayBuilder(folded)); // NON-NLS
+        json.add("skippedTools", JsonUtil.createArrayBuilder(skippedTools)); // NON-NLS
         print(json.build().toString());
       } else if (!folded.isEmpty() || !skippedTools.isEmpty()) {
         print(
@@ -1096,16 +1095,16 @@ public class WorkspaceCommands implements CommandExtension {
 
     static JsonObject state(SidePanel side) {
       String active = side.activeFamily().orElse(null);
-      JsonArrayBuilder families = Json.createArrayBuilder();
+      JsonArrayBuilder families = JsonUtil.createArrayBuilder();
       for (String id : side.familyIds()) {
-        JsonArrayBuilder companions = Json.createArrayBuilder();
+        JsonArrayBuilder companions = JsonUtil.createArrayBuilder();
         side.companionIds(id).forEach(companions::add);
         String bottom =
             id.equals(active)
                 ? side.toolIn(Slot.BOTTOM).orElse(null)
                 : side.familyBottoms().get(id);
         JsonObjectBuilder family =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("id", id) // NON-NLS
                 .add("name", side.toolName(id).map(SourceTexts::of).orElse(id)) // NON-NLS
                 .add("kind", isSource(id) ? "source" : "model") // NON-NLS
@@ -1117,7 +1116,7 @@ public class WorkspaceCommands implements CommandExtension {
         }
         families.add(family);
       }
-      JsonObjectBuilder json = Json.createObjectBuilder();
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       if (active == null) {
         json.addNull("shown"); // NON-NLS
       } else {

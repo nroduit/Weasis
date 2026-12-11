@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
@@ -106,7 +105,7 @@ public class MprCommands implements CommandExtension {
       if (ReformatService.planeOf(source) == target) {
         JsonObject pane = GuiExecutor.invokeAndRethrow(() -> showInSelectedPane(source, target));
         JsonObjectBuilder body =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add(
                     "series",
                     String.valueOf(
@@ -181,9 +180,9 @@ public class MprCommands implements CommandExtension {
   static class ListDerived extends AbstractVerb {
     @Override
     protected void run() {
-      var series = Json.createArrayBuilder();
+      var series = JsonUtil.createArrayBuilder();
       ReformatService.list().forEach(d -> series.add(ReformatService.describe(d)));
-      print(Json.createObjectBuilder().add("series", series).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("series", series).build().toString()); // NON-NLS
     }
   }
 
@@ -196,11 +195,11 @@ public class MprCommands implements CommandExtension {
   static class Volumes extends AbstractVerb {
     @Override
     protected void run() {
-      var volumes = Json.createArrayBuilder();
+      var volumes = JsonUtil.createArrayBuilder();
       for (VolumeCache.Info info : VolumeService.getInstance().snapshot()) {
         if (info.key() instanceof VolumeService.Key key) {
           JsonObjectBuilder entry =
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("series", String.valueOf(key.uid())) // NON-NLS
                   .add("rectified", key.rectified()) // NON-NLS
                   .add(
@@ -216,7 +215,7 @@ public class MprCommands implements CommandExtension {
         }
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("budget", VolumeService.getInstance().budget()) // NON-NLS
               .add("volumes", volumes) // NON-NLS
               .build()
@@ -253,7 +252,7 @@ public class MprCommands implements CommandExtension {
                           "Unknown series: " + uid, "dicom:list")); // NON-NLS
       new MprVolumePrefetch().prefetch(resolved);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("series", uid) // NON-NLS
               .add("queued", true) // NON-NLS
               .build()
@@ -282,7 +281,7 @@ public class MprCommands implements CommandExtension {
                       CommandFailure.unknownHandle(
                           "No reformat series '" + series.value() + "'", "mpr:list")); // NON-NLS
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("series", derived.seriesUid()) // NON-NLS
               .add("deleted", ReformatService.delete(derived.seriesUid())) // NON-NLS
               .build()

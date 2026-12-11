@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.provenance;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -17,6 +16,7 @@ import jakarta.json.JsonValue;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * Where a derived value came from: attached to the value when it is derived, never reconstructed
@@ -143,7 +143,7 @@ public record Provenance(
 
   public JsonObjectBuilder toJsonBuilder() {
     JsonObjectBuilder json =
-        Json.createObjectBuilder().add("kind", kind.key()).add("source", source); // NON-NLS
+        JsonUtil.createObjectBuilder().add("kind", kind.key()).add("source", source); // NON-NLS
     if (detail != null) {
       json.add("detail", detail); // NON-NLS
     }
@@ -154,7 +154,7 @@ public record Provenance(
       json.add("version", version); // NON-NLS
     }
     if (!from.isEmpty()) {
-      JsonArrayBuilder inputs = Json.createArrayBuilder();
+      JsonArrayBuilder inputs = JsonUtil.createArrayBuilder();
       from.forEach(p -> inputs.add(p.toJsonBuilder()));
       json.add("from", inputs); // NON-NLS
     }

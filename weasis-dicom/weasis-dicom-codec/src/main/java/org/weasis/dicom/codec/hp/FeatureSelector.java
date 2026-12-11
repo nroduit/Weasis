@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -23,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.hp.SeriesFeatures.Role;
 
 /**
@@ -237,11 +237,11 @@ public record FeatureSelector(
 
   public JsonObject toJson() {
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("feature", feature.id()) // NON-NLS
             .add("usage", usage.name()); // NON-NLS
     if (!values.isEmpty()) {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       values.stream().sorted().forEach(array::add);
       json.add("values", array); // NON-NLS
     }

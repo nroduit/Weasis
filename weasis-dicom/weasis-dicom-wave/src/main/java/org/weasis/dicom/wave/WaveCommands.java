@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.wave;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -29,6 +28,7 @@ import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.Series;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.dicom.codec.TagD;
@@ -156,14 +156,14 @@ public class WaveCommands implements CommandExtension {
   /** The state of a waveform viewer: the recording, its display and its measurements. */
   static JsonObject state(WaveContainer container) {
     WaveView view = container.getWaveView();
-    JsonObjectBuilder target = Json.createObjectBuilder();
+    JsonObjectBuilder target = JsonUtil.createObjectBuilder();
     if (container instanceof WorkspaceView workspaceView) {
       target.add("view", workspaceView.viewId()); // NON-NLS
     }
     Attributes dcm = view.getDicomObject();
     Series<?> series = view.getSeries();
     JsonObjectBuilder recording =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("profile", view.getProfile().name().toLowerCase(Locale.ROOT)) // NON-NLS
             .add("seconds", round(view.getSeconds())) // NON-NLS
             .add("frequency", round(view.getSamplingFrequency())) // NON-NLS
@@ -183,7 +183,7 @@ public class WaveCommands implements CommandExtension {
           .add("group", view.getMultiplexGroup() + 1); // NON-NLS
     }
     JsonObjectBuilder display =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("layout", view.isTraceLayout() ? "trace" : "paper") // NON-NLS
             .add("start", round(view.getVisibleStartSeconds())) // NON-NLS
             .add(
@@ -201,11 +201,11 @@ public class WaveCommands implements CommandExtension {
       display.add(
           "montage", view.getMontage() == null ? "none" : montageId(view.getMontage())); // NON-NLS
       if (view.isMontageApplicable()) {
-        JsonArrayBuilder montages = Json.createArrayBuilder().add("none"); // NON-NLS
+        JsonArrayBuilder montages = JsonUtil.createArrayBuilder().add("none"); // NON-NLS
         view.getMontages().forEach(m -> montages.add(montageId(m)));
         display.add("montages", montages); // NON-NLS
       }
-      JsonObjectBuilder filters = Json.createObjectBuilder();
+      JsonObjectBuilder filters = JsonUtil.createObjectBuilder();
       for (ChannelType type : view.getChannelTypes()) {
         filters.add(typeId(type), filter(view.getFilter(type)));
       }
@@ -226,7 +226,7 @@ public class WaveCommands implements CommandExtension {
           .add("filter", filter(view.getFilter())); // NON-NLS
     }
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("target", target) // NON-NLS
             .add("recording", recording) // NON-NLS
             .add("display", display) // NON-NLS
@@ -242,7 +242,7 @@ public class WaveCommands implements CommandExtension {
   }
 
   private static JsonArrayBuilder channels(WaveView view) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     for (LeadPanel lead : view.getLeadPanels()) {
       array.add(lead.getDisplayTitle());
     }
@@ -285,7 +285,7 @@ public class WaveCommands implements CommandExtension {
   }
 
   private static JsonObjectBuilder filter(SignalFilter f) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("baseline", f.baseline()) // NON-NLS
         .add("highPass", f.highPassHz()) // NON-NLS
         .add("lowPass", f.lowPassHz()) // NON-NLS
@@ -327,7 +327,7 @@ public class WaveCommands implements CommandExtension {
 
   static JsonObjectBuilder summary(WaveView view) {
     IntervalSummary summary = view.getIntervalSummary();
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (summary.rr() != null) {
       json.add("heartRate", round(summary.heartRate())); // NON-NLS
       json.add("rrSource", summary.rrSource()); // NON-NLS
@@ -336,7 +336,7 @@ public class WaveCommands implements CommandExtension {
     addMillis(json, "pr", summary.pr()); // NON-NLS
     addMillis(json, "qrs", summary.qrs()); // NON-NLS
     addMillis(json, "qt", summary.qt()); // NON-NLS
-    JsonObjectBuilder qtc = Json.createObjectBuilder();
+    JsonObjectBuilder qtc = JsonUtil.createObjectBuilder();
     for (QtcFormula formula : QtcFormula.values()) {
       addMillis(qtc, formula.name().toLowerCase(Locale.ROOT), summary.qtc(formula));
     }
@@ -354,12 +354,12 @@ public class WaveCommands implements CommandExtension {
   }
 
   static JsonArrayBuilder calipers(WaveView view) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     double fs = Math.max(1e-9, view.getSamplingFrequency());
     for (WaveMeasurements.CaliperRow row : WaveMeasurements.calipers(view)) {
       Caliper c = row.caliper();
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("lead", row.lead()) // NON-NLS
               .add("kind", c.isTime() ? "time" : "amplitude"); // NON-NLS
       if (c.getLabel() != null) {
@@ -761,11 +761,11 @@ public class WaveCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(
               () -> {
                 WaveView view = target.resolve().getWaveView();
-                JsonArrayBuilder events = Json.createArrayBuilder();
+                JsonArrayBuilder events = JsonUtil.createArrayBuilder();
                 int index = 1;
                 for (WaveEvent e : view.getEvents()) {
                   JsonObjectBuilder json =
-                      Json.createObjectBuilder()
+                      JsonUtil.createObjectBuilder()
                           .add("index", index++) // NON-NLS
                           .add("start", round(e.start())) // NON-NLS
                           .add("end", round(e.end())); // NON-NLS
@@ -774,7 +774,7 @@ public class WaveCommands implements CommandExtension {
                   }
                   events.add(json.add("external", e.external())); // NON-NLS
                 }
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("count", view.getEvents().size()) // NON-NLS
                     .add("events", events) // NON-NLS
                     .build()
@@ -862,7 +862,7 @@ public class WaveCommands implements CommandExtension {
                   view.updateMarkersTable();
                 }
                 JsonObject viewTarget = state(container).getJsonObject("target"); // NON-NLS
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", viewTarget) // NON-NLS
                     .add("calipers", calipers(view)) // NON-NLS
                     .build()
@@ -910,7 +910,7 @@ public class WaveCommands implements CommandExtension {
                   view.setQtcFormula(chosen);
                 }
                 JsonObject viewTarget = state(container).getJsonObject("target"); // NON-NLS
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", viewTarget) // NON-NLS
                     .add("intervals", summary(view)) // NON-NLS
                     .build()
@@ -951,7 +951,7 @@ public class WaveCommands implements CommandExtension {
                 container.openCompared(found.series());
                 String uid = TagD.getTagValue(found.series(), Tag.SeriesInstanceUID, String.class);
                 JsonObject viewTarget = state(container).getJsonObject("target"); // NON-NLS
-                return Json.createObjectBuilder()
+                return JsonUtil.createObjectBuilder()
                     .add("target", viewTarget) // NON-NLS
                     .add("series", uid == null ? "" : uid) // NON-NLS
                     .add("earlier", found.earlier()) // NON-NLS
@@ -1008,7 +1008,7 @@ public class WaveCommands implements CommandExtension {
                 WaveContainer container = target.resolve();
                 WaveView view = container.getWaveView();
                 JsonObjectBuilder json =
-                    Json.createObjectBuilder()
+                    JsonUtil.createObjectBuilder()
                         .add("target", state(container).getJsonObject("target")) // NON-NLS
                         .add("file", file.toString()) // NON-NLS
                         .add("kind", kind); // NON-NLS

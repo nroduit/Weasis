@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
@@ -19,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.weasis.core.api.gui.layout.CustomLayouts;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * What a viewer hangs: a grid, the synchronization, the selected slot and, per cell of the grid,
@@ -131,15 +131,15 @@ public record HangingLayout(
     }
 
     public JsonObject toJson() {
-      JsonObjectBuilder json = Json.createObjectBuilder().add("cell", position); // NON-NLS
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("cell", position); // NON-NLS
       if (tiling != null) {
         json.add(
             "tiled", // NON-NLS
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("cols", tiling.cols()) // NON-NLS
                 .add("rows", tiling.rows())); // NON-NLS
       }
-      JsonArrayBuilder views = Json.createArrayBuilder();
+      JsonArrayBuilder views = JsonUtil.createArrayBuilder();
       panes.forEach(p -> views.add(p.toJson()));
       return json.add("views", views).build(); // NON-NLS
     }
@@ -173,13 +173,13 @@ public record HangingLayout(
     if (cine) {
       json.add("cine", true); // NON-NLS
     }
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     cells.forEach(c -> array.add(c.toJson()));
     return json.add("cells", array); // NON-NLS
   }
 
   public JsonObject toJson() {
-    return writeTo(Json.createObjectBuilder()).build();
+    return writeTo(JsonUtil.createObjectBuilder()).build();
   }
 
   /** Reads a layout written by {@link #toJson()} or {@link ImageViewerPlugin#saveState()}. */

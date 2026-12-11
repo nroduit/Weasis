@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.display;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -106,17 +105,17 @@ public final class WindowPresetJson {
 
   public static JsonObject toJson(WindowPreset preset) {
     JsonObjectBuilder b =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ID, preset.id())
             .add(NAME, BuiltInNames.source(BuiltInNames.WINDOW_PRESET, preset.id(), preset.name()));
     if (!preset.modalities().isEmpty()) {
-      JsonArrayBuilder modalities = Json.createArrayBuilder();
+      JsonArrayBuilder modalities = JsonUtil.createArrayBuilder();
       new TreeSet<>(preset.modalities()).forEach(modalities::add);
       b.add(MODALITY, modalities);
     }
     JsonUtil.addIfPresent(b, CATEGORY, preset.category());
     if (!preset.tags().isEmpty()) {
-      JsonArrayBuilder tags = Json.createArrayBuilder();
+      JsonArrayBuilder tags = JsonUtil.createArrayBuilder();
       preset.tags().forEach(tags::add);
       b.add(TAGS, tags);
     }
@@ -127,7 +126,7 @@ public final class WindowPresetJson {
     addNumber(b, LEVEL, preset.level());
     Domain domain = preset.domain();
     if (!Domain.ABSOLUTE.equals(domain)) {
-      JsonObjectBuilder d = Json.createObjectBuilder().add(KIND, lower(domain.kind().name()));
+      JsonObjectBuilder d = JsonUtil.createObjectBuilder().add(KIND, lower(domain.kind().name()));
       JsonUtil.addIfPresent(d, UNIT, domain.unit());
       JsonUtil.addIfPresent(d, REFERENCE, domain.reference());
       b.add(DOMAIN, d);
@@ -140,7 +139,7 @@ public final class WindowPresetJson {
     }
     When when = preset.when();
     if (!When.DEFAULT.equals(when)) {
-      JsonObjectBuilder w = Json.createObjectBuilder();
+      JsonObjectBuilder w = JsonUtil.createObjectBuilder();
       if (when.minBitsStored() != When.DEFAULT_MIN_BITS_STORED) {
         w.add(MIN_BITS_STORED, when.minBitsStored());
       }
@@ -170,7 +169,7 @@ public final class WindowPresetJson {
    */
   public static List<WindowPreset> read(
       InputStream in, Function<String, Optional<JsonObject>> lowerBase) {
-    try (JsonReader reader = Json.createReader(in)) {
+    try (JsonReader reader = JsonUtil.createReader(in)) {
       return switch (reader.read()) {
         case JsonArray array -> presets(array, lowerBase);
         case JsonObject envelope -> readEnvelope(envelope, lowerBase);
@@ -196,7 +195,7 @@ public final class WindowPresetJson {
   }
 
   public static JsonObject toEnvelope(Collection<WindowPreset> presets) {
-    JsonArrayBuilder array = Json.createArrayBuilder();
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     presets.forEach(p -> array.add(toJson(p)));
     return ListDocument.header(DOCUMENT_ID, SCHEMA_VERSION).add(PRESETS, array).build();
   }
@@ -350,7 +349,7 @@ public final class WindowPresetJson {
 
   private static void addCodes(JsonObjectBuilder b, String name, Set<String> codes) {
     if (!codes.isEmpty()) {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       new TreeSet<>(codes).forEach(array::add);
       b.add(name, array);
     }

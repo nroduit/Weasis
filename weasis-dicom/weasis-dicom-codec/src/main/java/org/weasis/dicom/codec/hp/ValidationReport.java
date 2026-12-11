@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -20,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
 import org.weasis.dicom.codec.hp.HangingEngine.ProtocolScore;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
@@ -258,9 +258,9 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
   }
 
   public JsonObject toJson() {
-    JsonArrayBuilder protocolsJson = Json.createArrayBuilder();
+    JsonArrayBuilder protocolsJson = JsonUtil.createArrayBuilder();
     for (ProtocolLine line : protocols) {
-      JsonObjectBuilder p = Json.createObjectBuilder().add("protocol", line.id()); // NON-NLS
+      JsonObjectBuilder p = JsonUtil.createObjectBuilder().add("protocol", line.id()); // NON-NLS
       if (line.name() != null) {
         p.add("name", ProtocolNames.englishName(line.id(), line.name())); // NON-NLS
       }
@@ -269,13 +269,13 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
           .add("cells", cells(line.cells())) // NON-NLS
           .add("unresolved", line.unresolved()) // NON-NLS
           .add("filledShare", Math.round(line.filledShare() * 1000) / 1000.0); // NON-NLS
-      JsonArrayBuilder failures = Json.createArrayBuilder();
+      JsonArrayBuilder failures = JsonUtil.createArrayBuilder();
       line.failures().forEach(failures::add);
       protocolsJson.add(p.add("failures", failures)); // NON-NLS
     }
-    JsonArrayBuilder studiesJson = Json.createArrayBuilder();
+    JsonArrayBuilder studiesJson = JsonUtil.createArrayBuilder();
     for (StudyLine line : studies) {
-      JsonObjectBuilder s = Json.createObjectBuilder().add("study", line.study()); // NON-NLS
+      JsonObjectBuilder s = JsonUtil.createObjectBuilder().add("study", line.study()); // NON-NLS
       if (line.description() != null) {
         s.add("description", line.description()); // NON-NLS
       }
@@ -283,13 +283,13 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
         s.add("protocol", line.protocol())
             .add("score", Math.round(line.score() * 1000) / 1000.0); // NON-NLS
       }
-      JsonArrayBuilder unresolved = Json.createArrayBuilder();
+      JsonArrayBuilder unresolved = JsonUtil.createArrayBuilder();
       line.unresolved().forEach(unresolved::add);
       s.add("cells", cells(line.cells())).add("unresolved", unresolved); // NON-NLS
-      JsonArrayBuilder first = Json.createArrayBuilder();
+      JsonArrayBuilder first = JsonUtil.createArrayBuilder();
       for (CellPlan cell : line.firstStep()) {
         JsonObjectBuilder c =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("cell", cell.cell() + 1) // NON-NLS
                 .add("match", cell.match().name().toLowerCase(Locale.ROOT)); // NON-NLS
         if (cell.label() != null) {
@@ -303,22 +303,22 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
       s.add("firstStep", first); // NON-NLS
       if (line.outcome() != null) {
         JsonObjectBuilder o =
-            Json.createObjectBuilder().add("met", line.outcome().met()); // NON-NLS
-        JsonArrayBuilder misses = Json.createArrayBuilder();
+            JsonUtil.createObjectBuilder().add("met", line.outcome().met()); // NON-NLS
+        JsonArrayBuilder misses = JsonUtil.createArrayBuilder();
         line.outcome().misses().forEach(misses::add);
         s.add("expected", o.add("misses", misses)); // NON-NLS
       }
       studiesJson.add(s);
     }
     JsonObjectBuilder json =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("protocols", protocolsJson) // NON-NLS
             .add("studies", studiesJson); // NON-NLS
     int[] expectations = expectations();
     if (expectations[1] > 0) {
       json.add(
           "expectations",
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("met", expectations[0])
               .add("total", expectations[1])); // NON-NLS
     }
@@ -326,7 +326,7 @@ public record ValidationReport(List<ProtocolLine> protocols, List<StudyLine> stu
   }
 
   private static JsonObjectBuilder cells(Map<Match, Integer> counts) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     for (Match match : Match.values()) {
       json.add(match.name().toLowerCase(Locale.ROOT), counts.getOrDefault(match, 0));
     }

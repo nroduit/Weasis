@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.pref.node;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonValue;
@@ -78,7 +77,7 @@ public class DicomPrintNode extends DefaultDicomNode {
   @Override
   protected void writeJson(JsonObjectBuilder b, boolean userDocument) {
     super.writeJson(b, userDocument);
-    JsonObjectBuilder p = Json.createObjectBuilder();
+    JsonObjectBuilder p = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(p, T_MEDIUM_TYPE, printOptions.getMediumType());
     JsonUtil.addIfPresent(p, T_PRIORITY, printOptions.getPriority());
     JsonUtil.addIfPresent(p, T_FILM_DEST, printOptions.getFilmDestination());

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.qr;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -203,17 +202,17 @@ public class SearchParameters implements LayeredEntries.Entry {
    * tags are written by {@link #tagName}.
    */
   public JsonObject toJson() {
-    JsonObjectBuilder b = Json.createObjectBuilder();
+    JsonObjectBuilder b = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(b, ID, id);
     b.add(NAME, name);
     if (period != null) {
       b.add(PERIOD, period.name());
     }
-    JsonArrayBuilder params = Json.createArrayBuilder();
+    JsonArrayBuilder params = JsonUtil.createArrayBuilder();
     for (DicomParam p : parameters) {
-      JsonObjectBuilder pb = Json.createObjectBuilder().add(TAG, tagName(p.getTag()));
+      JsonObjectBuilder pb = JsonUtil.createObjectBuilder().add(TAG, tagName(p.getTag()));
       if (p.getValues() != null && p.getValues().length > 0) {
-        JsonArrayBuilder values = Json.createArrayBuilder();
+        JsonArrayBuilder values = JsonUtil.createArrayBuilder();
         for (String value : p.getValues()) {
           if (value != null) {
             values.add(value);
@@ -222,7 +221,7 @@ public class SearchParameters implements LayeredEntries.Entry {
         pb.add(VALUES, values);
       }
       if (p.getParentSeqTags() != null && p.getParentSeqTags().length > 0) {
-        JsonArrayBuilder parents = Json.createArrayBuilder();
+        JsonArrayBuilder parents = JsonUtil.createArrayBuilder();
         for (int tag : p.getParentSeqTags()) {
           parents.add(tagName(tag));
         }
@@ -492,7 +491,7 @@ public class SearchParameters implements LayeredEntries.Entry {
       XMLStreamReader xmler, String prefix, Set<String> used) throws XMLStreamException {
     String name = xmler.getAttributeValue(null, T_NAME);
     String period = xmler.getAttributeValue(null, T_PERIOD);
-    JsonArrayBuilder params = Json.createArrayBuilder();
+    JsonArrayBuilder params = JsonUtil.createArrayBuilder();
     while (xmler.hasNext()) {
       int eventType = xmler.next();
       if (eventType == XMLStreamConstants.START_ELEMENT
@@ -504,7 +503,7 @@ public class SearchParameters implements LayeredEntries.Entry {
       }
     }
     JsonObjectBuilder b =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(ID, EntryIds.unique(EntryIds.derived(prefix, KIND, name), used));
     JsonUtil.addIfPresent(b, NAME, name);
     JsonUtil.addIfPresent(b, PERIOD, period);
@@ -513,17 +512,17 @@ public class SearchParameters implements LayeredEntries.Entry {
 
   private static JsonObject readLegacyParam(XMLStreamReader xmler) throws XMLStreamException {
     JsonObjectBuilder b =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add(TAG, tagName(StringUtil.getInt(xmler.getAttributeValue(null, T_TAG))));
     int[] parents = StringUtil.getIntegerArray(xmler.getAttributeValue(null, T_PARENT_SEQ), ",");
     if (parents != null && parents.length > 0) {
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       for (int tag : parents) {
         array.add(tagName(tag));
       }
       b.add(PARENT_SEQ_TAGS, array);
     }
-    JsonArrayBuilder values = Json.createArrayBuilder();
+    JsonArrayBuilder values = JsonUtil.createArrayBuilder();
     boolean hasValues = false;
     while (xmler.hasNext()) {
       int eventType = xmler.next();

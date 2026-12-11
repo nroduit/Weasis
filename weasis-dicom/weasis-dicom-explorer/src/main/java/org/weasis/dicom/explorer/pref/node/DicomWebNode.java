@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.pref.node;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.net.MalformedURLException;
@@ -155,7 +154,7 @@ public class DicomWebNode extends AbstractDicomNode {
       b.add(T_WEB_TYPE_JSON, webType.name());
     }
     JsonUtil.addIfPresent(b, T_AUTH_METHOD, authMethodUid);
-    JsonObjectBuilder h = Json.createObjectBuilder();
+    JsonObjectBuilder h = JsonUtil.createObjectBuilder();
     headers.forEach((name, value) -> h.add(name, userDocument || value == null ? "" : value));
     b.add(T_HEADER, h);
   }

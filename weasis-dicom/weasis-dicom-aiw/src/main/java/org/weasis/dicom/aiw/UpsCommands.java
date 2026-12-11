@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.aiw;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -43,6 +42,7 @@ import org.weasis.core.api.command.Returns;
 import org.weasis.core.api.command.Since;
 import org.weasis.core.api.command.Term;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.aiw.AiTasks.Desk;
 import org.weasis.dicom.aiw.TaskBoard.Task;
 import org.weasis.dicom.aiw.UpsNodes.Node;
@@ -266,10 +266,10 @@ public class UpsCommands implements CommandExtension {
     @Override
     protected void run() {
       List<Attributes> workitems = call(() -> service(study).search(study, patient, accession));
-      JsonArrayBuilder rows = Json.createArrayBuilder();
+      JsonArrayBuilder rows = JsonUtil.createArrayBuilder();
       workitems.forEach(w -> rows.add(workitem(w)));
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("study", study) // NON-NLS
               .add("workitems", rows) // NON-NLS
               .build()
@@ -386,7 +386,7 @@ public class UpsCommands implements CommandExtension {
         uid = call(() -> service(study).run(task, data, inputs, parameters));
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("workitem", uid) // NON-NLS
               .add("study", study) // NON-NLS
               .add("code", code) // NON-NLS
@@ -465,7 +465,7 @@ public class UpsCommands implements CommandExtension {
             });
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("workitem", workitem) // NON-NLS
               .add("canceled", true) // NON-NLS
               .build()
@@ -519,7 +519,7 @@ public class UpsCommands implements CommandExtension {
       UpsService service = service(study);
       List<JsonObject> events = java.util.Collections.synchronizedList(new ArrayList<>());
       boolean channel = openChannel(service, events);
-      JsonArrayBuilder changed = Json.createArrayBuilder();
+      JsonArrayBuilder changed = JsonUtil.createArrayBuilder();
       if (!channel) {
         if (poll <= 0) {
           throw new CommandFailure(
@@ -533,10 +533,10 @@ public class UpsCommands implements CommandExtension {
               return null;
             });
       }
-      JsonArrayBuilder reports = Json.createArrayBuilder();
+      JsonArrayBuilder reports = JsonUtil.createArrayBuilder();
       events.forEach(reports::add);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("study", study) // NON-NLS
               .add("channel", channel) // NON-NLS
               .add("events", reports) // NON-NLS
@@ -662,19 +662,19 @@ public class UpsCommands implements CommandExtension {
     protected void run() {
       UpsService service = service(study);
       Map<String, List<Attributes>> outputs = call(() -> service.loadOutputs(workitem));
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       outputs.forEach(
           (seriesUid, sops) -> {
             for (Attributes sop : sops) {
               array.add(
-                  Json.createObjectBuilder()
+                  JsonUtil.createObjectBuilder()
                       .add("series", seriesUid) // NON-NLS
                       .add("sop", text(sop, Tag.ReferencedSOPInstanceUID)) // NON-NLS
                       .add("sopClass", text(sop, Tag.ReferencedSOPClassUID))); // NON-NLS
             }
           });
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("workitem", workitem) // NON-NLS
               .add("instances", array) // NON-NLS
               .build()
@@ -746,10 +746,10 @@ public class UpsCommands implements CommandExtension {
             CommandError.of(
                 CommandError.NOT_APPLICABLE, "The workitem is not completed with results"));
       }
-      JsonArrayBuilder series = Json.createArrayBuilder();
+      JsonArrayBuilder series = JsonUtil.createArrayBuilder();
       AiTasks.open(desk, task).forEach(series::add);
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("workitem", workitem) // NON-NLS
               .add("series", series) // NON-NLS
               .build()
@@ -774,17 +774,17 @@ public class UpsCommands implements CommandExtension {
   static class Nodes extends AbstractVerb implements Returns {
     @Override
     protected void run() {
-      JsonArrayBuilder nodes = Json.createArrayBuilder();
+      JsonArrayBuilder nodes = JsonUtil.createArrayBuilder();
       for (Node node : UpsNodes.all()) {
-        JsonArrayBuilder catalog = Json.createArrayBuilder();
+        JsonArrayBuilder catalog = JsonUtil.createArrayBuilder();
         for (Code code : node.catalog()) {
           catalog.add(
-              Json.createObjectBuilder()
+              JsonUtil.createObjectBuilder()
                   .add("value", code.getCodeValue()) // NON-NLS
                   .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
                   .add("meaning", String.valueOf(code.getCodeMeaning()))); // NON-NLS
         }
-        JsonObjectBuilder json = Json.createObjectBuilder();
+        JsonObjectBuilder json = JsonUtil.createObjectBuilder();
         if (node.id() != null) {
           json.add("id", node.id()); // NON-NLS
         }
@@ -798,7 +798,7 @@ public class UpsCommands implements CommandExtension {
                 .add("pollSeconds", node.pollSeconds()) // NON-NLS
                 .add("catalog", catalog)); // NON-NLS
       }
-      print(Json.createObjectBuilder().add("nodes", nodes).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("nodes", nodes).build().toString()); // NON-NLS
     }
 
     @Override
@@ -828,7 +828,7 @@ public class UpsCommands implements CommandExtension {
   /** The row of a listing: identity, state and the task code, what a menu entry renders. */
   static JsonObject workitem(Attributes workitem) {
     JsonObjectBuilder body =
-        Json.createObjectBuilder()
+        JsonUtil.createObjectBuilder()
             .add("workitem", text(workitem, Tag.SOPInstanceUID)) // NON-NLS
             .add("study", text(workitem, Tag.StudyInstanceUID)); // NON-NLS
     String state = workitem.getString(Tag.ProcedureStepState);
@@ -839,7 +839,7 @@ public class UpsCommands implements CommandExtension {
     if (codes != null && !codes.isEmpty()) {
       Attributes code = codes.get(0);
       JsonObjectBuilder task =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("value", text(code, Tag.CodeValue)) // NON-NLS
               .add("scheme", text(code, Tag.CodingSchemeDesignator)); // NON-NLS
       String meaning = code.getString(Tag.CodeMeaning);
@@ -854,7 +854,7 @@ public class UpsCommands implements CommandExtension {
 
   /** The event report of the notification channel (PS3.18 §11.13). */
   static JsonObject eventReport(Attributes report) {
-    JsonObjectBuilder body = Json.createObjectBuilder();
+    JsonObjectBuilder body = JsonUtil.createObjectBuilder();
     String eventType = report.getString(Tag.EventTypeID);
     if (eventType != null) {
       body.add("eventType", eventType); // NON-NLS

@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.codec.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
@@ -419,18 +418,18 @@ public record WeasisExtensions(
 
     public JsonValue toJson() {
       if (relative == null) {
-        return Json.createValue("auto"); // NON-NLS
+        return JsonUtil.createValue("auto"); // NON-NLS
       }
       if (relative == 0.0) {
-        return Json.createValue("first"); // NON-NLS
+        return JsonUtil.createValue("first"); // NON-NLS
       }
       if (relative == 0.5) {
-        return Json.createValue("middle"); // NON-NLS
+        return JsonUtil.createValue("middle"); // NON-NLS
       }
       if (relative == 1.0) {
-        return Json.createValue("last"); // NON-NLS
+        return JsonUtil.createValue("last"); // NON-NLS
       }
-      return Json.createValue(relative);
+      return JsonUtil.createValue(relative);
     }
 
     /** Reads a number or a name; null or an unknown name gives null. */
@@ -495,19 +494,19 @@ public record WeasisExtensions(
   public record Loading(String strategy, String order, Integer sampling, Boolean skip) {}
 
   public JsonObject toJson() {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (!imageSets.isEmpty()) {
-      JsonObjectBuilder sets = Json.createObjectBuilder();
+      JsonObjectBuilder sets = JsonUtil.createObjectBuilder();
       imageSets.forEach((n, is) -> sets.add(String.valueOf(n), imageSet(is)));
       json.add("imageSets", sets); // NON-NLS
     }
     if (!displaySets.isEmpty()) {
-      JsonObjectBuilder sets = Json.createObjectBuilder();
+      JsonObjectBuilder sets = JsonUtil.createObjectBuilder();
       displaySets.forEach((n, ds) -> sets.add(String.valueOf(n), displaySet(ds)));
       json.add("displaySets", sets); // NON-NLS
     }
     if (!steps.isEmpty()) {
-      JsonObjectBuilder s = Json.createObjectBuilder();
+      JsonObjectBuilder s = JsonUtil.createObjectBuilder();
       steps.forEach((n, profile) -> s.add(String.valueOf(n), profile));
       json.add("steps", s); // NON-NLS
     }
@@ -561,7 +560,7 @@ public record WeasisExtensions(
             }
           });
     }
-    JsonObjectBuilder extra = Json.createObjectBuilder();
+    JsonObjectBuilder extra = JsonUtil.createObjectBuilder();
     json.forEach(
         (k, v) -> {
           if (!KNOWN.contains(k)) {
@@ -580,9 +579,9 @@ public record WeasisExtensions(
   }
 
   private static JsonObjectBuilder imageSet(ImageSet is) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(json, "label", is.label()); // NON-NLS
-    JsonArrayBuilder selectors = Json.createArrayBuilder();
+    JsonArrayBuilder selectors = JsonUtil.createArrayBuilder();
     is.selectors().forEach(sel -> selectors.add(sel.toJson()));
     json.add("selectors", selectors); // NON-NLS
     if (is.required()) {
@@ -610,7 +609,7 @@ public record WeasisExtensions(
   }
 
   private static JsonObjectBuilder displaySet(DisplaySet ds) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     if (ds.viewerType() != null) {
       json.add("viewer", ds.viewerType().name()); // NON-NLS
     }
@@ -618,9 +617,9 @@ public record WeasisExtensions(
       json.add("display", display(ds.display())); // NON-NLS
     }
     if (ds.cells() != null && !ds.cells().isEmpty()) {
-      JsonArrayBuilder cells = Json.createArrayBuilder();
+      JsonArrayBuilder cells = JsonUtil.createArrayBuilder();
       for (Cell cell : ds.cells()) {
-        JsonObjectBuilder c = Json.createObjectBuilder().add("type", cell.type()); // NON-NLS
+        JsonObjectBuilder c = JsonUtil.createObjectBuilder().add("type", cell.type()); // NON-NLS
         if (cell.follows() != null) {
           c.add("follows", cell.follows()); // NON-NLS
         }
@@ -639,7 +638,7 @@ public record WeasisExtensions(
     }
     if (ds.derive() != null) {
       Derive d = ds.derive();
-      JsonObjectBuilder derive = Json.createObjectBuilder().add("kind", d.kind()); // NON-NLS
+      JsonObjectBuilder derive = JsonUtil.createObjectBuilder().add("kind", d.kind()); // NON-NLS
       if (d.imageSet() != null) {
         derive.add("imageSet", d.imageSet()); // NON-NLS
       }
@@ -701,13 +700,13 @@ public record WeasisExtensions(
   }
 
   private static JsonObjectBuilder display(Display d) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(json, "preset", d.preset()); // NON-NLS
     JsonUtil.addIfPresent(json, "colorMap", d.colorMap()); // NON-NLS
     JsonUtil.addIfPresent(json, "lutShape", d.lutShape()); // NON-NLS
     JsonUtil.addIfPresent(json, "preset3d", d.preset3d()); // NON-NLS
     if (d.fusion() != null) {
-      JsonObjectBuilder f = Json.createObjectBuilder();
+      JsonObjectBuilder f = JsonUtil.createObjectBuilder();
       if (d.fusion().base() != null) {
         f.add("base", d.fusion().base()); // NON-NLS
       }
@@ -721,9 +720,9 @@ public record WeasisExtensions(
       json.add("fusion", f); // NON-NLS
     }
     if (d.mpr() != null) {
-      JsonObjectBuilder m = Json.createObjectBuilder();
+      JsonObjectBuilder m = JsonUtil.createObjectBuilder();
       if (d.mpr().planes() != null) {
-        JsonArrayBuilder planes = Json.createArrayBuilder();
+        JsonArrayBuilder planes = JsonUtil.createArrayBuilder();
         d.mpr().planes().forEach(planes::add);
         m.add("planes", planes); // NON-NLS
       }
@@ -738,7 +737,7 @@ public record WeasisExtensions(
     JsonUtil.addIfPresent(json, "synch", d.synch()); // NON-NLS
     JsonUtil.addIfPresent(json, "scaleGroup", d.scaleGroup()); // NON-NLS
     if (d.projection() != null) {
-      JsonObjectBuilder p = Json.createObjectBuilder();
+      JsonObjectBuilder p = JsonUtil.createObjectBuilder();
       JsonUtil.addIfPresent(p, "mode", d.projection().mode()); // NON-NLS
       if (d.projection().thickness() != null) {
         p.add("thickness", d.projection().thickness()); // NON-NLS
@@ -799,7 +798,7 @@ public record WeasisExtensions(
   }
 
   private static JsonObjectBuilder loading(Loading l) {
-    JsonObjectBuilder json = Json.createObjectBuilder();
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(json, "strategy", l.strategy()); // NON-NLS
     JsonUtil.addIfPresent(json, "order", l.order()); // NON-NLS
     if (l.sampling() != null) {

@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.util;
 
-import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.util.ArrayList;
@@ -105,7 +104,7 @@ public final class JsonExtends {
         LOGGER.warn("{} '{}' extends '{}', which does not exist: skipped", what, id, baseId);
         return null;
       }
-      JsonObjectBuilder merged = Json.createObjectBuilder();
+      JsonObjectBuilder merged = JsonUtil.createObjectBuilder();
       base.forEach(
           (name, value) -> {
             if (!KEY.equals(name) && !ID.equals(name) && !LOCKED.equals(name)) {

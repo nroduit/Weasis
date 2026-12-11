@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.guide;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -17,6 +16,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.weasis.core.api.command.ScriptGuide;
+import org.weasis.core.api.util.JsonUtil;
 
 /**
  * How a quiz went, as a document that can leave the screen: the script, when it was played, in
@@ -47,12 +47,12 @@ public record QuizResult(
   }
 
   public JsonObject toJson() {
-    JsonArrayBuilder list = Json.createArrayBuilder();
+    JsonArrayBuilder list = JsonUtil.createArrayBuilder();
     for (ScriptGuide.SectionResult section : sections) {
-      JsonArrayBuilder answers = Json.createArrayBuilder();
+      JsonArrayBuilder answers = JsonUtil.createArrayBuilder();
       for (ScriptGuide.Answer answer : section.answers()) {
         JsonObjectBuilder a =
-            Json.createObjectBuilder().add("question", answer.question()); // NON-NLS
+            JsonUtil.createObjectBuilder().add("question", answer.question()); // NON-NLS
         try {
           a.add("answer", Integer.parseInt(answer.answer())); // NON-NLS
         } catch (NumberFormatException e) {
@@ -61,7 +61,7 @@ public record QuizResult(
         answers.add(a.add("text", answer.text())); // NON-NLS
       }
       JsonObjectBuilder o =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("section", section.index()) // NON-NLS
               .add("title", section.title()) // NON-NLS
               .add("outcome", section.outcome()) // NON-NLS
@@ -71,7 +71,7 @@ public record QuizResult(
       }
       list.add(o);
     }
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("kind", KIND) // NON-NLS
         .add("version", VERSION) // NON-NLS
         .add("script", script) // NON-NLS
@@ -81,7 +81,7 @@ public record QuizResult(
         .add("weasis", weasis) // NON-NLS
         .add(
             "score", // NON-NLS
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("firstTry", count("first-try")) // NON-NLS
                 .add("helped", count("helped")) // NON-NLS
                 .add("shown", count("shown")) // NON-NLS

@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.guide;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Component;
@@ -32,6 +31,7 @@ import org.weasis.core.api.command.Since;
 import org.weasis.core.api.command.Term;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.DockableTool;
 import org.weasis.core.ui.docking.Shell;
 import org.weasis.core.ui.editor.ActionCatalog;
@@ -288,14 +288,14 @@ public class GuideCommands implements CommandExtension {
                     return true;
                   });
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("shown", shown) // NON-NLS
               .add("holds", caption.holds()) // NON-NLS
               .add("readingMs", caption.readingMs()); // NON-NLS
       if (target != null) {
         json.add(
             "at", // NON-NLS
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("kind", target.kind()) // NON-NLS
                 .add("id", target.id())); // NON-NLS
       }
@@ -395,7 +395,7 @@ public class GuideCommands implements CommandExtension {
         GraphicsEnvironment.isHeadless()
             ? new GuideService.BarState("none", "", 0, 0, "", "", List.of()) // NON-NLS
             : GuiExecutor.invokeAndRethrow(() -> GuideService.get().state());
-    JsonObjectBuilder json = Json.createObjectBuilder().add("state", bar.state()); // NON-NLS
+    JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("state", bar.state()); // NON-NLS
     if (!"none".equals(bar.state())) { // NON-NLS
       json.add("script", bar.script()) // NON-NLS
           .add("section", bar.section()) // NON-NLS
@@ -403,7 +403,7 @@ public class GuideCommands implements CommandExtension {
           .add("title", bar.title()) // NON-NLS
           .add("text", bar.text()); // NON-NLS
     }
-    jakarta.json.JsonArrayBuilder choices = Json.createArrayBuilder();
+    jakarta.json.JsonArrayBuilder choices = JsonUtil.createArrayBuilder();
     bar.choices().forEach(choices::add);
     return json.add("choices", choices).build().toString(); // NON-NLS
   }
@@ -520,16 +520,16 @@ public class GuideCommands implements CommandExtension {
 
     @Override
     protected void run() {
-      JsonArrayBuilder lessons = Json.createArrayBuilder();
+      JsonArrayBuilder lessons = JsonUtil.createArrayBuilder();
       for (GuideLessons.Lesson lesson : GuideLessons.all(false)) {
         lessons.add(lessonJson(lesson));
       }
-      print(Json.createObjectBuilder().add("lessons", lessons).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("lessons", lessons).build().toString()); // NON-NLS
     }
   }
 
   static JsonObjectBuilder lessonJson(GuideLessons.Lesson lesson) {
-    return Json.createObjectBuilder()
+    return JsonUtil.createObjectBuilder()
         .add("name", lesson.name()) // NON-NLS
         .add("title", SourceTexts.of(lesson.title())) // NON-NLS
         .add("source", lesson.source().word()) // NON-NLS
@@ -689,7 +689,7 @@ public class GuideCommands implements CommandExtension {
         throw new CommandFailure(CommandError.of(CommandError.NOT_APPLICABLE, e.getMessage()));
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("answer", answer) // NON-NLS
               .add("text", answer > 0 ? choices.get(answer - 1) : "") // NON-NLS
               .build()
@@ -750,7 +750,7 @@ public class GuideCommands implements CommandExtension {
       if (!GraphicsEnvironment.isHeadless()) {
         GuiExecutor.invokeAndRethrow(() -> GuideService.get().clear());
       }
-      print(Json.createObjectBuilder().add("shown", false).build().toString()); // NON-NLS
+      print(JsonUtil.createObjectBuilder().add("shown", false).build().toString()); // NON-NLS
     }
   }
 }

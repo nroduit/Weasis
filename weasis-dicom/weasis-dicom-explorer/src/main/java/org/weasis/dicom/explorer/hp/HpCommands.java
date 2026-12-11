@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
@@ -56,6 +55,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.provenance.Provenance;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.ExternalDisplay;
 import org.weasis.core.ui.editor.ViewerPlacement;
@@ -202,9 +202,9 @@ public class HpCommands implements CommandExtension {
     protected void run() {
       List<Candidate> candidates = parent.candidateSupplier.get();
       if (isJson()) {
-        JsonArrayBuilder array = Json.createArrayBuilder();
+        JsonArrayBuilder array = JsonUtil.createArrayBuilder();
         candidates.forEach(c -> array.add(candidate(c)));
-        print(Json.createObjectBuilder().add("protocols", array).build().toString()); // NON-NLS
+        print(JsonUtil.createObjectBuilder().add("protocols", array).build().toString()); // NON-NLS
         return;
       }
       if (candidates.isEmpty()) {
@@ -231,7 +231,7 @@ public class HpCommands implements CommandExtension {
 
     static JsonObjectBuilder candidate(Candidate c) {
       JsonObjectBuilder json =
-          Json.createObjectBuilder().add("protocol", c.document().id()); // NON-NLS
+          JsonUtil.createObjectBuilder().add("protocol", c.document().id()); // NON-NLS
       String name = c.document().protocol().getHangingProtocolName();
       if (name != null) {
         json.add("name", name); // NON-NLS
@@ -317,12 +317,12 @@ public class HpCommands implements CommandExtension {
         String protocolId) {
       List<ProtocolScore> scores = HangingEngine.select(candidates, series, priors);
       JsonObjectBuilder json =
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("study", String.valueOf(study.getTagValue(study.getTagID()))) // NON-NLS
               .add("series", series.size()); // NON-NLS
-      JsonArrayBuilder priorsJson = Json.createArrayBuilder();
+      JsonArrayBuilder priorsJson = JsonUtil.createArrayBuilder();
       for (PriorStudy prior : priors) {
-        JsonObjectBuilder p = Json.createObjectBuilder().add("rank", prior.rank()); // NON-NLS
+        JsonObjectBuilder p = JsonUtil.createObjectBuilder().add("rank", prior.rank()); // NON-NLS
         if (prior.uid() != null) {
           p.add("study", prior.uid()); // NON-NLS
         }
@@ -332,10 +332,10 @@ public class HpCommands implements CommandExtension {
         priorsJson.add(p.add("series", prior.series().size())); // NON-NLS
       }
       json.add("priors", priorsJson); // NON-NLS
-      JsonArrayBuilder ranking = Json.createArrayBuilder();
+      JsonArrayBuilder ranking = JsonUtil.createArrayBuilder();
       for (ProtocolScore score : scores) {
         JsonObjectBuilder s =
-            Json.createObjectBuilder()
+            JsonUtil.createObjectBuilder()
                 .add("protocol", score.document().id()) // NON-NLS
                 .add("layer", layer(score.candidate().origin())) // NON-NLS
                 .add("score", Math.round(score.score() * 1000) / 1000.0); // NON-NLS
@@ -343,7 +343,7 @@ public class HpCommands implements CommandExtension {
         if (name != null) {
           s.add("name", name); // NON-NLS
         }
-        JsonArrayBuilder reasons = Json.createArrayBuilder();
+        JsonArrayBuilder reasons = JsonUtil.createArrayBuilder();
         score.reasons().forEach(reasons::add);
         ranking.add(s.add("reasons", reasons)); // NON-NLS
       }
@@ -810,11 +810,11 @@ public class HpCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(
               () -> {
                 HangingPlanApplier.Applied applied = activeHanging(target.viewId);
-                JsonObjectBuilder json = Json.createObjectBuilder(applied.toJson());
-                JsonArrayBuilder candidates = Json.createArrayBuilder();
+                JsonObjectBuilder json = JsonUtil.createObjectBuilder(applied.toJson());
+                JsonArrayBuilder candidates = JsonUtil.createArrayBuilder();
                 for (ProtocolScore score : ActiveHanging.candidates(applied)) {
                   JsonObjectBuilder c =
-                      Json.createObjectBuilder()
+                      JsonUtil.createObjectBuilder()
                           .add("protocol", score.document().id()) // NON-NLS
                           .add("score", Math.round(score.score() * 1000) / 1000.0); // NON-NLS
                   String name = score.document().protocol().getHangingProtocolName();
@@ -939,14 +939,14 @@ public class HpCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(
               () -> {
                 HangingPlanApplier.Applied applied = activeHanging(target.viewId);
-                JsonObjectBuilder json = Json.createObjectBuilder();
+                JsonObjectBuilder json = JsonUtil.createObjectBuilder();
                 if (applied.plan().protocolId() != null) {
                   json.add("protocol", applied.plan().protocolId()); // NON-NLS
                 }
-                JsonArrayBuilder reasons = Json.createArrayBuilder();
+                JsonArrayBuilder reasons = JsonUtil.createArrayBuilder();
                 applied.plan().reasons().forEach(reasons::add);
                 json.add("reasons", reasons).add("step", applied.step() + 1); // NON-NLS
-                JsonArrayBuilder cells = Json.createArrayBuilder();
+                JsonArrayBuilder cells = JsonUtil.createArrayBuilder();
                 JsonObject step =
                     applied.plan().toJson().getJsonArray("steps").getJsonObject(applied.step());
                 for (JsonObject c : step.getJsonArray("cells").getValuesAs(JsonObject.class)) {
@@ -960,7 +960,7 @@ public class HpCommands implements CommandExtension {
                             .map(JsonString::getString)
                             .toList();
                     cells.add(
-                        Json.createObjectBuilder(c)
+                        JsonUtil.createObjectBuilder(c)
                             .add(
                                 "evidence", ReasonProvenance.evidence(rules, features))); // NON-NLS
                   }
@@ -1063,10 +1063,10 @@ public class HpCommands implements CommandExtension {
                     ActiveHanging.correct(current, cell - 1, seriesUid);
                 boolean applied = apply && ActiveHanging.applyProposal(corrected.correction());
                 JsonObjectBuilder json =
-                    Json.createObjectBuilder(corrected.correction().toJson())
+                    JsonUtil.createObjectBuilder(corrected.correction().toJson())
                         .add("userProtocol", corrected.userProtocol()) // NON-NLS
                         .add("applied", applied); // NON-NLS
-                JsonArrayBuilder rule = Json.createArrayBuilder();
+                JsonArrayBuilder rule = JsonUtil.createArrayBuilder();
                 corrected.correction().proposal().forEach(s -> rule.add(s.describe()));
                 return json.add("proposalText", rule).build(); // NON-NLS
               });
@@ -1124,9 +1124,10 @@ public class HpCommands implements CommandExtension {
         print(Corrections.statistics(list).toString());
         return;
       }
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       list.forEach(c -> array.add(c.toJson()));
-      JsonObject result = Json.createObjectBuilder().add("corrections", array).build(); // NON-NLS
+      JsonObject result =
+          JsonUtil.createObjectBuilder().add("corrections", array).build(); // NON-NLS
       if (isJson()) {
         print(result.toString());
         return;
@@ -1232,15 +1233,15 @@ public class HpCommands implements CommandExtension {
                                 ProtocolDeriver.derive(id, name, "SINGLE_USER", layout, series));
                         JsonObject entry = ProtocolJson.toJson(derivation.document());
                         JsonObjectBuilder json =
-                            Json.createObjectBuilder().add("protocol", id).add("name", name);
-                        JsonArrayBuilder cells = Json.createArrayBuilder();
+                            JsonUtil.createObjectBuilder().add("protocol", id).add("name", name);
+                        JsonArrayBuilder cells = JsonUtil.createArrayBuilder();
                         for (ProtocolDeriver.CellRule rule : derivation.rules()) {
-                          JsonArrayBuilder selectors = Json.createArrayBuilder();
+                          JsonArrayBuilder selectors = JsonUtil.createArrayBuilder();
                           rule.selectors().forEach(s -> selectors.add(s.describe()));
-                          JsonArrayBuilder matching = Json.createArrayBuilder();
+                          JsonArrayBuilder matching = JsonUtil.createArrayBuilder();
                           rule.matching().forEach(matching::add);
                           cells.add(
-                              Json.createObjectBuilder()
+                              JsonUtil.createObjectBuilder()
                                   .add("cell", rule.cell() + 1) // NON-NLS
                                   .add("series", rule.series()) // NON-NLS
                                   .add("label", ProtocolNames.englishLabel(rule.label())) // NON-NLS
@@ -1379,7 +1380,7 @@ public class HpCommands implements CommandExtension {
             "No user protocol with id " + protocolId, "hp:list"); // NON-NLS
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("protocol", protocolId) // NON-NLS
               .add("deleted", true) // NON-NLS
               .build()
@@ -1427,7 +1428,7 @@ public class HpCommands implements CommandExtension {
                         () -> {
                           DicomModel model = parent.model();
                           MediaSeriesGroup study = parent.resolveStudy(model, studyUid);
-                          return Json.createArrayBuilder()
+                          return JsonUtil.createArrayBuilder()
                               .add(
                                   study(
                                       uidOf(study),
@@ -1438,7 +1439,7 @@ public class HpCommands implements CommandExtension {
                               .build();
                         }));
       }
-      JsonObject result = Json.createObjectBuilder().add("studies", studies).build(); // NON-NLS
+      JsonObject result = JsonUtil.createObjectBuilder().add("studies", studies).build(); // NON-NLS
       print(isJson() ? result.toString() : text(result));
     }
 
@@ -1450,7 +1451,7 @@ public class HpCommands implements CommandExtension {
         throw new IllegalArgumentException("Cannot read " + root + ": " + e.getMessage());
       }
       SeriesFeatureExtractor extractor = HpStudies.extractor();
-      JsonArrayBuilder array = Json.createArrayBuilder();
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       try {
         for (CorpusStudies.Study study : studies) {
           array.add(
@@ -1463,13 +1464,13 @@ public class HpCommands implements CommandExtension {
     }
 
     static JsonObjectBuilder study(String uid, String description, List<StudySeries> series) {
-      JsonObjectBuilder json = Json.createObjectBuilder().add("study", uid); // NON-NLS
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("study", uid); // NON-NLS
       if (description != null && !"null".equals(description)) { // NON-NLS
         json.add("description", description); // NON-NLS
       }
-      JsonArrayBuilder list = Json.createArrayBuilder();
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
       for (StudySeries s : series) {
-        JsonObjectBuilder entry = Json.createObjectBuilder().add("series", s.uid()); // NON-NLS
+        JsonObjectBuilder entry = JsonUtil.createObjectBuilder().add("series", s.uid()); // NON-NLS
         String seriesDescription =
             TagD.getTagValue(s.series(), Tag.SeriesDescription, String.class);
         if (seriesDescription != null) {
@@ -1605,7 +1606,7 @@ public class HpCommands implements CommandExtension {
                                       source, setting.getKey().id() + "=" + setting.getValue()));
                         }
                         SeriesFeatureExtractor.override(series, features);
-                        return Json.createObjectBuilder()
+                        return JsonUtil.createObjectBuilder()
                             .add("series", seriesUid) // NON-NLS
                             .add("by", source) // NON-NLS
                             .add("features", features.toJson()) // NON-NLS
@@ -1719,7 +1720,7 @@ public class HpCommands implements CommandExtension {
     }
 
     static Map<String, ValidationReport.Expectation> readExpectations(Path file) {
-      try (JsonReader reader = Json.createReader(Files.newBufferedReader(file))) {
+      try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file))) {
         return ValidationReport.Expectation.read(reader.readObject());
       } catch (IOException | JsonException | ClassCastException | NumberFormatException e) {
         throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage());
@@ -1759,7 +1760,7 @@ public class HpCommands implements CommandExtension {
 
     static List<Candidate> readProtocols(Path file) {
       JsonArray entries;
-      try (JsonReader reader = Json.createReader(Files.newBufferedReader(file))) {
+      try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file))) {
         JsonValue value = reader.readValue();
         if (value instanceof JsonArray array) {
           entries = array;
@@ -1834,14 +1835,14 @@ public class HpCommands implements CommandExtension {
       } else {
         ProtocolExchange.writeJson(candidate.document(), target, !plain);
       }
-      JsonArrayBuilder warnings = Json.createArrayBuilder();
+      JsonArrayBuilder warnings = JsonUtil.createArrayBuilder();
       if (plain && !candidate.document().weasis().toJson().isEmpty()) {
         warnings.add(
             "The Weasis extensions were left out: another Weasis imports the DICOM selectors "
                 + "alone");
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("protocol", protocolId) // NON-NLS
               .add("file", target.toAbsolutePath().toString()) // NON-NLS
               .add("format", asDicom ? "dicom" : "json") // NON-NLS
@@ -1885,8 +1886,8 @@ public class HpCommands implements CommandExtension {
         throw invalid(
             "--id applies to a file holding one protocol, this one holds " + imported.size());
       }
-      JsonArrayBuilder list = Json.createArrayBuilder();
-      JsonArrayBuilder warnings = Json.createArrayBuilder();
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
+      JsonArrayBuilder warnings = JsonUtil.createArrayBuilder();
       for (Imported item : imported) {
         Document document =
             protocolId == null
@@ -1894,7 +1895,7 @@ public class HpCommands implements CommandExtension {
                 : new Document(protocolId, item.document().protocol(), item.document().weasis());
         HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(document));
         JsonObjectBuilder entry =
-            Json.createObjectBuilder().add("protocol", document.id()); // NON-NLS
+            JsonUtil.createObjectBuilder().add("protocol", document.id()); // NON-NLS
         String name = document.protocol().getHangingProtocolName();
         if (name != null) {
           entry.add("name", name); // NON-NLS
@@ -1907,7 +1908,7 @@ public class HpCommands implements CommandExtension {
         item.warnings().forEach(w -> warnings.add(document.id() + ": " + w));
       }
       print(
-          Json.createObjectBuilder()
+          JsonUtil.createObjectBuilder()
               .add("imported", list) // NON-NLS
               .add("warnings", warnings) // NON-NLS
               .build()

@@ -11,7 +11,6 @@ package org.weasis.core.ui.launcher;
 
 import com.formdev.flatlaf.extras.FlatSVGIcon;
 import com.formdev.flatlaf.util.SystemInfo;
-import jakarta.json.Json;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
@@ -309,7 +308,7 @@ public class Launcher implements LayeredEntries.Entry {
 
     /** Builder seeded with the discriminator, to be completed by the subclass. */
     protected JsonObjectBuilder jsonBuilder() {
-      return Json.createObjectBuilder().add(LAUNCH_TYPE, getLaunchType());
+      return JsonUtil.createObjectBuilder().add(LAUNCH_TYPE, getLaunchType());
     }
 
     protected String resolvePlaceholders(String text, ImageViewerEventManager<?> eventManager) {
@@ -462,13 +461,13 @@ public class Launcher implements LayeredEntries.Entry {
       JsonObjectBuilder builder = jsonBuilder();
       JsonUtil.addIfPresent(builder, "binaryPath", binaryPath); // NON-NLS
       if (parameters != null && !parameters.isEmpty()) {
-        JsonArrayBuilder array = Json.createArrayBuilder();
+        JsonArrayBuilder array = JsonUtil.createArrayBuilder();
         parameters.stream().filter(Objects::nonNull).forEach(array::add);
         builder.add("parameters", array); // NON-NLS
       }
       JsonUtil.addIfPresent(builder, "workingDirectory", workingDirectory); // NON-NLS
       if (environmentVariables != null && !environmentVariables.isEmpty()) {
-        JsonObjectBuilder variables = Json.createObjectBuilder();
+        JsonObjectBuilder variables = JsonUtil.createObjectBuilder();
         environmentVariables.forEach(
             (key, value) -> {
               if (key != null && value != null) {
@@ -616,7 +615,7 @@ public class Launcher implements LayeredEntries.Entry {
   }
 
   JsonObject toJson() {
-    JsonObjectBuilder builder = Json.createObjectBuilder();
+    JsonObjectBuilder builder = JsonUtil.createObjectBuilder();
     JsonUtil.addIfPresent(builder, ID_KEY, id);
     JsonUtil.addIfPresent(builder, NAME_KEY, name);
     JsonUtil.addIfPresent(builder, "iconPath", iconPath); // NON-NLS
@@ -946,7 +945,7 @@ public class Launcher implements LayeredEntries.Entry {
         String derived = EntryIds.derived(prefix, KIND, entry.getString(NAME_KEY, null));
         String id = EntryIds.unique(derived, used);
         used.add(id);
-        entry = Json.createObjectBuilder(entry).add(ID_KEY, id).build();
+        entry = JsonUtil.createObjectBuilder(entry).add(ID_KEY, id).build();
       }
       result.add(entry);
     }
