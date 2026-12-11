@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.opencv.op.lut.colormap.ColorMap;
 import org.weasis.opencv.op.lut.colormap.ColorMapDomain;
@@ -237,5 +238,23 @@ class ColorMapJsonTest {
             assertThrows(
                 IllegalArgumentException.class, () -> read("{ \"schema\": 99, \"maps\": [] }")),
         () -> assertTrue(read("{ \"schema\": 1, \"maps\": [] }").isEmpty()));
+  }
+
+  @Test
+  void a_translated_section_is_written_in_english() {
+    ColorMap map =
+        ColorMap.builder("Section") // NON-NLS
+            .stop(0, Color.BLACK)
+            .stop(1, Color.WHITE)
+            .category(
+                BuiltInNames.translate(
+                    BuiltInNames.COLOR_MAP_CATEGORY,
+                    "Test section", // NON-NLS
+                    "Test section", // NON-NLS
+                    "k.section",
+                    key -> "Rubrique de test")) // NON-NLS
+            .build();
+    assertEquals("Rubrique de test", map.category()); // NON-NLS
+    assertEquals("Test section", ColorMapJson.toJson(map).getString("category")); // NON-NLS
   }
 }

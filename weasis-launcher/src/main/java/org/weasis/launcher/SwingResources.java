@@ -11,6 +11,8 @@ package org.weasis.launcher;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Map.Entry;
 import java.util.Properties;
 import javax.swing.UIManager;
@@ -51,7 +53,8 @@ public class SwingResources {
     if (inStream != null) {
       Properties swingDialogs = new Properties();
       try {
-        swingDialogs.load(inStream);
+        // The translation packages are in UTF-8, load(InputStream) would read ISO-8859-1
+        swingDialogs.load(new InputStreamReader(inStream, StandardCharsets.UTF_8));
       } catch (IOException e) {
         LOGGER.error("Cannot read swing translations", e);
       } finally {

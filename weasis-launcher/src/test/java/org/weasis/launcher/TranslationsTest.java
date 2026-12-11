@@ -116,6 +116,8 @@ class TranslationsTest {
     // Missing in the package: the English base of the launcher jar
     assertEquals("No", Messages.getString("WeasisLauncher.no"));
     assertEquals("Annuler", UIManager.get("OptionPane.cancelButtonText"));
+    // Beyond ISO-8859-1 too: the packages are in UTF-8
+    assertEquals("Entrée → Ввод", UIManager.get("OptionPane.inputDialogTitle"));
   }
 
   @Test
@@ -164,13 +166,16 @@ class TranslationsTest {
             "org/weasis/launcher/messages_fr.properties",
             "WeasisLauncher.ok=" + okText + "\n",
             "swing/basic_fr.properties",
-            "OptionPane.cancelButton.textAndMnemonic=Annuler\n");
+            """
+            OptionPane.cancelButton.textAndMnemonic=Annuler
+            OptionPane.inputDialog.titleAndMnemonic=Entrée → Ввод
+            """);
     Path target = dist.resolve(PACKAGE + ".jar.xz");
     try (OutputStream out = new XZOutputStream(Files.newOutputStream(target), new LZMA2Options());
         JarOutputStream jar = new JarOutputStream(out)) {
       for (Map.Entry<String, String> e : entries.entrySet()) {
         jar.putNextEntry(new JarEntry(e.getKey()));
-        jar.write(e.getValue().getBytes(StandardCharsets.ISO_8859_1));
+        jar.write(e.getValue().getBytes(StandardCharsets.UTF_8));
         jar.closeEntry();
       }
     }

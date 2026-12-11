@@ -110,6 +110,23 @@ public final class BuiltInNames {
     return n != null && (n.source().equals(name) || n.translated().equals(name));
   }
 
+  /**
+   * The name to write in a list without ids, such as the menu sections, recorded under their
+   * English name: that name when {@code name} is its translation, otherwise {@code name}.
+   */
+  public static String source(String domain, String name) {
+    if (name == null || NAMES.containsKey(key(domain, name))) {
+      return name;
+    }
+    String prefix = key(domain, "");
+    return NAMES.entrySet().stream()
+        .filter(e -> e.getKey().startsWith(prefix) && e.getValue().translated().equals(name))
+        .map(e -> e.getValue().source())
+        .sorted()
+        .findFirst()
+        .orElse(name);
+  }
+
   /** The key fragment of a free text such as a category or a label: lower case, dashes. */
   public static String slug(String text) {
     return Objects.requireNonNull(text)

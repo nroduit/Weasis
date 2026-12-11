@@ -271,7 +271,7 @@ public final class ColorMapRegistry {
         BuiltInNames.translate(BuiltInNames.COLOR_MAP, map.id(), map.name(), nameKey, bundle);
     String category = map.category();
     if (category != null) {
-      String source = BuiltInNames.source(BuiltInNames.COLOR_MAP_CATEGORY, category, category);
+      String source = BuiltInNames.source(BuiltInNames.COLOR_MAP_CATEGORY, category);
       category =
           BuiltInNames.translate(
               BuiltInNames.COLOR_MAP_CATEGORY,

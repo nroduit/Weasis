@@ -126,13 +126,8 @@ public final class ColorMapJson {
     JsonObjectBuilder b = Json.createObjectBuilder();
     b.add(ID, map.id());
     b.add(NAME, BuiltInNames.source(BuiltInNames.COLOR_MAP, map.id(), map.name()));
-    String category = map.category();
     JsonUtil.addIfPresent(
-        b,
-        CATEGORY,
-        category == null
-            ? null
-            : BuiltInNames.source(BuiltInNames.COLOR_MAP_CATEGORY, category, category));
+        b, CATEGORY, BuiltInNames.source(BuiltInNames.COLOR_MAP_CATEGORY, map.category()));
     if (!map.tags().isEmpty()) {
       JsonArrayBuilder tags = Json.createArrayBuilder();
       new TreeSet<>(map.tags()).forEach(tags::add);
