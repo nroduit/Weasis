@@ -33,7 +33,6 @@ import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.viewer3d.Messages;
 import org.weasis.dicom.viewer3d.OpenGLInfo;
 import org.weasis.dicom.viewer3d.View3DContainer;
@@ -213,7 +212,7 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
     JPanel view3d = GuiUtils.getVerticalBoxLayoutPanel();
     view3d.setBorder(GuiUtils.getTitledBorder(View3DFactory.NAME));
 
-    JLabel labelLayout = new JLabel(Messages.getString("default.layout") + StringUtil.COLON);
+    JLabel labelLayout = new JLabel(Bundles.field(Messages.getString("default.layout")));
     setDefaultLayout();
 
     view3d.add(
@@ -227,7 +226,7 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
     view3d.add(GuiUtils.boxVerticalStrut(ITEM_SEPARATOR));
 
     JLabel labelTexLimit =
-        new JLabel(Messages.getString("max.texture.size") + " X/Y" + StringUtil.COLON); // NON-NLS
+        new JLabel(Bundles.field(Messages.getString("max.texture.size") + " X/Y")); // NON-NLS
     view3d.add(
         GuiUtils.getFlowLayoutPanel(
             FlowLayout.LEADING,
@@ -237,7 +236,7 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
             labelTexLimit,
             spinnerMaxXY,
             GuiUtils.boxHorizontalStrut(ITEM_SEPARATOR),
-            new JLabel("Z" + StringUtil.COLON), // NON-NLS
+            new JLabel(Bundles.field("Z")), // NON-NLS
             spinnerMaxZ));
     add(view3d);
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
@@ -259,10 +258,10 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
             ITEM_SEPARATOR_SMALL,
             ITEM_SEPARATOR,
             GuiUtils.boxHorizontalStrut(shiftX),
-            new JLabel(Messages.getString("cinematic.quality") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("cinematic.quality"))),
             comboBoxCinematic));
 
-    labelLayout = new JLabel(Messages.getString("default.orientation") + StringUtil.COLON);
+    labelLayout = new JLabel(Bundles.field(Messages.getString("default.orientation")));
     otherPanel.add(
         GuiUtils.getFlowLayoutPanel(
             FlowLayout.LEADING,

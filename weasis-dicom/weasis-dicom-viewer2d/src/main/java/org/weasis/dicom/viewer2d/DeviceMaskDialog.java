@@ -33,6 +33,7 @@ import org.weasis.core.api.media.data.PixelMask.DeviceKey;
 import org.weasis.core.api.media.data.PixelMask.Reference;
 import org.weasis.core.api.media.data.TagCategory;
 import org.weasis.core.api.media.data.TagReadable;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
@@ -117,10 +118,10 @@ final class DeviceMaskDialog {
       Map<Integer, JCheckBox> checks,
       List<JComboBox<TagCategory>> categories) {
     JPanel panel = new JPanel(new MigLayout("ins 5lp, wrap 2", "[trailing][grow,fill]")); // NON-NLS
-    panel.add(new JLabel(Messages.common("name") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.common("name"))));
     panel.add(nameField);
 
-    panel.add(new JLabel(Messages.getString("DeviceMaskDialog.match") + StringUtil.COLON), "top");
+    panel.add(new JLabel(Bundles.field(Messages.getString("DeviceMaskDialog.match"))), "top");
     JPanel keys = new JPanel(new MigLayout("ins 0, wrap 1")); // NON-NLS
     values.forEach(
         (tag, value) -> {
@@ -132,13 +133,13 @@ final class DeviceMaskDialog {
         });
     panel.add(keys);
 
-    panel.add(new JLabel(Messages.getString("DeviceMaskDialog.reference") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.getString("DeviceMaskDialog.reference"))));
     panel.add(new JLabel(columns + " x " + rows)); // NON-NLS
 
     for (int i = 0; i < shapes.size(); i++) {
       JComboBox<TagCategory> combo = categoryCombo();
       categories.add(combo);
-      panel.add(new JLabel(Messages.format("DeviceMaskDialog.region", i + 1) + StringUtil.COLON));
+      panel.add(new JLabel(Bundles.field(Messages.format("DeviceMaskDialog.region", i + 1))));
       panel.add(combo);
     }
     JLabel note = new JLabel(Messages.getString("DeviceMaskDialog.note"));

@@ -22,8 +22,8 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.SeriesThumbnail;
 import org.weasis.core.api.media.data.Thumbnail;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.DicomSorter;
 import org.weasis.dicom.explorer.DicomSorter.SortingTime;
 import org.weasis.dicom.explorer.LoadDicom;
@@ -96,12 +96,12 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
     model.setValue(thumbnailSize);
     panel.add(GuiUtils.getFlowLayoutPanel(thumbSize, spinner));
 
-    JLabel labelStudyDate = new JLabel(Messages.getString("study.date.sorting") + StringUtil.COLON);
+    JLabel labelStudyDate = new JLabel(Bundles.field(Messages.getString("study.date.sorting")));
     studyDateSortingComboBox.setSelectedItem(DicomSorter.getStudyDateSorting());
     panel.add(GuiUtils.getFlowLayoutPanel(labelStudyDate, studyDateSortingComboBox));
 
     JLabel labelFilterMode =
-        new JLabel(Messages.getString("DicomExplorer.filter_default") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("DicomExplorer.filter_default")));
     filterModeComboBox.setSelectedItem(getDefaultFilterMode());
     panel.add(GuiUtils.getFlowLayoutPanel(labelFilterMode, filterModeComboBox));
     panel.setBorder(GuiUtils.getTitledBorder(Messages.getString("display")));

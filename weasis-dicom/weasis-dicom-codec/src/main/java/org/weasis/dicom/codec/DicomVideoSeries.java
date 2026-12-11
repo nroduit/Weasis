@@ -15,7 +15,7 @@ import java.util.List;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.TagView;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 public class DicomVideoSeries extends DicomSeries implements FilesExtractor {
 
@@ -39,18 +39,18 @@ public class DicomVideoSeries extends DicomSeries implements FilesExtractor {
   @Override
   public String getToolTips() {
     StringBuilder toolTips = DicomSeries.getToolTips(this);
-    toolTips.append(Messages.getString("DicomVideo.video_l"));
-    toolTips.append(StringUtil.COLON_AND_SPACE);
+    String duration = "";
     Integer frames = TagD.getTagValue(this, Tag.NumberOfFrames, Integer.class);
     if (frames != null) {
       DicomImageElement video = getMedia(MEDIA_POSITION.FIRST, null, null);
       if (video != null) {
         Double frameTime = TagD.getTagValue(video, Tag.FrameTime, Double.class);
         if (frameTime != null) {
-          toolTips.append(convertSecondsInTime((int) (frames * frameTime / 1000)));
+          duration = convertSecondsInTime((int) (frames * frameTime / 1000));
         }
       }
     }
+    toolTips.append(Bundles.labeled(Messages.getString("DicomVideo.video_l"), duration));
     toolTips.append(GuiUtils.HTML_BR);
     toolTips.append(GuiUtils.HTML_END);
     return toolTips.toString();

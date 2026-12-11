@@ -217,7 +217,7 @@ public class MeasureTool extends PluginTool
     registry.addListener(() -> GuiExecutor.execute(this::onProfilesChanged));
     eventManager.addSeriesViewerListener(this);
     applyActiveProfile();
-    JLabel label = new JLabel(Messages.getString("MeasureTool.profile_label") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("MeasureTool.profile_label")));
     return profileRow(label, profileCombo);
   }
 
@@ -441,7 +441,7 @@ public class MeasureTool extends PluginTool
     MeasureTool.buildIconPanel(transform, eventManager, ActionW.DRAW, ActionW.DRAW_GRAPHICS, 5);
     transform.add(Box.createVerticalStrut(5));
 
-    JLabel label = new JLabel(Messages.getString("MeasureToolBar.line") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("MeasureToolBar.line")));
     JButton button = buildLineColorButton(this);
 
     JSpinner spinner = new JSpinner();
@@ -482,7 +482,7 @@ public class MeasureTool extends PluginTool
         .getAction(ActionW.SPATIAL_UNIT)
         .ifPresent(
             b -> {
-              final JLabel labelUnit = new JLabel(Messages.common("unit") + StringUtil.COLON);
+              final JLabel labelUnit = new JLabel(Bundles.field(Messages.common("unit")));
               JComboBox<?> unitComboBox = b.createCombo(120);
               unitComboBox.setSelectedItem(Unit.PIXEL);
               options.add(labelUnit, WrapFlowLayout.KEEP_WITH_NEXT);
@@ -685,12 +685,9 @@ public class MeasureTool extends PluginTool
     TagW thicknessTag = TagW.get("SliceThickness"); // NON-NLS
     if (thicknessTag != null && image.getTagValue(thicknessTag) instanceof Number thickness) {
       lines.add(
-          Messages.getString("MeasureTool.thickness")
-              + StringUtil.COLON
-              + " "
-              + DecFormatter.twoDecimal(thickness)
-              + " "
-              + Unit.MILLIMETER.getAbbreviation());
+          Bundles.labeled(
+              Messages.getString("MeasureTool.thickness"),
+              DecFormatter.twoDecimal(thickness) + " " + Unit.MILLIMETER.getAbbreviation()));
     }
     return lines;
   }

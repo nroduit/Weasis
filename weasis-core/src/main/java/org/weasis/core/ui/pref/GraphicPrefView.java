@@ -26,10 +26,10 @@ import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.image.util.Unit;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.dialog.PropertiesDialog;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.graphic.Graphic;
-import org.weasis.core.util.StringUtil;
 
 public class GraphicPrefView extends AbstractItemDialogPage {
   private static final Logger LOGGER = LoggerFactory.getLogger(GraphicPrefView.class);
@@ -88,7 +88,7 @@ public class GraphicPrefView extends AbstractItemDialogPage {
     shapePane.add(sliderOpacity, "growx"); // NON-NLS
     shapePane.add(checkboxUpright);
     JLabel radiusLabel =
-        new JLabel(Messages.getString("GraphicPrefView.circle_radius") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("GraphicPrefView.circle_radius")));
     JLabel radiusUnit = new JLabel(Unit.MILLIMETER.getAbbreviation());
     shapePane.add(radiusLabel, "split 3"); // NON-NLS
     shapePane.add(spinnerCircleRadius);

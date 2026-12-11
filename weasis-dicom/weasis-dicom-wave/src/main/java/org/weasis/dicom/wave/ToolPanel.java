@@ -24,7 +24,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
 import org.weasis.core.api.service.WProperties;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 /** The display settings of the waveform view: paper, layout, lead sequence, filters, group. */
 class ToolPanel extends JPanel {
@@ -316,7 +316,7 @@ class ToolPanel extends JPanel {
       return;
     }
     panel.add(
-        new JLabel(Messages.getString("ToolPanel.montage") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("ToolPanel.montage"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
     List<Montage> montages = view.getMontages();
     String[] labels = new String[montages.size() + 1];
@@ -417,7 +417,7 @@ class ToolPanel extends JPanel {
   /** The time moved by the arrow keys. */
   private void addStepComponent(JPanel panel) {
     panel.add(
-        new JLabel(Messages.getString("ToolPanel.step") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("ToolPanel.step"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
     String[] labels = new String[TIME_STEPS.length];
     int selected = 1;
@@ -490,7 +490,7 @@ class ToolPanel extends JPanel {
       return;
     }
     panel.add(
-        new JLabel(Messages.getString("ToolPanel.filter") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("ToolPanel.filter"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
     JComboBox<ChannelType> type = new JComboBox<>(types.toArray(new ChannelType[0]));
     type.setFocusable(false);
@@ -528,8 +528,7 @@ class ToolPanel extends JPanel {
     List<JComboBox<String>> combos = List.of(highPass, lowPass, notch);
     for (int i = 0; i < keys.length; i++) {
       panel.add(
-          new JLabel(Messages.getString(keys[i]) + StringUtil.COLON),
-          WrapFlowLayout.KEEP_WITH_NEXT);
+          new JLabel(Bundles.field(Messages.getString(keys[i]))), WrapFlowLayout.KEEP_WITH_NEXT);
       JComboBox<String> combo = combos.get(i);
       combo.setFocusable(false);
       combo.addActionListener(e -> apply.run());
@@ -540,7 +539,7 @@ class ToolPanel extends JPanel {
   /** The display filters of the ECG: baseline wander, low-pass and mains notch. */
   private void addPaperFilters(JPanel panel) {
     panel.add(
-        new JLabel(Messages.getString("ToolPanel.filter") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("ToolPanel.filter"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
 
     JCheckBox baseline =
@@ -552,7 +551,7 @@ class ToolPanel extends JPanel {
     panel.add(baseline);
 
     panel.add(
-        new JLabel(Messages.getString("ToolPanel.lowpass") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("ToolPanel.lowpass"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
     JComboBox<String> lowPass = new JComboBox<>(labels(LOW_PASS_HZ));
     lowPass.setFocusable(false);
@@ -562,7 +561,7 @@ class ToolPanel extends JPanel {
     panel.add(lowPass);
 
     panel.add(
-        new JLabel(Messages.getString("ToolPanel.notch") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("ToolPanel.notch"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
     JComboBox<String> notch = new JComboBox<>(labels(NOTCH_HZ));
     notch.setFocusable(false);
@@ -575,7 +574,7 @@ class ToolPanel extends JPanel {
   /** The kind and the label of the next calipers. */
   private void addCaliperComponents(JPanel panel) {
     panel.add(
-        new JLabel("    " + Messages.getString("ToolPanel.caliper") + StringUtil.COLON),
+        new JLabel("    " + Bundles.field(Messages.getString("ToolPanel.caliper"))),
         WrapFlowLayout.KEEP_WITH_NEXT);
     JComboBox<String> kind =
         new JComboBox<>(
@@ -650,7 +649,7 @@ class ToolPanel extends JPanel {
     if (groups.size() < 2) {
       return;
     }
-    JLabel label = new JLabel(Messages.getString("ToolPanel.group") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("ToolPanel.group")));
     panel.add(label, WrapFlowLayout.KEEP_WITH_NEXT);
     // Traces: the groups together first, on a common time axis
     int first = view.isAllGroupsAvailable() ? 1 : 0;
@@ -675,7 +674,7 @@ class ToolPanel extends JPanel {
   }
 
   private void addDisplayFormatComponent(JPanel panel) {
-    JLabel formatLabel = new JLabel(Messages.getString("ToolPanel.disp_format") + StringUtil.COLON);
+    JLabel formatLabel = new JLabel(Bundles.field(Messages.getString("ToolPanel.disp_format")));
     panel.add(formatLabel, WrapFlowLayout.KEEP_WITH_NEXT);
 
     boolean twelveLeads = view.hasTwelveLeadFormats();

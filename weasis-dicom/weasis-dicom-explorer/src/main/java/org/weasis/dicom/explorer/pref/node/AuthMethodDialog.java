@@ -111,7 +111,7 @@ public class AuthMethodDialog extends JDialog {
   }
 
   public void buildHeader(JPanel panel) {
-    JLabel headersLabel = new JLabel(Messages.getString("template") + StringUtil.COLON);
+    JLabel headersLabel = new JLabel(Bundles.field(Messages.getString("template")));
     JButton buttonFill = new JButton(Messages.getString("fill"));
     buttonFill.addActionListener(
         e -> {
@@ -156,7 +156,7 @@ public class AuthMethodDialog extends JDialog {
   }
 
   private static JLabel fieldLabel(String text) {
-    return new JLabel(text + StringUtil.COLON);
+    return new JLabel(Bundles.field(text));
   }
 
   public JPanel getProvider() {

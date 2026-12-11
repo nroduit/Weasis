@@ -193,11 +193,10 @@ public class InfoLayer3d extends AbstractInfoLayer<DicomImageElement> {
     int level = rendering.getWindowCenter();
 
     StringBuilder sb = new StringBuilder();
-    sb.append(ActionW.WINLEVEL.getTitle());
-    sb.append(StringUtil.COLON_AND_SPACE);
-    sb.append(DecFormatter.allNumber(window));
-    sb.append("/");
-    sb.append(DecFormatter.allNumber(level));
+    sb.append(
+        Bundles.labeled(
+            ActionW.WINLEVEL.getTitle(),
+            DecFormatter.allNumber(window) + "/" + DecFormatter.allNumber(level)));
 
     double minModLUT = owner.getVolTexture().getLevelMin();
     double maxModLUT = owner.getVolTexture().getLevelMax();

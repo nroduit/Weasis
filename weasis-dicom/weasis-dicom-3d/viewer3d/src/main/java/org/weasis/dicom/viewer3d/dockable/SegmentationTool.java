@@ -29,6 +29,7 @@ import javax.swing.tree.TreePath;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.MeasurableLayer;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
@@ -198,7 +199,7 @@ public class SegmentationTool extends PluginTool implements SeriesViewerListener
         .getAction(ActionVol.SEG_TYPE)
         .ifPresent(
             comboItem -> {
-              JLabel label = new JLabel(ActionVol.SEG_TYPE.getTitle() + StringUtil.COLON);
+              JLabel label = new JLabel(Bundles.field(ActionVol.SEG_TYPE.getTitle()));
               JComboBox<?> combo = comboItem.createCombo(140);
               combo.setMaximumRowCount(10);
               panel.add(GuiUtils.getHorizontalBoxLayoutPanel(5, label, combo));

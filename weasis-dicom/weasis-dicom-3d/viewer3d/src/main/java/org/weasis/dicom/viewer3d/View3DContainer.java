@@ -54,6 +54,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -84,7 +85,6 @@ import org.weasis.core.ui.util.DisplayProfileSelector;
 import org.weasis.core.ui.util.DocumentPrintDialog;
 import org.weasis.core.ui.util.Toolbar;
 import org.weasis.core.ui.util.WtoolBar;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomViewerPlugin;
@@ -816,7 +816,7 @@ public class View3DContainer extends DicomViewerPlugin
           options.add(
               new DocumentPrintDialog.Option(
                   new JLabel(
-                      org.weasis.core.Messages.getString("PrintDialog.content") + StringUtil.COLON),
+                      Bundles.field(org.weasis.core.Messages.getString("PrintDialog.content"))),
                   contentRow));
         }
         JPanel displayRow = new JPanel(new MigLayout("insets 0")); // NON-NLS

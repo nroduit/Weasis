@@ -23,8 +23,8 @@ import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.print.Paper;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 
 /**
@@ -207,7 +207,7 @@ public class DicomPrintOptionPane extends JPanel {
   }
 
   private static JLabel label(String key) {
-    return new JLabel(Messages.getString(key) + StringUtil.COLON);
+    return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
   /** Runs {@code listener} whenever one of the shown settings changes. */

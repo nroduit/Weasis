@@ -33,7 +33,6 @@ import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
-import org.weasis.core.util.StringUtil;
 
 public abstract class PropertiesDialog extends JDialog {
 
@@ -76,8 +75,8 @@ public abstract class PropertiesDialog extends JDialog {
     jButtonCancel.addActionListener(e -> quitWithoutSaving());
 
     GuiUtils.setNumberModel(spinnerLineWidth, 1, 1, 8, 1);
-    jLabelLineWidth.setText(Messages.getString("PropertiesDialog.line_width") + StringUtil.COLON);
-    jLabelLineColor.setText(Messages.getString("PropertiesDialog.line_color") + StringUtil.COLON);
+    jLabelLineWidth.setText(Bundles.field(Messages.getString("PropertiesDialog.line_width")));
+    jLabelLineColor.setText(Bundles.field(Messages.getString("PropertiesDialog.line_color")));
     jButtonColor.setToolTipText(Messages.getString("MeasureTool.pick"));
     jButtonColor.addActionListener(e -> openColorChooser((JButton) e.getSource()));
 

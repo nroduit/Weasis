@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 /** Progress and cancellation for a running {@link AnimationExportTask}. */
 public class AnimationProgressDialog extends JDialog implements PropertyChangeListener {
@@ -52,7 +52,7 @@ public class AnimationProgressDialog extends JDialog implements PropertyChangeLi
     panel.setBorder(GuiUtils.getEmptyBorder(BLOCK_SEPARATOR));
     panel.add(
         GuiUtils.getFlowLayoutPanel(
-            new JLabel(Messages.getString("animation.encoding") + StringUtil.COLON)));
+            new JLabel(Bundles.field(Messages.getString("animation.encoding")))));
     panel.add(GuiUtils.getFlowLayoutPanel(progressBar));
     if (onCancel != null) {
       JButton cancelButton = new JButton(Messages.common("cancel"));

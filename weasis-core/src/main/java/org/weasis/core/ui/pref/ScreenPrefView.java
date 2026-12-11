@@ -53,11 +53,11 @@ import org.weasis.core.api.image.color.IccProfile;
 import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.setting.CoreSettings;
 import org.weasis.core.api.setting.Settings;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.ExternalDisplay;
 import org.weasis.core.ui.editor.ScreenRoles;
 import org.weasis.core.ui.editor.image.DisplayColor;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
-import org.weasis.core.util.StringUtil;
 
 public class ScreenPrefView extends AbstractItemDialogPage {
 
@@ -76,13 +76,10 @@ public class ScreenPrefView extends AbstractItemDialogPage {
       StringBuilder buf = new StringBuilder();
       buf.append(i + 1);
       buf.append(". ");
-      buf.append(Messages.getString("ScreenPrefView.monitor"));
-      buf.append(StringUtil.COLON_AND_SPACE);
-      buf.append(monitor.getMonitorID());
-      buf.append(".");
-      buf.append(mb.width);
-      buf.append("x"); // NON-NLS
-      buf.append(mb.height);
+      buf.append(
+          Bundles.labeled(
+              Messages.getString("ScreenPrefView.monitor"),
+              monitor.getMonitorID() + "." + mb.width + "x" + mb.height)); // NON-NLS
       final String title = buf.toString();
       defMonitorComboBox.addItem(title);
 
@@ -123,7 +120,7 @@ public class ScreenPrefView extends AbstractItemDialogPage {
         });
 
     final JLabel presetsLabel =
-        new JLabel(Messages.getString("ScreenPrefView.def_monitor") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("ScreenPrefView.def_monitor")));
     add(
         GuiUtils.getFlowLayoutPanel(
             FlowLayout.LEADING,
@@ -164,8 +161,7 @@ public class ScreenPrefView extends AbstractItemDialogPage {
     panel.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, enabled));
     panel.add(
         GuiUtils.getFlowLayoutPanel(
-            new JLabel(
-                Messages.getString("ScreenPrefView.default_display_profile") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("ScreenPrefView.default_display_profile"))),
             profileLabel,
             choose,
             srgb));
@@ -179,8 +175,7 @@ public class ScreenPrefView extends AbstractItemDialogPage {
    * the local settings and applied at once.
    */
   private static JPanel screenProfilePanel(String monitorId) {
-    JLabel label =
-        new JLabel(Messages.getString("ScreenPrefView.display_profile") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("ScreenPrefView.display_profile")));
     label.setBorder(GuiUtils.getEmptyBorderLeading(0, ITEM_SEPARATOR_LARGE, 0, 0));
     JLabel profileLabel = new JLabel(screenProfileText(monitorId));
     JButton choose = new JButton(Messages.getString("ScreenPrefView.choose_profile"));
@@ -270,7 +265,7 @@ public class ScreenPrefView extends AbstractItemDialogPage {
   }
 
   private static JLabel roleLabel() {
-    JLabel label = new JLabel(Messages.getString("ScreenPrefView.role") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("ScreenPrefView.role")));
     label.setBorder(GuiUtils.getEmptyBorderLeading(0, ITEM_SEPARATOR_LARGE, 0, 0));
     return label;
   }
@@ -447,8 +442,7 @@ public class ScreenPrefView extends AbstractItemDialogPage {
       final JPanel inputPanel = new JPanel();
       jTextFieldLineWidth.setValue(0L);
       GuiUtils.setPreferredWidth(jTextFieldLineWidth, 100);
-      inputPanel.add(
-          new JLabel(Messages.getString("ScreenPrefView.enter_dist") + StringUtil.COLON));
+      inputPanel.add(new JLabel(Bundles.field(Messages.getString("ScreenPrefView.enter_dist"))));
       inputPanel.add(jComboBoxType);
       inputPanel.add(jTextFieldLineWidth);
       inputPanel.add(jComboBoxUnit);

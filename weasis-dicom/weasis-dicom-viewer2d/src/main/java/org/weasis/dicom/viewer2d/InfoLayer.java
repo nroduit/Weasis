@@ -337,14 +337,14 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     if (summary == null) {
       return drawY;
     }
-    String prefix = Messages.getString("Slab.title") + StringUtil.COLON_AND_SPACE;
     String text = Bundles.labeled(Messages.getString("Slab.title"), summary);
+    int start = text.lastIndexOf(summary);
     paintInfoValue(
         g2,
         SLAB,
         text,
-        prefix.length(),
-        text.length(),
+        start,
+        start + summary.length(),
         border,
         drawY,
         Color.WHITE,
@@ -477,14 +477,11 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   private String buildPixelInfoText() {
-    StringBuilder sb = new StringBuilder(Messages.getString("InfoLayer.pixel"));
-    sb.append(StringUtil.COLON_AND_SPACE);
-    if (pixelInfo != null) {
-      sb.append(pixelInfo.getPixelValueText());
-      sb.append(" - ");
-      sb.append(pixelInfo.getPixelPositionText());
-    }
-    return sb.toString();
+    String value =
+        pixelInfo == null
+            ? ""
+            : pixelInfo.getPixelValueText() + " - " + pixelInfo.getPixelPositionText();
+    return Bundles.labeled(Messages.getString("InfoLayer.pixel"), value);
   }
 
   private float paintWindowLevel(
@@ -496,15 +493,17 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
     if (window != null && level != null) {
       boolean outside = isWindowLevelOutside(image, disOp, window, level);
-      String text = buildWindowLevelText(window, level, outside);
-      String prefix = ActionW.WINLEVEL.getTitle() + StringUtil.COLON_AND_SPACE;
       String value = DecFormatter.allNumber(window) + "/" + DecFormatter.allNumber(level);
+      String labeled = Bundles.labeled(ActionW.WINLEVEL.getTitle(), value);
+      String text =
+          outside ? labeled + " - " + Messages.getString("InfoLayer.msg_outside_levels") : labeled;
+      int start = labeled.lastIndexOf(value);
       paintInfoValue(
           g2,
           InfoValueEditors.WINDOW_LEVEL,
           text,
-          prefix.length(),
-          prefix.length() + value.length(),
+          start,
+          start + value.length(),
           border,
           drawY,
           outside ? IconColor.ACTIONS_RED.getColor() : Color.WHITE,
@@ -532,33 +531,16 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     return minp > maxModLUT || maxp < minModLUT;
   }
 
-  private String buildWindowLevelText(Number window, Number level, boolean outside) {
-    StringBuilder sb = new StringBuilder();
-    sb.append(ActionW.WINLEVEL.getTitle());
-    sb.append(StringUtil.COLON_AND_SPACE);
-    sb.append(DecFormatter.allNumber(window));
-    sb.append("/");
-    sb.append(DecFormatter.allNumber(level));
-
-    if (outside) {
-      sb.append(" - ");
-      sb.append(Messages.getString("InfoLayer.msg_outside_levels"));
-    }
-    return sb.toString();
-  }
-
   protected float paintZoom(Graphics2D g2, float drawY, int fontHeight) {
-    String prefix = Messages.common("zoom") + StringUtil.COLON_AND_SPACE;
-    String zoomText =
-        Bundles.labeled(
-            Messages.common("zoom"),
-            DecFormatter.percentTwoDecimal(view2DPane.getViewModel().getViewScale()));
+    String zoom = DecFormatter.percentTwoDecimal(view2DPane.getViewModel().getViewScale());
+    String zoomText = Bundles.labeled(Messages.common("zoom"), zoom);
+    int start = zoomText.lastIndexOf(zoom);
     paintInfoValue(
         g2,
         InfoValueEditors.ZOOM,
         zoomText,
-        prefix.length(),
-        zoomText.length(),
+        start,
+        start + zoom.length(),
         border,
         drawY,
         Color.WHITE,
@@ -568,17 +550,15 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   protected float paintRotation(Graphics2D g2, float drawY, int fontHeight) {
-    String prefix = Messages.getString("InfoLayer.angle") + StringUtil.COLON_AND_SPACE;
-    String rotationText =
-        Bundles.labeled(
-            Messages.getString("InfoLayer.angle"),
-            view2DPane.getActionValue(ActionW.ROTATION.cmd()) + " °");
+    String angle = view2DPane.getActionValue(ActionW.ROTATION.cmd()) + " °";
+    String rotationText = Bundles.labeled(Messages.getString("InfoLayer.angle"), angle);
+    int start = rotationText.lastIndexOf(angle);
     paintInfoValue(
         g2,
         InfoValueEditors.ROTATION,
         rotationText,
-        prefix.length(),
-        rotationText.length(),
+        start,
+        start + angle.length(),
         border,
         drawY,
         Color.WHITE,
@@ -613,9 +593,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   private String buildFrameText(DicomImageElement image) {
-    StringBuilder buf = new StringBuilder(Messages.getString("InfoLayer.frame"));
-    buf.append(StringUtil.COLON_AND_SPACE);
-
+    StringBuilder buf = new StringBuilder();
     Integer inst = TagD.getTagValue(image, Tag.InstanceNumber, Integer.class);
     if (inst != null) {
       buf.append("[").append(inst).append("] ");
@@ -629,8 +607,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
             .size(
                 (Filter<DicomImageElement>)
                     view2DPane.getActionValue(ActionW.FILTERED_SERIES.cmd())));
-
-    return buf.toString();
+    return Bundles.labeled(Messages.getString("InfoLayer.frame"), buf.toString());
   }
 
   private float paintProgressionIndicator(Graphics2D g2, double imgProgression, float drawY) {
@@ -1181,8 +1158,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
   private static String buildLossyCompressionInfo(TagReadable taggable) {
     double[] rates = TagD.getTagValue(taggable, Tag.LossyImageCompressionRatio, double[].class);
-    StringBuilder buf = new StringBuilder(Messages.getString("InfoLayer.lossy"));
-    buf.append(StringUtil.COLON_AND_SPACE);
+    StringBuilder buf = new StringBuilder();
 
     if (rates != null && rates.length > 0) {
       for (int i = 0; i < rates.length; i++) {
@@ -1197,7 +1173,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
         buf.append(StringUtil.getTruncatedString(val, 25, Suffix.THREE_PTS));
       }
     }
-    return buf.toString();
+    return Bundles.labeled(Messages.getString("InfoLayer.lossy"), buf.toString());
   }
 
   private void drawSeriesInMemoryState(

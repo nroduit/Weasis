@@ -156,7 +156,7 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
     list.add(buttons(addNode, addUrl, remove), "span, growx, wmin 0"); // NON-NLS
     add(list, "wmin 0"); // NON-NLS
 
-    form.add(new JLabel(Messages.getString("AiTasksPrefView.catalog") + StringUtil.COLON), "span");
+    form.add(new JLabel(Bundles.field(Messages.getString("AiTasksPrefView.catalog"))), "span");
     catalogTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     catalogTable.setDefaultEditor(Object.class, new DefaultCellEditor(new JTextField()));
     catalogTable.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE); // NON-NLS
@@ -169,11 +169,11 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
     form.add(hint("AiTasksPrefView.catalog.hint"), HINT); // NON-NLS
 
     form.add(
-        new JLabel(Messages.getString("AiTasksPrefView.aet") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("AiTasksPrefView.aet"))),
         "gaptop unrel"); // NON-NLS
     form.add(requesterAet, "w 140lp!, gaptop unrel"); // NON-NLS
     form.add(requesterInPath, "skip 1, wmin 0"); // NON-NLS
-    form.add(new JLabel(Messages.getString("AiTasksPrefView.poll") + StringUtil.COLON));
+    form.add(new JLabel(Bundles.field(Messages.getString("AiTasksPrefView.poll"))));
     form.add(pollSeconds, "split 2"); // NON-NLS
     form.add(new JLabel(Messages.getString("AiTasksPrefView.seconds")));
     form.add(hint("AiTasksPrefView.poll.hint"), HINT); // NON-NLS

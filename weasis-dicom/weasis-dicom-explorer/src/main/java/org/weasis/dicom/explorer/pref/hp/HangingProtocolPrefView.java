@@ -40,9 +40,9 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.setting.Settings;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.ProtocolExchange;
 import org.weasis.dicom.codec.hp.ProtocolJson;
@@ -160,7 +160,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
   }
 
   private static JLabel label(String key) {
-    return new JLabel(Messages.getString(key) + StringUtil.COLON);
+    return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
   private static JComponent gap() {

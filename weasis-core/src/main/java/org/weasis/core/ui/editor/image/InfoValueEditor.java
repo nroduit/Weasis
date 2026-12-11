@@ -29,7 +29,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 /**
  * The popup that edits a value of the corner text: number fields on top, applied as soon as they
@@ -70,7 +70,7 @@ public final class InfoValueEditor {
         c.anchor = GridBagConstraints.LINE_START;
         c.fill = GridBagConstraints.NONE;
         c.weightx = 0;
-        panel.add(new JLabel(fields.get(i).label() + StringUtil.COLON), c);
+        panel.add(new JLabel(Bundles.field(fields.get(i).label())), c);
         c.gridx = 1;
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 1;

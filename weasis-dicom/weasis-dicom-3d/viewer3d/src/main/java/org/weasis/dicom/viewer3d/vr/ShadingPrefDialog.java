@@ -33,7 +33,6 @@ import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.viewer3d.Messages;
 
 /** Edits the lighting of one view: the shininess and the cinematic lighting parameters. */
@@ -121,7 +120,7 @@ public class ShadingPrefDialog extends JDialog {
     cinematicPanel.add(GuiUtils.boxVerticalStrut(Insertable.BLOCK_SEPARATOR));
     cinematicPanel.add(
         GuiUtils.getFlowLayoutPanel(
-            new JLabel(Messages.getString("environment") + StringUtil.COLON), environmentCombo));
+            new JLabel(Bundles.field(Messages.getString("environment"))), environmentCombo));
     cinematicPanel.add(createSlider(environmentStrengthParam()));
     contentPane.add(GuiUtils.boxVerticalStrut(Insertable.BLOCK_SEPARATOR));
     contentPane.add(cinematicPanel);

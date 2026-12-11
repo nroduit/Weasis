@@ -51,6 +51,7 @@ import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -69,7 +70,6 @@ import org.weasis.core.ui.print.PrintResolution;
 import org.weasis.core.ui.print.SeriesPages;
 import org.weasis.core.ui.print.SystemPrinterDestination;
 import org.weasis.core.ui.print.TextSize;
-import org.weasis.core.util.StringUtil;
 
 /**
  * The print dialog: a destination, its paper and orientation, the content (the layout, one pane, or
@@ -234,7 +234,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
         });
     settings.add(label("PrintDialog.paper"));
     settings.add(paperComboBox);
-    settings.add(new JLabel(Messages.common("orientation") + StringUtil.COLON));
+    settings.add(new JLabel(Bundles.field(Messages.common("orientation"))));
     settings.add(orientationComboBox);
 
     settings.add(label("PrintDialog.copies"));
@@ -272,17 +272,17 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     ((SpinnerNumberModel) firstSpinner.getModel()).setMaximum(Math.max(1, frameCount));
     ((SpinnerNumberModel) lastSpinner.getModel()).setMaximum(Math.max(1, frameCount));
     lastSpinner.setValue(Math.max(1, frameCount));
-    seriesRow.add(new JLabel(Messages.getString("PrintDialog.grid") + StringUtil.COLON));
+    seriesRow.add(new JLabel(Bundles.field(Messages.getString("PrintDialog.grid"))));
     gridComboBox.setRenderer(new GridRenderer());
     gridComboBox.setToolTipText(Messages.getString("PrintDialog.grid_tip"));
     seriesRow.add(gridComboBox);
     seriesRow.add(GuiUtils.boxHorizontalStrut(10));
-    seriesRow.add(new JLabel(Messages.getString("PrintDialog.frames") + StringUtil.COLON));
+    seriesRow.add(new JLabel(Bundles.field(Messages.getString("PrintDialog.frames"))));
     seriesRow.add(firstSpinner);
     seriesRow.add(new JLabel(Messages.getString("PrintDialog.frames_to")));
     seriesRow.add(lastSpinner);
     seriesRow.add(GuiUtils.boxHorizontalStrut(10));
-    seriesRow.add(new JLabel(Messages.getString("PrintDialog.every") + StringUtil.COLON));
+    seriesRow.add(new JLabel(Bundles.field(Messages.getString("PrintDialog.every"))));
     seriesRow.add(stepSpinner);
     seriesRow.setVisible(false);
     settings.add(seriesRow, "skip 1, span 3, growx 0"); // NON-NLS
@@ -377,7 +377,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
   }
 
   private static JLabel label(String key) {
-    return new JLabel(Messages.getString(key) + StringUtil.COLON);
+    return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
   private static WProperties preferences() {

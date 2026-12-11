@@ -10,9 +10,13 @@
 package org.weasis.launcher;
 
 import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * The strings of the launcher. The English {@code messages.properties} is in the launcher jar; the
@@ -24,6 +28,9 @@ public class Messages {
   static final String BUNDLE_NAME = "org.weasis.launcher.messages"; // NON-NLS
 
   private static volatile ResourceBundle bundle;
+
+  /** The broken patterns already reported, so that a view repainted often logs them once. */
+  private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
   private Messages() {}
 
@@ -55,15 +62,33 @@ public class Messages {
 
   /**
    * The string of a key with its {@code {0}} arguments filled by {@link MessageFormat} in the
-   * default locale, isolated when the interface is right to left ({@link UiOrientation#format});
-   * the pattern itself when it cannot be parsed.
+   * default locale, isolated when the interface is right to left ({@link UiOrientation#format}). A
+   * pattern that cannot be parsed gives {@link #fallback(String, Object...)}.
    */
   public static String format(String key, Object... args) {
     String pattern = getString(key);
     try {
       return UiOrientation.format(new MessageFormat(pattern, Locale.getDefault()), args);
     } catch (IllegalArgumentException e) {
-      return pattern;
+      if (REPORTED.add(pattern)) {
+        System.err.println("Invalid translated pattern: " + pattern); // NON-NLS
+      }
+      return fallback(pattern, args);
     }
+  }
+
+  /**
+   * What a translated pattern that cannot be filled shows: its text without the arguments,
+   * followed by the arguments, so that a translation error never breaks the view nor hides a value:
+   * {@code Supprimer CT} for the broken pattern {@code "Supprimer {0"} and the argument {@code CT}.
+   */
+  public static String fallback(String pattern, Object... args) {
+    String text = pattern.replaceAll("\\{\\d+[^}]*}?", "").replace("{", "").replace("}", "").trim();
+    String values =
+        Arrays.stream(args).map(UiOrientation::isolate).collect(Collectors.joining(", "));
+    if (values.isEmpty()) {
+      return text;
+    }
+    return text.isEmpty() ? values : text + " " + values;
   }
 }

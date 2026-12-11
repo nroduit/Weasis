@@ -11,6 +11,7 @@ package org.weasis.core.api.util;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.ComponentOrientation;
@@ -44,7 +45,7 @@ class BundlesTest {
         () ->
             assertEquals("Delete 3 graphic(s) of \"CT\"?", Bundles.format(BUNDLE, "args", 3, "CT")),
         () -> assertEquals("L'image 2", Bundles.format(BUNDLE, "apostrophe", 2)),
-        () -> assertEquals("Unbalanced {0", Bundles.format(BUNDLE, "broken", 1), "returned as is"),
+        () -> assertEquals("Unbalanced 1", Bundles.format(BUNDLE, "broken", 1), "value kept"),
         () -> assertEquals("!nope!", Bundles.format(BUNDLE, "nope", 1)));
   }
 
@@ -69,6 +70,55 @@ class BundlesTest {
     } finally {
       UiOrientation.install(before);
     }
+  }
+
+  @Test
+  void theTranslationChoosesTheSeparatorAndTheOrder() {
+    assertEquals("Zoom : 50 %", label("{0} : {1}"));
+    assertEquals(
+        "\u7f29\u653e\uff1a50 %",
+        Bundles.labeled(Bundles.usablePattern("{0}\uff1a{1}", 2), "\u7f29\u653e", "50 %"));
+    assertEquals("50 % - Zoom", label("{1} - {0}"));
+  }
+
+  @Test
+  void aTranslationThatLosesAnArgumentFallsBackToTheEnglishColon() {
+    assertNull(Bundles.usablePattern("{0}", 2));
+    assertNull(Bundles.usablePattern("{0}: {1} {1}", 2));
+    assertNull(Bundles.usablePattern("{0}: {0}", 2));
+    assertNull(Bundles.usablePattern("{0}: {1", 2));
+    assertEquals("Zoom: 50 %", label("{0}"));
+  }
+
+  @Test
+  void theLabelOfAFieldFollowsTheLanguageToo() {
+    assertEquals("Name:", Bundles.field("Name"));
+    assertEquals("Nom :", Bundles.field(Bundles.usablePattern("{0} :", 1), "Nom"));
+    assertEquals("Name:", Bundles.field(Bundles.usablePattern("Name", 1), "Name"));
+    assertNull(Bundles.usablePattern("{0} {0}", 1));
+  }
+
+  @Test
+  void aTextWrittenInPiecesGetsTheSeparatorOfTheLanguage() {
+    assertEquals(": ", Bundles.separator());
+    assertEquals(" : ", Bundles.separator(Bundles.usablePattern("{0} : {1}", 2)));
+    assertEquals("\uff1a", Bundles.separator(Bundles.usablePattern("{0}\uff1a{1}", 2)));
+    assertEquals(": ", Bundles.separator(Bundles.usablePattern("{1} - {0}", 2)));
+    assertEquals(": ", Bundles.separator(Bundles.usablePattern("<{0}> {1}", 2)));
+    assertEquals(": ", Bundles.separator(null));
+  }
+
+  private static String label(String translation) {
+    return Bundles.labeled(Bundles.usablePattern(translation, 2), "Zoom", "50 %");
+  }
+
+  @Test
+  void aBrokenTranslationKeepsItsValuesAndDoesNotThrow() {
+    assertAll(
+        () -> assertEquals("Supprimer CT", Bundles.format("Supprimer {0", "CT")),
+        () -> assertEquals("de 12, 3", Bundles.format("{0} de {1} {", 12, 3)),
+        () -> assertEquals("12", Bundles.format("{0,nombre}", 12)),
+        () -> assertEquals("Ouvrir", Bundles.format("Ouvrir {")));
   }
 
   /** What a command answers does not follow the language of the interface. */

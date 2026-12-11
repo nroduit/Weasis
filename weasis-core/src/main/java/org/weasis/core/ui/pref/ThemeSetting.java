@@ -38,7 +38,7 @@ import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.setting.CoreSettings;
 import org.weasis.core.api.setting.Settings;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.launcher.LookAndFeels;
 
 public class ThemeSetting extends AbstractItemDialogPage {
@@ -96,7 +96,7 @@ public class ThemeSetting extends AbstractItemDialogPage {
   }
 
   private void jbInit() {
-    jLabelMLook.setText(Messages.getString("theme") + StringUtil.COLON);
+    jLabelMLook.setText(Bundles.field(Messages.getString("theme")));
 
     add(
         GuiUtils.getFlowLayoutPanel(
@@ -140,7 +140,7 @@ public class ThemeSetting extends AbstractItemDialogPage {
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL,
             ITEM_SEPARATOR_LARGE,
-            new JLabel(Messages.getString("side.bar.icon.size") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("side.bar.icon.size"))),
             comboIconSize));
 
     add(

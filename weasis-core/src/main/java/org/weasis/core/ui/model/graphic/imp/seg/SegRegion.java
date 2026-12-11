@@ -191,8 +191,7 @@ public class SegRegion<E extends ImageElement> extends RegionAttributes
     String unit = occupancy ? " %" : "";
     String minLabel = "0" + unit;
     String maxLabel = (occupancy ? "100" : "1") + unit;
-    buf.append(Messages.getString("SegRegion.lut"))
-        .append(StringUtil.COLON_AND_SPACE)
+    buf.append(Bundles.field(Messages.getString("SegRegion.lut")))
         .append(GuiUtils.HTML_BR)
         .append(StructToolTipTreeNode.buildHorizontalLutBar(getColor(), 24, minLabel, maxLabel));
   }

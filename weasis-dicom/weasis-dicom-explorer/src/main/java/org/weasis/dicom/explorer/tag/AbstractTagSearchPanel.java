@@ -21,7 +21,7 @@ import javax.swing.JToolBar;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.explorer.Messages;
 
 public abstract class AbstractTagSearchPanel extends JPanel implements KeyListener {
@@ -30,7 +30,8 @@ public abstract class AbstractTagSearchPanel extends JPanel implements KeyListen
 
   protected AbstractTagSearchPanel() {
     setLayout(new BoxLayout(this, BoxLayout.LINE_AXIS));
-    add(new JLabel(Messages.common("search") + StringUtil.COLON_AND_SPACE));
+    add(new JLabel(Bundles.field(Messages.common("search"))));
+    add(GuiUtils.boxHorizontalStrut(5));
 
     GuiUtils.setPreferredWidth(textFieldSearch, 300, 100);
     textFieldSearch

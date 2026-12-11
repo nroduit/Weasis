@@ -49,6 +49,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.print.PageHeader;
 import org.weasis.core.ui.print.PagePreview;
 import org.weasis.core.ui.print.PagePrintable;
@@ -279,7 +280,7 @@ public class DocumentPrintDialog extends JDialog {
         });
     settings.add(label("PrintDialog.paper"));
     settings.add(paperComboBox);
-    settings.add(new JLabel(Messages.common("orientation") + StringUtil.COLON));
+    settings.add(new JLabel(Bundles.field(Messages.common("orientation"))));
     settings.add(orientationComboBox);
     settings.add(label("PrintDialog.copies"));
     settings.add(copiesSpinner, "growx 0, width 70lp, wrap"); // NON-NLS
@@ -341,7 +342,7 @@ public class DocumentPrintDialog extends JDialog {
   }
 
   private static JLabel label(String key) {
-    return new JLabel(Messages.getString(key) + StringUtil.COLON);
+    return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
   private static WProperties preferences() {

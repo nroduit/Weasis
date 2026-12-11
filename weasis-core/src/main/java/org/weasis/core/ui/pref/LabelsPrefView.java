@@ -27,6 +27,7 @@ import javax.swing.JPanel;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -40,7 +41,6 @@ import org.weasis.core.ui.model.graphic.imp.area.SelectGraphic;
 import org.weasis.core.ui.model.utils.ImageStatistics;
 import org.weasis.core.ui.model.utils.MeasureFormat;
 import org.weasis.core.ui.model.utils.bean.Measurement;
-import org.weasis.core.util.StringUtil;
 
 public class LabelsPrefView extends AbstractItemDialogPage {
   private final JPanel panelList = new JPanel();
@@ -61,15 +61,14 @@ public class LabelsPrefView extends AbstractItemDialogPage {
   }
 
   private void jbInit() {
-    JLabel jLabelSize = new JLabel(Messages.common("size") + StringUtil.COLON);
+    JLabel jLabelSize = new JLabel(Bundles.field(Messages.common("size")));
     JPanel panelFont =
         GuiUtils.getFlowLayoutPanel(
             ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR_LARGE, jLabelSize, fontItemJComboBox);
     panelFont.setBorder(GuiUtils.getTitledBorder(Messages.getString("LabelPrefView.font")));
     add(panelFont);
 
-    JLabel decimalsLabel =
-        new JLabel(Messages.getString("LabelPrefView.decimals") + StringUtil.COLON);
+    JLabel decimalsLabel = new JLabel(Bundles.field(Messages.getString("LabelPrefView.decimals")));
     decimalsCombo.addItem(Messages.common("automatic"));
     for (int i = 0; i <= MeasureFormat.MAX_DECIMALS; i++) {
       decimalsCombo.addItem(i);
@@ -83,7 +82,7 @@ public class LabelsPrefView extends AbstractItemDialogPage {
     panelShape.setLayout(new BoxLayout(panelShape, BoxLayout.PAGE_AXIS));
     panelShape.setBorder(GuiUtils.getTitledBorder(Messages.getString("LabelsPrefView.geometric1")));
     JLabel shapeLabel =
-        new JLabel(Messages.getString("LabelsPrefView.geometricshape") + StringUtil.COLON);
+        new JLabel(Bundles.field(Messages.getString("LabelsPrefView.geometricshape")));
     JPanel panelCombo =
         GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, shapeLabel, comboBoxTool);
     panelShape.add(panelCombo);

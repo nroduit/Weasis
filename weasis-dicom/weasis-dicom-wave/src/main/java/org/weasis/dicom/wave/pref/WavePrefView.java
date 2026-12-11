@@ -18,9 +18,9 @@ import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.setting.Settings;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.wave.Messages;
 import org.weasis.dicom.wave.QtcFormula;
 import org.weasis.dicom.wave.WaveContainer;
@@ -58,15 +58,13 @@ public class WavePrefView extends AbstractItemDialogPage {
 
     JPanel intervals = GuiUtils.getVerticalBoxLayoutPanel();
     intervals.setBorder(GuiUtils.getTitledBorder(Messages.getString("WavePrefView.intervals")));
-    intervals.add(
-        row(new JLabel(Messages.getString("WavePrefView.qtc") + StringUtil.COLON), formula));
+    intervals.add(row(new JLabel(Bundles.field(Messages.getString("WavePrefView.qtc"))), formula));
     add(intervals);
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
 
     JPanel display = GuiUtils.getVerticalBoxLayoutPanel();
     display.setBorder(GuiUtils.getTitledBorder(Messages.getString("WavePrefView.display")));
-    display.add(
-        row(new JLabel(Messages.getString("WavePrefView.paper") + StringUtil.COLON), paper));
+    display.add(row(new JLabel(Bundles.field(Messages.getString("WavePrefView.paper"))), paper));
     add(display);
 
     add(GuiUtils.boxYLastElement(LAST_FILLER_HEIGHT));

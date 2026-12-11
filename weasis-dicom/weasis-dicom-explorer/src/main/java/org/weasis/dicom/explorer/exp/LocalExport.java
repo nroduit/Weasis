@@ -221,7 +221,7 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
     JPanel header = new JPanel();
     header.setLayout(new BoxLayout(header, BoxLayout.PAGE_AXIS));
     if (comboBoxImgFormat.getItemCount() > 1) {
-      JLabel formatLabel = new JLabel(Messages.getString("LocalExport.exp") + StringUtil.COLON);
+      JLabel formatLabel = new JLabel(Bundles.field(Messages.getString("LocalExport.exp")));
       header.add(row(formatLabel, fitted(GuiUtils.shrinkable(comboBoxImgFormat))));
       header.add(GuiUtils.boxVerticalStrut(ITEM_SEPARATOR_SMALL));
     }

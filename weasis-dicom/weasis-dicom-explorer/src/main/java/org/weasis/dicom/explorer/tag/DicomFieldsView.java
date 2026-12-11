@@ -462,11 +462,10 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
                     mask == null ? val : mask.apply(tag, val), tag.addGMTOffset(null, series));
         try {
           doc.insertString(
-              doc.getLength(), tag.getDisplayedName(), doc.getStyle("normal")); // NON-NLS
-          doc.insertString(
               doc.getLength(),
-              StringUtil.COLON_AND_SPACE + text + "\n",
-              doc.getStyle("bold")); // NON-NLS
+              tag.getDisplayedName() + Bundles.separator(),
+              doc.getStyle("normal")); // NON-NLS
+          doc.insertString(doc.getLength(), text + "\n", doc.getStyle("bold")); // NON-NLS
         } catch (BadLocationException e) {
           LOGGER.error("Writing text issue", e);
         }

@@ -13,6 +13,8 @@ import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.util.StringUtil;
@@ -31,6 +33,9 @@ import org.weasis.launcher.UiOrientation;
  */
 public final class Bundles {
   private static final Logger LOGGER = LoggerFactory.getLogger(Bundles.class);
+
+  /** The broken patterns already logged, so that a view repainted often reports them once. */
+  private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
   /** The prefix of the keys of the common section in the weasis-core bundle. */
   public static final String COMMON_PREFIX = "common."; // NON-NLS
@@ -71,8 +76,9 @@ public final class Bundles {
    * The string of a key with its {@code {0}} arguments filled by {@link MessageFormat} in the
    * default locale; when the interface is right to left, each argument is wrapped in Unicode
    * isolates so that a value of the other direction keeps its order ({@link UiOrientation#format}).
-   * A pattern that cannot be parsed (an unbalanced brace, a lone apostrophe) is returned as is and
-   * logged once per call, so that a translation error never breaks the view.
+   * A pattern that cannot be parsed (an unbalanced brace, a lone apostrophe) never breaks the view:
+   * it is logged once, and shown without its arguments, followed by them ({@link
+   * org.weasis.launcher.Messages#fallback}).
    */
   public static String format(ResourceBundle bundle, String key, Object... args) {
     return format(get(bundle, key), args);
@@ -83,17 +89,98 @@ public final class Bundles {
     try {
       return UiOrientation.format(new MessageFormat(pattern, Locale.getDefault()), args);
     } catch (IllegalArgumentException e) {
-      LOGGER.warn("Invalid message pattern \"{}\": {}", pattern, e.getMessage());
-      return pattern;
+      if (REPORTED.add(pattern)) {
+        LOGGER.warn("Invalid message pattern \"{}\": {}", pattern, e.getMessage());
+      }
+      return org.weasis.launcher.Messages.fallback(pattern, args);
     }
   }
 
   /**
-   * A translated label followed by its value: {@code Zoom: 100 %}. The value is isolated when the
-   * interface is right to left ({@link UiOrientation#isolate}).
+   * A translated label followed by its value: {@code Zoom: 100 %} in English. The separator, the
+   * spaces around it and the order belong to the translation of {@code Bundles.labeled} ({@code {0}
+   * : {1}} in French, a full-width colon in Chinese). The value is isolated when the interface is
+   * right to left ({@link UiOrientation#isolate}).
    */
   public static String labeled(String label, Object value) {
-    return label + StringUtil.COLON_AND_SPACE + UiOrientation.isolate(value);
+    return labeled(LabeledPattern.FORMAT, label, value);
+  }
+
+  /**
+   * The label of a field, before the component that holds its value: {@code Name:} in English. The
+   * separator and the space before it belong to the translation of {@code Bundles.field} ({@code
+   * {0} :} in French).
+   */
+  public static String field(String label) {
+    return field(LabeledPattern.FIELD, label);
+  }
+
+  /**
+   * What the translation of {@code Bundles.labeled} writes between a label and its value, for a
+   * text written in pieces (a label, then later its value): {@code ": "} in English, {@code " : "}
+   * in French. A language that puts the value first cannot be written in pieces, so it gets the
+   * English separator.
+   */
+  public static String separator() {
+    return separator(LabeledPattern.FORMAT);
+  }
+
+  static String separator(MessageFormat pattern) {
+    if (pattern != null) {
+      String text = pattern.format(new Object[] {"\u0001", "\u0002"});
+      int label = text.indexOf('\u0001');
+      int value = text.indexOf('\u0002');
+      if (label == 0 && value > label) {
+        return text.substring(1, value);
+      }
+    }
+    return StringUtil.COLON_AND_SPACE;
+  }
+
+  static String field(MessageFormat pattern, String label) {
+    return pattern == null ? label + StringUtil.COLON : pattern.format(new Object[] {label});
+  }
+
+  static String labeled(MessageFormat pattern, String label, Object value) {
+    Object shown = UiOrientation.isolate(value);
+    if (pattern == null) {
+      return label + StringUtil.COLON_AND_SPACE + shown;
+    }
+    return pattern.format(new Object[] {label, shown});
+  }
+
+  /**
+   * The pattern when it places each of its arguments once, otherwise {@code null}: a translation
+   * that loses an argument must not hide the label or the value.
+   */
+  static MessageFormat usablePattern(String pattern, int arguments) {
+    Object[] marks = new Object[arguments];
+    for (int i = 0; i < arguments; i++) {
+      marks[i] = String.valueOf((char) (1 + i));
+    }
+    try {
+      MessageFormat format = new MessageFormat(pattern, Locale.getDefault());
+      String text = format.format(marks);
+      for (Object mark : marks) {
+        int at = text.indexOf((String) mark);
+        if (at < 0 || at != text.lastIndexOf((String) mark)) {
+          return null;
+        }
+      }
+      return format;
+    } catch (IllegalArgumentException e) {
+      LOGGER.warn("Invalid label pattern \"{}\": {}", pattern, e.getMessage());
+      return null;
+    }
+  }
+
+  private static final class LabeledPattern {
+    static final MessageFormat FORMAT =
+        usablePattern(org.weasis.core.Messages.getString("Bundles.labeled"), 2);
+    static final MessageFormat FIELD =
+        usablePattern(org.weasis.core.Messages.getString("Bundles.field"), 1);
+
+    private LabeledPattern() {}
   }
 
   /**

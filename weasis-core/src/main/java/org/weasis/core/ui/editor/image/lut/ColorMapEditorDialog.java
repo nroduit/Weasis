@@ -384,12 +384,12 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
         new JPanel(new MigLayout("insets 0, wrap 4", "[][grow][][grow]", "[]4lp[]")); // NON-NLS
     panel.setBorder(GuiUtils.getTitledBorder(Messages.getString("ColorMapEditor.quick")));
 
-    panel.add(new JLabel(Messages.common("name") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.common("name"))));
     panel.add(nameField, "growx"); // NON-NLS
-    panel.add(new JLabel(Messages.common("type") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.common("type"))));
     panel.add(typeCombo, "growx"); // NON-NLS
 
-    panel.add(new JLabel(Messages.common("modalities") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.common("modalities"))));
     panel.add(modalityField, "growx"); // NON-NLS
     panel.add(defaultCheck);
     panel.add(favoriteCheck);
@@ -412,7 +412,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
 
     panel.add(label("ColorMapEditor.space"));
     panel.add(spaceCombo, "growx"); // NON-NLS
-    panel.add(new JLabel(Messages.common("interpolation") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.common("interpolation"))));
     panel.add(interpolationCombo, "growx"); // NON-NLS
 
     panel.add(label("ColorMapEditor.palette"));
@@ -522,7 +522,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
     applyMaterialAllButton.addActionListener(e -> applyMaterial(true));
     panel.add(
         GuiUtils.getFlowLayoutPanel(
-            new JLabel(Messages.getString("ColorMapEditor.material") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("ColorMapEditor.material"))),
             materialCombo,
             applyMaterialButton,
             applyMaterialAllButton),
@@ -555,7 +555,7 @@ public class ColorMapEditorDialog extends JDialog implements ColorMapCurvePanel.
   }
 
   private static JLabel label(String key) {
-    return new JLabel(Messages.getString(key) + StringUtil.COLON);
+    return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
   // Unbounded on purpose: a ±Double.MAX_VALUE bound makes Swing size the field for 300 digits.

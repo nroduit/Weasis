@@ -20,6 +20,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.print.PageSource;
 import org.weasis.core.ui.print.PageSpec;
 import org.weasis.core.ui.print.PageSpec.Orientation;
@@ -144,7 +145,7 @@ public final class DicomPrintDestination implements PrintDestination {
     DicomPrintOptionPane pane =
         new DicomPrintOptionPane(
             DicomPrintOptionPane.Scope.JOB,
-            new JLabel(Messages.common("calling_node") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.common("calling_node"))),
             callingCombo);
     pane.applyOptions(options);
     pane.addChangeListener(

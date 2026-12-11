@@ -32,12 +32,12 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.imp.line.LineGraphic;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.ui.util.ColorLayerUI;
 import org.weasis.core.util.MathUtil;
-import org.weasis.core.util.StringUtil;
 
 public class CalibrationView extends JPanel {
 
@@ -82,9 +82,8 @@ public class CalibrationView extends JPanel {
     jTextFieldLineWidth.setValue(1.0);
     GuiUtils.addCheckAction(jTextFieldLineWidth);
 
-    JLabel jLabelKnownDist =
-        new JLabel(Messages.getString("CalibrationView.known") + StringUtil.COLON);
-    JLabel lblApplyTo = new JLabel(Messages.getString("CalibrationView.apply") + StringUtil.COLON);
+    JLabel jLabelKnownDist = new JLabel(Bundles.field(Messages.getString("CalibrationView.known")));
+    JLabel lblApplyTo = new JLabel(Bundles.field(Messages.getString("CalibrationView.apply")));
     ratioGroup.add(radioButtonSeries);
     ratioGroup.add(radioButtonImage);
 

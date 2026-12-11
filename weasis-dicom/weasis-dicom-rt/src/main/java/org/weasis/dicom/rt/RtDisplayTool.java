@@ -57,6 +57,7 @@ import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.service.UICore;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.dialog.PropertiesDialog;
@@ -149,10 +150,9 @@ public class RtDisplayTool extends PluginTool implements SeriesViewerListener, S
   private static final String NO_VALUE = "–"; // NON-NLS
   private static final int ISODOSES_TAB = 1;
 
-  private final JLabel lblStructures =
-      new JLabel(Messages.getString("structures") + StringUtil.COLON);
-  private final JLabel lblPlan = new JLabel(Messages.getString("plan") + StringUtil.COLON);
-  private final JLabel lblDose = new JLabel(Messages.getString("dose") + StringUtil.COLON);
+  private final JLabel lblStructures = new JLabel(Bundles.field(Messages.getString("structures")));
+  private final JLabel lblPlan = new JLabel(Bundles.field(Messages.getString("plan")));
+  private final JLabel lblDose = new JLabel(Bundles.field(Messages.getString("dose")));
   private final JLabel txtRtPlanDoseValue = new JLabel(NO_VALUE);
   private final JButton btnShowDvh = new JButton(Messages.getString("display.dvh.chart"));
 

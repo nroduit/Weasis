@@ -28,6 +28,7 @@ import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.service.SecretStore;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
@@ -182,25 +183,25 @@ public class DicomNodeDialog extends JDialog {
     panel.setLayout(
         new MigLayout("insets 10lp 15lp 10lp 15lp", "[trailing]rel[grow,fill]")); // NON-NLS
 
-    JLabel descriptionLabel = new JLabel(Messages.common("description") + StringUtil.COLON);
+    JLabel descriptionLabel = new JLabel(Bundles.field(Messages.common("description")));
     descriptionTf = new JTextField();
     descriptionTf.setColumns(20);
     panel.add(descriptionLabel, GuiUtils.NEWLINE);
     panel.add(descriptionTf);
 
-    JLabel aeTitleLabel = new JLabel(Messages.getString("PrinterDialog.aet") + StringUtil.COLON);
+    JLabel aeTitleLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.aet")));
     aeTitleTf = new JTextField();
     aeTitleTf.setColumns(15);
     panel.add(aeTitleLabel, GuiUtils.NEWLINE);
     panel.add(aeTitleTf);
 
-    JLabel hostnameLabel = new JLabel(Messages.getString("PrinterDialog.host") + StringUtil.COLON);
+    JLabel hostnameLabel = new JLabel(Bundles.field(Messages.getString("PrinterDialog.host")));
     hostnameTf = new JTextField();
     hostnameTf.setColumns(15);
     panel.add(hostnameLabel, GuiUtils.NEWLINE);
     panel.add(hostnameTf);
 
-    JLabel portLabel = new JLabel(Messages.common("port") + StringUtil.COLON);
+    JLabel portLabel = new JLabel(Bundles.field(Messages.common("port")));
     ;
     GuiUtils.formatPortTextField(portTf);
     GuiUtils.setPreferredWidth(portTf, 60);
@@ -224,16 +225,15 @@ public class DicomNodeDialog extends JDialog {
           }
         });
     panel.add(
-        new JLabel(Messages.getString("DicomNodeDialog.trust") + StringUtil.COLON),
-        GuiUtils.NEWLINE);
+        new JLabel(Bundles.field(Messages.getString("DicomNodeDialog.trust"))), GuiUtils.NEWLINE);
     panel.add(trustCombo, "grow 0"); // NON-NLS
     panel.add(
-        new JLabel(Messages.getString("DicomNodeDialog.trust_store") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("DicomNodeDialog.trust_store"))),
         GuiUtils.NEWLINE);
     trustStoreTf.setColumns(20);
     panel.add(trustStoreTf);
     panel.add(
-        new JLabel(Messages.getString("DicomNodeDialog.trust_store_password") + StringUtil.COLON),
+        new JLabel(Bundles.field(Messages.getString("DicomNodeDialog.trust_store_password"))),
         GuiUtils.NEWLINE);
     trustStorePasswordTf.setColumns(12);
     panel.add(trustStorePasswordTf, "grow 0"); // NON-NLS
@@ -252,7 +252,7 @@ public class DicomNodeDialog extends JDialog {
         hostnameTf.setText("localhost"); // NON-NLS
       }
 
-      panel.add(new JLabel(Messages.getString("usage.type") + StringUtil.COLON), GuiUtils.NEWLINE);
+      panel.add(new JLabel(Bundles.field(Messages.getString("usage.type"))), GuiUtils.NEWLINE);
       panel.add(comboBox, "grow 0"); // NON-NLS
     }
 

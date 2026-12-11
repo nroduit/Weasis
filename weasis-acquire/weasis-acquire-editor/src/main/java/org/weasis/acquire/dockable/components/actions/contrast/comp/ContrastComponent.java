@@ -10,14 +10,13 @@
 package org.weasis.acquire.dockable.components.actions.contrast.comp;
 
 import java.util.Hashtable;
-import java.util.StringJoiner;
 import javax.swing.JLabel;
 import org.weasis.acquire.Messages;
 import org.weasis.acquire.dockable.components.actions.contrast.ContrastPanel;
 import org.weasis.acquire.dockable.components.util.AbstractSliderComponent;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
-import org.weasis.core.util.StringUtil;
 
 public class ContrastComponent extends AbstractSliderComponent {
 
@@ -46,9 +45,6 @@ public class ContrastComponent extends AbstractSliderComponent {
 
   @Override
   public String getDisplayTitle() {
-    return new StringJoiner(StringUtil.COLON)
-        .add(title)
-        .add(Float.toString(getSliderValue() / 100f))
-        .toString();
+    return Bundles.labeled(title, Float.toString(getSliderValue() / 100f));
   }
 }

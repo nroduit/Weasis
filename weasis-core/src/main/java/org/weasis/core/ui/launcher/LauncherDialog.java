@@ -16,6 +16,7 @@ import javax.swing.*;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.launcher.Launcher.URIConfiguration;
 import org.weasis.core.util.StringUtil;
 
@@ -47,12 +48,10 @@ public class LauncherDialog extends JDialog {
       buttonCheckBox.setSelected(launcher.isButton());
     }
 
-    add(new JLabel(Messages.common("name") + StringUtil.COLON), "align trailing"); // NON-NLS
+    add(new JLabel(Bundles.field(Messages.common("name"))), "align trailing"); // NON-NLS
     add(nameField, "growx"); // NON-NLS
 
-    add(
-        new JLabel(Messages.getString("icon.path") + StringUtil.COLON),
-        "align trailing"); // NON-NLS
+    add(new JLabel(Bundles.field(Messages.getString("icon.path"))), "align trailing"); // NON-NLS
     add(iconNameField, "growx"); // NON-NLS
 
     add(enableCheckBox, "span, split 3"); // NON-NLS

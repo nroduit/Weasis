@@ -23,7 +23,7 @@ import org.weasis.core.api.setting.CommandPolicyLayers;
 import org.weasis.core.api.setting.CoreSettings;
 import org.weasis.core.api.setting.Setting;
 import org.weasis.core.api.setting.Settings;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 
 /**
  * The *Commands* page: what a remote caller (a script, an agent) may do on this instance, as the
@@ -49,7 +49,7 @@ public class CommandsPrefView extends AbstractItemDialogPage {
     add(summary, "span, growx, wmin 0, gapbottom unrel"); // NON-NLS
     addRow(Messages.getString("CommandsPrefView.network.read"), read, readHosts);
     addRow(Messages.getString("CommandsPrefView.network.write"), write, writeHosts);
-    add(new JLabel(Messages.getString("CommandsPrefView.files.roots") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("CommandsPrefView.files.roots"))));
     add(roots, "span 3, growx, wmin 80lp"); // NON-NLS
     add(note, "span, growx, wmin 0, gaptop unrel"); // NON-NLS
     load();
@@ -67,9 +67,9 @@ public class CommandsPrefView extends AbstractItemDialogPage {
   }
 
   private void addRow(String label, JComboBox<String> choice, JTextField hosts) {
-    add(new JLabel(label + StringUtil.COLON));
+    add(new JLabel(Bundles.field(label)));
     add(choice);
-    add(new JLabel(Messages.getString("CommandsPrefView.hosts") + StringUtil.COLON));
+    add(new JLabel(Bundles.field(Messages.getString("CommandsPrefView.hosts"))));
     add(hosts, "wmin 80lp"); // NON-NLS
   }
 

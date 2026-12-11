@@ -32,6 +32,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.opencv.data.PlanarImage;
@@ -343,22 +344,23 @@ public abstract class Series<E extends MediaElement> extends MediaSeriesGroupNod
       PlanarImage img = image.getImage();
       if (img != null) {
         return """
-          <html>%s: %sx%s</html>
+          <html>%s</html>
           """
-            .formatted(Messages.getString("Series.img_size"), img.width(), img.height());
+            .formatted(
+                Bundles.labeled(
+                    Messages.getString("Series.img_size"), img.width() + "x" + img.height()));
       }
     }
     return StringUtil.EMPTY_STRING;
   }
 
   public void addToolTipsElement(StringBuilder toolTips, String title, TagW tag) {
-    toolTips.append(title);
-    toolTips.append(StringUtil.COLON_AND_SPACE);
-    if (tag != null) {
-      // Tooltips are built on demand, so they follow the mask without needing a refresh
-      toolTips.append(
-          tag.getFormattedTagValue(IdentityMask.maskValue(tag, getTagValue(tag)), null));
-    }
+    // Tooltips are built on demand, so they follow the mask without needing a refresh
+    String value =
+        tag == null
+            ? StringUtil.EMPTY_STRING
+            : tag.getFormattedTagValue(IdentityMask.maskValue(tag, getTagValue(tag)), null);
+    toolTips.append(Bundles.labeled(title, value));
     toolTips.append(GuiUtils.HTML_BR);
   }
 

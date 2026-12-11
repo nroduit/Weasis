@@ -46,6 +46,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.ui.pref.PreferenceDialog;
@@ -352,7 +353,7 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
   }
 
   private JLabel labelText(String text, JComponent field) {
-    JLabel label = new JLabel(text + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(text));
     label.setLabelFor(field);
     fieldLabels.add(label);
     return label;
@@ -558,8 +559,9 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
     boolean percent = kind == DomainKind.PERCENT;
     rangeCards.show(rangeSlot, kind.name());
     rangeLabel.setText(
-        Messages.getString(percent ? "WindowPresetPrefView.reference" : "WindowPresetPrefView.unit")
-            + StringUtil.COLON);
+        Bundles.field(
+            Messages.getString(
+                percent ? "WindowPresetPrefView.reference" : "WindowPresetPrefView.unit")));
     rangeLabel.setToolTipText(
         Messages.getString(
             percent ? "WindowPresetPrefView.reference.tip" : "WindowPresetPrefView.unit.tip"));

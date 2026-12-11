@@ -45,6 +45,7 @@ import org.weasis.core.api.gui.util.WrapFlowLayout;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.docking.PluginTool;
@@ -436,7 +437,7 @@ public class StudyContentTool extends PluginTool {
     if (!StringUtil.hasText(value)) {
       return;
     }
-    JLabel name = new JLabel(label == null ? "" : label + StringUtil.COLON);
+    JLabel name = new JLabel(label == null ? "" : Bundles.field(label));
     name.setEnabled(false);
     attributes.add(name);
     JTextArea text = wrappingText();

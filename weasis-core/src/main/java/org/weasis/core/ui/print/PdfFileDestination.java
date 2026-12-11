@@ -37,7 +37,6 @@ import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.print.PageSpec.Orientation;
 import org.weasis.core.ui.util.PrintOptions;
-import org.weasis.core.util.StringUtil;
 
 /**
  * A PDF file as a destination: every page rendered at the chosen resolution and written lossless by
@@ -135,10 +134,10 @@ public final class PdfFileDestination implements PrintDestination {
         });
     JPanel panel =
         new JPanel(new MigLayout("insets 0, fillx", "[trailing]rel[grow,fill]rel[]")); // NON-NLS
-    panel.add(new JLabel(Messages.common("file") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.common("file"))));
     panel.add(fileField);
     panel.add(browse, "wrap"); // NON-NLS
-    panel.add(new JLabel(Messages.getString("PrintDialog.resolution_label") + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.getString("PrintDialog.resolution_label"))));
     panel.add(dpiCombo, "growx 0"); // NON-NLS
     return Optional.of(panel);
   }

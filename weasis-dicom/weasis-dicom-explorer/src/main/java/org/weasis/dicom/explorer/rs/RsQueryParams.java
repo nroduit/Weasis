@@ -281,8 +281,7 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
       LOGGER.error("Error when building the patient list", e);
       showErrorMessage(
           Messages.getString("RsQueryParams.unexpect_error"),
-          Messages.getString("RsQueryParams.error_build_mf")
-              + StringUtil.COLON
+          Bundles.field(Messages.getString("RsQueryParams.error_build_mf"))
               + "\n"
               + StringUtil.getTruncatedString(e.getMessage(), 130, Suffix.THREE_PTS));
     }

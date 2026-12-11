@@ -26,6 +26,7 @@ import javax.swing.JPanel;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.editor.image.DisplayProfile;
@@ -263,7 +264,7 @@ public class DisplayProfileSelector extends JComboBox<DisplayProfileSelector.Mod
 
   /** A label for this selector, with the shared wording. */
   public JLabel createLabel() {
-    JLabel label = new JLabel(Messages.getString("capture.display") + StringUtil.COLON_AND_SPACE);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("capture.display")));
     label.setLabelFor(this);
     return label;
   }

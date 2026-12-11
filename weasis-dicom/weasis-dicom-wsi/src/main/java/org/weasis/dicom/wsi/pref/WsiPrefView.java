@@ -22,8 +22,8 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.setting.Setting;
 import org.weasis.core.api.setting.Settings;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.pref.PreferenceDialog;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.wsi.Messages;
 import org.weasis.dicom.wsi.WsiFactory;
 import org.weasis.dicom.wsi.WsiSettings;
@@ -73,13 +73,12 @@ public class WsiPrefView extends AbstractItemDialogPage {
     zoom.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, animation));
     zoom.add(
         row(
-            new JLabel(Messages.getString("WsiPrefView.step") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("WsiPrefView.step"))),
             step,
             new JLabel("%"))); // NON-NLS
     zoom.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, cursor));
     zoom.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, snap));
-    zoom.add(
-        row(new JLabel(Messages.getString("WsiPrefView.presets") + StringUtil.COLON), presets));
+    zoom.add(row(new JLabel(Bundles.field(Messages.getString("WsiPrefView.presets"))), presets));
     add(zoom);
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
 
@@ -93,12 +92,12 @@ public class WsiPrefView extends AbstractItemDialogPage {
     tiles.setBorder(GuiUtils.getTitledBorder(Messages.getString("WsiPrefView.tiles")));
     tiles.add(
         row(
-            new JLabel(Messages.getString("WsiPrefView.memory") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("WsiPrefView.memory"))),
             memory,
             new JLabel(Messages.getString("WsiPrefView.memory_unit"))));
     tiles.add(
         row(
-            new JLabel(Messages.getString("WsiPrefView.threads") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("WsiPrefView.threads"))),
             threads,
             new JLabel(Messages.getString("WsiPrefView.threads_unit"))));
     add(tiles);
@@ -109,7 +108,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
     annotations.setToolTipText(Messages.getString("WsiPrefView.annotations_tip"));
     overlay.add(
         row(
-            new JLabel(Messages.getString("WsiPrefView.annotations_max") + StringUtil.COLON),
+            new JLabel(Bundles.field(Messages.getString("WsiPrefView.annotations_max"))),
             annotations));
     add(overlay);
 

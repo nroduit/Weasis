@@ -29,7 +29,7 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.service.WProperties;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.launcher.UiOrientation;
 
 public class LanguageSetting extends AbstractItemDialogPage {
@@ -39,11 +39,11 @@ public class LanguageSetting extends AbstractItemDialogPage {
 
   private final JTextPane textPane = new JTextPane();
   private final JLabel labelLocale =
-      new JLabel(Messages.getString("GeneralSetting.language") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.language")));
   private final JLabel labelLocale2 =
-      new JLabel(Messages.getString("GeneralSetting.language.data") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.language.data")));
   private final JLabel labelOrientation =
-      new JLabel(Messages.getString("GeneralSetting.orientation") + StringUtil.COLON);
+      new JLabel(Bundles.field(Messages.getString("GeneralSetting.orientation")));
   private final JComboBox<String> comboBoxOrientation =
       new JComboBox<>(new String[] {UiOrientation.AUTO, UiOrientation.LTR, UiOrientation.RTL});
 
@@ -168,13 +168,13 @@ public class LanguageSetting extends AbstractItemDialogPage {
       String transifexUrl = "https://app.transifex.com/weasis/weasis/";
       String translationNote =
           """
-                <p><font color="%s">%s: <a href="%s">%s</a></font></p>
+                <p><font color="%s">%s</font></p>
                 """
               .formatted(
                   IconColor.ACTIONS_BLUE.getHtmlCode(),
-                  Messages.format("GeneralSetting.translation.msg", translationPercentage),
-                  transifexUrl,
-                  transifexUrl);
+                  Bundles.labeled(
+                      Messages.format("GeneralSetting.translation.msg", translationPercentage),
+                      "<a href=\"%s\">%s</a>".formatted(transifexUrl, transifexUrl)));
 
       baseText = baseText.replace("</html>", translationNote + "</html>");
     }

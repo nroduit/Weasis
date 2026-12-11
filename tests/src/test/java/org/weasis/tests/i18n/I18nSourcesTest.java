@@ -476,6 +476,29 @@ class I18nSourcesTest {
   }
 
   /**
+   * A translated text is filled through {@code Messages.format} or {@code Bundles.format}, never by
+   * {@link String#format} or {@link java.text.MessageFormat} directly: a broken translation would
+   * throw in the middle of the interface instead of showing its values.
+   */
+  @Test
+  void a_translated_text_is_formatted_with_a_fallback() {
+    List<String> findings = new ArrayList<>();
+    for (Module m : modules) {
+      Matcher f = UNSAFE_FORMAT.matcher(m.mainJava());
+      while (f.find()) {
+        findings.add(m.name() + ": " + f.group().replaceAll("\\s+", " "));
+      }
+    }
+    assertEquals(List.of(), findings);
+  }
+
+  private static final Pattern UNSAFE_FORMAT =
+      Pattern.compile(
+          "(?:String\\.format|MessageFormat\\.format|new MessageFormat)\\(\\s*(?:[\\w.]*\\.)?"
+              + "Messages\\.(?:getString|common)\\("
+              + "|Messages\\.(?:getString|common)\\(\"[^\"]*\"\\)\\s*\\.formatted\\(");
+
+  /**
    * The order of the words belongs to the translator: a value inside a text is an argument, and a
    * value after a label goes through {@code Bundles.labeled}. A unit after a label, {@code "
    * (mm)"}, is accepted.

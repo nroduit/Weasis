@@ -54,6 +54,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapLayout;
 import org.weasis.core.api.net.URIUtils;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.FileIcon;
@@ -121,7 +122,7 @@ public class LocalImport extends AbstractItemDialogPage implements ImportDicom {
     // the field fills its row: the page is not as wide as the path it holds
     GuiUtils.setPreferredWidth(pathCombo, 150, GuiUtils.MIN_SHRUNK_COMBO_WIDTH);
 
-    JLabel label = new JLabel(Messages.getString("LocalImport.path") + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(Messages.getString("LocalImport.path")));
     label.setLabelFor(pathCombo);
     JPanel options =
         GuiUtils.getVerticalBoxLayoutPanel(

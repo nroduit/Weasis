@@ -18,7 +18,7 @@ import javax.swing.SpinnerNumberModel;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.image.util.Unit;
-import org.weasis.core.util.StringUtil;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.mpr.MprView;
@@ -61,14 +61,11 @@ public final class CrossSectionDialog {
                 "fillx, ins 8lp, wrap 2", // NON-NLS
                 "[align trailing][grow, fill, 80lp::]", // NON-NLS
                 "[]6lp[]6lp[]")); // NON-NLS
-    panel.add(
-        new JLabel(Messages.format("CrossSectionDialog.width", unitLabel) + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.format("CrossSectionDialog.width", unitLabel))));
     panel.add(widthSpinner);
-    panel.add(
-        new JLabel(Messages.format("CrossSectionDialog.height", unitLabel) + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.format("CrossSectionDialog.height", unitLabel))));
     panel.add(heightSpinner);
-    panel.add(
-        new JLabel(Messages.format("CrossSectionDialog.spacing", unitLabel) + StringUtil.COLON));
+    panel.add(new JLabel(Bundles.field(Messages.format("CrossSectionDialog.spacing", unitLabel))));
     panel.add(spacingSpinner);
 
     JButton reset = new JButton(Messages.getString("CurvedMpr.reset"));

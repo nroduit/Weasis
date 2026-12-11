@@ -16,8 +16,8 @@ import javax.swing.UIManager;
 import javax.swing.border.TitledBorder;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.MathUtil;
-import org.weasis.core.util.StringUtil;
 
 public abstract class SliderCineListener extends SliderChangeListener {
 
@@ -119,9 +119,8 @@ public abstract class SliderCineListener extends SliderChangeListener {
   @Override
   public void updateSliderProperties(JSliderW slider) {
     double rate = getCurrentCineRate();
-    StringBuilder buffer = new StringBuilder(Messages.common("image"));
-    buffer.append(StringUtil.COLON_AND_SPACE);
-    buffer.append(getValueToDisplay());
+    StringBuilder buffer =
+        new StringBuilder(Bundles.labeled(Messages.common("image"), getValueToDisplay()));
 
     if (slider.isDisplayValueInTitle() && slider.getBorder() instanceof TitledBorder titledBorder) {
       if (MathUtil.isDifferentFromZero(rate)) {

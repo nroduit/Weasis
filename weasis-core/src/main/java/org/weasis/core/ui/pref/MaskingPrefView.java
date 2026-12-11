@@ -66,6 +66,7 @@ import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.TagCategory;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.util.StringUtil;
 
@@ -212,7 +213,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
           renderer(v -> v instanceof AnonymizationAction a ? actionName(a) : String.valueOf(v)));
       combo.addActionListener(e -> commitProfile());
       actionCombos.put(category, combo);
-      JLabel label = new JLabel(categoryName(category) + StringUtil.COLON);
+      JLabel label = new JLabel(Bundles.field(categoryName(category)));
       label.setLabelFor(combo);
       label.setToolTipText(categoryTip(category));
       panel.add(label);
@@ -739,7 +740,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
   }
 
   private static JLabel labelText(String text, JComponent field) {
-    JLabel label = new JLabel(text + StringUtil.COLON);
+    JLabel label = new JLabel(Bundles.field(text));
     label.setLabelFor(field);
     return label;
   }
