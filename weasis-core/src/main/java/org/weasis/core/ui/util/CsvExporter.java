@@ -31,7 +31,10 @@ public class CsvExporter {
   public void addQuotedName(String name) {
     if (StringUtil.hasText(name)) {
       sb.append(quote);
-      sb.append(name);
+      // RFC 4180: a quote inside a quoted field is written twice. Without this a label such
+      // as GTV "boost" ends its field at the second quote and the rest of it lands in the
+      // following columns when the CSV is opened.
+      sb.append(name.replace("\"", "\"\""));
       sb.append(quote);
     }
   }
