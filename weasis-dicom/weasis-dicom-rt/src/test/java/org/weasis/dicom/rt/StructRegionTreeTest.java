@@ -9,10 +9,12 @@
  */
 package org.weasis.dicom.rt;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
@@ -39,5 +41,51 @@ class StructRegionTreeTest {
     StructRegion r2 = new StructRegion(2, "B", Color.RED);
     r2.setDvh(new Dvh());
     assertTrue(StructRegionTree.hasDvh(List.of(r1, r2)));
+  }
+
+  @Test
+  void csv_rows_have_as_many_columns_as_the_header() {
+    StructRegion r1 = new StructRegion(1, "GTV \"boost\"", Color.RED);
+    r1.setRoiObservationLabel("=1+1");
+    r1.setThickness(2.5);
+    r1.setVolume(12.5);
+    StructRegion r2 = new StructRegion(2, "PTV, left", Color.RED);
+    r2.setThickness(3.0);
+    r2.setVolume(40.0);
+
+    String[] lines = StructRegionTree.toCsv(List.of(r1, r2)).getBuilder().toString().split("\\R");
+    assertEquals(3, lines.length);
+    assertEquals(4, fields(lines[0]).size());
+    assertEquals(List.of("GTV \"boost\"", "'=1+1", "2.5", "12.5"), fields(lines[1]));
+    assertEquals(List.of("PTV, left", "", "3.0", "40.0"), fields(lines[2]));
+  }
+
+  /** Reads one CSV line as RFC 4180 does. */
+  private static List<String> fields(String line) {
+    List<String> fields = new ArrayList<>();
+    StringBuilder field = new StringBuilder();
+    boolean quoted = false;
+    for (int i = 0; i < line.length(); i++) {
+      char c = line.charAt(i);
+      if (quoted) {
+        if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+          field.append('"');
+          i++;
+        } else if (c == '"') {
+          quoted = false;
+        } else {
+          field.append(c);
+        }
+      } else if (c == '"') {
+        quoted = true;
+      } else if (c == ',') {
+        fields.add(field.toString());
+        field.setLength(0);
+      } else {
+        field.append(c);
+      }
+    }
+    fields.add(field.toString());
+    return fields;
   }
 }

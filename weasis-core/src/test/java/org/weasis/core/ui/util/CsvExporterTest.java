@@ -48,4 +48,29 @@ class CsvExporterTest {
     csv.addQuotedName(null);
     assertEquals("", csv.getBuilder().toString());
   }
+
+  @Test
+  void line_breaks_become_spaces() {
+    assertEquals("\"GTV boost ring\"", CsvExporter.quoted("GTV\r\nboost\nring"));
+  }
+
+  @Test
+  void text_read_as_a_formula_gets_an_apostrophe() {
+    assertEquals(
+        "\"'=HYPERLINK(\"\"http://x\"\")\"", CsvExporter.quoted("=HYPERLINK(\"http://x\")"));
+    assertEquals("'+1", CsvExporter.field("+1"));
+    assertEquals("'-ring", CsvExporter.field("-ring"));
+    assertEquals("'@SUM(A1)", CsvExporter.field("@SUM(A1)"));
+    assertEquals("'\tcmd", CsvExporter.field("\tcmd"));
+    assertEquals("PTV-1", CsvExporter.field("PTV-1"));
+  }
+
+  @Test
+  void field_is_quoted_only_when_needed() {
+    assertEquals("PTV", CsvExporter.field("PTV"));
+    assertEquals("\"PTV, left\"", CsvExporter.field("PTV, left"));
+    assertEquals("\"GTV \"\"boost\"\"\"", CsvExporter.field("GTV \"boost\""));
+    assertEquals("", CsvExporter.field(null));
+    assertEquals("", CsvExporter.field(""));
+  }
 }

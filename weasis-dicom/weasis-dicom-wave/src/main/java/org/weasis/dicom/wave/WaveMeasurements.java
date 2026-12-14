@@ -26,6 +26,7 @@ import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
 import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.util.UIDUtils;
+import org.weasis.core.ui.util.CsvExporter;
 
 /**
  * The measurements of an ECG outside the viewer: a CSV table of the interval summary and of every
@@ -182,12 +183,7 @@ public final class WaveMeasurements {
   }
 
   private static String quote(String text) {
-    if (text == null) {
-      return "";
-    }
-    return text.contains(",") || text.contains("\"") || text.contains("\n")
-        ? "\"" + text.replace("\"", "\"\"") + "\""
-        : text;
+    return CsvExporter.field(text);
   }
 
   /** Writes the interval summary and the calipers of the view as a CSV table (UTF-8). */

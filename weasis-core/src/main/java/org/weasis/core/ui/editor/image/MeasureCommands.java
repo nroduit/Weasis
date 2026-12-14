@@ -578,9 +578,7 @@ public class MeasureCommands implements CommandExtension {
       if (text == null) {
         return "";
       }
-      return text.contains(",") || text.contains("\"") || text.contains("\n")
-          ? "\"" + text.replace("\"", "\"\"") + "\""
-          : text;
+      return org.weasis.core.ui.util.CsvExporter.field(text);
     }
   }
 
