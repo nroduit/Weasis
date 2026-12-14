@@ -59,7 +59,7 @@ public class StructRegionTree extends SegRegionTree {
     }
     List<StructRegion> segRegions = collectStructRegions(node);
     if (!segRegions.isEmpty()) {
-      writeToCsv(segRegions);
+      toCsv(segRegions).copyToClipboard();
     }
   }
 
@@ -78,14 +78,16 @@ public class StructRegionTree extends SegRegionTree {
     return regions;
   }
 
-  private static void writeToCsv(List<StructRegion> segRegions) {
+  /** One row per region; the dose columns only when a region carries a DVH. */
+  static CsvExporter toCsv(List<StructRegion> segRegions) {
     CsvExporter csv = new CsvExporter();
     csv.addQuotedNameAndSeparator("Label"); // NON-NLS
     csv.addQuotedNameAndSeparator("ROI Observation Label"); // NON-NLS
     csv.addQuotedNameAndSeparator(Messages.getString("thickness") + " [mm]"); // NON-NLS
-    csv.addQuotedNameAndSeparator(Messages.getString("volume") + " [cm³]"); // NON-NLS
+    csv.addQuotedName(Messages.getString("volume") + " [cm³]"); // NON-NLS
     boolean withDvh = hasDvh(segRegions);
     if (withDvh) {
+      csv.addSeparator();
       csv.addQuotedNameAndSeparator(Messages.getString("min.dose") + " [%]");
       csv.addQuotedNameAndSeparator(Messages.getString("max.dose") + " [%]");
       csv.addQuotedName(Messages.getString("mean.dose") + " [%]");
@@ -95,21 +97,22 @@ public class StructRegionTree extends SegRegionTree {
     StringBuilder sb = csv.getBuilder();
     for (StructRegion region : segRegions) {
       Dvh dvh = region.getDvh();
-      csv.addQuotedName(region.getLabel());
-      csv.addQuotedName(region.getRoiObservationLabel());
-      csv.addSeparator();
+      csv.addQuotedNameAndSeparator(region.getLabel());
+      csv.addQuotedNameAndSeparator(region.getRoiObservationLabel());
       sb.append(region.getThickness());
       csv.addSeparator();
       sb.append(region.getVolume());
-      csv.addSeparator();
-      appendRelativeDose(sb, dvh, Dvh::getDvhMinimumDoseCGy);
-      csv.addSeparator();
-      appendRelativeDose(sb, dvh, Dvh::getDvhMaximumDoseCGy);
-      csv.addSeparator();
-      appendRelativeDose(sb, dvh, Dvh::getDvhMeanDoseCGy);
+      if (withDvh) {
+        csv.addSeparator();
+        appendRelativeDose(sb, dvh, Dvh::getDvhMinimumDoseCGy);
+        csv.addSeparator();
+        appendRelativeDose(sb, dvh, Dvh::getDvhMaximumDoseCGy);
+        csv.addSeparator();
+        appendRelativeDose(sb, dvh, Dvh::getDvhMeanDoseCGy);
+      }
       csv.addEndOfLine();
     }
-    csv.copyToClipboard();
+    return csv;
   }
 
   private static void appendRelativeDose(
