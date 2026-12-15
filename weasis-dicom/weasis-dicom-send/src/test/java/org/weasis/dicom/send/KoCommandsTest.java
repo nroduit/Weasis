@@ -140,7 +140,7 @@ class KoCommandsTest {
   void createResolvesTheCompleteCid7010TitleList() {
     DicomModel model = loadedStudy();
 
-    for (String title : new String[] {"113010", "113018", "For Printing"}) {
+    for (String title : new String[] {"113000", "113018", "For Printing"}) {
       CommandResult result =
           CommandModel.execute(
               new KoCommands().with(() -> model),
@@ -220,6 +220,34 @@ class KoCommandsTest {
             new String[] {SOP_UID, "--title", "113013"});
 
     assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+  }
+
+  @Test
+  void createRejectsTitlesWhoseContentTheCommandDoesNotBuild() {
+    DicomModel model = loadedStudy();
+
+    for (String title : new String[] {"131560", "113031", "113001"}) {
+      CommandResult result =
+          CommandModel.execute(
+              new KoCommands().with(() -> model),
+              "create", // NON-NLS
+              new String[] {STUDY_UID, "--title", title});
+      assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+    }
+  }
+
+  @Test
+  void createStillResolvesTheUnsignedCounterpartsOfRejectedTitles() {
+    DicomModel model = loadedStudy();
+
+    for (String title : new String[] {"113030", "113004", "113000"}) {
+      CommandResult result =
+          CommandModel.execute(
+              new KoCommands().with(() -> model),
+              "create", // NON-NLS
+              new String[] {STUDY_UID, "--title", title});
+      assertEquals(CommandResult.OK, result.status(), result.error());
+    }
   }
 
   @Test

@@ -382,22 +382,37 @@ public class KoCommands implements CommandExtension {
 
     /**
      * The title as its code value and meaning: a known code passes through, a meaning is resolved
-     * to its code; anything else is a usage error.
+     * to its code; anything else is a usage error. A title whose TID 2010 content the command
+     * cannot build is rejected with the reason (PS3.16 TID 2010).
      */
     private String[] titleCode() {
+      String code;
+      String meaning;
       if (title.chars().allMatch(Character::isDigit)) {
-        String meaning = TITLE_MEANINGS.get(title);
+        code = title;
+        meaning = TITLE_MEANINGS.get(title);
         if (meaning == null) {
           throw invalid("--title is a CID 7010 code or one of its meanings: " + title);
         }
-        return new String[] {title, meaning};
-      }
-      for (Map.Entry<String, String> entry : TITLE_MEANINGS.entrySet()) {
-        if (entry.getValue().equalsIgnoreCase(title)) {
-          return new String[] {entry.getKey(), entry.getValue()};
+      } else {
+        code = null;
+        meaning = null;
+        for (Map.Entry<String, String> entry : TITLE_MEANINGS.entrySet()) {
+          if (entry.getValue().equalsIgnoreCase(title)) {
+            code = entry.getKey();
+            meaning = entry.getValue();
+            break;
+          }
+        }
+        if (code == null) {
+          throw invalid("--title is a CID 7010 code or one of its meanings: " + title);
         }
       }
-      throw invalid("--title is a CID 7010 code or one of its meanings: " + title);
+      String reason = UNSUPPORTED_TITLES.get(code);
+      if (reason != null) {
+        throw invalid("--title " + code + " is not supported by this command: " + reason);
+      }
+      return new String[] {code, meaning};
     }
 
     /** Writes the document to a temporary DICOM file for the caller or the send. */
@@ -515,6 +530,26 @@ public class KoCommands implements CommandExtension {
 
   /** The CID 7010 titles a physician bookmarks under (PS3.16 CID 7010), code to meaning. */
   private static final Map<String, String> TITLE_MEANINGS = titleMeanings();
+
+  /**
+   * The CID 7010 titles this command cannot build conformantly: each needs TID 2010 content the
+   * builder does not produce. Rejected for Quality Reasons (113001) and Quality Issue (113010)
+   * need a rejection modifier (CID 7011); the Signed titles need a digital signature; Manifest
+   * with Description (131560) needs the TID 2010 Image Library (PS3.16 TID 2010). The full
+   * CID 7010 map stays in TITLE_MEANINGS, so the error and the help text can still name the title.
+   */
+  private static final Map<String, String> UNSUPPORTED_TITLES = unsupportedTitles();
+
+  private static Map<String, String> unsupportedTitles() {
+    Map<String, String> titles = new LinkedHashMap<>();
+    titles.put("113001", "Rejected for Quality Reasons requires a rejection modifier (CID 7011)");
+    titles.put("113010", "Quality Issue requires a rejection modifier (CID 7011)");
+    titles.put("113031", "Signed Manifest requires signatures");
+    titles.put("113033", "Signed Complete Study Content requires signatures");
+    titles.put("113035", "Signed Complete Acquisition Content requires signatures");
+    titles.put("131560", "Manifest with Description requires the TID 2010 Image Library");
+    return Map.copyOf(titles);
+  }
 
   private static Map<String, String> titleMeanings() {
     Map<String, String> titles = new LinkedHashMap<>();
