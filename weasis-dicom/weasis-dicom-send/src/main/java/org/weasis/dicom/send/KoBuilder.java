@@ -30,8 +30,9 @@ import org.dcm4che3.util.UIDUtils;
  *
  * <p>The document is title-agnostic: every CID 7010 code is accepted, including the rejection
  * titles (IOCM) — the receiving server decides how it reacts to each title, the builder only writes
- * it. There is no curated default: the caller names the title code and meaning.
- */
+ * it. There is no curated default: the caller names the title code and meaning. *
+ * <p>The builder selects composite IMAGE instances only (the image reference row of TID 2010,
+ * PS3.16): a non-image SOP Class is not supported and {@code ValueType} is always IMAGE. */
 public final class KoBuilder {
 
   private KoBuilder() {}
@@ -70,7 +71,7 @@ public final class KoBuilder {
   }
 
   /**
-   * Builds the KO document.
+   * Builds the KO document for a plain title (no Best In Set modifier).
    *
    * @param source the reference instance: only its Patient and Study modules are read
    * @param titleCodeValue the CID 7010 title code value, e.g. {@code 113004} (For Teaching)
@@ -81,6 +82,26 @@ public final class KoBuilder {
       Attributes source,
       String titleCodeValue,
       String titleCodeMeaning,
+      Collection<Reference> references) {
+    return build(source, titleCodeValue, titleCodeMeaning, null, null, references);
+  }
+
+  /**
+   * Builds the KO document, with the optional Best In Set modifier.
+   *
+   * @param source the reference instance: only its Patient and Study modules are read
+   * @param titleCodeValue the CID 7010 title code value, e.g. {@code 113004} (For Teaching)
+   * @param titleCodeMeaning the Code Meaning of the title, written to Series Description
+   * @param modifierCodeValue the CID 7012 Document Title Modifier code value, or {@code null}
+   * @param modifierCodeMeaning the Code Meaning of the modifier, or {@code null}
+   * @param references the composite instances the document selects, at least one
+   */
+  public static Attributes build(
+      Attributes source,
+      String titleCodeValue,
+      String titleCodeMeaning,
+      String modifierCodeValue,
+      String modifierCodeMeaning,
       Collection<Reference> references) {
     // The KOS is an SR document: the dataset itself is the root CONTAINER content item of the SR
     // Document Content Module (PS3.3 C.17.3), the title lives in its Concept Name Code Sequence.
@@ -97,6 +118,9 @@ public final class KoBuilder {
     ko.setString(Tag.InstanceNumber, VR.IS, "1");
     ko.setString(Tag.SeriesDescription, VR.LO, titleCodeMeaning);
     ko.setNull(Tag.ReferencedPerformedProcedureStepSequence, VR.SQ);
+    // The document is produced by this viewer: the General Equipment module
+    // (PS3.3 C.7.5.1) requires Manufacturer (0008,0070), Type 2.
+    ko.setString(Tag.Manufacturer, VR.LO, "Weasis");
 
     ko.setString(Tag.ValueType, VR.CS, "CONTAINER");
     ko.setString(Tag.ContinuityOfContent, VR.CS, "SEPARATE");
@@ -111,7 +135,7 @@ public final class KoBuilder {
 
     ko.newSequence(Tag.CurrentRequestedProcedureEvidenceSequence, 1);
     addEvidence(ko, references);
-    addContent(ko, references);
+    addContent(ko, references, modifierCodeValue, modifierCodeMeaning);
     return ko;
   }
 
@@ -121,8 +145,28 @@ public final class KoBuilder {
    * SOP Sequence (PS3.3 C.17.3, Image Reference Macro), which is the reference the Content
    * Sequence must carry.
    */
-  private static void addContent(Attributes ko, Collection<Reference> references) {
-    Sequence content = ko.newSequence(Tag.ContentSequence, references.size());
+  private static void addContent(
+      Attributes ko,
+      Collection<Reference> references,
+      String modifierCodeValue,
+      String modifierCodeMeaning) {
+    Sequence content =
+        ko.newSequence(
+            Tag.ContentSequence, references.size() + (modifierCodeValue == null ? 0 : 1));
+    if (modifierCodeValue != null) {
+      // A Best In Set title makes the root CONTAINER carry a HAS CONCEPT MOD CODE child whose
+      // Concept Name is (113011, DCM, "Document Title Modifier") and whose Concept Code is a
+      // CID 7012 value (PS3.16 TID 2010). It precedes the IMAGE items.
+      Attributes modifier = new Attributes(4);
+      modifier.setString(Tag.RelationshipType, VR.CS, "HAS CONCEPT MOD");
+      modifier.setString(Tag.ValueType, VR.CS, "CODE");
+      modifier
+          .newSequence(Tag.ConceptNameCodeSequence, 1)
+          .add(titleItem("113011", "Document Title Modifier"));
+      modifier.newSequence(Tag.ConceptCodeSequence, 1)
+          .add(titleItem(modifierCodeValue, modifierCodeMeaning));
+      content.add(modifier);
+    }
     for (Reference reference : references) {
       Attributes item = new Attributes(3);
       item.setString(Tag.RelationshipType, VR.CS, "CONTAINS");

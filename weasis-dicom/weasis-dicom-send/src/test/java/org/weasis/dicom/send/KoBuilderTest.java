@@ -98,4 +98,57 @@ class KoBuilderTest {
     assertEquals(SOP_UID, referenced.getString(Tag.ReferencedSOPInstanceUID));
     assertEquals(7, referenced.getInt(Tag.ReferencedFrameNumber, -1));
   }
+
+  @Test
+  void setsTheManufacturerTheGeneralEquipmentModuleRequires() {
+    Attributes ko =
+        KoBuilder.build(referenceInstance(), "113004", "For Teaching", List.of(reference()));
+
+    // The General Equipment module (PS3.3 C.7.5.1) makes Manufacturer (0008,0070) Type 2:
+    // present and non-empty even when the producing viewer is the only source.
+    assertEquals("Weasis", ko.getString(Tag.Manufacturer));
+  }
+
+  @Test
+  void bestInSetEmitsTheDocumentTitleModifierBeforeTheImages() {
+    Attributes ko =
+        KoBuilder.build(
+            referenceInstance(),
+            "113013",
+            "Best In Set",
+            "113014",
+            "Study",
+            List.of(reference()));
+
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(2, content.size());
+
+    // TID 2010 (PS3.16): the modifier precedes the IMAGE items, a HAS CONCEPT MOD CODE child
+    // whose Concept Name is (113011, DCM, "Document Title Modifier") and whose Concept Code is
+    // the CID 7012 value.
+    Attributes modifier = content.get(0);
+    assertEquals("HAS CONCEPT MOD", modifier.getString(Tag.RelationshipType));
+    assertEquals("CODE", modifier.getString(Tag.ValueType));
+    Attributes name = modifier.getNestedDataset(Tag.ConceptNameCodeSequence);
+    assertEquals("113011", name.getString(Tag.CodeValue));
+    assertEquals("DCM", name.getString(Tag.CodingSchemeDesignator));
+    assertEquals("Document Title Modifier", name.getString(Tag.CodeMeaning));
+    Attributes code = modifier.getNestedDataset(Tag.ConceptCodeSequence);
+    assertEquals("113014", code.getString(Tag.CodeValue));
+    assertEquals("Study", code.getString(Tag.CodeMeaning));
+
+    Attributes image = content.get(1);
+    assertEquals("CONTAINS", image.getString(Tag.RelationshipType));
+    assertEquals("IMAGE", image.getString(Tag.ValueType));
+  }
+
+  @Test
+  void aNullModifierEmitsNoDocumentTitleModifierItem() {
+    Attributes ko =
+        KoBuilder.build(referenceInstance(), "113004", "For Teaching", List.of(reference()));
+
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(1, content.size());
+    assertEquals("CONTAINS", content.get(0).getString(Tag.RelationshipType));
+  }
 }
