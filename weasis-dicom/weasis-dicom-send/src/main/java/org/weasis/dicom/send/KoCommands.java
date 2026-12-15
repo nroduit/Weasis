@@ -172,10 +172,20 @@ public class KoCommands implements CommandExtension {
         names = "--send",
         description =
             "Transmit the document: through the DICOMweb origin of the study (STOW-RS), else "
-                + "C-STORE to the selected DICOM node. Without --send the command builds and "
-                + "validates the document and reports the SOP Instance UID it would have sent, "
-                + "then discards it.")
+                + "C-STORE to the --node DICOM node, or to the last selected storage node without "
+                + "--node. With neither a DICOMweb origin nor a node the command fails. Without "
+                + "--send the command builds and validates the document and reports the SOP "
+                + "Instance UID it would have sent, then discards it.")
     boolean send;
+
+    @Option(
+        names = "--node",
+        paramLabel = "<id|description>",
+        description =
+            "With --send and no DICOMweb origin: the DICOM storage node to C-STORE "
+                + "to, by id or description. Without it the last selected node is "
+                + "used; if none was ever selected the command fails.")
+    String node;
 
     @Option(
         names = "--modifier",
@@ -632,13 +642,7 @@ public class KoCommands implements CommandExtension {
     }
 
     private void store(Path file) {
-      DefaultDicomNode node = destinationNode();
-      if (node == null) {
-        throw new CommandFailure(
-            CommandError.of(
-                CommandError.NOT_APPLICABLE,
-                "The study has no DICOMweb origin and no DICOM node is configured")); // NON-NLS
-      }
+      DefaultDicomNode node = destinationNode(this.node);
       AdvancedParams params = new AdvancedParams();
       ConnectOptions connect = new ConnectOptions();
       connect.setConnectTimeout(3000);
@@ -664,45 +668,41 @@ public class KoCommands implements CommandExtension {
       }
     }
 
-    /** The DICOM node the user last sent to, else the first configured storage node. */
-    private static DefaultDicomNode destinationNode() {
+    /** The DICOM node named by --node, else the one the user last selected; never the first. */
+    private static DefaultDicomNode destinationNode(String nodeArg) {
       return destinationNode(
           AbstractDicomNode.loadDicomNodes(
               AbstractDicomNode.Type.DICOM, AbstractDicomNode.UsageType.STORAGE),
+          nodeArg,
           org.weasis.dicom.send.internal.Activator.EXPORT_PERSISTENCE.getProperty(
               "lastSelNode")); // NON-NLS
     }
 
     /**
-     * The node named by the saved selection, matched by id then by description, else the first
-     * storage node. When the saved selection names a node that is no longer configured, the
+     * The node named by the wanted selection (the --node option, else the saved selection), matched
+     * by id or description. When nothing names a node, or the wanted node is not configured, the
      * document goes nowhere: sending a document that carries patient identifiers to a node other
-     * than the one the user last chose would disclose them to an unintended destination.
+     * than the one the user chose would disclose them to an unintended destination.
      */
-    static DefaultDicomNode destinationNode(List<AbstractDicomNode> nodes, String lastSelection) {
-      if (StringUtil.hasText(lastSelection)) {
-        for (AbstractDicomNode node : nodes) {
-          if (node instanceof DefaultDicomNode dicom && lastSelection.equals(dicom.getId())) {
-            return dicom;
-          }
-        }
-        for (AbstractDicomNode node : nodes) {
-          if (node instanceof DefaultDicomNode dicom
-              && lastSelection.equals(dicom.getDescription())) {
-            return dicom;
-          }
-        }
+    static DefaultDicomNode destinationNode(
+        List<AbstractDicomNode> nodes, String nodeArg, String savedSelection) {
+      String wanted = StringUtil.hasText(nodeArg) ? nodeArg : savedSelection;
+      if (!StringUtil.hasText(wanted)) {
         throw new CommandFailure(
             CommandError.of(
                 CommandError.NOT_APPLICABLE,
-                "The last selected DICOM node is no longer configured")); // NON-NLS
+                "No DICOM storage node is selected: pass --node <id|description>")); // NON-NLS
       }
       for (AbstractDicomNode node : nodes) {
-        if (node instanceof DefaultDicomNode dicom) {
+        if (node instanceof DefaultDicomNode dicom
+            && (wanted.equals(dicom.getId()) || wanted.equals(dicom.getDescription()))) {
           return dicom;
         }
       }
-      return null;
+      throw new CommandFailure(
+          CommandError.of(
+              CommandError.NOT_APPLICABLE,
+              "The DICOM storage node is not configured: " + wanted)); // NON-NLS
     }
   }
 

@@ -27,6 +27,7 @@ import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.dcm4che3.data.Value;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandModel;
 import org.weasis.core.api.command.CommandResult;
@@ -577,7 +578,7 @@ class KoCommandsTest {
     first.setId("first-id");
     List<AbstractDicomNode> nodes = List.of(first, second);
 
-    assertEquals(first, KoCommands.Create.destinationNode(nodes, "first-id"));
+    assertEquals(first, KoCommands.Create.destinationNode(nodes, null, "first-id"));
   }
 
   @Test
@@ -586,16 +587,19 @@ class KoCommandsTest {
     DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
     List<AbstractDicomNode> nodes = List.of(first, second);
 
-    assertEquals(second, KoCommands.Create.destinationNode(nodes, "PACS-B"));
+    assertEquals(second, KoCommands.Create.destinationNode(nodes, null, "PACS-B"));
   }
 
   @Test
-  void destinationNodeFallsBackToTheFirstStorageNodeWithoutASelection() {
+  void destinationNodeWithoutASelectionIsNotApplicable() {
     DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
     DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
     List<AbstractDicomNode> nodes = List.of(first, second);
 
-    assertEquals(first, KoCommands.Create.destinationNode(nodes, null));
+    CommandFailure failure =
+        assertThrows(
+            CommandFailure.class, () -> KoCommands.Create.destinationNode(nodes, null, null));
+    assertEquals(CommandError.NOT_APPLICABLE, failure.error().code());
   }
 
   @Test
@@ -603,8 +607,52 @@ class KoCommandsTest {
     DefaultDicomNode node = node("PACS-A", "WEASIS", "localhost", 104);
     List<AbstractDicomNode> nodes = List.of(node);
 
-    assertThrows(
-        CommandFailure.class, () -> KoCommands.Create.destinationNode(nodes, "removed-node"));
+    CommandFailure failure =
+        assertThrows(
+            CommandFailure.class,
+            () -> KoCommands.Create.destinationNode(nodes, null, "removed-node"));
+    assertEquals(CommandError.NOT_APPLICABLE, failure.error().code());
+  }
+
+  @Test
+  void destinationNodeResolvesTheNodeOptionById() {
+    DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
+    DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
+    first.setId("first-id");
+    List<AbstractDicomNode> nodes = List.of(first, second);
+
+    assertEquals(first, KoCommands.Create.destinationNode(nodes, "first-id", null));
+  }
+
+  @Test
+  void destinationNodeResolvesTheNodeOptionByDescription() {
+    DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
+    DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
+    List<AbstractDicomNode> nodes = List.of(first, second);
+
+    assertEquals(second, KoCommands.Create.destinationNode(nodes, "PACS-B", null));
+  }
+
+  @Test
+  void destinationNodeRejectsAnUnknownNodeOption() {
+    DefaultDicomNode node = node("PACS-A", "WEASIS", "localhost", 104);
+    List<AbstractDicomNode> nodes = List.of(node);
+
+    CommandFailure failure =
+        assertThrows(
+            CommandFailure.class,
+            () -> KoCommands.Create.destinationNode(nodes, "unknown-node", null));
+    assertEquals(CommandError.NOT_APPLICABLE, failure.error().code());
+  }
+
+  @Test
+  void destinationNodeOptionWinsOverTheSavedSelection() {
+    DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
+    DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
+    first.setId("first-id");
+    List<AbstractDicomNode> nodes = List.of(first, second);
+
+    assertEquals(first, KoCommands.Create.destinationNode(nodes, "first-id", "PACS-B"));
   }
 
   private static DefaultDicomNode node(String description, String aeTitle, String host, int port) {
