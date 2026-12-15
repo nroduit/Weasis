@@ -297,21 +297,10 @@ public class RsQueryResult extends AbstractQueryResult {
     }
 
     if (StringUtil.hasText(rsQueryParams.getModalitiesInStudy())) {
+      String[] filters = rsQueryParams.getModalitiesInStudy().split(",");
       for (int i = studies.size() - 1; i >= 0; i--) {
-        Attributes s = studies.get(i);
-        String m = s.getString(Tag.ModalitiesInStudy);
-        if (StringUtil.hasText(m)) {
-          boolean remove = true;
-          for (String mod : rsQueryParams.getModalitiesInStudy().split(",")) {
-            if (m.contains(mod)) {
-              remove = false;
-              break;
-            }
-          }
-
-          if (remove) {
-            studies.remove(i);
-          }
+        if (!matchesModality(studies.get(i), filters)) {
+          studies.remove(i);
         }
       }
     }
@@ -339,6 +328,29 @@ public class RsQueryResult extends AbstractQueryResult {
     for (Attributes studyDataSet : studies) {
       fillSeries(studyDataSet, defaultStartDownloading);
     }
+  }
+
+  /**
+   * Whether a study passes the modality filter. ModalitiesInStudy is a multi-valued attribute whose
+   * values are separated by backslash (PS3.3 C.7.3.1 General Study Module), so a filter matches a
+   * whole value and never a substring: "CT" must not match "OCT". {@code getStrings} reads every
+   * value, where {@code getString} would return only the first one and drop the rest. An absent
+   * attribute is not a match — a study that does not report its modalities cannot be proven to
+   * contain the requested one, so the filter drops it.
+   */
+  static boolean matchesModality(Attributes study, String[] filters) {
+    String[] modalities = study.getStrings(Tag.ModalitiesInStudy);
+    if (modalities == null || modalities.length == 0) {
+      return false;
+    }
+    for (String token : modalities) {
+      for (String filter : filters) {
+        if (token.equals(filter)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private static Comparator<Attributes> getStudyComparator() {
