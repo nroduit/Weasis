@@ -155,6 +155,60 @@ class KoBuilderTest {
   }
 
   @Test
+  void qualityTitlesWithoutAModifierAreRejected() {
+    // Rejected for Quality Reasons (113001) and Quality Issue (113010) carry a Document Title
+    // Modifier naming the rejection reason (PS3.16 TID 2010, CID 7011); the plain 4-arg build
+    // cannot supply one, so it is rejected instead of writing a document with no reason.
+    for (String title : new String[] {"113001", "113010"}) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> KoBuilder.build(referenceInstance(), title, "Quality", List.of(reference())));
+    }
+  }
+
+  @Test
+  void qualityTitlesEmitTheDocumentTitleModifierBeforeTheImages() {
+    record Title(String code, String meaning, String modifierCode, String modifierMeaning) {}
+    for (Title title :
+        List.of(
+            new Title(
+                "113001",
+                "Rejected for Quality Reasons",
+                "111219",
+                "Inappropriate image processing"),
+            new Title("113010", "Quality Issue", "111220", "Other failure"))) {
+      Attributes ko =
+          KoBuilder.build(
+              referenceInstance(),
+              title.code(),
+              title.meaning(),
+              title.modifierCode(),
+              title.modifierMeaning(),
+              List.of(reference()));
+
+      Sequence content = ko.getSequence(Tag.ContentSequence);
+      assertEquals(2, content.size());
+
+      // TID 2010 (PS3.16): the modifier precedes the IMAGE items, a HAS CONCEPT MOD CODE child
+      // whose Concept Name is (113011, DCM, "Document Title Modifier") and whose Concept Code is
+      // the CID 7011 rejection reason.
+      Attributes modifier = content.get(0);
+      assertEquals("HAS CONCEPT MOD", modifier.getString(Tag.RelationshipType));
+      assertEquals("CODE", modifier.getString(Tag.ValueType));
+      Attributes name = modifier.getNestedDataset(Tag.ConceptNameCodeSequence);
+      assertEquals("113011", name.getString(Tag.CodeValue));
+      assertEquals("Document Title Modifier", name.getString(Tag.CodeMeaning));
+      Attributes code = modifier.getNestedDataset(Tag.ConceptCodeSequence);
+      assertEquals(title.modifierCode(), code.getString(Tag.CodeValue));
+      assertEquals(title.modifierMeaning(), code.getString(Tag.CodeMeaning));
+
+      Attributes image = content.get(1);
+      assertEquals("CONTAINS", image.getString(Tag.RelationshipType));
+      assertEquals("IMAGE", image.getString(Tag.ValueType));
+    }
+  }
+
+  @Test
   void aNullModifierEmitsNoDocumentTitleModifierItem() {
     Attributes ko =
         KoBuilder.build(referenceInstance(), "113004", "For Teaching", List.of(reference()));

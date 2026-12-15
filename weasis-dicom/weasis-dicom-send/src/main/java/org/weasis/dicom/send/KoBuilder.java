@@ -16,6 +16,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
@@ -71,7 +72,16 @@ public final class KoBuilder {
   }
 
   /**
-   * Builds the KO document for a plain title (no Best In Set modifier).
+   * The CID 7010 titles whose TID 2010 content includes a Document Title Modifier (PS3.16
+   * TID 2010): 113001 (Rejected for Quality Reasons), 113010 (Quality Issue) and 113013 (Best In
+   * Set). Without the modifier the document claims a qualified title whose reason no receiver can
+   * resolve, so the caller has to supply it.
+   */
+  private static final Set<String> MODIFIER_REQUIRED_TITLES =
+      Set.of("113001", "113010", "113013");
+
+  /**
+   * Builds the KO document for a plain title (no Document Title Modifier).
    *
    * @param source the reference instance: only its Patient and Study modules are read
    * @param titleCodeValue the CID 7010 title code value, e.g. {@code 113004} (For Teaching)
@@ -87,12 +97,13 @@ public final class KoBuilder {
   }
 
   /**
-   * Builds the KO document, with the optional Best In Set modifier.
+   * Builds the KO document, with the optional Document Title Modifier required by some titles.
    *
    * @param source the reference instance: only its Patient and Study modules are read
    * @param titleCodeValue the CID 7010 title code value, e.g. {@code 113004} (For Teaching)
    * @param titleCodeMeaning the Code Meaning of the title, written to Series Description
-   * @param modifierCodeValue the CID 7012 Document Title Modifier code value, or {@code null}
+   * @param modifierCodeValue the Document Title Modifier code value, or {@code null}: a CID 7012
+   *     value for 113013 (Best In Set), a CID 7011 value for 113001 and 113010
    * @param modifierCodeMeaning the Code Meaning of the modifier, or {@code null}
    * @param references the composite instances the document selects, at least one
    */
@@ -103,12 +114,13 @@ public final class KoBuilder {
       String modifierCodeValue,
       String modifierCodeMeaning,
       Collection<Reference> references) {
-    // Best In Set (113013) must carry a Document Title Modifier (PS3.16 TID 2010): a CID 7012
-    // code naming what the set is (Study or Series). Without it the document claims a Best In Set
-    // whose scope no receiver can resolve, so the caller has to supply the modifier.
-    if ("113013".equals(titleCodeValue) && modifierCodeValue == null) {
+    // TID 2010 (PS3.16) requires a Document Title Modifier for 113001 (Rejected for Quality
+    // Reasons), 113010 (Quality Issue) and 113013 (Best In Set): a CID 7011 rejection reason for
+    // the quality titles, a CID 7012 scope for Best In Set. Without it the document claims a
+    // qualified title whose reason or scope no receiver can resolve.
+    if (modifierCodeValue == null && MODIFIER_REQUIRED_TITLES.contains(titleCodeValue)) {
       throw new IllegalArgumentException(
-          "Best In Set (113013) requires a Document Title Modifier (CID 7012)");
+          titleCodeValue + " requires a Document Title Modifier (TID 2010)");
     }
     // The KOS is an SR document: the dataset itself is the root CONTAINER content item of the SR
     // Document Content Module (PS3.3 C.17.3), the title lives in its Concept Name Code Sequence.
@@ -184,9 +196,10 @@ public final class KoBuilder {
         ko.newSequence(
             Tag.ContentSequence, references.size() + (modifierCodeValue == null ? 0 : 1));
     if (modifierCodeValue != null) {
-      // A Best In Set title makes the root CONTAINER carry a HAS CONCEPT MOD CODE child whose
-      // Concept Name is (113011, DCM, "Document Title Modifier") and whose Concept Code is a
-      // CID 7012 value (PS3.16 TID 2010). It precedes the IMAGE items.
+      // TID 2010 (PS3.16): a title with a Document Title Modifier makes the root CONTAINER carry
+      // a HAS CONCEPT MOD CODE child whose Concept Name is (113011, DCM, "Document Title
+      // Modifier") and whose Concept Code is the CID 7012 scope for Best In Set or the CID 7011
+      // reason for the quality titles. It precedes the IMAGE items.
       Attributes modifier = new Attributes(4);
       modifier.setString(Tag.RelationshipType, VR.CS, "HAS CONCEPT MOD");
       modifier.setString(Tag.ValueType, VR.CS, "CODE");
