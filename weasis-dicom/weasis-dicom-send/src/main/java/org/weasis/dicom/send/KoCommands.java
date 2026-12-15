@@ -53,6 +53,7 @@ import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
 import org.weasis.dicom.explorer.pref.node.AuthenticationPersistence;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
 import org.weasis.dicom.explorer.pref.node.DicomEcho;
+import org.weasis.dicom.explorer.pref.node.DicomWebNode;
 import org.weasis.dicom.op.CStore;
 import org.weasis.dicom.param.AdvancedParams;
 import org.weasis.dicom.param.ConnectOptions;
@@ -122,11 +123,12 @@ public class KoCommands implements CommandExtension {
     @ParentCommand KoCommands parent;
   }
 
-  /** A target resolved against the model: the study, and the instances the document selects. */
-  private record Resolution(
+  /** A target resolved against the model: the study, the target scope and the selected instances. */
+  record Resolution(
       MediaSeriesGroup study,
       String studyUid,
       Attributes source,
+      String scope,
       List<KoBuilder.Reference> references) {}
 
   @Command(
@@ -162,7 +164,9 @@ public class KoCommands implements CommandExtension {
         names = "--send",
         description =
             "Transmit the document: through the DICOMweb origin of the study (STOW-RS), else "
-                + "C-STORE to the selected DICOM node.")
+                + "C-STORE to the selected DICOM node. Without --send the command builds and "
+                + "validates the document and reports the SOP Instance UID it would have sent, "
+                + "then discards it.")
     boolean send;
 
     @Override
@@ -186,8 +190,7 @@ public class KoCommands implements CommandExtension {
                 "The target has no readable instance in the model")); // NON-NLS
       }
       String[] code = titleCode();
-      Attributes ko =
-          KoBuilder.build(resolution.source(), code[0], code[1], resolution.references());
+      Attributes ko = buildDocument(resolution, code);
       Path file = write(ko);
       try {
         boolean sent = false;
@@ -213,6 +216,33 @@ public class KoCommands implements CommandExtension {
           LOGGER.warn("Cannot delete the temporary Key Object Selection file {}", file, e); // NON-NLS
         }
       }
+    }
+
+    /**
+     * Builds the document for the resolved target. When the title is Best In Set (113013), the
+     * root content item must carry the Document Title Modifier (PS3.16 TID 2010): a CID 7012 code
+     * derived from the target scope (Study, Series or Stage-View).
+     */
+    static Attributes buildDocument(Resolution resolution, String[] code) {
+      String[] modifier = "113013".equals(code[0]) ? bestInSetModifier(resolution.scope()) : null;
+      return modifier == null
+          ? KoBuilder.build(resolution.source(), code[0], code[1], resolution.references())
+          : KoBuilder.build(
+              resolution.source(),
+              code[0],
+              code[1],
+              modifier[0],
+              modifier[1],
+              resolution.references());
+    }
+
+    /** The CID 7012 Best in Set modifier (PS3.16) for a target scope. */
+    private static String[] bestInSetModifier(String scope) {
+      return switch (scope) {
+        case "study" -> new String[] {"113014", "Study"};
+        case "series" -> new String[] {"113015", "Series"};
+        default -> new String[] {"113017", "Stage-View"};
+      };
     }
 
     @Override
@@ -259,7 +289,7 @@ public class KoCommands implements CommandExtension {
       for (DicomSeries series : ExplorerTarget.ofStudy(model, study).series()) {
         source = fill(references, studyUid, series, source);
       }
-      return new Resolution(study, studyUid, source, references);
+      return new Resolution(study, studyUid, source, "study", references);
     }
 
     private Resolution seriesResolution(DicomModel model, MediaSeriesGroup seriesNode) {
@@ -273,7 +303,7 @@ public class KoCommands implements CommandExtension {
       String studyUid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
       List<KoBuilder.Reference> references = new ArrayList<>();
       Attributes source = fill(references, studyUid, series, null);
-      return new Resolution(study, studyUid, source, references);
+      return new Resolution(study, studyUid, source, "series", references);
     }
 
     private Resolution sopResolution(DicomModel model) {
@@ -292,7 +322,15 @@ public class KoCommands implements CommandExtension {
                     List.of(new KoBuilder.Reference(studyUid, seriesUid, sopClass, target, frame));
                 Attributes source =
                     media.getMediaReader() == null ? null : media.getMediaReader().getDicomObject();
-                return new Resolution(study, studyUid, source, references);
+                if (frame != null && source != null) {
+                  // ReferencedFrameNumber must be within the referenced instance (PS3.3 C.17.6.2,
+                  // Table C.17-3); single-frame instances have no NumberOfFrames.
+                  int numberOfFrames = source.getInt(Tag.NumberOfFrames, 1);
+                  if (frame > numberOfFrames) {
+                    throw invalid("--frame " + frame + " exceeds NumberOfFrames " + numberOfFrames);
+                  }
+                }
+                return new Resolution(study, studyUid, source, "sop", references);
               }
             }
           }
@@ -353,6 +391,10 @@ public class KoCommands implements CommandExtension {
       try (DicomOutputStream out = new DicomOutputStream(file.toFile())) {
         out.writeFileMetaInformation(ko.createFileMetaInformation(UID.ExplicitVRLittleEndian));
         ko.writeTo(out);
+      } catch (IOException | RuntimeException e) {
+        // A partial document still carries PHI; do not leave it behind on a failed write.
+        Files.deleteIfExists(file);
+        throw e;
       }
       return file;
     }
@@ -372,9 +414,11 @@ public class KoCommands implements CommandExtension {
           origin.authMethodUid() == null
               ? null
               : AuthenticationPersistence.getAuthMethod(origin.authMethodUid());
+      Map<String, String> headers =
+          origin.findNode().map(DicomWebNode::getHeaders).orElse(Map.of());
       try (StowRS stow =
           new StowRS(
-              origin.baseUrl() + "/studies", ContentType.APPLICATION_DICOM, "WEASIS", Map.of())) {
+              origin.baseUrl() + "/studies", ContentType.APPLICATION_DICOM, "WEASIS", headers)) {
         DicomState state = stow.uploadDicom(List.of(file.toString()), false, auth);
         if (state.getStatus() != Status.Success) {
           throw new CommandFailure(
@@ -464,15 +508,76 @@ public class KoCommands implements CommandExtension {
     titles.put("113007", "For Patient");
     titles.put("113008", "For Peer Review");
     titles.put("113009", "For Research");
+    titles.put("113010", "Quality Issue");
     titles.put("113013", "Best In Set");
+    titles.put("113018", "For Printing");
     titles.put("113020", "For Report Attachment");
+    titles.put("113021", "For Litigation");
+    titles.put("113022", "Collection of Presentation States");
+    titles.put("113030", "Manifest");
+    titles.put("113031", "Signed Manifest");
+    titles.put("131560", "Manifest with Description");
+    titles.put("113032", "Complete Study Content");
+    titles.put("113033", "Signed Complete Study Content");
+    titles.put("113034", "Complete Acquisition Content");
+    titles.put("113035", "Signed Complete Acquisition Content");
     titles.put("113036", "Group of Frames for Display");
     titles.put("113037", "Rejected for Patient Safety Reasons");
+    titles.put("131360", "Rejection Withdrawn");
     titles.put("113038", "Incorrect Modality Worklist Entry");
     titles.put("113039", "Data Retention Policy Expired");
+    titles.put("128180", "For RT Workflow");
+    titles.put("128181", "Diagnostic Source Images");
+    titles.put("128182", "Segmentation Result");
+    titles.put("128183", "Registration Result");
+    titles.put("128184", "Pre-Planning Result");
+    titles.put("128185", "RT Prescription Result");
+    titles.put("128186", "Dose Calculation Image Series");
+    titles.put("128187", "Coordinate Alignment Image Series");
+    titles.put("128188", "RT Treatment Simulation Result");
+    titles.put("128189", "RT Planning Result");
+    titles.put("128190", "Dosimetric Result");
+    titles.put("128191", "Patient Setup Verification Result");
+    titles.put("128192", "RT Treatment Session Result");
+    titles.put("128193", "RT Treatment Course Summary");
+    titles.put("128194", "RT Treatment QA Result");
     titles.put("128195", "For Diagnosis");
+    titles.put("128196", "For Segmentation");
+    titles.put("128197", "For RT Prescription");
+    titles.put("128198", "For RT Treatment Planning");
+    titles.put("128199", "For Plan Comparison");
+    titles.put("128200", "For RT Plan Summation");
+    titles.put("128201", "For Physician Review");
+    titles.put("128202", "For Physicist Review");
     titles.put("128203", "For Tumor Board");
-    titles.put("131360", "Rejection Withdrawn");
+    titles.put("128204", "For Plan Quality Assurance");
+    titles.put("128205", "For Machine Quality Assurance");
+    titles.put("128206", "For Patient Setup Verification");
+    titles.put("128207", "For Clinical Trial Submission");
+    titles.put("128208", "For Tumor Registry");
+    titles.put("128209", "RT Workflow Input Used");
+    titles.put("128210", "RT Prescription Input Used");
+    titles.put("128211", "RT Treatment Planning Input Used");
+    titles.put("128212", "RT Plan Summation Input Used");
+    titles.put("128213", "Physician Review Input Used");
+    titles.put("128214", "Physicist Review Input Used");
+    titles.put("128215", "Plan Quality Assurance Input Used");
+    titles.put("128216", "Machine Quality Assurance Input Used");
+    titles.put("128217", "Patient Setup Verification Input Used");
+    titles.put("128218", "Diagnosis Input Used");
+    titles.put("128219", "Contouring Input Used");
+    titles.put("128220", "Plan Comparison Input Used");
+    titles.put("128221", "Tumor Board Input Used");
+    titles.put("128222", "Tumor Registry Input Used");
+    titles.put("128223", "Clinical Trial Submission Input Used");
+    titles.put("128710", "For Teaching File Export");
+    titles.put("128711", "For Clinical Trial Export");
+    titles.put("128713", "For Research Collection Export");
+    titles.put("128714", "For Publication Export");
+    titles.put("130370", "RTV Rendition");
+    titles.put("130371", "RTV Audio and Video Rendition");
+    titles.put("130372", "RTV Stereo Video Rendition");
+    titles.put("130373", "RTV Audio and Stereo Video Rendition");
     return Map.copyOf(titles);
   }
 }

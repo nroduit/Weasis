@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.Test;
@@ -107,7 +108,115 @@ class KoCommandsTest {
     assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
   }
 
+  @Test
+  void createRejectsAFrameBeyondTheNumberOfFrames() {
+    DicomModel model = loadedStudy(2);
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {SOP_UID, "--frame", "3", "--title", "113004"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+  }
+
+  @Test
+  void createAcceptsFramesWithinTheNumberOfFrames() {
+    DicomModel model = loadedStudy(2);
+
+    for (String frame : new String[] {"1", "2"}) {
+      CommandResult result =
+          CommandModel.execute(
+              new KoCommands().with(() -> model),
+              "create", // NON-NLS
+              new String[] {SOP_UID, "--frame", frame, "--title", "113004"});
+      assertEquals(CommandResult.OK, result.status(), result.error());
+    }
+  }
+
+  @Test
+  void createResolvesTheCompleteCid7010TitleList() {
+    DicomModel model = loadedStudy();
+
+    for (String title : new String[] {"113010", "113018", "For Printing"}) {
+      CommandResult result =
+          CommandModel.execute(
+              new KoCommands().with(() -> model),
+              "create", // NON-NLS
+              new String[] {STUDY_UID, "--title", title});
+      assertEquals(CommandResult.OK, result.status(), result.error());
+    }
+  }
+
+  @Test
+  void createBuildsBestInSetForAStudy() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113013"});
+
+    assertEquals(CommandResult.OK, result.status(), result.error());
+    assertTrue(result.body().contains("\"titleValue\":\"113013\""), result.body());
+  }
+
+  @Test
+  void bestInSetTitleDerivesTheModifierFromTheTargetScope() {
+    record Scope(String scope, String codeValue, String codeMeaning) {}
+    for (Scope scope :
+        List.of(
+            new Scope("study", "113014", "Study"),
+            new Scope("series", "113015", "Series"),
+            new Scope("sop", "113017", "Stage-View"))) {
+      KoCommands.Resolution resolution =
+          new KoCommands.Resolution(
+              null,
+              STUDY_UID,
+              referenceHeader(),
+              scope.scope(),
+              List.of(
+                  new KoBuilder.Reference(
+                      STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
+
+      Attributes ko =
+          KoCommands.Create.buildDocument(resolution, new String[] {"113013", "Best In Set"});
+
+      Sequence content = ko.getSequence(Tag.ContentSequence);
+      assertEquals(2, content.size());
+      Attributes code = content.get(0).getNestedDataset(Tag.ConceptCodeSequence);
+      assertEquals(scope.codeValue(), code.getString(Tag.CodeValue));
+      assertEquals(scope.codeMeaning(), code.getString(Tag.CodeMeaning));
+    }
+  }
+
+  @Test
+  void nonBestInSetTitlePassesNoModifier() {
+    KoCommands.Resolution resolution =
+        new KoCommands.Resolution(
+            null,
+            STUDY_UID,
+            referenceHeader(),
+            "study",
+            List.of(
+                new KoBuilder.Reference(
+                    STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
+
+    Attributes ko =
+        KoCommands.Create.buildDocument(resolution, new String[] {"113004", "For Teaching"});
+
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(1, content.size());
+    assertEquals("IMAGE", content.get(0).getString(Tag.ValueType));
+  }
+
   private static DicomModel loadedStudy() {
+    return loadedStudy(1);
+  }
+
+  private static DicomModel loadedStudy(int numberOfFrames) {
     DicomModel model = new DicomModel();
     MediaSeriesGroup patient =
         new MediaSeriesGroupNode(
@@ -122,20 +231,30 @@ class KoCommandsTest {
     DicomSeries series = new DicomSeries(SERIES_UID);
     series.setTag(TagD.get(Tag.SeriesInstanceUID), SERIES_UID);
     series.setTag(TagD.get(Tag.Modality), "CT");
-    series.addMedia(image(SERIES_UID, "1.2.826.0.1.3680043.8.498.1.1.1"));
+    series.addMedia(image(SERIES_UID, SOP_UID, numberOfFrames));
     model.addHierarchyNode(study, series);
     return model;
   }
 
-  /** An image as the loader builds it: the tags a KO reference needs, behind a reader. */
-  private static DicomImageElement image(String seriesUid, String sopUid) {
+  /** The header attributes a KO reference reads from the instance. */
+  private static Attributes referenceHeader() {
     Attributes a = new Attributes();
     a.setString(Tag.SOPClassUID, VR.UI, "1.2.840.10008.5.1.4.1.1.2");
-    a.setString(Tag.SOPInstanceUID, VR.UI, sopUid);
-    a.setString(Tag.SeriesInstanceUID, VR.UI, seriesUid);
+    a.setString(Tag.SOPInstanceUID, VR.UI, SOP_UID);
+    a.setString(Tag.SeriesInstanceUID, VR.UI, SERIES_UID);
     a.setString(Tag.StudyInstanceUID, VR.UI, STUDY_UID);
     a.setString(Tag.PatientName, VR.PN, "Patient^Test");
     a.setString(Tag.PatientID, VR.LO, "P001");
+    return a;
+  }
+
+  /** An image as the loader builds it: the tags a KO reference needs, behind a reader. */
+  private static DicomImageElement image(String seriesUid, String sopUid, int numberOfFrames) {
+    Attributes a = referenceHeader();
+    a.setString(Tag.SOPInstanceUID, VR.UI, sopUid);
+    if (numberOfFrames > 1) {
+      a.setInt(Tag.NumberOfFrames, VR.IS, numberOfFrames);
+    }
     Map<TagW, Object> tags = new HashMap<>();
     for (int tag : new int[] {Tag.SOPClassUID, Tag.SOPInstanceUID}) {
       tags.put(TagD.get(tag), a.getString(tag));
