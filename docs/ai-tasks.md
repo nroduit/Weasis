@@ -84,3 +84,16 @@ The verbs that read the server need the `network.read` capability and `run` and 
 ## For plugin authors
 
 The group is an `ExplorerActionProvider` (see [Writing a plugin](plugins.md)): another service that takes studies or series plugs into the same three places of the explorer by implementing that extension point, without touching this module.
+
+## Key Object Selection bookmarks
+
+The `ko:` namespace of the module `weasis-dicom/weasis-dicom-send` (not `weasis-dicom-aiw`) builds a Key Object Selection Document (SOP Class `1.2.840.10008.5.1.4.1.1.88.59`, PS3.3 A.35.4) that bookmarks a loaded study, series or instance under any CID 7010 title (PS3.16 TID 2010), the headless counterpart of the Key Object toolbar.
+
+```bash
+weasis-cli ko:create 1.2.3 --title 113004            # bookmark the study "For Teaching"
+weasis-cli ko:create 1.2.3.4 --title "For Conference" --send
+weasis-cli ko:create 1.2.3.4.5 --title 113000 --frame 7
+```
+
+`--title` takes the CID 7010 code value or its meaning; every CID 7010 title is accepted, the receiving server decides how it reacts to each. `--send` transmits the document through the DICOMweb origin of the study (STOW-RS, PS3.18 10.5) or C-STORE to the selected DICOM node.
+

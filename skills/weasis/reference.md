@@ -1148,6 +1148,39 @@ Usage: `image:unload [-h] [--all] [--json] [--group=<group>]... [--series=<serie
 | --series | string | [] | Series or image to close, as 'image:load' returns it. |
 
 
+## ko
+
+Key Object Selection bookmarks (PS3.3 A.35.4): build a Key Object Selection Document (SOP Class 1.2.840.10008.5.1.4.1.1.88.59) that bookmarks a loaded study, series or instance under a CID 7010 title (PS3.16 TID 2010), and send it. The module is weasis-dicom-send.
+
+### ko:create (since 5.0)
+
+Builds a Key Object Selection Document bookmarking a loaded study, series or instance under a CID 7010 title (PS3.16 TID 2010), and sends it with --send.
+
+Usage: `ko:create [-h] [--json] [--frame=<n>] [--send] --title=<code|meaning> <study/series/sop>`
+
+Needs: send dicom
+
+| Parameter | Type | Description |
+|---|---|---|
+| <study/series/sop> | string | Study, Series or SOP Instance UID of a loaded study. |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --frame | integer |  | With a SOP Instance UID target: bookmark only this frame (1-based). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --send | boolean |  | Transmit the document: through the DICOMweb origin of the study (STOW-RS), else C-STORE to the selected DICOM node. |
+| --title | string |  | CID 7010 Key Object Selection Document Title: the code value (113004) or its meaning (For Teaching). |
+
+| Result | Type | Description |
+|---|---|---|
+| sop | string | SOP Instance UID of the Key Object Selection Document |
+| study | string | Study Instance UID the document bookmarks |
+| title | string | the Code Meaning of the CID 7010 title |
+| titleValue | string | the code value of the CID 7010 title |
+| references | integer | how many composite instances the document selects |
+| sent | boolean | true when --send transmitted the document |
+
+
 ## measure
 
 Measurement tools: the tool registry, the profiles, the export of the graphics of a pane, the manual calibration, and the editing of graphics (copy, cut, paste, vertices).
