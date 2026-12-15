@@ -852,6 +852,40 @@ public class DicomMediaUtils {
    */
   public static Attributes createDicomKeyObject(
       Attributes dicomSourceAttribute, String keyObjectDescription, String seriesInstanceUID) {
+    return createDicomKeyObject(
+        dicomSourceAttribute,
+        keyObjectDescription,
+        seriesInstanceUID,
+        "113000",
+        "Of Interest",
+        null,
+        null);
+  }
+
+  /**
+   * Creates a dicomKeyObjectSelection Attributes from another SOP Instance keeping its patient and
+   * study information, under the given CID 7010 title and optional Document Title Modifier. The
+   * title and modifier policy lives with the caller: this method trusts the arguments and writes
+   * them as given.
+   *
+   * @param dicomSourceAttribute : Must be valid
+   * @param keyObjectDescription : Optional, can be null
+   * @param seriesInstanceUID is supposed to be valid and won't be verified, it's the user
+   *     responsibility to manage this value. If null a randomly new one will be generated instead
+   * @param titleCodeValue the CID 7010 title code value, e.g. {@code 113004} (For Teaching)
+   * @param titleCodeMeaning the Code Meaning of the title
+   * @param modifierCodeValue the Document Title Modifier code value, or {@code null}
+   * @param modifierCodeMeaning the Code Meaning of the modifier, or {@code null}
+   * @return new dicomKeyObjectSelection Document Attributes
+   */
+  public static Attributes createDicomKeyObject(
+      Attributes dicomSourceAttribute,
+      String keyObjectDescription,
+      String seriesInstanceUID,
+      String titleCodeValue,
+      String titleCodeMeaning,
+      String modifierCodeValue,
+      String modifierCodeMeaning) {
 
     /**
      * @see DICOM standard PS 3.3 - § C.17.6.1 Key Object Document Series Module
@@ -879,31 +913,9 @@ public class DicomMediaUtils {
       resourceSet.add(code);
     }
 
-    /**
-     * Document Title of created KOS - must be one of the values specified by "Context ID 7010" in
-     * KeyObjectSelectionCodes.xml<br>
-     *
-     * @note Default is code [DCM-113000] with following attributes : <br>
-     *     Tag.CodingSchemeDesignator = "DCM" <br>
-     *     Tag.CodeValue = 113000 <br>
-     *     Tag.CodeMeaning = "Of Interest"
-     */
-    final Attributes documentTitle = codeByValue.get("113000").toCodeItem();
-    // TODO - the user or some preferences should be able to set this title value from a predefined
-    // list of code
-
-    /**
-     * @note "Document Title Modifier" should be set when "Document Title" meets one of the
-     *     following case : <br>
-     *     - Concept Name = (113001, DCM, "Rejected for Quality Reasons") <br>
-     *     - Concept Name = (113010, DCM," Quality Issue") <br>
-     *     - Concept Name = (113013, DCM, "Best In Set")
-     * @see PS 3.16 - Structured Reporting Templates § TID 2010 Key Object Selection
-     */
-
-    // TODO - add ability to set "Optional Document Title Modifier" for created KOS from the
-    // predefined list of code
-    // final Attributes documentTitleModifier = null;
+    // The title is the Concept Name of the root content item (PS3.3 C.17.3); the caller already
+    // resolved the CID 7010 code and its meaning, so the document writes them as given.
+    final Attributes documentTitle = codeItem(titleCodeValue, titleCodeMeaning);
 
     final String seriesNumber = "999"; // A number that identifies the Series. (default: 999)
     final String instanceNumber = "1"; // A number that identifies the Document. (default: 1)
@@ -937,6 +949,20 @@ public class DicomMediaUtils {
      */
     Attributes dKOS = new Attributes(dicomSourceAttribute, patientStudyAttributes);
 
+    // The General Equipment module (PS3.3 C.7.5.1) makes Manufacturer Type 2, and the Patient
+    // (PS3.3 C.7.1.1) and General Study (PS3.3 C.7.2.1) modules mark the Type 2 attributes below:
+    // fill each gap the source left with an empty value so a strict receiver never rejects the
+    // document for a missing Type 2 attribute.
+    dKOS.setString(Tag.Manufacturer, VR.LO, "Weasis");
+    ensureType2(dKOS, Tag.StudyDate, VR.DA);
+    ensureType2(dKOS, Tag.StudyTime, VR.TM);
+    ensureType2(dKOS, Tag.AccessionNumber, VR.SH);
+    ensureType2(dKOS, Tag.ReferringPhysicianName, VR.PN);
+    ensureType2(dKOS, Tag.PatientID, VR.LO);
+    ensureType2(dKOS, Tag.PatientBirthDate, VR.DA);
+    ensureType2(dKOS, Tag.PatientSex, VR.CS);
+    ensureType2(dKOS, Tag.StudyID, VR.SH);
+
     dKOS.setString(Tag.SOPClassUID, VR.UI, UID.KeyObjectSelectionDocumentStorage);
     dKOS.setString(Tag.SOPInstanceUID, VR.UI, UIDUtils.createUID());
     dKOS.setDate(Tag.ContentDateAndTime, new Date());
@@ -960,19 +986,22 @@ public class DicomMediaUtils {
 
     Sequence contentSeq = dKOS.newSequence(Tag.ContentSequence, 1);
 
-    // !! Dead Code !! uncomment this when documentTitleModifier will be handled (see above)
-    // if (documentTitleModifier != null) {
-    //
-    // Attributes documentTitleModifierSequence = new Attributes(4);
-    // documentTitleModifierSequence.setString(Tag.RelationshipType, VR.CS, "HAS CONCEPT MOD");
-    // documentTitleModifierSequence.setString(Tag.ValueType, VR.CS, "CODE");
-    // documentTitleModifierSequence.newSequence(Tag.ConceptNameCodeSequence, 1).add(
-    // makeKOS.toCodeItem("DCM-113011"));
-    // documentTitleModifierSequence.newSequence(Tag.ConceptCodeSequence,
-    // 1).add(documentTitleModifier);
-    //
-    // contentSeq.add(documentTitleModifierSequence);
-    // }
+    // TID 2010 (PS3.16): a title with a Document Title Modifier makes the root CONTAINER carry a
+    // HAS CONCEPT MOD CODE child whose Concept Name is (113011, DCM, "Document Title Modifier")
+    // and whose Concept Code is the caller's modifier (a CID 7012 scope or a CID 7011 reason). It
+    // precedes the Key Object Description and the IMAGE items.
+    if (modifierCodeValue != null) {
+      Attributes modifier = new Attributes(4);
+      modifier.setString(Tag.RelationshipType, VR.CS, "HAS CONCEPT MOD");
+      modifier.setString(Tag.ValueType, VR.CS, "CODE");
+      modifier
+          .newSequence(Tag.ConceptNameCodeSequence, 1)
+          .add(codeItem("113011", "Document Title Modifier"));
+      modifier
+          .newSequence(Tag.ConceptCodeSequence, 1)
+          .add(codeItem(modifierCodeValue, modifierCodeMeaning));
+      contentSeq.add(modifier);
+    }
 
     if (StringUtil.hasText(keyObjectDescription)) {
 
@@ -1000,6 +1029,28 @@ public class DicomMediaUtils {
      *     Documents Sequence (0040,A525).
      */
     return dKOS;
+  }
+
+  /**
+   * Writes an empty value for a Type 2 attribute only when the copied source left it absent (PS3.3
+   * C.7.1.1, C.7.2.1); a value carried by the source is kept unchanged.
+   */
+  private static void ensureType2(Attributes ko, int tag, VR vr) {
+    if (ko.getString(tag) == null) {
+      ko.setString(tag, vr, "");
+    }
+  }
+
+  /**
+   * A DICOM code item for the Code Sequence and Concept Name Code Sequence macros (PS3.3 8.8): the
+   * DCM coding scheme designator with the given code value and meaning.
+   */
+  private static Attributes codeItem(String codeValue, String codeMeaning) {
+    Attributes item = new Attributes(3);
+    item.setString(Tag.CodeValue, VR.SH, codeValue);
+    item.setString(Tag.CodingSchemeDesignator, VR.SH, "DCM");
+    item.setString(Tag.CodeMeaning, VR.LO, codeMeaning);
+    return item;
   }
 
   static Map<String, KeyObjectSelectionCode> getKeyObjectSelectionMappingResources() {
