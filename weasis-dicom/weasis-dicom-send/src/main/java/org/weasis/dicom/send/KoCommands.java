@@ -389,7 +389,7 @@ public class KoCommands implements CommandExtension {
       return new Resolution(study, studyUid, source, "series", references);
     }
 
-    private Resolution sopResolution(DicomModel model) {
+    Resolution sopResolution(DicomModel model) {
       for (MediaSeriesGroup patient : model.getChildren(MediaSeriesGroupNode.rootNode)) {
         for (MediaSeriesGroup study : model.getChildren(patient)) {
           for (MediaSeriesGroup seriesNode : model.getChildren(study)) {

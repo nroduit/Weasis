@@ -140,6 +140,35 @@ class KoCommandsTest {
   }
 
   @Test
+  void createProducesAKosReferencingTheSelectedFrame() {
+    DicomModel model = loadedStudy(2);
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {SOP_UID, "--frame", "2", "--title", "113004"});
+    assertEquals(CommandResult.OK, result.status(), result.error());
+
+    // The command path resolves the SOP target with its frame; the KO it builds must reference
+    // that frame through the IMAGE content item's Referenced SOP Sequence (PS3.3 C.17.3, Image
+    // Reference Macro).
+    KoCommands.Create create = new KoCommands.Create();
+    create.target = SOP_UID;
+    create.frame = 2;
+    KoCommands.Resolution resolution = create.sopResolution(model);
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            resolution, new String[] {"113004", "For Teaching"}, null);
+
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(1, content.size());
+    assertEquals("IMAGE", content.get(0).getString(Tag.ValueType));
+    Attributes referenced = content.get(0).getNestedDataset(Tag.ReferencedSOPSequence);
+    assertEquals(2, referenced.getInt(Tag.ReferencedFrameNumber, -1));
+  }
+
+  @Test
   void createResolvesTheCompleteCid7010TitleList() {
     DicomModel model = loadedStudy();
 
