@@ -262,6 +262,10 @@ public final class OriginPolicy {
       return null;
     }
     String loc = location.strip();
+    if (loc.regionMatches(true, 0, "file:", 0, 5)) { // NON-NLS
+      // A Windows folder written with backslashes (file:C:\share\) is not a valid URI
+      loc = loc.replace('\\', '/');
+    }
     try {
       URI uri = new URI(loc);
       if (uri.getScheme() != null && uri.getScheme().length() > 1) {
