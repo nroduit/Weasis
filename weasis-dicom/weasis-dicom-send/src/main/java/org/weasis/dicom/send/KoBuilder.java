@@ -103,6 +103,13 @@ public final class KoBuilder {
       String modifierCodeValue,
       String modifierCodeMeaning,
       Collection<Reference> references) {
+    // Best In Set (113013) must carry a Document Title Modifier (PS3.16 TID 2010): a CID 7012
+    // code naming what the set is (Study or Series). Without it the document claims a Best In Set
+    // whose scope no receiver can resolve, so the caller has to supply the modifier.
+    if ("113013".equals(titleCodeValue) && modifierCodeValue == null) {
+      throw new IllegalArgumentException(
+          "Best In Set (113013) requires a Document Title Modifier (CID 7012)");
+    }
     // The KOS is an SR document: the dataset itself is the root CONTAINER content item of the SR
     // Document Content Module (PS3.3 C.17.3), the title lives in its Concept Name Code Sequence.
     Attributes ko = new Attributes(source, PATIENT_STUDY_TAGS);

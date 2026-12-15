@@ -12,6 +12,7 @@ package org.weasis.dicom.send;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import org.dcm4che3.data.Attributes;
@@ -72,7 +73,7 @@ class KoBuilderTest {
   @Test
   void referencesEveryInstanceInEvidenceAndContent() {
     Attributes ko =
-        KoBuilder.build(referenceInstance(), "113013", "Best In Set", List.of(reference()));
+        KoBuilder.build(referenceInstance(), "113000", "Of Interest", List.of(reference()));
 
     // Current Requested Procedure Evidence Sequence, Hierarchical SOP Instance Reference Macro
     // (PS3.3 C.17.6.2, Table C.17-3): Study -> Series -> SOP -> frame.
@@ -142,6 +143,15 @@ class KoBuilderTest {
     Attributes image = content.get(1);
     assertEquals("CONTAINS", image.getString(Tag.RelationshipType));
     assertEquals("IMAGE", image.getString(Tag.ValueType));
+  }
+
+  @Test
+  void bestInSetWithoutAModifierIsRejected() {
+    // Best In Set must carry a Document Title Modifier (PS3.16 TID 2010); the plain 4-arg build
+    // cannot supply one, so it is rejected instead of writing a document with no scope.
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> KoBuilder.build(referenceInstance(), "113013", "Best In Set", List.of(reference())));
   }
 
   @Test
