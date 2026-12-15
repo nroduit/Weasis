@@ -588,6 +588,8 @@ public class ImageElement extends MediaElement {
           ResourceMonitor.getInstance().recordImageLoaded(img.physicalBytes());
           cacheImage = img;
           this.setTag(TagW.ImageCache, true);
+        } else {
+          LOGGER.error("Cannot read pixel data, the decoded image is empty: {}", this);
         }
       }
       setAsLoaded();

@@ -70,6 +70,7 @@ import org.weasis.opencv.data.FileRawImage;
 import org.weasis.opencv.data.ImageCV;
 import org.weasis.opencv.data.MetadataParser;
 import org.weasis.opencv.data.PlanarImage;
+import org.weasis.opencv.natives.NativePaths;
 import org.weasis.opencv.op.ImageAnalyzer;
 import org.weasis.opencv.op.ImageConversion;
 import org.weasis.opencv.op.ImageIOHandler;
@@ -307,7 +308,7 @@ public class ImageCVIO implements MediaReader<ImageElement> {
     List<Mat> metadata = new ArrayList<>();
     try {
       Mat mat =
-          Imgcodecs.imreadWithMetadata(path.toAbsolutePath().toString(), metadataTypes, metadata);
+          Imgcodecs.imreadWithMetadata(NativePaths.toNativePath(path), metadataTypes, metadata);
       ImageCV img;
       try {
         if (mat.empty()) {
@@ -418,7 +419,7 @@ public class ImageCVIO implements MediaReader<ImageElement> {
       return 1;
     }
     try {
-      long count = Imgcodecs.imcount(path.toAbsolutePath().toString());
+      long count = Imgcodecs.imcount(NativePaths.toNativePath(path));
       return (int) Math.clamp(count, 1, Integer.MAX_VALUE);
     } catch (Exception e) {
       LOGGER.warn("Cannot count the frames of {}", path, e);
@@ -472,7 +473,7 @@ public class ImageCVIO implements MediaReader<ImageElement> {
     Animation animation = new Animation();
     MatOfInt durationMat = null;
     try {
-      if (!Imgcodecs.imreadanimation(path.toAbsolutePath().toString(), animation)) {
+      if (!Imgcodecs.imreadanimation(NativePaths.toNativePath(path), animation)) {
         LOGGER.warn("Cannot decode the animation of {}", path);
         return;
       }
@@ -508,7 +509,7 @@ public class ImageCVIO implements MediaReader<ImageElement> {
     List<Mat> metadata = new ArrayList<>();
     try {
       Mat mat =
-          Imgcodecs.imreadWithMetadata(path.toAbsolutePath().toString(), metadataTypes, metadata);
+          Imgcodecs.imreadWithMetadata(NativePaths.toNativePath(path), metadataTypes, metadata);
       mat.release();
       List<String> exif = MetadataParser.parseExifParseMetadata(metadata, metadataTypes);
       IccProfile profile = iccProfile(metadata, metadataTypes, path);
@@ -529,7 +530,7 @@ public class ImageCVIO implements MediaReader<ImageElement> {
     List<Mat> mats = new ArrayList<>();
     try {
       if (Imgcodecs.imreadmulti(
-              path.toAbsolutePath().toString(), mats, index, 1, Imgcodecs.IMREAD_UNCHANGED)
+              NativePaths.toNativePath(path), mats, index, 1, Imgcodecs.IMREAD_UNCHANGED)
           && !mats.isEmpty()) {
         return toDisplayable(mats.getFirst());
       }

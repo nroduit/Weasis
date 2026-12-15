@@ -20,6 +20,7 @@ import org.opencv.imgcodecs.Imgcodecs;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.util.FileUtil;
+import org.weasis.opencv.natives.NativePaths;
 import org.weasis.opencv.op.ImageIOHandler;
 
 /**
@@ -85,7 +86,7 @@ public final class IccImageFiles {
     try {
       FileUtil.prepareToWriteFile(file);
       return Imgcodecs.imwriteWithMetadata(
-          file.toAbsolutePath().toString(), image, types, List.of(blob), options);
+          NativePaths.toNativePath(file), image, types, List.of(blob), options);
     } catch (Exception e) {
       LOGGER.error("Cannot write {}", file, e);
       return false;

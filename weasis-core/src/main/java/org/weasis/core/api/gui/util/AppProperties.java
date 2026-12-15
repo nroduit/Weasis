@@ -128,12 +128,23 @@ public final class AppProperties {
   }
 
   private static Path getTempDirectoryPath() {
-    String tempDir = System.getProperty("java.io.tmpdir");
-    if (tempDir == null || tempDir.length() == 1) {
-      String userHome = System.getProperty("user.home", ""); // NON-NLS
+    return resolveTempDirectory(
+        System.getProperty("java.io.tmpdir"), System.getProperty("user.home", "")); // NON-NLS
+  }
+
+  /**
+   * Returns the directory holding the temporary files: the system one, absolute and without
+   * redundant segments, or the user home when the system one is not usable.
+   *
+   * <p>A temporary folder declared as {@code app/../../profile/tmp} keeps its {@code ..} segments
+   * in every cached file path, which then reaches the path limit of the native libraries on Windows
+   * sooner than its real length would.
+   */
+  static Path resolveTempDirectory(String tempDir, String userHome) {
+    if (tempDir == null || tempDir.length() <= 1) {
       return Paths.get(userHome);
     }
-    return Paths.get(tempDir);
+    return Paths.get(tempDir).toAbsolutePath().normalize();
   }
 
   private static Path initializeWeasisPath() {
