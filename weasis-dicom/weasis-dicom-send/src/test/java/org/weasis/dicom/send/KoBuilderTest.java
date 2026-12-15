@@ -11,6 +11,7 @@ package org.weasis.dicom.send;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.List;
 import org.dcm4che3.data.Attributes;
@@ -18,6 +19,7 @@ import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
+import org.dcm4che3.data.Value;
 import org.junit.jupiter.api.Test;
 
 /** Tests that {@link KoBuilder} writes a TID 2010 / CID 7010 Key Object Selection Document. */
@@ -150,5 +152,46 @@ class KoBuilderTest {
     Sequence content = ko.getSequence(Tag.ContentSequence);
     assertEquals(1, content.size());
     assertEquals("CONTAINS", content.get(0).getString(Tag.RelationshipType));
+  }
+
+  @Test
+  void writesEmptyType2PatientAndStudyAttributesWhenTheSourceLacksThem() {
+    // The source carries only the Type 1 identifiers; none of the eight Type 2 attributes.
+    Attributes source = new Attributes();
+    source.setString(Tag.PatientName, VR.PN, "Patient^Test");
+    source.setString(Tag.StudyInstanceUID, VR.UI, STUDY_UID);
+
+    Attributes ko = KoBuilder.build(source, "113004", "For Teaching", List.of(reference()));
+
+    // Patient (PS3.3 C.7.1.1) and General Study (PS3.3 C.7.2.1) Type 2 attributes must be present
+    // and empty when the source does not carry them; dcm4che stores an empty value as Value.NULL.
+    int[] type2Tags = {
+      Tag.StudyDate,
+      Tag.StudyTime,
+      Tag.AccessionNumber,
+      Tag.ReferringPhysicianName,
+      Tag.PatientID,
+      Tag.PatientBirthDate,
+      Tag.PatientSex,
+      Tag.StudyID
+    };
+    for (int tag : type2Tags) {
+      assertSame(Value.NULL, ko.getValue(tag), () -> Integer.toHexString(tag));
+    }
+  }
+
+  @Test
+  void keepsType2PatientAndStudyValuesPresentInTheSource() {
+    Attributes source = new Attributes();
+    source.setString(Tag.PatientName, VR.PN, "Patient^Test");
+    source.setString(Tag.StudyInstanceUID, VR.UI, STUDY_UID);
+    source.setString(Tag.PatientID, VR.LO, "P001");
+    source.setString(Tag.PatientSex, VR.CS, "F");
+
+    Attributes ko = KoBuilder.build(source, "113004", "For Teaching", List.of(reference()));
+
+    // A Type 2 value copied from the source is preserved, not overwritten by the empty default.
+    assertEquals("P001", ko.getString(Tag.PatientID));
+    assertEquals("F", ko.getString(Tag.PatientSex));
   }
 }

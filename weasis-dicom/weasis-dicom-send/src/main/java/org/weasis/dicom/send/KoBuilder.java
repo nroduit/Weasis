@@ -107,6 +107,19 @@ public final class KoBuilder {
     // Document Content Module (PS3.3 C.17.3), the title lives in its Concept Name Code Sequence.
     Attributes ko = new Attributes(source, PATIENT_STUDY_TAGS);
 
+    // Patient (PS3.3 C.7.1.1) and General Study (PS3.3 C.7.2.1) mark these attributes Type 2:
+    // present even when the source does not carry them. The copy above keeps only what the source
+    // carries, so fill each gap with an empty value, otherwise a strict receiver could reject the
+    // document for a missing Type 2 attribute.
+    ensureType2(ko, Tag.StudyDate, VR.DA);
+    ensureType2(ko, Tag.StudyTime, VR.TM);
+    ensureType2(ko, Tag.AccessionNumber, VR.SH);
+    ensureType2(ko, Tag.ReferringPhysicianName, VR.PN);
+    ensureType2(ko, Tag.PatientID, VR.LO);
+    ensureType2(ko, Tag.PatientBirthDate, VR.DA);
+    ensureType2(ko, Tag.PatientSex, VR.CS);
+    ensureType2(ko, Tag.StudyID, VR.SH);
+
     ko.setString(Tag.SOPClassUID, VR.UI, UID.KeyObjectSelectionDocumentStorage);
     ko.setString(Tag.SOPInstanceUID, VR.UI, UIDUtils.createUID());
     ko.setDate(Tag.ContentDateAndTime, new Date());
@@ -137,6 +150,16 @@ public final class KoBuilder {
     addEvidence(ko, references);
     addContent(ko, references, modifierCodeValue, modifierCodeMeaning);
     return ko;
+  }
+
+  /**
+   * Writes an empty value for a Type 2 attribute only when the copied source left it absent
+   * (PS3.3 C.7.1.1, C.7.2.1); a value carried by the source is kept unchanged.
+   */
+  private static void ensureType2(Attributes ko, int tag, VR vr) {
+    if (ko.getString(tag) == null) {
+      ko.setString(tag, vr, "");
+    }
   }
 
   /**
