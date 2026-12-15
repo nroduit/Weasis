@@ -625,7 +625,8 @@ public class KoCommands implements CommandExtension {
    * Complete Study Content (113032) and Complete Acquisition Content (113034) need a completeness
    * the command cannot verify; Collection of Presentation States (113022) names Presentation State
    * instances where the builder selects IMAGE instances; Manifest with Description (131560) needs
-   * the TID 2010 Image Library. The full CID 7010 map stays in TITLE_MEANINGS, so the error and
+   * the TID 2010 Image Library. The same codes are rejected by {@link KoBuilder#build(Attributes,
+   * String, String, Collection)}. The full CID 7010 map stays in TITLE_MEANINGS, so the error and
    * the help text can still name the title.
    */
   private static final Map<String, String> UNSUPPORTED_TITLES = unsupportedTitles();

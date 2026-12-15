@@ -27,11 +27,14 @@ import org.dcm4che3.util.UIDUtils;
 /**
  * Builds a Key Object Selection Document (SOP Class {@code 1.2.840.10008.5.1.4.1.1.88.59}, PS3.3
  * A.35.4) from the Patient and Study modules of a reference instance and a list of referenced SOPs,
- * for any CID 7010 title (PS3.16 TID 2010).
+ * for any CID 7010 title the builder can produce (PS3.16 TID 2010).
  *
- * <p>The document is title-agnostic: every CID 7010 code is accepted, including the rejection
- * titles (IOCM) — the receiving server decides how it reacts to each title, the builder only writes
- * it. There is no curated default: the caller names the title code and meaning. *
+ * <p>The document is title-agnostic: every CID 7010 code whose TID 2010 content the builder
+ * writes is accepted, including the rejection titles (IOCM) — the receiving server decides how it
+ * reacts to each title, the builder only writes it. The few titles the builder cannot write
+ * conformantly (signed, complete-content, presentation-state collection, Manifest with
+ * Description) are rejected in {@link #build(Attributes, String, String, Collection)}. There is no
+ * curated default: the caller names the title code and meaning.
  * <p>The builder selects composite IMAGE instances only (the image reference row of TID 2010,
  * PS3.16): a non-image SOP Class is not supported and {@code ValueType} is always IMAGE. */
 public final class KoBuilder {
@@ -81,6 +84,17 @@ public final class KoBuilder {
       Set.of("113001", "113010", "113013");
 
   /**
+   * The CID 7010 titles the builder cannot write conformantly (PS3.16 TID 2010): the signed
+   * titles need a digital signature, the complete-content titles need a completeness the builder
+   * cannot verify, 113022 names Presentation State instances where the builder selects IMAGE
+   * instances, and 131560 needs the TID 2010 Image Library. {@link #build(Attributes, String,
+   * String, Collection)} rejects them, so the eligibility lives with the builder and every caller
+   * gets the same rule.
+   */
+  static final Set<String> UNSUPPORTED_TITLES =
+      Set.of("113022", "113031", "113032", "113033", "113034", "113035", "131560");
+
+  /**
    * Builds the KO document for a plain title (no Document Title Modifier).
    *
    * @param source the reference instance: only its Patient and Study modules are read
@@ -118,6 +132,14 @@ public final class KoBuilder {
     // Reasons), 113010 (Quality Issue) and 113013 (Best In Set): a CID 7011 rejection reason for
     // the quality titles, a CID 7012 scope for Best In Set. Without it the document claims a
     // qualified title whose reason or scope no receiver can resolve.
+    // The builder produces a subset of TID 2010 (PS3.16): the signed titles need a digital
+    // signature, the complete-content titles need a completeness no caller verified, 113022 names
+    // Presentation State instances while the builder selects IMAGE instances, and 131560 needs the
+    // Image Library. Reject them up front so no half-conformant document leaves the builder.
+    if (UNSUPPORTED_TITLES.contains(titleCodeValue)) {
+      throw new IllegalArgumentException(
+          titleCodeValue + " requires TID 2010 content this builder does not produce");
+    }
     if (modifierCodeValue == null && MODIFIER_REQUIRED_TITLES.contains(titleCodeValue)) {
       throw new IllegalArgumentException(
           titleCodeValue + " requires a Document Title Modifier (TID 2010)");

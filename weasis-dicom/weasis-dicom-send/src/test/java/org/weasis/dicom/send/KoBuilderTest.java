@@ -186,6 +186,20 @@ class KoBuilderTest {
   }
 
   @Test
+  void rejectsTitlesWhoseTid2010ContentTheBuilderDoesNotProduce() {
+    // The builder produces a subset of TID 2010 (PS3.16): the signed, complete-content,
+    // presentation-state and Manifest-with-Description titles are rejected in build so every
+    // caller gets the same eligibility rule. The codes are named explicitly so the test is not
+    // vacuous against the very set it checks.
+    for (String title :
+        new String[] {"113022", "113031", "113032", "113033", "113034", "113035", "131560"}) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> KoBuilder.build(referenceInstance(), title, "Unsupported", List.of(reference())));
+    }
+  }
+
+  @Test
   void qualityTitlesEmitTheDocumentTitleModifierBeforeTheImages() {
     record Title(String code, String meaning, String modifierCode, String modifierMeaning) {}
     for (Title title :
