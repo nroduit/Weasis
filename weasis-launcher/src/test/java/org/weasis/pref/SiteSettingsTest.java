@@ -105,7 +105,12 @@ class SiteSettingsTest {
     if (Files.getFileAttributeView(file, PosixFileAttributeView.class) != null) {
       Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-rw-r--")); // NON-NLS
     }
-    Optional<String> problem = SiteSettings.checkProtected(file, tmp);
+    // Without POSIX permissions (Windows), the reference is a folder only administrators can write
+    Path installDir =
+        Files.getFileAttributeView(file, PosixFileAttributeView.class) != null
+            ? tmp
+            : Path.of(System.getenv("SystemRoot"));
+    Optional<String> problem = SiteSettings.checkProtected(file, installDir);
     assertAll(
         () -> assertTrue(problem.isPresent()),
         () -> assertTrue(SiteSettings.apply(file, f -> problem).isEmpty()),
