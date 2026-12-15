@@ -167,6 +167,25 @@ class KoBuilderTest {
   }
 
   @Test
+  void rejectsReferencesFromAnotherStudy() {
+    // A Key Object Selection Document references one study (PS3.3 C.17.6.2): the builder writes
+    // no Identical Documents Sequence, so a reference from another study cannot be listed
+    // conformantly and is rejected instead.
+    KoBuilder.Reference other =
+        new KoBuilder.Reference(
+            "1.2.826.0.1.3680043.8.498.9",
+            SERIES_UID,
+            "1.2.840.10008.5.1.4.1.1.2",
+            SOP_UID,
+            null);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            KoBuilder.build(
+                referenceInstance(), "113004", "For Teaching", List.of(reference(), other)));
+  }
+
+  @Test
   void qualityTitlesEmitTheDocumentTitleModifierBeforeTheImages() {
     record Title(String code, String meaning, String modifierCode, String modifierMeaning) {}
     for (Title title :

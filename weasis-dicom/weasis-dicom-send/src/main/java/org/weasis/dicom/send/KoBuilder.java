@@ -122,6 +122,17 @@ public final class KoBuilder {
       throw new IllegalArgumentException(
           titleCodeValue + " requires a Document Title Modifier (TID 2010)");
     }
+    // A Key Object Selection Document selects one study (PS3.3 C.17.6.2): the Current Requested
+    // Procedure Evidence Sequence is a single study with its series and SOPs, and the builder
+    // writes no Identical Documents Sequence, so a reference from another study would leave it
+    // without one. The command paths are single-study; reject the cross-study reference.
+    String studyUid = source.getString(Tag.StudyInstanceUID);
+    for (Reference reference : references) {
+      if (!studyUid.equals(reference.studyUid())) {
+        throw new IllegalArgumentException(
+            "A Key Object Selection Document references one study only");
+      }
+    }
     // The KOS is an SR document: the dataset itself is the root CONTAINER content item of the SR
     // Document Content Module (PS3.3 C.17.3), the title lives in its Concept Name Code Sequence.
     Attributes ko = new Attributes(source, PATIENT_STUDY_TAGS);
