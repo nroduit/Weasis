@@ -181,8 +181,11 @@ class KoCommandsTest {
                   new KoBuilder.Reference(
                       STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
 
+      // The modifier now resolves in resolveModifier; buildDocument only writes the resolved pair.
+      String[] modifier = new KoCommands.Create().resolveModifier("113013", scope.scope());
       Attributes ko =
-          KoCommands.Create.buildDocument(resolution, new String[] {"113013", "Best In Set"});
+          KoCommands.Create.buildDocument(
+              resolution, new String[] {"113013", "Best In Set"}, modifier);
 
       Sequence content = ko.getSequence(Tag.ContentSequence);
       assertEquals(2, content.size());
@@ -194,19 +197,11 @@ class KoCommandsTest {
 
   @Test
   void bestInSetTitleRejectsASingleInstanceTarget() {
-    KoCommands.Resolution resolution =
-        new KoCommands.Resolution(
-            null,
-            STUDY_UID,
-            referenceHeader(),
-            "sop",
-            List.of(
-                new KoBuilder.Reference(
-                    STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
-
+    // Best In Set has no CID 7012 value for a single instance: the modifier is derived from the
+    // target scope and a "sop" target is rejected instead of guessed (PS3.16 CID 7012).
     assertThrows(
         IllegalArgumentException.class,
-        () -> KoCommands.Create.buildDocument(resolution, new String[] {"113013", "Best In Set"}));
+        () -> new KoCommands.Create().resolveModifier("113013", "sop"));
   }
 
   @Test
@@ -226,7 +221,7 @@ class KoCommandsTest {
   void createRejectsTitlesWhoseContentTheCommandDoesNotBuild() {
     DicomModel model = loadedStudy();
 
-    for (String title : new String[] {"131560", "113031", "113001"}) {
+    for (String title : new String[] {"131560", "113031", "113033", "113035"}) {
       CommandResult result =
           CommandModel.execute(
               new KoCommands().with(() -> model),
@@ -263,11 +258,127 @@ class KoCommandsTest {
                     STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
 
     Attributes ko =
-        KoCommands.Create.buildDocument(resolution, new String[] {"113004", "For Teaching"});
+        KoCommands.Create.buildDocument(
+            resolution, new String[] {"113004", "For Teaching"}, null);
 
     Sequence content = ko.getSequence(Tag.ContentSequence);
     assertEquals(1, content.size());
     assertEquals("IMAGE", content.get(0).getString(Tag.ValueType));
+  }
+
+  @Test
+  void createBuildsAQualityTitleWithAModifierCode() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113010", "--modifier", "111219"});
+
+    assertEquals(CommandResult.OK, result.status(), result.error());
+    assertTrue(result.body().contains("\"titleValue\":\"113010\""), result.body());
+  }
+
+  @Test
+  void createBuildsAQualityTitleWithAModifierMeaning() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113001", "--modifier", "Other failure"});
+
+    assertEquals(CommandResult.OK, result.status(), result.error());
+    assertTrue(result.body().contains("\"titleValue\":\"113001\""), result.body());
+  }
+
+  @Test
+  void qualityTitleWithoutAModifierFails() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113010"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+    assertTrue(result.error().contains("requires --modifier"), result.error());
+  }
+
+  @Test
+  void modifierOnANonQualityTitleFails() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113000", "--modifier", "111219"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+    assertTrue(
+        result.error().contains("only valid with --title 113001 or 113010"), result.error());
+  }
+
+  @Test
+  void unknownModifierCodeFails() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113010", "--modifier", "999999"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+    assertTrue(result.error().contains("is a CID 7011 code"), result.error());
+  }
+
+  @Test
+  void bestInSetRejectsAnExplicitModifier() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113013", "--modifier", "111219"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+    assertTrue(result.error().contains("not used with Best In Set"), result.error());
+  }
+
+  @Test
+  void qualityTitleModifierIsEmittedBeforeTheImages() {
+    KoCommands.Create create = new KoCommands.Create();
+    create.modifier = "111219";
+
+    String[] modifier = create.resolveModifier("113010", "study");
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            studyResolution(), new String[] {"113010", "Quality Issue"}, modifier);
+
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(2, content.size());
+    Attributes item = content.get(0);
+    assertEquals("HAS CONCEPT MOD", item.getString(Tag.RelationshipType));
+    Attributes code = item.getNestedDataset(Tag.ConceptCodeSequence);
+    assertEquals("111219", code.getString(Tag.CodeValue));
+    assertEquals("Inappropriate image processing", code.getString(Tag.CodeMeaning));
+  }
+
+  private static KoCommands.Resolution studyResolution() {
+    return new KoCommands.Resolution(
+        null,
+        STUDY_UID,
+        referenceHeader(),
+        "study",
+        List.of(
+            new KoBuilder.Reference(
+                STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
   }
 
   private static DicomModel loadedStudy() {

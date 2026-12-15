@@ -104,6 +104,9 @@ public class KoCommands implements CommandExtension {
     return List.of(
         Term.of("bookmark", "a Key Object Selection Document"), // NON-NLS
         Term.of("title", "a CID 7010 Key Object Selection Document Title"), // NON-NLS
+        Term.of(
+            "modifier",
+            "the CID 7011 rejection reason for a Rejected for Quality Reasons or Quality Issue title"), // NON-NLS
         Term.of("sop", "a SOP Instance UID, the handle of a composite instance"), // NON-NLS
         Term.of("send", "transmit the built document to its destination"), // NON-NLS
         Term.of("sent", "the built document was transmitted to its destination"), // NON-NLS
@@ -169,6 +172,14 @@ public class KoCommands implements CommandExtension {
                 + "then discards it.")
     boolean send;
 
+    @Option(
+        names = "--modifier",
+        paramLabel = "<code|meaning>",
+        description =
+            "With --title 113001 or 113010: the CID 7011 rejection reason, as a code "
+                + "(111219) or its meaning (Inappropriate image processing).")
+    String modifier;
+
     /** Best In Set names a study or series, not a single instance (PS3.16 CID 7012). */
     private static final String BEST_IN_SET_SCOPE_ERROR =
         "--title 113013 Best In Set needs a study or series target, not a single instance";
@@ -201,7 +212,8 @@ public class KoCommands implements CommandExtension {
         // 113017 "Stage-View" identifies a stress-echo stage/view, not an arbitrary SOP Instance.
         throw invalid(BEST_IN_SET_SCOPE_ERROR);
       }
-      Attributes ko = buildDocument(resolution, code);
+      String[] modifier = resolveModifier(code[0], resolution.scope());
+      Attributes ko = buildDocument(resolution, code, modifier);
       Path file = write(ko);
       try {
         boolean sent = false;
@@ -230,12 +242,11 @@ public class KoCommands implements CommandExtension {
     }
 
     /**
-     * Builds the document for the resolved target. When the title is Best In Set (113013), the
-     * root content item must carry the Document Title Modifier (PS3.16 TID 2010): a CID 7012 code
-     * derived from the target scope (Study or Series).
+     * Builds the document for the resolved target with the already-resolved Document Title
+     * Modifier (PS3.16 TID 2010): {@code null} for a plain title, a CID 7012 scope for Best In Set
+     * and a CID 7011 reason for the quality titles.
      */
-    static Attributes buildDocument(Resolution resolution, String[] code) {
-      String[] modifier = "113013".equals(code[0]) ? bestInSetModifier(resolution.scope()) : null;
+    static Attributes buildDocument(Resolution resolution, String[] code, String[] modifier) {
       return modifier == null
           ? KoBuilder.build(resolution.source(), code[0], code[1], resolution.references())
           : KoBuilder.build(
@@ -258,6 +269,63 @@ public class KoCommands implements CommandExtension {
         case "series" -> new String[] {"113015", "Series"};
         default -> throw new IllegalArgumentException(BEST_IN_SET_SCOPE_ERROR);
       };
+    }
+
+    /**
+     * The Document Title Modifier for the resolved title, as {code, meaning} (PS3.16 TID 2010).
+     * Best In Set (113013) derives it from the target scope (CID 7012); Rejected for Quality
+     * Reasons (113001) and Quality Issue (113010) take the user's CID 7011 reason; any other title
+     * takes none and rejects a stray --modifier.
+     */
+    String[] resolveModifier(String titleCodeValue, String scope) {
+      if ("113013".equals(titleCodeValue)) {
+        if (modifier != null) {
+          throw invalid(
+              "--modifier is not used with Best In Set; the modifier is derived from the target scope");
+        }
+        return bestInSetModifier(scope);
+      }
+      if ("113001".equals(titleCodeValue) || "113010".equals(titleCodeValue)) {
+        if (modifier == null) {
+          throw invalid("--title " + titleCodeValue + " requires --modifier (a CID 7011 reason)");
+        }
+        return modifierCode();
+      }
+      if (modifier != null) {
+        throw invalid("--modifier is only valid with --title 113001 or 113010");
+      }
+      return null;
+    }
+
+    /**
+     * The CID 7011 modifier as its code value and meaning, resolved exactly like the title: an
+     * all-digit value is a code looked up in the map, anything else is a meaning matched
+     * case-insensitively; an unknown value is a usage error (PS3.16 CID 7011).
+     */
+    private String[] modifierCode() {
+      String code;
+      String meaning;
+      if (modifier.chars().allMatch(Character::isDigit)) {
+        code = modifier;
+        meaning = MODIFIER_MEANINGS.get(modifier);
+        if (meaning == null) {
+          throw invalid("--modifier is a CID 7011 code or one of its meanings: " + modifier);
+        }
+      } else {
+        code = null;
+        meaning = null;
+        for (Map.Entry<String, String> entry : MODIFIER_MEANINGS.entrySet()) {
+          if (entry.getValue().equalsIgnoreCase(modifier)) {
+            code = entry.getKey();
+            meaning = entry.getValue();
+            break;
+          }
+        }
+        if (code == null) {
+          throw invalid("--modifier is a CID 7011 code or one of its meanings: " + modifier);
+        }
+      }
+      return new String[] {code, meaning};
     }
 
     @Override
@@ -532,18 +600,22 @@ public class KoCommands implements CommandExtension {
   private static final Map<String, String> TITLE_MEANINGS = titleMeanings();
 
   /**
+   * The CID 7011 rejection reasons a physician names for the quality titles (PS3.16 CID 7011),
+   * code to meaning.
+   */
+  private static final Map<String, String> MODIFIER_MEANINGS = modifierMeanings();
+
+  /**
    * The CID 7010 titles this command cannot build conformantly: each needs TID 2010 content the
-   * builder does not produce. Rejected for Quality Reasons (113001) and Quality Issue (113010)
-   * need a rejection modifier (CID 7011); the Signed titles need a digital signature; Manifest
-   * with Description (131560) needs the TID 2010 Image Library (PS3.16 TID 2010). The full
-   * CID 7010 map stays in TITLE_MEANINGS, so the error and the help text can still name the title.
+   * builder does not produce. The Signed titles need a digital signature; Manifest with
+   * Description (131560) needs the TID 2010 Image Library (PS3.16 TID 2010). The quality titles
+   * (113001, 113010) are supported through --modifier. The full CID 7010 map stays in
+   * TITLE_MEANINGS, so the error and the help text can still name the title.
    */
   private static final Map<String, String> UNSUPPORTED_TITLES = unsupportedTitles();
 
   private static Map<String, String> unsupportedTitles() {
     Map<String, String> titles = new LinkedHashMap<>();
-    titles.put("113001", "Rejected for Quality Reasons requires a rejection modifier (CID 7011)");
-    titles.put("113010", "Quality Issue requires a rejection modifier (CID 7011)");
     titles.put("113031", "Signed Manifest requires signatures");
     titles.put("113033", "Signed Complete Study Content requires signatures");
     titles.put("113035", "Signed Complete Acquisition Content requires signatures");
@@ -634,5 +706,26 @@ public class KoCommands implements CommandExtension {
     titles.put("130372", "RTV Stereo Video Rendition");
     titles.put("130373", "RTV Audio and Stereo Video Rendition");
     return Map.copyOf(titles);
+  }
+
+  private static Map<String, String> modifierMeanings() {
+    Map<String, String> modifiers = new LinkedHashMap<>();
+    modifiers.put("111207", "Image artifact(s)");
+    modifiers.put("111208", "Grid artifact(s)");
+    modifiers.put("111209", "Positioning");
+    modifiers.put("111210", "Motion blur");
+    modifiers.put("111211", "Under exposed");
+    modifiers.put("111212", "Over exposed");
+    modifiers.put("111213", "No image");
+    modifiers.put("111214", "Detector artifact(s)");
+    modifiers.put("111215", "Artifact(s) other than grid or detector artifact");
+    modifiers.put("111216", "Mechanical failure");
+    modifiers.put("111217", "Electrical failure");
+    modifiers.put("111218", "Software failure");
+    modifiers.put("111219", "Inappropriate image processing");
+    modifiers.put("111220", "Other failure");
+    modifiers.put("111221", "Unknown failure");
+    modifiers.put("113026", "Double exposure");
+    return Map.copyOf(modifiers);
   }
 }
