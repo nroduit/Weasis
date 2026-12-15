@@ -490,8 +490,14 @@ public class KoCommands implements CommandExtension {
         out.writeFileMetaInformation(ko.createFileMetaInformation(UID.ExplicitVRLittleEndian));
         ko.writeTo(out);
       } catch (IOException | RuntimeException e) {
-        // A partial document still carries PHI; do not leave it behind on a failed write.
-        Files.deleteIfExists(file);
+        // A partial document still carries PHI; do not leave it behind on a failed write. If the
+        // cleanup itself fails, attach it to the original error instead of replacing it, so the
+        // write failure stays the cause the caller sees.
+        try {
+          Files.deleteIfExists(file);
+        } catch (IOException cleanup) {
+          e.addSuppressed(cleanup);
+        }
         throw e;
       }
       return file;
