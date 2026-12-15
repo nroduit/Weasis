@@ -125,7 +125,9 @@ public final class AppProperties {
       String userHome = System.getProperty("user.home", ""); // NON-NLS
       return Paths.get(userHome);
     }
-    return Paths.get(tempDir);
+    // A temporary folder declared with redundant segments (such as "app/../../profile/tmp")
+    // lengthens every cached file path, up to the path limit of the native libraries
+    return Paths.get(tempDir).toAbsolutePath().normalize();
   }
 
   private static Path initializeWeasisPath() {
