@@ -176,8 +176,8 @@ public class KoCommands implements CommandExtension {
         names = "--modifier",
         paramLabel = "<code|meaning>",
         description =
-            "With --title 113001 or 113010: the CID 7011 rejection reason, as a code "
-                + "(111219) or its meaning (Inappropriate image processing).")
+            "The CID 7011 rejection reason, as a code (111219) or its meaning (Inappropriate image "
+                + "processing). Required with --title 113001 (IHE RAD-66), optional with 113010.")
     String modifier;
 
     /** Best In Set names a study or series, not a single instance (PS3.16 CID 7012). */
@@ -272,10 +272,11 @@ public class KoCommands implements CommandExtension {
     }
 
     /**
-     * The Document Title Modifier for the resolved title, as {code, meaning} (PS3.16 TID 2010).
-     * Best In Set (113013) derives it from the target scope (CID 7012); Rejected for Quality
-     * Reasons (113001) and Quality Issue (113010) take the user's CID 7011 reason; any other title
-     * takes none and rejects a stray --modifier.
+     * The Document Title Modifier for the resolved title, as {code, meaning}. Best In Set (113013)
+     * derives it from the target scope (CID 7012, PS3.16 TID 2010); Rejected for Quality Reasons
+     * (113001) requires the user's CID 7011 reason (IHE RAD-66); Quality Issue (113010) accepts
+     * one but does not require it (TID 2010 User-optional); any other title takes none and rejects
+     * a stray --modifier.
      */
     String[] resolveModifier(String titleCodeValue, String scope) {
       if ("113013".equals(titleCodeValue)) {
@@ -285,11 +286,16 @@ public class KoCommands implements CommandExtension {
         }
         return bestInSetModifier(scope);
       }
-      if ("113001".equals(titleCodeValue) || "113010".equals(titleCodeValue)) {
+      if ("113001".equals(titleCodeValue)) {
         if (modifier == null) {
-          throw invalid("--title " + titleCodeValue + " requires --modifier (a CID 7011 reason)");
+          throw invalid("--title 113001 requires --modifier (a CID 7011 reason, IHE RAD-66)");
         }
         return modifierCode();
+      }
+      if ("113010".equals(titleCodeValue)) {
+        // TID 2010 (PS3.16) keeps the Document Title Modifier User-optional for Quality Issue:
+        // --modifier may be absent, and the document is then written without a modifier item.
+        return modifier == null ? null : modifierCode();
       }
       if (modifier != null) {
         throw invalid("--modifier is only valid with --title 113001 or 113010");

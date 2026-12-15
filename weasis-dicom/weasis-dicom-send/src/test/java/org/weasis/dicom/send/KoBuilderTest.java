@@ -155,15 +155,30 @@ class KoBuilderTest {
   }
 
   @Test
-  void qualityTitlesWithoutAModifierAreRejected() {
-    // Rejected for Quality Reasons (113001) and Quality Issue (113010) carry a Document Title
-    // Modifier naming the rejection reason (PS3.16 TID 2010, CID 7011); the plain 4-arg build
-    // cannot supply one, so it is rejected instead of writing a document with no reason.
-    for (String title : new String[] {"113001", "113010"}) {
-      assertThrows(
-          IllegalArgumentException.class,
-          () -> KoBuilder.build(referenceInstance(), title, "Quality", List.of(reference())));
-    }
+  void rejectedForQualityReasonsWithoutAModifierIsRejected() {
+    // Rejected for Quality Reasons (113001) requires the CID 7011 reason by IHE RAD-66; the plain
+    // 4-arg build cannot supply one, so it is rejected instead of writing a document with no
+    // reason.
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            KoBuilder.build(
+                referenceInstance(),
+                "113001",
+                "Rejected for Quality Reasons",
+                List.of(reference())));
+  }
+
+  @Test
+  void qualityIssueWithoutAModifierBuilds() {
+    // Quality Issue (113010) keeps the Document Title Modifier User-optional (TID 2010): the plain
+    // 4-arg build writes the document without a modifier item.
+    Attributes ko =
+        KoBuilder.build(referenceInstance(), "113010", "Quality Issue", List.of(reference()));
+
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(1, content.size());
+    assertEquals("IMAGE", content.get(0).getString(Tag.ValueType));
   }
 
   @Test

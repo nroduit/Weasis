@@ -75,13 +75,14 @@ public final class KoBuilder {
   }
 
   /**
-   * The CID 7010 titles whose TID 2010 content includes a Document Title Modifier (PS3.16
-   * TID 2010): 113001 (Rejected for Quality Reasons), 113010 (Quality Issue) and 113013 (Best In
-   * Set). Without the modifier the document claims a qualified title whose reason no receiver can
-   * resolve, so the caller has to supply it.
+   * The CID 7010 titles whose TID 2010 content requires a Document Title Modifier: 113013 (Best
+   * In Set, TID 2010) and 113001 (Rejected for Quality Reasons, whose CID 7011 reason IHE RAD-66
+   * makes mandatory). 113010 (Quality Issue) keeps the modifier User-optional (TID 2010), so it
+   * is not listed. Without the required modifier the document claims a qualified title whose scope
+   * or reason no receiver can resolve, so the caller has to supply it.
    */
   private static final Set<String> MODIFIER_REQUIRED_TITLES =
-      Set.of("113001", "113010", "113013");
+      Set.of("113001", "113013");
 
   /**
    * The CID 7010 titles the builder cannot write conformantly (PS3.16 TID 2010): the signed
@@ -128,10 +129,6 @@ public final class KoBuilder {
       String modifierCodeValue,
       String modifierCodeMeaning,
       Collection<Reference> references) {
-    // TID 2010 (PS3.16) requires a Document Title Modifier for 113001 (Rejected for Quality
-    // Reasons), 113010 (Quality Issue) and 113013 (Best In Set): a CID 7011 rejection reason for
-    // the quality titles, a CID 7012 scope for Best In Set. Without it the document claims a
-    // qualified title whose reason or scope no receiver can resolve.
     // The builder produces a subset of TID 2010 (PS3.16): the signed titles need a digital
     // signature, the complete-content titles need a completeness no caller verified, 113022 names
     // Presentation State instances while the builder selects IMAGE instances, and 131560 needs the
@@ -140,9 +137,14 @@ public final class KoBuilder {
       throw new IllegalArgumentException(
           titleCodeValue + " requires TID 2010 content this builder does not produce");
     }
+    // 113013 (Best In Set) requires a Document Title Modifier by TID 2010 (PS3.16); 113001
+    // (Rejected for Quality Reasons) requires the CID 7011 reason by IHE RAD-66. 113010 (Quality
+    // Issue) keeps the modifier User-optional (TID 2010), so a missing modifier is not an error
+    // there. Without the required modifier the document claims a qualified title whose scope or
+    // reason no receiver can resolve.
     if (modifierCodeValue == null && MODIFIER_REQUIRED_TITLES.contains(titleCodeValue)) {
       throw new IllegalArgumentException(
-          titleCodeValue + " requires a Document Title Modifier (TID 2010)");
+          titleCodeValue + " requires a Document Title Modifier (TID 2010 / IHE RAD-66)");
     }
     // A Key Object Selection Document selects one study (PS3.3 C.17.6.2): the Current Requested
     // Procedure Evidence Sequence is a single study with its series and SOPs, and the builder

@@ -261,8 +261,8 @@ class KoCommandsTest {
               "create", // NON-NLS
               new String[] {STUDY_UID, "--title", title});
       assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
-      // The command names the title it cannot build, not a generic failure: the friendly usage
-      // error is what proves the command's own eligibility map.
+      // The command names the title it cannot build, not a generic failure: the builder rejects
+      // these too, so the friendly usage error is what proves the command's own eligibility map.
       assertTrue(result.error().contains("is not supported by this command"), result.error());
     }
   }
@@ -331,7 +331,25 @@ class KoCommandsTest {
   }
 
   @Test
-  void qualityTitleWithoutAModifierFails() {
+  void rejectedForQualityReasonsWithoutAModifierFails() {
+    // Rejected for Quality Reasons (113001) requires the CID 7011 reason (IHE RAD-66); the
+    // command refuses it without --modifier.
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "113001"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+    assertTrue(result.error().contains("requires --modifier"), result.error());
+  }
+
+  @Test
+  void qualityIssueWithoutAModifierBuildsAndEmitsNoModifier() {
+    // Quality Issue (113010) keeps the Document Title Modifier User-optional (TID 2010): the
+    // command accepts 113010 without --modifier and the built document carries no modifier item.
     DicomModel model = loadedStudy();
 
     CommandResult result =
@@ -339,9 +357,15 @@ class KoCommandsTest {
             new KoCommands().with(() -> model),
             "create", // NON-NLS
             new String[] {STUDY_UID, "--title", "113010"});
+    assertEquals(CommandResult.OK, result.status(), result.error());
 
-    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
-    assertTrue(result.error().contains("requires --modifier"), result.error());
+    String[] modifier = new KoCommands.Create().resolveModifier("113010", "study");
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            studyResolution(), new String[] {"113010", "Quality Issue"}, modifier);
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(1, content.size());
+    assertEquals("IMAGE", content.get(0).getString(Tag.ValueType));
   }
 
   @Test
