@@ -46,5 +46,11 @@
       <version>${project.version}</version>
       <scope>provided</scope>
     </dependency>
+    <!-- The model classes of the tests load the codec, which names JOML types -->
+    <dependency>
+      <groupId>org.joml</groupId>
+      <artifactId>joml</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

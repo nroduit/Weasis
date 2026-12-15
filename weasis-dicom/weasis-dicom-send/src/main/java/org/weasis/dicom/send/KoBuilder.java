@@ -1,0 +1,187 @@
+/*
+ * Copyright (c) 2026 Weasis Team and other contributors.
+ *
+ * This program and the accompanying materials are made available under the terms of the Eclipse
+ * Public License 2.0 which is available at https://www.eclipse.org/legal/epl-2.0, or the Apache
+ * License, Version 2.0 which is available at https://www.apache.org/licenses/LICENSE-2.0.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
+ */
+package org.weasis.dicom.send;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Sequence;
+import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.UID;
+import org.dcm4che3.data.VR;
+import org.dcm4che3.util.UIDUtils;
+
+/**
+ * Builds a Key Object Selection Document (SOP Class {@code 1.2.840.10008.5.1.4.1.1.88.59}, PS3.3
+ * A.35.4) from the Patient and Study modules of a reference instance and a list of referenced SOPs,
+ * for any CID 7010 title (PS3.16 TID 2010).
+ *
+ * <p>The document is title-agnostic: every CID 7010 code is accepted, including the rejection
+ * titles (IOCM) — the receiving server decides how it reacts to each title, the builder only writes
+ * it. There is no curated default: the caller names the title code and meaning.
+ */
+public final class KoBuilder {
+
+  private KoBuilder() {}
+
+  /** One referenced composite instance: a SOP, or one frame of a SOP. */
+  public record Reference(
+      String studyUid,
+      String seriesUid,
+      String sopClassUid,
+      String sopInstanceUid,
+      Integer frame) {}
+
+  /**
+   * The Patient and Study attributes carried over from the reference instance. The Study Instance
+   * UID binds the document to the study it bookmarks; the Patient attributes keep the document
+   * self-describing like any composite of the study (PS3.3 C.7.1, C.7.2.1).
+   */
+  private static final int[] PATIENT_STUDY_TAGS = {
+    Tag.SpecificCharacterSet,
+    Tag.StudyDate,
+    Tag.StudyTime,
+    Tag.AccessionNumber,
+    Tag.IssuerOfAccessionNumberSequence,
+    Tag.ReferringPhysicianName,
+    Tag.PatientName,
+    Tag.PatientID,
+    Tag.IssuerOfPatientID,
+    Tag.PatientBirthDate,
+    Tag.PatientSex,
+    Tag.StudyInstanceUID,
+    Tag.StudyID
+  };
+
+  static {
+    Arrays.sort(PATIENT_STUDY_TAGS);
+  }
+
+  /**
+   * Builds the KO document.
+   *
+   * @param source the reference instance: only its Patient and Study modules are read
+   * @param titleCodeValue the CID 7010 title code value, e.g. {@code 113004} (For Teaching)
+   * @param titleCodeMeaning the Code Meaning of the title, written to Series Description
+   * @param references the composite instances the document selects, at least one
+   */
+  public static Attributes build(
+      Attributes source,
+      String titleCodeValue,
+      String titleCodeMeaning,
+      Collection<Reference> references) {
+    // The KOS is an SR document: the dataset itself is the root CONTAINER content item of the SR
+    // Document Content Module (PS3.3 C.17.3), the title lives in its Concept Name Code Sequence.
+    Attributes ko = new Attributes(source, PATIENT_STUDY_TAGS);
+
+    ko.setString(Tag.SOPClassUID, VR.UI, UID.KeyObjectSelectionDocumentStorage);
+    ko.setString(Tag.SOPInstanceUID, VR.UI, UIDUtils.createUID());
+    ko.setDate(Tag.ContentDateAndTime, new Date());
+    // Key Object Document Series: Modality is KO and the series is separate from image series
+    // (PS3.3 C.17.6.1).
+    ko.setString(Tag.Modality, VR.CS, "KO");
+    ko.setString(Tag.SeriesInstanceUID, VR.UI, UIDUtils.createUID());
+    ko.setString(Tag.SeriesNumber, VR.IS, "999");
+    ko.setString(Tag.InstanceNumber, VR.IS, "1");
+    ko.setString(Tag.SeriesDescription, VR.LO, titleCodeMeaning);
+    ko.setNull(Tag.ReferencedPerformedProcedureStepSequence, VR.SQ);
+
+    ko.setString(Tag.ValueType, VR.CS, "CONTAINER");
+    ko.setString(Tag.ContinuityOfContent, VR.CS, "SEPARATE");
+    ko.newSequence(Tag.ConceptNameCodeSequence, 1).add(titleItem(titleCodeValue, titleCodeMeaning));
+
+    // TID 2010 Key Object Selection (PS3.16): the template identifies the structure of the
+    // document, the title being the Concept Name of the root content item.
+    Attributes template = new Attributes(2);
+    template.setString(Tag.MappingResource, VR.CS, "DCMR");
+    template.setString(Tag.TemplateIdentifier, VR.CS, "2010");
+    ko.newSequence(Tag.ContentTemplateSequence, 1).add(template);
+
+    ko.newSequence(Tag.CurrentRequestedProcedureEvidenceSequence, 1);
+    addEvidence(ko, references);
+    addContent(ko, references);
+    return ko;
+  }
+
+  /**
+   * The content items under the root CONTAINER: one IMAGE per referenced SOP, the same SOP and
+   * frame as the evidence. The IMAGE content item references its instance through the Referenced
+   * SOP Sequence (PS3.3 C.17.3, Image Reference Macro), which is the reference the Content
+   * Sequence must carry.
+   */
+  private static void addContent(Attributes ko, Collection<Reference> references) {
+    Sequence content = ko.newSequence(Tag.ContentSequence, references.size());
+    for (Reference reference : references) {
+      Attributes item = new Attributes(3);
+      item.setString(Tag.RelationshipType, VR.CS, "CONTAINS");
+      item.setString(Tag.ValueType, VR.CS, "IMAGE");
+      item.newSequence(Tag.ReferencedSOPSequence, 1).add(sopItem(reference));
+      content.add(item);
+    }
+  }
+
+  /**
+   * Current Requested Procedure Evidence Sequence (0040,A375): the Type 1 list of every composite
+   * instance referenced in the Content Sequence, in the Hierarchical SOP Instance Reference Macro
+   * shape (PS3.3 C.17.6.2, Table C.17-3) — Study Instance UID, Referenced Series Sequence, and
+   * within each series the Referenced SOP Sequence.
+   */
+  private static void addEvidence(Attributes ko, Collection<Reference> references) {
+    Map<String, Map<String, List<Reference>>> byStudy = new LinkedHashMap<>();
+    for (Reference reference : references) {
+      byStudy
+          .computeIfAbsent(reference.studyUid(), k -> new LinkedHashMap<>())
+          .computeIfAbsent(reference.seriesUid(), k -> new ArrayList<>())
+          .add(reference);
+    }
+    Sequence evidence = ko.getSequence(Tag.CurrentRequestedProcedureEvidenceSequence);
+    for (Map.Entry<String, Map<String, List<Reference>>> studyEntry : byStudy.entrySet()) {
+      Attributes studyItem = new Attributes(2);
+      studyItem.setString(Tag.StudyInstanceUID, VR.UI, studyEntry.getKey());
+      Sequence seriesSeq =
+          studyItem.newSequence(Tag.ReferencedSeriesSequence, studyEntry.getValue().size());
+      for (Map.Entry<String, List<Reference>> seriesEntry : studyEntry.getValue().entrySet()) {
+        Attributes seriesItem = new Attributes(2);
+        seriesItem.setString(Tag.SeriesInstanceUID, VR.UI, seriesEntry.getKey());
+        Sequence sopSeq =
+            seriesItem.newSequence(Tag.ReferencedSOPSequence, seriesEntry.getValue().size());
+        for (Reference reference : seriesEntry.getValue()) {
+          sopSeq.add(sopItem(reference));
+        }
+        seriesSeq.add(seriesItem);
+      }
+      evidence.add(studyItem);
+    }
+  }
+
+  private static Attributes sopItem(Reference reference) {
+    Attributes item = new Attributes(3);
+    item.setString(Tag.ReferencedSOPClassUID, VR.UI, reference.sopClassUid());
+    item.setString(Tag.ReferencedSOPInstanceUID, VR.UI, reference.sopInstanceUid());
+    if (reference.frame() != null) {
+      item.setInt(Tag.ReferencedFrameNumber, VR.IS, reference.frame());
+    }
+    return item;
+  }
+
+  /** The Concept Name Code Sequence item of the root content item: the CID 7010 title code. */
+  private static Attributes titleItem(String codeValue, String codeMeaning) {
+    Attributes item = new Attributes(3);
+    item.setString(Tag.CodeValue, VR.SH, codeValue);
+    item.setString(Tag.CodingSchemeDesignator, VR.SH, "DCM");
+    item.setString(Tag.CodeMeaning, VR.LO, codeMeaning);
+    return item;
+  }
+}
