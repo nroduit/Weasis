@@ -424,6 +424,11 @@ public class KoCommands implements CommandExtension {
           throw new CommandFailure(
               CommandError.of(CommandError.FAILED, String.valueOf(state.getMessage())));
         }
+      } catch (CommandFailure e) {
+        // The status check above throws a CommandFailure carrying the server's status message;
+        // rethrow it unchanged so that message reaches the caller, instead of the generic catch
+        // wrapping it as a new failure whose text is only "STOW-RS failed".
+        throw e;
       } catch (Exception e) {
         throw new CommandFailure(
             CommandError.of(
