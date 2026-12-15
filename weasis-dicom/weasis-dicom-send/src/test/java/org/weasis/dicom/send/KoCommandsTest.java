@@ -11,6 +11,7 @@ package org.weasis.dicom.send;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +25,7 @@ import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
+import org.dcm4che3.data.Value;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandModel;
@@ -158,8 +160,7 @@ class KoCommandsTest {
     create.frame = 2;
     KoCommands.Resolution resolution = create.sopResolution(model);
     Attributes ko =
-        KoCommands.Create.buildDocument(
-            resolution, new String[] {"113004", "For Teaching"}, null);
+        KoCommands.Create.buildDocument(resolution, new String[] {"113004", "For Teaching"}, null);
 
     Sequence content = ko.getSequence(Tag.ContentSequence);
     assertEquals(1, content.size());
@@ -200,9 +201,7 @@ class KoCommandsTest {
   void bestInSetTitleDerivesTheModifierFromTheTargetScope() {
     record Scope(String scope, String codeValue, String codeMeaning) {}
     for (Scope scope :
-        List.of(
-            new Scope("study", "113014", "Study"),
-            new Scope("series", "113015", "Series"))) {
+        List.of(new Scope("study", "113014", "Study"), new Scope("series", "113015", "Series"))) {
       KoCommands.Resolution resolution =
           new KoCommands.Resolution(
               null,
@@ -210,7 +209,7 @@ class KoCommandsTest {
               referenceHeader(),
               scope.scope(),
               List.of(
-                  new KoBuilder.Reference(
+                  new Reference(
                       STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
 
       // The modifier now resolves in resolveModifier; buildDocument only writes the resolved pair.
@@ -290,12 +289,10 @@ class KoCommandsTest {
             referenceHeader(),
             "study",
             List.of(
-                new KoBuilder.Reference(
-                    STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
+                new Reference(STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
 
     Attributes ko =
-        KoCommands.Create.buildDocument(
-            resolution, new String[] {"113004", "For Teaching"}, null);
+        KoCommands.Create.buildDocument(resolution, new String[] {"113004", "For Teaching"}, null);
 
     Sequence content = ko.getSequence(Tag.ContentSequence);
     assertEquals(1, content.size());
@@ -379,8 +376,7 @@ class KoCommandsTest {
             new String[] {STUDY_UID, "--title", "113000", "--modifier", "111219"});
 
     assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
-    assertTrue(
-        result.error().contains("only valid with --title 113001 or 113010"), result.error());
+    assertTrue(result.error().contains("only valid with --title 113001 or 113010"), result.error());
   }
 
   @Test
@@ -423,11 +419,155 @@ class KoCommandsTest {
 
     Sequence content = ko.getSequence(Tag.ContentSequence);
     assertEquals(2, content.size());
+
+    // TID 2010 (PS3.16): the modifier precedes the IMAGE items, a HAS CONCEPT MOD CODE child whose
+    // Concept Name is (113011, DCM, "Document Title Modifier") and whose Concept Code is the
+    // CID 7011 rejection reason.
     Attributes item = content.get(0);
     assertEquals("HAS CONCEPT MOD", item.getString(Tag.RelationshipType));
+    assertEquals("CODE", item.getString(Tag.ValueType));
+    Attributes name = item.getNestedDataset(Tag.ConceptNameCodeSequence);
+    assertEquals("113011", name.getString(Tag.CodeValue));
+    assertEquals("Document Title Modifier", name.getString(Tag.CodeMeaning));
     Attributes code = item.getNestedDataset(Tag.ConceptCodeSequence);
     assertEquals("111219", code.getString(Tag.CodeValue));
     assertEquals("Inappropriate image processing", code.getString(Tag.CodeMeaning));
+    assertEquals("IMAGE", content.get(1).getString(Tag.ValueType));
+  }
+
+  @Test
+  void buildDocumentWritesTheTitleIntoTheRootConceptName() {
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            studyResolution(), new String[] {"113004", "For Teaching"}, null);
+
+    // The title is the Concept Name of the root content item (PS3.3 C.17.3).
+    Attributes title = ko.getNestedDataset(Tag.ConceptNameCodeSequence);
+    assertEquals("113004", title.getString(Tag.CodeValue));
+    assertEquals("DCM", title.getString(Tag.CodingSchemeDesignator));
+    assertEquals("For Teaching", title.getString(Tag.CodeMeaning));
+  }
+
+  @Test
+  void buildDocumentWritesManufacturerWeasis() {
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            studyResolution(), new String[] {"113004", "For Teaching"}, null);
+
+    // The General Equipment module (PS3.3 C.7.5.1) makes Manufacturer (0008,0070) Type 2.
+    assertEquals("Weasis", ko.getString(Tag.Manufacturer));
+  }
+
+  @Test
+  void buildDocumentFillsTheEightType2AttributesWhenTheSourceLacksThem() {
+    // The source carries only the Type 1 identifiers; none of the eight Type 2 attributes.
+    Attributes source = new Attributes();
+    source.setString(Tag.PatientName, VR.PN, "Patient^Test");
+    source.setString(Tag.StudyInstanceUID, VR.UI, STUDY_UID);
+
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            resolution(source), new String[] {"113004", "For Teaching"}, null);
+
+    // Patient (PS3.3 C.7.1.1) and General Study (PS3.3 C.7.2.1) Type 2 attributes must be present
+    // and empty when the source does not carry them; dcm4che stores an empty value as Value.NULL.
+    int[] type2Tags = {
+      Tag.StudyDate,
+      Tag.StudyTime,
+      Tag.AccessionNumber,
+      Tag.ReferringPhysicianName,
+      Tag.PatientID,
+      Tag.PatientBirthDate,
+      Tag.PatientSex,
+      Tag.StudyID
+    };
+    for (int tag : type2Tags) {
+      assertSame(Value.NULL, ko.getValue(tag), () -> Integer.toHexString(tag));
+    }
+    // PatientName is Type 1, not one of the Type 2 fills: the copied value stays untouched.
+    assertEquals("Patient^Test", ko.getString(Tag.PatientName));
+  }
+
+  @Test
+  void buildDocumentKeepsType2ValuesPresentInTheSource() {
+    Attributes source = new Attributes();
+    source.setString(Tag.PatientName, VR.PN, "Patient^Test");
+    source.setString(Tag.StudyInstanceUID, VR.UI, STUDY_UID);
+    source.setString(Tag.PatientID, VR.LO, "P001");
+    source.setString(Tag.PatientSex, VR.CS, "F");
+
+    Attributes ko =
+        KoCommands.Create.buildDocument(
+            resolution(source), new String[] {"113004", "For Teaching"}, null);
+
+    // A Type 2 value copied from the source is preserved, not overwritten by the empty default.
+    assertEquals("P001", ko.getString(Tag.PatientID));
+    assertEquals("F", ko.getString(Tag.PatientSex));
+  }
+
+  @Test
+  void buildDocumentRejectsReferencesFromAnotherStudy() {
+    // A Key Object Selection Document references one study (PS3.3 C.17.6.2): the builder writes
+    // no Identical Documents Sequence, so a reference from another study cannot be listed
+    // conformantly and is rejected instead.
+    Reference other =
+        new Reference(
+            "1.2.826.0.1.3680043.8.498.9", SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null);
+    KoCommands.Resolution resolution =
+        new KoCommands.Resolution(
+            null,
+            STUDY_UID,
+            referenceHeader(),
+            "study",
+            List.of(
+                new Reference(STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null),
+                other));
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            KoCommands.Create.buildDocument(
+                resolution, new String[] {"113004", "For Teaching"}, null));
+  }
+
+  @Test
+  void buildDocumentReferencesEveryInstanceInEvidenceAndContent() {
+    KoCommands.Resolution resolution =
+        new KoCommands.Resolution(
+            null,
+            STUDY_UID,
+            referenceHeader(),
+            "study",
+            List.of(new Reference(STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, 7)));
+
+    Attributes ko =
+        KoCommands.Create.buildDocument(resolution, new String[] {"113000", "Of Interest"}, null);
+
+    // Current Requested Procedure Evidence Sequence, Hierarchical SOP Instance Reference Macro
+    // (PS3.3 C.17.6.2, Table C.17-3): Study -> Series -> SOP -> frame.
+    Sequence evidence = ko.getSequence(Tag.CurrentRequestedProcedureEvidenceSequence);
+    assertEquals(1, evidence.size());
+    Attributes studyItem = evidence.get(0);
+    assertEquals(STUDY_UID, studyItem.getString(Tag.StudyInstanceUID));
+    Sequence seriesSeq = studyItem.getSequence(Tag.ReferencedSeriesSequence);
+    assertEquals(1, seriesSeq.size());
+    Attributes seriesItem = seriesSeq.get(0);
+    assertEquals(SERIES_UID, seriesItem.getString(Tag.SeriesInstanceUID));
+    Sequence sopSeq = seriesItem.getSequence(Tag.ReferencedSOPSequence);
+    assertEquals(1, sopSeq.size());
+    Attributes sopItem = sopSeq.get(0);
+    assertEquals(SOP_UID, sopItem.getString(Tag.ReferencedSOPInstanceUID));
+    assertEquals(7, sopItem.getInt(Tag.ReferencedFrameNumber, -1));
+
+    // Content Sequence: one IMAGE content item per referenced SOP, with the same SOP and frame.
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    assertEquals(1, content.size());
+    Attributes contentItem = content.get(0);
+    assertEquals("CONTAINS", contentItem.getString(Tag.RelationshipType));
+    assertEquals("IMAGE", contentItem.getString(Tag.ValueType));
+    Attributes referenced = contentItem.getNestedDataset(Tag.ReferencedSOPSequence);
+    assertEquals(SOP_UID, referenced.getString(Tag.ReferencedSOPInstanceUID));
+    assertEquals(7, referenced.getInt(Tag.ReferencedFrameNumber, -1));
   }
 
   @Test
@@ -464,8 +604,7 @@ class KoCommandsTest {
     List<AbstractDicomNode> nodes = List.of(node);
 
     assertThrows(
-        CommandFailure.class,
-        () -> KoCommands.Create.destinationNode(nodes, "removed-node"));
+        CommandFailure.class, () -> KoCommands.Create.destinationNode(nodes, "removed-node"));
   }
 
   private static DefaultDicomNode node(String description, String aeTitle, String host, int port) {
@@ -479,9 +618,16 @@ class KoCommandsTest {
         STUDY_UID,
         referenceHeader(),
         "study",
-        List.of(
-            new KoBuilder.Reference(
-                STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
+        List.of(new Reference(STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
+  }
+
+  private static KoCommands.Resolution resolution(Attributes source) {
+    return new KoCommands.Resolution(
+        null,
+        STUDY_UID,
+        source,
+        "study",
+        List.of(new Reference(STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
   }
 
   private static DicomModel loadedStudy() {
