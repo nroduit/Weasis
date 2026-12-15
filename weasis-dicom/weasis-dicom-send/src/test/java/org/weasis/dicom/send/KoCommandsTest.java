@@ -11,6 +11,7 @@ package org.weasis.dicom.send;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -169,8 +170,7 @@ class KoCommandsTest {
     for (Scope scope :
         List.of(
             new Scope("study", "113014", "Study"),
-            new Scope("series", "113015", "Series"),
-            new Scope("sop", "113017", "Stage-View"))) {
+            new Scope("series", "113015", "Series"))) {
       KoCommands.Resolution resolution =
           new KoCommands.Resolution(
               null,
@@ -190,6 +190,36 @@ class KoCommandsTest {
       assertEquals(scope.codeValue(), code.getString(Tag.CodeValue));
       assertEquals(scope.codeMeaning(), code.getString(Tag.CodeMeaning));
     }
+  }
+
+  @Test
+  void bestInSetTitleRejectsASingleInstanceTarget() {
+    KoCommands.Resolution resolution =
+        new KoCommands.Resolution(
+            null,
+            STUDY_UID,
+            referenceHeader(),
+            "sop",
+            List.of(
+                new KoBuilder.Reference(
+                    STUDY_UID, SERIES_UID, "1.2.840.10008.5.1.4.1.1.2", SOP_UID, null)));
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> KoCommands.Create.buildDocument(resolution, new String[] {"113013", "Best In Set"}));
+  }
+
+  @Test
+  void createRejectsBestInSetForASopTarget() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {SOP_UID, "--title", "113013"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
   }
 
   @Test

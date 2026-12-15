@@ -169,6 +169,10 @@ public class KoCommands implements CommandExtension {
                 + "then discards it.")
     boolean send;
 
+    /** Best In Set names a study or series, not a single instance (PS3.16 CID 7012). */
+    private static final String BEST_IN_SET_SCOPE_ERROR =
+        "--title 113013 Best In Set needs a study or series target, not a single instance";
+
     @Override
     protected void run() throws IOException {
       if (frame != null && frame < 1) {
@@ -190,6 +194,13 @@ public class KoCommands implements CommandExtension {
                 "The target has no readable instance in the model")); // NON-NLS
       }
       String[] code = titleCode();
+      if ("113013".equals(code[0])
+          && !"study".equals(resolution.scope())
+          && !"series".equals(resolution.scope())) {
+        // Best In Set names a study or series: CID 7012 (PS3.16) has no single-instance value, and
+        // 113017 "Stage-View" identifies a stress-echo stage/view, not an arbitrary SOP Instance.
+        throw invalid(BEST_IN_SET_SCOPE_ERROR);
+      }
       Attributes ko = buildDocument(resolution, code);
       Path file = write(ko);
       try {
@@ -221,7 +232,7 @@ public class KoCommands implements CommandExtension {
     /**
      * Builds the document for the resolved target. When the title is Best In Set (113013), the
      * root content item must carry the Document Title Modifier (PS3.16 TID 2010): a CID 7012 code
-     * derived from the target scope (Study, Series or Stage-View).
+     * derived from the target scope (Study or Series).
      */
     static Attributes buildDocument(Resolution resolution, String[] code) {
       String[] modifier = "113013".equals(code[0]) ? bestInSetModifier(resolution.scope()) : null;
@@ -236,12 +247,16 @@ public class KoCommands implements CommandExtension {
               resolution.references());
     }
 
-    /** The CID 7012 Best in Set modifier (PS3.16) for a target scope. */
+    /**
+     * The CID 7012 Best in Set modifier (PS3.16) for a target scope. A single instance has no
+     * CID 7012 value: 113017 "Stage-View" identifies a stress-echo stage/view, not an arbitrary
+     * SOP Instance, so a SOP target is rejected instead of guessed.
+     */
     private static String[] bestInSetModifier(String scope) {
       return switch (scope) {
         case "study" -> new String[] {"113014", "Study"};
         case "series" -> new String[] {"113015", "Series"};
-        default -> new String[] {"113017", "Stage-View"};
+        default -> throw new IllegalArgumentException(BEST_IN_SET_SCOPE_ERROR);
       };
     }
 
