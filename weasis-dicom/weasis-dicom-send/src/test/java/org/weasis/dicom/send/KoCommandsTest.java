@@ -10,6 +10,7 @@
 package org.weasis.dicom.send;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -40,6 +41,7 @@ class KoCommandsTest {
 
   private static final String STUDY_UID = "1.2.826.0.1.3680043.8.498.1";
   private static final String SERIES_UID = "1.2.826.0.1.3680043.8.498.1.1";
+  private static final String SOP_UID = "1.2.826.0.1.3680043.8.498.1.1.1";
 
   @Test
   void theNamespaceFollowsTheVocabulary() {
@@ -77,6 +79,32 @@ class KoCommandsTest {
     assertEquals(CommandResult.OK, result.status(), result.error());
     assertTrue(result.body().contains("\"title\":\"For Conference\""), result.body());
     assertTrue(result.body().contains("\"titleValue\":\"113005\""), result.body());
+  }
+
+  @Test
+  void createRejectsAnUnknownTitleCode() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {STUDY_UID, "--title", "999999"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+  }
+
+  @Test
+  void createRejectsANonPositiveFrame() {
+    DicomModel model = loadedStudy();
+
+    CommandResult result =
+        CommandModel.execute(
+            new KoCommands().with(() -> model),
+            "create", // NON-NLS
+            new String[] {SOP_UID, "--frame", "0", "--title", "113004"});
+
+    assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
   }
 
   private static DicomModel loadedStudy() {

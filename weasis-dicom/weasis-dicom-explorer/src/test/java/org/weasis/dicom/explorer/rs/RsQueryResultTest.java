@@ -166,4 +166,13 @@ class RsQueryResultTest {
 
     assertFalse(RsQueryResult.matchesModality(new Attributes(), new String[] {"CT"}));
   }
+
+  @Test
+  void modalityFilterMatchesCaseInsensitively() {
+    Attributes study = new Attributes();
+    study.setString(Tag.ModalitiesInStudy, VR.CS, "CT", "KO");
+
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"ct"}));
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"ko"}));
+  }
 }

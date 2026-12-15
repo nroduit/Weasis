@@ -19,6 +19,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
@@ -345,7 +346,9 @@ public class RsQueryResult extends AbstractQueryResult {
     }
     for (String token : modalities) {
       for (String filter : filters) {
-        if (token.equals(filter)) {
+        // CS values are written upper case (PS3.5 6.2); normalize both sides so a lower-case
+        // filter like "ko" still matches the upper-case attribute value.
+        if (token.toUpperCase(Locale.ROOT).equals(filter.toUpperCase(Locale.ROOT))) {
           return true;
         }
       }

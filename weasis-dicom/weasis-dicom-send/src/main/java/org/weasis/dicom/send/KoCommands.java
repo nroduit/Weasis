@@ -25,6 +25,8 @@ import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.net.Status;
 import org.pf4j.Extension;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.Capability;
 import org.weasis.core.api.command.CommandError;
@@ -81,6 +83,8 @@ import picocli.CommandLine.ParentCommand;
     subcommands = {KoCommands.Create.class})
 @Since("5.0")
 public class KoCommands implements CommandExtension {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(KoCommands.class);
 
   private Supplier<DicomModel> modelSupplier = () -> HpStudies.model().orElse(null);
 
@@ -163,6 +167,10 @@ public class KoCommands implements CommandExtension {
 
     @Override
     protected void run() throws IOException {
+      if (frame != null && frame < 1) {
+        // ReferencedFrameNumber is 1-based (PS3.3): frame 1 is the first frame.
+        throw invalid("--frame is 1-based (PS3.3): " + frame); // NON-NLS
+      }
       DicomModel model = parent.modelSupplier.get();
       if (model == null) {
         throw new CommandFailure(
@@ -181,21 +189,30 @@ public class KoCommands implements CommandExtension {
       Attributes ko =
           KoBuilder.build(resolution.source(), code[0], code[1], resolution.references());
       Path file = write(ko);
-      boolean sent = false;
-      if (send) {
-        send(file, model, resolution.study());
-        sent = true;
+      try {
+        boolean sent = false;
+        if (send) {
+          send(file, model, resolution.study());
+          sent = true;
+        }
+        print(
+            Json.createObjectBuilder()
+                .add("sop", ko.getString(Tag.SOPInstanceUID)) // NON-NLS
+                .add("study", resolution.studyUid()) // NON-NLS
+                .add("title", code[1]) // NON-NLS
+                .add("titleValue", code[0]) // NON-NLS
+                .add("references", resolution.references().size()) // NON-NLS
+                .add("sent", sent) // NON-NLS
+                .build()
+                .toString());
+      } finally {
+        // The temporary document carries PHI; remove it whether the send succeeded or failed.
+        try {
+          Files.deleteIfExists(file);
+        } catch (IOException e) {
+          LOGGER.warn("Cannot delete the temporary Key Object Selection file {}", file, e); // NON-NLS
+        }
       }
-      print(
-          Json.createObjectBuilder()
-              .add("sop", ko.getString(Tag.SOPInstanceUID)) // NON-NLS
-              .add("study", resolution.studyUid()) // NON-NLS
-              .add("title", code[1]) // NON-NLS
-              .add("titleValue", code[0]) // NON-NLS
-              .add("references", resolution.references().size()) // NON-NLS
-              .add("sent", sent) // NON-NLS
-              .build()
-              .toString());
     }
 
     @Override
@@ -310,11 +327,17 @@ public class KoCommands implements CommandExtension {
       return header;
     }
 
-    /** The title as its code value and meaning: a code passes through, a meaning is resolved. */
+    /**
+     * The title as its code value and meaning: a known code passes through, a meaning is resolved
+     * to its code; anything else is a usage error.
+     */
     private String[] titleCode() {
       if (title.chars().allMatch(Character::isDigit)) {
         String meaning = TITLE_MEANINGS.get(title);
-        return new String[] {title, meaning == null ? title : meaning};
+        if (meaning == null) {
+          throw invalid("--title is a CID 7010 code or one of its meanings: " + title);
+        }
+        return new String[] {title, meaning};
       }
       for (Map.Entry<String, String> entry : TITLE_MEANINGS.entrySet()) {
         if (entry.getValue().equalsIgnoreCase(title)) {

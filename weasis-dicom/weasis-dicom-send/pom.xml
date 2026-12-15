@@ -46,7 +46,14 @@
       <version>${project.version}</version>
       <scope>provided</scope>
     </dependency>
-    <!-- The model classes of the tests load the codec, which names JOML types -->
+    <!--
+      KoCommandsTest builds a DicomModel, whose constructor reaches the static initializer of
+      org.weasis.dicom.codec.DicomMediaIO (DicomMediaIO.java:198, DicomMediaUtils.classifyTags()).
+      DicomMediaUtils names org.joml.Vector3d in its method signatures (computeImageNormal), so the
+      verifier loads Vector3d and its interface Vector3dc when the class is linked. The codec is a
+      provided dependency here, so its compile-scope joml is not inherited and the test classpath
+      must declare it explicitly.
+    -->
     <dependency>
       <groupId>org.joml</groupId>
       <artifactId>joml</artifactId>
