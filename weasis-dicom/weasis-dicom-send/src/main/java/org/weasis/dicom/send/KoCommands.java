@@ -20,8 +20,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
+import org.dcm4che3.data.VR;
 import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.net.Status;
 import org.pf4j.Extension;
@@ -45,6 +47,7 @@ import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomWebOrigin;
 import org.weasis.dicom.explorer.hp.HpStudies;
@@ -126,13 +129,15 @@ public class KoCommands implements CommandExtension {
     @ParentCommand KoCommands parent;
   }
 
-  /** A target resolved against the model: the study, the target scope and the selected instances. */
+  /**
+   * A target resolved against the model: the study, the target scope and the selected instances.
+   */
   record Resolution(
       MediaSeriesGroup study,
       String studyUid,
       Attributes source,
       String scope,
-      List<KoBuilder.Reference> references) {}
+      List<Reference> references) {}
 
   @Command(
       name = "create",
@@ -236,32 +241,115 @@ public class KoCommands implements CommandExtension {
         try {
           Files.deleteIfExists(file);
         } catch (IOException e) {
-          LOGGER.warn("Cannot delete the temporary Key Object Selection file {}", file, e); // NON-NLS
+          LOGGER.warn(
+              "Cannot delete the temporary Key Object Selection file {}", file, e); // NON-NLS
         }
       }
     }
 
     /**
-     * Builds the document for the resolved target with the already-resolved Document Title
-     * Modifier (PS3.16 TID 2010): {@code null} for a plain title, a CID 7012 scope for Best In Set
-     * and a CID 7011 reason for the quality titles.
+     * Builds the document for the resolved target with the already-resolved Document Title Modifier
+     * (PS3.16 TID 2010): {@code null} for a plain title, a CID 7012 scope for Best In Set and a CID
+     * 7011 reason for the quality titles.
      */
     static Attributes buildDocument(Resolution resolution, String[] code, String[] modifier) {
-      return modifier == null
-          ? KoBuilder.build(resolution.source(), code[0], code[1], resolution.references())
-          : KoBuilder.build(
+      Attributes ko =
+          DicomMediaUtils.createDicomKeyObject(
               resolution.source(),
+              null, // no Key Object Description item
+              null, // random series UID, as before
               code[0],
               code[1],
-              modifier[0],
-              modifier[1],
-              resolution.references());
+              modifier == null ? null : modifier[0],
+              modifier == null ? null : modifier[1]);
+      ko.setString(Tag.SeriesDescription, VR.LO, code[1]);
+      addReferences(ko, resolution.references());
+      return ko;
     }
 
     /**
-     * The CID 7012 Best in Set modifier (PS3.16) for a target scope. A single instance has no
-     * CID 7012 value: 113017 "Stage-View" identifies a stress-echo stage/view, not an arbitrary
-     * SOP Instance, so a SOP target is rejected instead of guessed.
+     * Binds the document to one study (PS3.3 C.17.6.2): every reference must belong to the study
+     * the document bookmarks. The builder writes no Identical Documents Sequence, so a reference
+     * from another study would leave that study without a duplicate document and is rejected
+     * instead of being listed non-conformantly.
+     */
+    private static void addReferences(Attributes ko, List<Reference> references) {
+      String studyUid = ko.getString(Tag.StudyInstanceUID);
+      for (Reference reference : references) {
+        if (!studyUid.equals(reference.studyUid())) {
+          throw new IllegalArgumentException(
+              "A Key Object Selection Document references one study only");
+        }
+      }
+      addEvidence(ko, references);
+      addContent(ko, references);
+    }
+
+    /**
+     * The content items under the root CONTAINER: one IMAGE per referenced SOP, the same SOP and
+     * frame as the evidence. The IMAGE content item references its instance through the Referenced
+     * SOP Sequence (PS3.3 C.17.3, Image Reference Macro), which is the reference the Content
+     * Sequence must carry.
+     */
+    private static void addContent(Attributes ko, List<Reference> references) {
+      Sequence content = ko.getSequence(Tag.ContentSequence);
+      for (Reference reference : references) {
+        Attributes item = new Attributes(3);
+        item.setString(Tag.RelationshipType, VR.CS, "CONTAINS");
+        item.setString(Tag.ValueType, VR.CS, "IMAGE");
+        item.newSequence(Tag.ReferencedSOPSequence, 1).add(sopItem(reference));
+        content.add(item);
+      }
+    }
+
+    /**
+     * Current Requested Procedure Evidence Sequence (0040,A375): the Type 1 list of every composite
+     * instance referenced in the Content Sequence, in the Hierarchical SOP Instance Reference Macro
+     * shape (PS3.3 C.17.6.2, Table C.17-3) — Study Instance UID, Referenced Series Sequence, and
+     * within each series the Referenced SOP Sequence.
+     */
+    private static void addEvidence(Attributes ko, List<Reference> references) {
+      Map<String, Map<String, List<Reference>>> byStudy = new LinkedHashMap<>();
+      for (Reference reference : references) {
+        byStudy
+            .computeIfAbsent(reference.studyUid(), k -> new LinkedHashMap<>())
+            .computeIfAbsent(reference.seriesUid(), k -> new ArrayList<>())
+            .add(reference);
+      }
+      Sequence evidence = ko.getSequence(Tag.CurrentRequestedProcedureEvidenceSequence);
+      for (Map.Entry<String, Map<String, List<Reference>>> studyEntry : byStudy.entrySet()) {
+        Attributes studyItem = new Attributes(2);
+        studyItem.setString(Tag.StudyInstanceUID, VR.UI, studyEntry.getKey());
+        Sequence seriesSeq =
+            studyItem.newSequence(Tag.ReferencedSeriesSequence, studyEntry.getValue().size());
+        for (Map.Entry<String, List<Reference>> seriesEntry : studyEntry.getValue().entrySet()) {
+          Attributes seriesItem = new Attributes(2);
+          seriesItem.setString(Tag.SeriesInstanceUID, VR.UI, seriesEntry.getKey());
+          Sequence sopSeq =
+              seriesItem.newSequence(Tag.ReferencedSOPSequence, seriesEntry.getValue().size());
+          for (Reference reference : seriesEntry.getValue()) {
+            sopSeq.add(sopItem(reference));
+          }
+          seriesSeq.add(seriesItem);
+        }
+        evidence.add(studyItem);
+      }
+    }
+
+    private static Attributes sopItem(Reference reference) {
+      Attributes item = new Attributes(3);
+      item.setString(Tag.ReferencedSOPClassUID, VR.UI, reference.sopClassUid());
+      item.setString(Tag.ReferencedSOPInstanceUID, VR.UI, reference.sopInstanceUid());
+      if (reference.frame() != null) {
+        item.setInt(Tag.ReferencedFrameNumber, VR.IS, reference.frame());
+      }
+      return item;
+    }
+
+    /**
+     * The CID 7012 Best in Set modifier (PS3.16) for a target scope. A single instance has no CID
+     * 7012 value: 113017 "Stage-View" identifies a stress-echo stage/view, not an arbitrary SOP
+     * Instance, so a SOP target is rejected instead of guessed.
      */
     private static String[] bestInSetModifier(String scope) {
       return switch (scope) {
@@ -274,9 +362,9 @@ public class KoCommands implements CommandExtension {
     /**
      * The Document Title Modifier for the resolved title, as {code, meaning}. Best In Set (113013)
      * derives it from the target scope (CID 7012, PS3.16 TID 2010); Rejected for Quality Reasons
-     * (113001) requires the user's CID 7011 reason (IHE RAD-66); Quality Issue (113010) accepts
-     * one but does not require it (TID 2010 User-optional); any other title takes none and rejects
-     * a stray --modifier.
+     * (113001) requires the user's CID 7011 reason (IHE RAD-66); Quality Issue (113010) accepts one
+     * but does not require it (TID 2010 User-optional); any other title takes none and rejects a
+     * stray --modifier.
      */
     String[] resolveModifier(String titleCodeValue, String scope) {
       if ("113013".equals(titleCodeValue)) {
@@ -373,7 +461,7 @@ public class KoCommands implements CommandExtension {
 
     private Resolution studyResolution(DicomModel model, MediaSeriesGroup study) {
       String studyUid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
-      List<KoBuilder.Reference> references = new ArrayList<>();
+      List<Reference> references = new ArrayList<>();
       Attributes source = null;
       for (DicomSeries series : ExplorerTarget.ofStudy(model, study).series()) {
         source = fill(references, studyUid, series, source);
@@ -390,7 +478,7 @@ public class KoCommands implements CommandExtension {
         throw invalid("The series has no study in the model");
       }
       String studyUid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
-      List<KoBuilder.Reference> references = new ArrayList<>();
+      List<Reference> references = new ArrayList<>();
       Attributes source = fill(references, studyUid, series, null);
       return new Resolution(study, studyUid, source, "series", references);
     }
@@ -407,8 +495,8 @@ public class KoCommands implements CommandExtension {
                   continue;
                 }
                 String sopClass = TagD.getTagValue(media, Tag.SOPClassUID, String.class);
-                List<KoBuilder.Reference> references =
-                    List.of(new KoBuilder.Reference(studyUid, seriesUid, sopClass, target, frame));
+                List<Reference> references =
+                    List.of(new Reference(studyUid, seriesUid, sopClass, target, frame));
                 Attributes source =
                     media.getMediaReader() == null ? null : media.getMediaReader().getDicomObject();
                 if (frame != null && source != null) {
@@ -432,10 +520,7 @@ public class KoCommands implements CommandExtension {
 
     /** Adds the instances of the series to the references and keeps the first readable header. */
     private static Attributes fill(
-        List<KoBuilder.Reference> references,
-        String studyUid,
-        DicomSeries series,
-        Attributes source) {
+        List<Reference> references, String studyUid, DicomSeries series, Attributes source) {
       String seriesUid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
       Attributes header = source;
       for (MediaElement media : series.getMedias(null, null)) {
@@ -444,7 +529,7 @@ public class KoCommands implements CommandExtension {
         if (seriesUid == null || sop == null || sopClass == null) {
           continue;
         }
-        references.add(new KoBuilder.Reference(studyUid, seriesUid, sopClass, sop, null));
+        references.add(new Reference(studyUid, seriesUid, sopClass, sop, null));
         if (header == null
             && media instanceof DicomImageElement image
             && image.getMediaReader() != null) {
@@ -594,8 +679,7 @@ public class KoCommands implements CommandExtension {
      * document goes nowhere: sending a document that carries patient identifiers to a node other
      * than the one the user last chose would disclose them to an unintended destination.
      */
-    static DefaultDicomNode destinationNode(
-        List<AbstractDicomNode> nodes, String lastSelection) {
+    static DefaultDicomNode destinationNode(List<AbstractDicomNode> nodes, String lastSelection) {
       if (StringUtil.hasText(lastSelection)) {
         for (AbstractDicomNode node : nodes) {
           if (node instanceof DefaultDicomNode dicom && lastSelection.equals(dicom.getId())) {
@@ -626,8 +710,8 @@ public class KoCommands implements CommandExtension {
   private static final Map<String, String> TITLE_MEANINGS = titleMeanings();
 
   /**
-   * The CID 7011 rejection reasons a physician names for the quality titles (PS3.16 CID 7011),
-   * code to meaning.
+   * The CID 7011 rejection reasons a physician names for the quality titles (PS3.16 CID 7011), code
+   * to meaning.
    */
   private static final Map<String, String> MODIFIER_MEANINGS = modifierMeanings();
 
@@ -636,10 +720,9 @@ public class KoCommands implements CommandExtension {
    * builder does not produce (PS3.16 TID 2010). The signed titles need a digital signature;
    * Complete Study Content (113032) and Complete Acquisition Content (113034) need a completeness
    * the command cannot verify; Collection of Presentation States (113022) names Presentation State
-   * instances where the builder selects IMAGE instances; Manifest with Description (131560) needs
-   * the TID 2010 Image Library. The same codes are rejected by {@link KoBuilder#build(Attributes,
-   * String, String, Collection)}. The full CID 7010 map stays in TITLE_MEANINGS, so the error and
-   * the help text can still name the title.
+   * instances where the command selects IMAGE instances; Manifest with Description (131560) needs
+   * the TID 2010 Image Library. The full CID 7010 map stays in TITLE_MEANINGS, so the error and the
+   * help text can still name the title.
    */
   private static final Map<String, String> UNSUPPORTED_TITLES = unsupportedTitles();
 
@@ -761,3 +844,7 @@ public class KoCommands implements CommandExtension {
     return Map.copyOf(modifiers);
   }
 }
+
+/** One referenced composite instance: a SOP, or one frame of a SOP. */
+record Reference(
+    String studyUid, String seriesUid, String sopClassUid, String sopInstanceUid, Integer frame) {}
