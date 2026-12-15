@@ -45,8 +45,8 @@ class SafeFormatTest {
       for (Path file :
           paths
               .filter(p -> p.toString().endsWith(".java"))
-              .filter(p -> p.toString().contains("/src/main/"))
-              .filter(p -> !p.toString().contains("/target/"))
+              .filter(p -> p.toString().replace('\\', '/').contains("/src/main/"))
+              .filter(p -> !p.toString().replace('\\', '/').contains("/target/"))
               .toList()) {
         files++;
         String text = Files.readString(file, StandardCharsets.UTF_8);
