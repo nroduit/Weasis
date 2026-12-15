@@ -345,6 +345,11 @@ public class RsQueryResult extends AbstractQueryResult {
       return false;
     }
     for (String token : modalities) {
+      // A multi-valued attribute may carry null or empty members (PS3.18 F.2.5); they name no
+      // modality and must be skipped before the comparison.
+      if (token == null || token.isEmpty()) {
+        continue;
+      }
       for (String filter : filters) {
         // CS values are written upper case (PS3.5 6.2); normalize both sides so a lower-case
         // filter like "ko" still matches the upper-case attribute value.

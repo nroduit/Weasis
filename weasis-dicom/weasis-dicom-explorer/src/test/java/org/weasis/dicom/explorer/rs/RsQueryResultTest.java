@@ -168,6 +168,16 @@ class RsQueryResultTest {
   }
 
   @Test
+  void modalityMatchingSkipsNullAndEmptyTokens() {
+    // A multi-valued attribute in DICOM JSON may carry null members (PS3.18 F.2.5); getStrings
+    // returns them verbatim, and a null member must not NPE the filter.
+    Attributes study = new Attributes();
+    study.setValue(Tag.ModalitiesInStudy, VR.CS, new String[] {"CT", null, "", "MR"});
+
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"MR"}));
+  }
+
+  @Test
   void modalityFilterMatchesCaseInsensitively() {
     Attributes study = new Attributes();
     study.setString(Tag.ModalitiesInStudy, VR.CS, "CT", "KO");
