@@ -569,23 +569,37 @@ public class KoCommands implements CommandExtension {
 
     /** The DICOM node the user last sent to, else the first configured storage node. */
     private static DefaultDicomNode destinationNode() {
-      List<AbstractDicomNode> nodes =
+      return destinationNode(
           AbstractDicomNode.loadDicomNodes(
-              AbstractDicomNode.Type.DICOM, AbstractDicomNode.UsageType.STORAGE);
-      String last =
+              AbstractDicomNode.Type.DICOM, AbstractDicomNode.UsageType.STORAGE),
           org.weasis.dicom.send.internal.Activator.EXPORT_PERSISTENCE.getProperty(
-              "lastSelNode"); // NON-NLS
-      if (StringUtil.hasText(last)) {
+              "lastSelNode")); // NON-NLS
+    }
+
+    /**
+     * The node named by the saved selection, matched by id then by description, else the first
+     * storage node. When the saved selection names a node that is no longer configured, the
+     * document goes nowhere: sending a document that carries patient identifiers to a node other
+     * than the one the user last chose would disclose them to an unintended destination.
+     */
+    static DefaultDicomNode destinationNode(
+        List<AbstractDicomNode> nodes, String lastSelection) {
+      if (StringUtil.hasText(lastSelection)) {
         for (AbstractDicomNode node : nodes) {
-          if (node instanceof DefaultDicomNode dicom && last.equals(dicom.getId())) {
+          if (node instanceof DefaultDicomNode dicom && lastSelection.equals(dicom.getId())) {
             return dicom;
           }
         }
         for (AbstractDicomNode node : nodes) {
-          if (node instanceof DefaultDicomNode dicom && last.equals(dicom.getDescription())) {
+          if (node instanceof DefaultDicomNode dicom
+              && lastSelection.equals(dicom.getDescription())) {
             return dicom;
           }
         }
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.NOT_APPLICABLE,
+                "The last selected DICOM node is no longer configured")); // NON-NLS
       }
       for (AbstractDicomNode node : nodes) {
         if (node instanceof DefaultDicomNode dicom) {

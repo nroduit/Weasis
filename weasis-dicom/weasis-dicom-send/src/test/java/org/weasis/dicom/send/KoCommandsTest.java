@@ -25,6 +25,7 @@ import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandModel;
 import org.weasis.core.api.command.CommandResult;
 import org.weasis.core.api.command.CommandVocabulary;
@@ -37,6 +38,8 @@ import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
+import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
 
 /** Tests that the {@code ko:create} verb builds a bookmark for a loaded study, headlessly. */
 class KoCommandsTest {
@@ -368,6 +371,49 @@ class KoCommandsTest {
     Attributes code = item.getNestedDataset(Tag.ConceptCodeSequence);
     assertEquals("111219", code.getString(Tag.CodeValue));
     assertEquals("Inappropriate image processing", code.getString(Tag.CodeMeaning));
+  }
+
+  @Test
+  void destinationNodeReturnsTheSavedNodeById() {
+    DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
+    DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
+    first.setId("first-id");
+    List<AbstractDicomNode> nodes = List.of(first, second);
+
+    assertEquals(first, KoCommands.Create.destinationNode(nodes, "first-id"));
+  }
+
+  @Test
+  void destinationNodeReturnsTheSavedNodeByDescription() {
+    DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
+    DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
+    List<AbstractDicomNode> nodes = List.of(first, second);
+
+    assertEquals(second, KoCommands.Create.destinationNode(nodes, "PACS-B"));
+  }
+
+  @Test
+  void destinationNodeFallsBackToTheFirstStorageNodeWithoutASelection() {
+    DefaultDicomNode first = node("PACS-A", "WEASIS", "localhost", 104);
+    DefaultDicomNode second = node("PACS-B", "REMOTE", "remote-host", 104);
+    List<AbstractDicomNode> nodes = List.of(first, second);
+
+    assertEquals(first, KoCommands.Create.destinationNode(nodes, null));
+  }
+
+  @Test
+  void destinationNodeRejectsASelectionThatNamesNoConfiguredNode() {
+    DefaultDicomNode node = node("PACS-A", "WEASIS", "localhost", 104);
+    List<AbstractDicomNode> nodes = List.of(node);
+
+    assertThrows(
+        CommandFailure.class,
+        () -> KoCommands.Create.destinationNode(nodes, "removed-node"));
+  }
+
+  private static DefaultDicomNode node(String description, String aeTitle, String host, int port) {
+    return new DefaultDicomNode(
+        description, aeTitle, host, port, AbstractDicomNode.UsageType.STORAGE);
   }
 
   private static KoCommands.Resolution studyResolution() {
