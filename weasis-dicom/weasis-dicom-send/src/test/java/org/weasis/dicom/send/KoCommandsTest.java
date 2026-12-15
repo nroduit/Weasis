@@ -224,13 +224,17 @@ class KoCommandsTest {
   void createRejectsTitlesWhoseContentTheCommandDoesNotBuild() {
     DicomModel model = loadedStudy();
 
-    for (String title : new String[] {"131560", "113031", "113033", "113035"}) {
+    for (String title :
+        new String[] {"113022", "113031", "113032", "113033", "113034", "113035", "131560"}) {
       CommandResult result =
           CommandModel.execute(
               new KoCommands().with(() -> model),
               "create", // NON-NLS
               new String[] {STUDY_UID, "--title", title});
       assertNotEquals(CommandResult.OK, result.status(), String.valueOf(result));
+      // The command names the title it cannot build, not a generic failure: the friendly usage
+      // error is what proves the command's own eligibility map.
+      assertTrue(result.error().contains("is not supported by this command"), result.error());
     }
   }
 

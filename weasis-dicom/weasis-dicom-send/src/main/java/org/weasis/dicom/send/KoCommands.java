@@ -621,17 +621,22 @@ public class KoCommands implements CommandExtension {
 
   /**
    * The CID 7010 titles this command cannot build conformantly: each needs TID 2010 content the
-   * builder does not produce. The Signed titles need a digital signature; Manifest with
-   * Description (131560) needs the TID 2010 Image Library (PS3.16 TID 2010). The quality titles
-   * (113001, 113010) are supported through --modifier. The full CID 7010 map stays in
-   * TITLE_MEANINGS, so the error and the help text can still name the title.
+   * builder does not produce (PS3.16 TID 2010). The signed titles need a digital signature;
+   * Complete Study Content (113032) and Complete Acquisition Content (113034) need a completeness
+   * the command cannot verify; Collection of Presentation States (113022) names Presentation State
+   * instances where the builder selects IMAGE instances; Manifest with Description (131560) needs
+   * the TID 2010 Image Library. The full CID 7010 map stays in TITLE_MEANINGS, so the error and
+   * the help text can still name the title.
    */
   private static final Map<String, String> UNSUPPORTED_TITLES = unsupportedTitles();
 
   private static Map<String, String> unsupportedTitles() {
     Map<String, String> titles = new LinkedHashMap<>();
+    titles.put("113022", "the builder selects IMAGE instances, not Presentation State instances");
     titles.put("113031", "Signed Manifest requires signatures");
+    titles.put("113032", "the command cannot verify the selection is complete");
     titles.put("113033", "Signed Complete Study Content requires signatures");
+    titles.put("113034", "the command cannot verify the selection is complete");
     titles.put("113035", "Signed Complete Acquisition Content requires signatures");
     titles.put("131560", "Manifest with Description requires the TID 2010 Image Library");
     return Map.copyOf(titles);
