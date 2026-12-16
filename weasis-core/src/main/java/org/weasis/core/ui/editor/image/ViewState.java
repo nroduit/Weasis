@@ -672,16 +672,31 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     /** An image of the stack and its index in the current order. */
     private record Picked<E extends ImageElement>(E media, int index) {}
 
-    /** The image of the instance when the data names one and the stack holds it, else by index. */
+    /**
+     * The image of the instance when the data names one and the stack holds it, else by index. The
+     * frames of a multiframe instance share its UID: the frame the data names is the one picked.
+     */
     private static <E extends ImageElement> Picked<E> exactImage(
         ViewCanvas<E> canvas, MediaSeries<E> series, ViewData data, Filter<E> filter) {
       if (data.instance() != null) {
         List<E> images = series.copyOfMedias(filter, canvas.getCurrentSortComparator());
+        Picked<E> first = null;
         for (int i = 0; i < images.size(); i++) {
-          Object sop = tagValue(images.get(i), "SOPInstanceUID"); // NON-NLS
-          if (sop != null && data.instance().equals(sop.toString())) {
-            return new Picked<>(images.get(i), i);
+          E image = images.get(i);
+          Object sop = tagValue(image, "SOPInstanceUID"); // NON-NLS
+          if (sop == null || !data.instance().equals(sop.toString())) {
+            continue;
           }
+          if (data.frame() == null
+              || (image.getKey() instanceof Integer key && key == data.frame() - 1)) {
+            return new Picked<>(image, i);
+          }
+          if (first == null) {
+            first = new Picked<>(image, i);
+          }
+        }
+        if (first != null) {
+          return first;
         }
       }
       int index = data.image() - 1;
