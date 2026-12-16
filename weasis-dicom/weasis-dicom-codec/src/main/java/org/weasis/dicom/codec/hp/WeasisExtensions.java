@@ -129,6 +129,42 @@ public record WeasisExtensions(
   }
 
   /**
+   * Where the own viewer of a display set opens: a tab of the window of the step, a split of that
+   * window on a side of its 2D viewer, or a viewer window of its own, on the screen the display set
+   * names or else on another screen than the main window.
+   */
+  public enum Dock {
+    TAB,
+    RIGHT,
+    BOTTOM,
+    LEFT,
+    TOP,
+    WINDOW;
+
+    /** The key of the protocol JSON. */
+    public String key() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * @throws IllegalArgumentException when the key names no dock
+     */
+    public static Dock parse(String key) {
+      for (Dock dock : values()) {
+        if (dock.key().equalsIgnoreCase(key)) {
+          return dock;
+        }
+      }
+      throw new IllegalArgumentException(
+          "Unknown dock '" + key + "', one of tab, right, bottom, left, top, window"); // NON-NLS
+    }
+
+    public boolean isSplit() {
+      return this == RIGHT || this == BOTTOM || this == LEFT || this == TOP;
+    }
+  }
+
+  /**
    * The extension of one display set.
    *
    * @param viewerType the viewer, null for the default of the series
@@ -158,6 +194,9 @@ public record WeasisExtensions(
    *     protocol
    * @param shared whether the cell shows the best series of its image set even when another cell of
    *     the step shows it, the way to hang one series twice with two windows
+   * @param dock where the viewer of a display set that has its own viewer (MPR, volume rendering,
+   *     waveform, report, audio) opens beside the 2D viewer of the step; null for the placement of
+   *     the step
    */
   public record DisplaySet(
       ViewerType viewerType,
@@ -169,7 +208,33 @@ public record WeasisExtensions(
       Derive derive,
       Integer onlyWith,
       boolean remaining,
-      boolean shared) {
+      boolean shared,
+      Dock dock) {
+
+    public DisplaySet(
+        ViewerType viewerType,
+        Display display,
+        List<Cell> cells,
+        Loading loading,
+        Integer repeat,
+        String screen,
+        Derive derive,
+        Integer onlyWith,
+        boolean remaining,
+        boolean shared) {
+      this(
+          viewerType,
+          display,
+          cells,
+          loading,
+          repeat,
+          screen,
+          derive,
+          onlyWith,
+          remaining,
+          shared,
+          null);
+    }
 
     public DisplaySet(
         ViewerType viewerType,
@@ -663,6 +728,9 @@ public record WeasisExtensions(
     if (ds.shared()) {
       json.add("shared", true); // NON-NLS
     }
+    if (ds.dock() != null) {
+      json.add("dock", ds.dock().key()); // NON-NLS
+    }
     return json;
   }
 
@@ -685,7 +753,8 @@ public record WeasisExtensions(
         json.get("derive") instanceof JsonObject d ? derive(d) : null, // NON-NLS
         integer(json, "onlyWith"), // NON-NLS
         json.getBoolean("remaining", false), // NON-NLS
-        json.getBoolean("shared", false)); // NON-NLS
+        json.getBoolean("shared", false), // NON-NLS
+        json.containsKey("dock") ? Dock.parse(json.getString("dock")) : null); // NON-NLS
   }
 
   private static Derive derive(JsonObject json) {

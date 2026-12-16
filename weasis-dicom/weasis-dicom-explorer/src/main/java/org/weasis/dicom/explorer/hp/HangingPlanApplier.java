@@ -12,6 +12,8 @@ package org.weasis.dicom.explorer.hp;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import java.awt.EventQueue;
+import java.awt.Window;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,6 +48,8 @@ import org.weasis.core.ui.editor.ScreenRoles;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.SeriesViewer;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
+import org.weasis.core.ui.editor.SplitLayout;
+import org.weasis.core.ui.editor.SplitPosition;
 import org.weasis.core.ui.editor.ViewContexts;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPlacement;
@@ -64,16 +68,19 @@ import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
 import org.weasis.dicom.codec.hp.HangingPlan.Step;
 import org.weasis.dicom.codec.hp.ProtocolNames;
+import org.weasis.dicom.codec.hp.WeasisExtensions.Dock;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 import org.weasis.dicom.explorer.DicomModel;
 
 /**
  * Hangs one step of a {@link HangingPlan} on live viewers, headlessly: the 2D cells of the step
  * become one 2D container that takes the step's {@link HangingLayout}; a display set whose viewer
- * is MPR or 3D opens its own container on its series. A container of the same patient is reused
- * when the placement says so, otherwise the viewers are created by their factories and docked as
- * the placement asks. The plan stays attached to the viewers it produced, for the verbs that read
- * the active hanging.
+ * is MPR or 3D opens its own container on its series, docked where the display set says: a tab, a
+ * split of the window on a side of the 2D viewer, or a viewer window on another screen. A container
+ * of the same patient is reused when the placement says so, otherwise the viewers are created by
+ * their factories and docked as the placement asks; hanging again keeps the MPR and 3D viewers that
+ * still show their series and closes the ones the new step does not use. The plan stays attached to
+ * the viewers it produced, for the verbs that read the active hanging.
  */
 public final class HangingPlanApplier {
 
@@ -328,6 +335,7 @@ public final class HangingPlanApplier {
   static final String NO_SYNCH = "none"; // NON-NLS
 
   private Predicate<ScreenRole> monitors = HangingPlanApplier::hasMonitor;
+  private Supplier<ExternalDisplay> otherScreen = HangingPlanApplier::anotherScreen;
   private final Supplier<List<SeriesViewerFactory>> factories;
   private final Supplier<List<ViewerPlugin<?>>> viewers;
   private final BiConsumer<ViewerPlugin<?>, ViewerOpenOptions> show;
@@ -571,6 +579,14 @@ public final class HangingPlanApplier {
     for (String screen : screens.values()) {
       placements.computeIfAbsent(screen, s -> placementOn(s, placement, warnings));
     }
+    Map<Integer, Dock> docks = docksOf(context, plan);
+    // the hanging this one replaces: its MPR and 3D viewers are kept or closed, never doubled
+    Applied previous =
+        placement instanceof ViewerPlacement.ReuseViewer ? previousOf(preferred, group) : null;
+    Map<Integer, Dock> previousDocks =
+        previous == null ? Map.of() : docksOf(previous.context(), previous.plan());
+    // per screen, the viewer the own viewers dock beside: the 2D container, else the first one
+    Map<String, ViewerPlugin<?>> anchors = new LinkedHashMap<>();
 
     flatByScreen.forEach(
         (screen, flat) -> {
@@ -587,20 +603,43 @@ public final class HangingPlanApplier {
                   warnings);
           if (container != null) {
             used.add(container);
+            anchors.put(screen, container);
           }
           flat.forEach(cell -> placed.add(new Placed(cell, container)));
         });
+    List<ViewerPlugin<?>> beside = new ArrayList<>();
+    List<ViewerPlugin<?>> behind = new ArrayList<>();
     ownByScreen.forEach(
         (screen, own) -> {
           ViewerPlacement where = screen.isEmpty() ? placement : placements.get(screen);
           for (CellPlan cell : own) {
-            ViewerPlugin<?> viewer = hangOwn(cell, model, group, where, resolver, warnings);
+            Dock dock = docks.get(cell.displaySet());
+            ViewerPlugin<?> viewer = kept(previous, previousDocks, cell, dock, used);
+            if (viewer == null) {
+              ViewerPlugin<?> anchor = dock == null ? null : anchors.get(screen);
+              ViewerPlacement at = dockOf(dock, cell, where, anchor, warnings);
+              viewer = hangOwn(cell, model, group, at, anchor, resolver, warnings);
+              if (viewer != null && anchor != null && dock != Dock.TAB) {
+                if (!beside.contains(anchor)) {
+                  beside.add(anchor);
+                }
+                if (at instanceof ViewerPlacement.External && !behind.contains(anchor)) {
+                  behind.add(anchor);
+                }
+              }
+            }
             if (viewer != null) {
               used.add(viewer);
+              anchors.putIfAbsent(screen, viewer);
             }
             placed.add(new Placed(cell, viewer));
           }
         });
+    // a viewer docked beside the 2D viewer leaves the selection to it
+    beside.forEach(ViewerPlugin::setSelectedAndGetFocus);
+    // a new window takes the focus once it is shown, after this method
+    behind.forEach(anchor -> EventQueue.invokeLater(anchor::setSelectedAndGetFocus));
+    closeUnused(previous, used);
     placed.sort((a, b) -> Integer.compare(a.cell().cell(), b.cell().cell()));
 
     Applied applied = new Applied(plan, step, used, placed, warnings, context);
@@ -632,6 +671,134 @@ public final class HangingPlanApplier {
                           }
                         }));
     return screens;
+  }
+
+  /** The dock each display set of the plan's protocol asks for, by display set number. */
+  static Map<Integer, Dock> docksOf(Context context, HangingPlan plan) {
+    Map<Integer, Dock> docks = new LinkedHashMap<>();
+    ActiveHanging.documentOf(context, plan.protocolId())
+        .ifPresent(
+            document ->
+                document
+                    .weasis()
+                    .displaySets()
+                    .forEach(
+                        (number, ds) -> {
+                          if (ds.dock() != null) {
+                            docks.put(number, ds.dock());
+                          }
+                        }));
+    return docks;
+  }
+
+  /**
+   * Where the own viewer of a cell opens, from the dock of its display set: a tab, a split on a
+   * side of the anchor (the 2D viewer of the step, else the first viewer hung), or a viewer window.
+   * The window goes to the screen the display set names, else to another screen than the main
+   * window; with a single screen it is shown as a tab, with a warning. Without a dock, or without
+   * an anchor to split, the placement of the step applies.
+   */
+  private ViewerPlacement dockOf(
+      Dock dock,
+      CellPlan cell,
+      ViewerPlacement where,
+      ViewerPlugin<?> anchor,
+      List<String> warnings) {
+    if (dock == null) {
+      return where;
+    }
+    if (dock.isSplit()) {
+      SplitPosition side =
+          switch (dock) {
+            case BOTTOM -> SplitPosition.BOTTOM;
+            case LEFT -> SplitPosition.LEFT;
+            case TOP -> SplitPosition.TOP;
+            default -> SplitPosition.RIGHT;
+          };
+      return anchor == null ? where : ViewerPlacement.split(SplitLayout.of(side));
+    }
+    if (where instanceof ViewerPlacement.External) {
+      return where;
+    }
+    if (dock == Dock.WINDOW) {
+      ExternalDisplay display = otherScreen.get();
+      if (display != null) {
+        return ViewerPlacement.external(display);
+      }
+      warnings.add(
+          "cell " + (cell.cell() + 1) + ": no other screen for its window, shown as a tab");
+    }
+    return ViewerPlacement.newTab();
+  }
+
+  /** The hanging a new one replaces: the one of the 2D container that is hung again. */
+  private Applied previousOf(ViewerPlugin<?> preferred, MediaSeriesGroup group) {
+    if (preferred != null && viewers.get().contains(preferred)) {
+      return ACTIVE.get(preferred);
+    }
+    return group == null ? null : reusable(TYPE_2D, group).map(ACTIVE::get).orElse(null);
+  }
+
+  /**
+   * The open MPR or 3D viewer the previous hanging made for the same series and docked the same
+   * way, so a step hung again keeps it where the reader left it instead of opening a second one. A
+   * viewer whose dock changes is not kept: it is closed and opened again at its new place.
+   */
+  private ViewerPlugin<?> kept(
+      Applied previous,
+      Map<Integer, Dock> previousDocks,
+      CellPlan cell,
+      Dock dock,
+      List<ViewerPlugin<?>> used) {
+    if (previous == null || cell.series() == null || !isVolumeViewer(cell)) {
+      return null;
+    }
+    List<ViewerPlugin<?>> open = viewers.get();
+    for (Placed p : previous.placed()) {
+      if (p.viewer() != null
+          && p.cell().viewer() == cell.viewer()
+          && cell.series().equals(p.cell().series())
+          && previousDocks.get(p.cell().displaySet()) == dock
+          && !used.contains(p.viewer())
+          && open.contains(p.viewer())) {
+        return p.viewer();
+      }
+    }
+    return null;
+  }
+
+  /** Closes the MPR and 3D viewers of the previous hanging that the new one does not use. */
+  private void closeUnused(Applied previous, List<ViewerPlugin<?>> used) {
+    if (previous == null) {
+      return;
+    }
+    List<ViewerPlugin<?>> open = viewers.get();
+    for (Placed p : previous.placed()) {
+      ViewerPlugin<?> viewer = p.viewer();
+      if (viewer != null && isVolumeViewer(p.cell()) && !used.contains(viewer)) {
+        ACTIVE.remove(viewer);
+        if (open.contains(viewer)) {
+          viewer.close();
+        }
+      }
+    }
+  }
+
+  private static boolean isVolumeViewer(CellPlan cell) {
+    return cell.viewer() == ViewerType.MPR || cell.viewer() == ViewerType.VOLUME_3D;
+  }
+
+  /** A screen the main window is not on, null with a single screen. */
+  private static ExternalDisplay anotherScreen() {
+    WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
+    Window main = manager == null ? null : manager.mainWindow();
+    return main == null ? null : ExternalDisplay.onOtherScreen(main.getBounds());
+  }
+
+  /** Replaces the lookup of another screen, for tests. */
+  HangingPlanApplier withOtherScreen(Supplier<ExternalDisplay> otherScreen) {
+    this.otherScreen = Objects.requireNonNull(otherScreen);
+    return this;
   }
 
   /**
@@ -789,6 +956,7 @@ public final class HangingPlanApplier {
       DataExplorerModel model,
       MediaSeriesGroup group,
       ViewerPlacement placement,
+      ViewerPlugin<?> anchor,
       SeriesResolver resolver,
       List<String> warnings) {
     String type =
@@ -820,6 +988,10 @@ public final class HangingPlanApplier {
     if (viewer == null) {
       warnings.add(where + ": the viewer could not be created"); // NON-NLS
       return null;
+    }
+    if (anchor != null && !(placement instanceof ViewerPlacement.External)) {
+      // a tab or a split is made beside the selected viewer
+      anchor.setSelectedAndGetFocus();
     }
     show.accept(viewer, options(placement, 1));
     JsonObject state =

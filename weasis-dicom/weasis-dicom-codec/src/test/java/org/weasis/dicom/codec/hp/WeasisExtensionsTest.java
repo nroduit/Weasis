@@ -45,6 +45,37 @@ class WeasisExtensionsTest {
   }
 
   @Test
+  void aDisplaySetNamesTheDockOfItsOwnViewer() {
+    JsonObject json =
+        Json.createObjectBuilder()
+            .add(
+                "displaySets",
+                Json.createObjectBuilder()
+                    .add("1", Json.createObjectBuilder().add("viewer", "VIEWER_2D"))
+                    .add("2", Json.createObjectBuilder().add("viewer", "MPR").add("dock", "right")))
+            .build();
+    WeasisExtensions extensions = WeasisExtensions.fromJson(json);
+    JsonObject back = extensions.toJson();
+    JsonObject unknown =
+        Json.createObjectBuilder()
+            .add(
+                "displaySets",
+                Json.createObjectBuilder()
+                    .add("1", Json.createObjectBuilder().add("dock", "floating")))
+            .build();
+    assertAll(
+        () -> assertNull(extensions.displaySets().get(1).dock()),
+        () -> assertEquals(WeasisExtensions.Dock.RIGHT, extensions.displaySets().get(2).dock()),
+        () ->
+            assertEquals(
+                "right", back.getJsonObject("displaySets").getJsonObject("2").getString("dock")),
+        () -> assertEquals(extensions, WeasisExtensions.fromJson(back)),
+        () ->
+            org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class, () -> WeasisExtensions.fromJson(unknown)));
+  }
+
+  @Test
   void aDisplaySetDerivesItsSeriesFromAnotherImageSet() {
     JsonObject json =
         Json.createObjectBuilder()

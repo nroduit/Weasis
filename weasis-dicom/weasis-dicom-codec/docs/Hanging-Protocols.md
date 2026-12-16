@@ -116,7 +116,13 @@ regression test of a library, and `ProtocolLint` checks a protocol file without 
 
 `HangingPlanApplier` hangs one step headlessly: the 2D cells of the step become one 2D container
 that takes the step's layout, a display set whose viewer is MPR or 3D opens its own container; a
-container of the same patient is reused when the placement says so. The plan stays attached to
+container of the same patient is reused when the placement says so. The option `dock` of such a
+display set says where its container goes: `tab` (a tab beside the 2D container), `right`,
+`bottom`, `left` or `top` (a split of the same window on that side of the 2D container) or
+`window` (a viewer window on the screen the display set names with `screen`, else on another
+screen than the main window; with a single screen it is a tab, with a warning). Hanging again
+keeps the MPR and 3D containers that still show their series at the same dock, and closes the
+ones the new step does not use. The plan stays attached to
 the viewers it produced (`ActiveHanging`), which is what the protocol bar, `hp:sets`, `hp:group`
 and the corrections read: another step, another candidate protocol, the same step again, each
 re-hung in place. `HangingOpener` is the opening path: the series of a patient are collected while

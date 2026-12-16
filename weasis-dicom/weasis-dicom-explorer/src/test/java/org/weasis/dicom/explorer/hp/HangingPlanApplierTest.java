@@ -352,6 +352,130 @@ class HangingPlanApplierTest {
         () -> assertTrue(whole.warnings().isEmpty(), whole.warnings().toString()));
   }
 
+  /** The context of {@link #plan()} whose MPR display set (number 3) asks for a dock. */
+  private static HangingPlanApplier.Context docked(
+      DataExplorerModel model, MediaSeriesGroup patient, String dock) {
+    jakarta.json.JsonObject extensions =
+        jakarta.json.Json.createObjectBuilder()
+            .add(
+                "displaySets", // NON-NLS
+                jakarta.json.Json.createObjectBuilder()
+                    .add("3", jakarta.json.Json.createObjectBuilder().add("dock", dock))) // NON-NLS
+            .build();
+    org.weasis.dicom.codec.hp.ProtocolJson.Document document =
+        new org.weasis.dicom.codec.hp.ProtocolJson.Document(
+            "ct-chest", // NON-NLS
+            new org.weasis.dicom.hp.HangingProtocol(),
+            org.weasis.dicom.codec.hp.WeasisExtensions.fromJson(extensions));
+    return new HangingPlanApplier.Context(
+        model,
+        patient,
+        null,
+        List.of(
+            new org.weasis.dicom.codec.hp.HangingEngine.Candidate(
+                document, org.weasis.core.api.util.LayeredEntries.Origin.USER, true)),
+        List.of());
+  }
+
+  @Test
+  void theMprViewerDocksWhereItsDisplaySetSays() {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    DataExplorerModel model = model();
+    java.util.Map<ViewerPlugin<?>, ViewerPlacement> docked = new java.util.HashMap<>();
+    java.util.function.BiFunction<String, ViewerPlugin<?>[], HangingPlanApplier> applier =
+        (dock, pair) ->
+            new HangingPlanApplier(
+                () -> List.of(factory("2d", pair[0]), factory("mpr", pair[1])), // NON-NLS
+                () -> List.copyOf(open),
+                (p, o) -> docked.put(p, o.placement()));
+
+    // a split on the right of the 2D viewer, which keeps the selection
+    ViewerPlugin<?>[] right = {viewer("v-2d", true), viewer("v-mpr", true)}; // NON-NLS
+    Applied split =
+        applier
+            .apply("right", right)
+            .apply(plan(), 0, docked(model, patient, "right"), ViewerPlacement.newTab(), null);
+    assertAll(
+        () -> assertTrue(split.warnings().isEmpty(), split.warnings().toString()),
+        () ->
+            assertEquals(
+                ViewerPlacement.split(
+                    org.weasis.core.ui.editor.SplitLayout.of(
+                        org.weasis.core.ui.editor.SplitPosition.RIGHT)),
+                docked.get(right[1])));
+    verify(right[0], org.mockito.Mockito.times(2)).setSelectedAndGetFocus();
+
+    // a window on another screen, or a tab with a warning when there is none
+    ViewerPlugin<?>[] window = {viewer("v-2d", true), viewer("v-mpr", true)}; // NON-NLS
+    org.weasis.core.ui.editor.ExternalDisplay other =
+        org.weasis.core.ui.editor.ExternalDisplay.atBounds(new java.awt.Rectangle(0, 0, 10, 10));
+    Applied external =
+        applier
+            .apply("window", window)
+            .withOtherScreen(() -> other)
+            .apply(plan(), 0, docked(model, patient, "window"), ViewerPlacement.newTab(), null);
+    assertAll(
+        () -> assertTrue(external.warnings().isEmpty(), external.warnings().toString()),
+        () -> assertEquals(ViewerPlacement.external(other), docked.get(window[1])));
+
+    ViewerPlugin<?>[] single = {viewer("v-2d", true), viewer("v-mpr", true)}; // NON-NLS
+    Applied folded =
+        applier
+            .apply("window", single)
+            .withOtherScreen(() -> null)
+            .apply(plan(), 0, docked(model, patient, "window"), ViewerPlacement.newTab(), null);
+    assertAll(
+        () -> assertEquals(1, folded.warnings().size(), folded.warnings().toString()),
+        () -> assertTrue(folded.warnings().getFirst().contains("tab")), // NON-NLS
+        () -> assertEquals(ViewerPlacement.newTab(), docked.get(single[1])));
+  }
+
+  @Test
+  void hangingAgainKeepsTheMprViewerOfTheSameSeriesAndClosesTheOthers() {
+    ViewerPlugin<MediaElement> twoD = viewer("v-2d", true); // NON-NLS
+    ViewerPlugin<MediaElement> mpr = viewer("v-mpr", true); // NON-NLS
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    doReturn(patient).when(twoD).getGroupID();
+    when(twoD.typeId()).thenReturn("2d"); // NON-NLS
+    DataExplorerModel model = model();
+    SeriesViewerFactory mprFactory = factory("mpr", mpr); // NON-NLS
+    HangingPlanApplier applier =
+        new HangingPlanApplier(
+            () -> List.of(factory("2d", twoD), mprFactory), // NON-NLS
+            () -> List.copyOf(open),
+            (p, o) -> open.add(p));
+
+    Applied first = applier.apply(plan(), 0, model, patient, ViewerPlacement.reuseViewer());
+    Applied again = applier.apply(plan(), 0, model, patient, ViewerPlacement.reuseViewer());
+
+    assertAll(
+        () -> assertEquals(List.of(twoD, mpr), first.viewers()),
+        () -> assertEquals(List.of(twoD, mpr), again.viewers()));
+    verify(mprFactory, org.mockito.Mockito.times(1)).createSeriesViewer(any(), any());
+    verify(mpr, org.mockito.Mockito.never()).close();
+
+    // a step without the MPR cell closes the viewer the previous hanging made
+    HangingLayout layout = HangingLayout.builder().grid("1x1").series(0, SOFT).build(); // NON-NLS
+    HangingPlan flat =
+        new HangingPlan(
+            "ct-chest", // NON-NLS
+            "CT chest", // NON-NLS
+            "MANUFACTURER", // NON-NLS
+            3,
+            List.of(),
+            List.of(
+                new Step(
+                    1,
+                    "reading", // NON-NLS
+                    layout,
+                    List.of(cell(0, SOFT, ViewerType.VIEWER_2D, Match.EXACT)))),
+            List.of());
+    Applied without = applier.apply(flat, 0, model, patient, ViewerPlacement.reuseViewer());
+
+    assertEquals(List.of(twoD), without.viewers());
+    verify(mpr).close();
+  }
+
   @Test
   void thePriorsOfAnotherFrameOfReferenceAreSynchronizedManuallyWithTheCurrentStudy() {
     List<String> studies = java.util.Arrays.asList("cur", "cur", "prior", "prior", null); // NON-NLS
