@@ -28,6 +28,7 @@ import org.dcm4che3.data.Fragments;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.dcm4che3.img.stream.BytesWithImageDescriptor;
+import org.dcm4che3.img.stream.DicomFileInputStream;
 import org.dcm4che3.img.stream.ImageDescriptor;
 import org.dcm4che3.io.BulkDataDescriptor;
 import org.dcm4che3.io.DicomInputStream;
@@ -105,7 +106,7 @@ public final class LocalFrameStore implements FrameStore {
         DicomInputStream dis = new DicomInputStream(in)) {
       dis.setIncludeBulkData(IncludeBulkData.URI);
       dis.setBulkDataDescriptor(BulkDataDescriptor.PIXELDATA);
-      dis.setURI(file.toUri().toString());
+      dis.setURI(DicomFileInputStream.toBulkDataUri(file));
       Attributes fmi = dis.readFileMetaInformation();
       Attributes header = dis.readDataset();
       String tsuid = fmi == null ? dis.getTransferSyntax() : fmi.getString(Tag.TransferSyntaxUID);

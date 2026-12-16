@@ -25,7 +25,12 @@ public final class URIUtils {
   public static URI getURI(String pathOrUri) throws URISyntaxException {
     Objects.requireNonNull(pathOrUri, "pathOrUri");
     try {
-      return new URI(pathOrUri);
+      URI uri = new URI(pathOrUri);
+      // A one-letter scheme is a Windows drive letter (C:/dir/file), not a URI scheme
+      if (uri.getScheme() == null || uri.getScheme().length() > 1) {
+        return uri;
+      }
+      return Path.of(pathOrUri).toUri();
     } catch (URISyntaxException e) {
       return convertPathToURI(pathOrUri, e);
     }

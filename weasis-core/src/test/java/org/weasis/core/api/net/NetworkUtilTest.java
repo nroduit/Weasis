@@ -17,9 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -183,7 +185,10 @@ class NetworkUtilTest {
         NetworkUtil.getUrlConnection(file.toUri().toURL(), URLParameters.DEFAULT)) {
       // Non-HTTP connection: defaults reported by ClosableURLConnection
       assertEquals(HttpURLConnection.HTTP_OK, conn.getResponseCode());
-      assertEquals("data", new String(conn.getInputStream().readAllBytes()));
+      // Closed here: Windows cannot delete the temporary folder while the file is open
+      try (InputStream in = conn.getInputStream()) {
+        assertEquals("data", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+      }
     }
   }
 

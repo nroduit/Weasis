@@ -25,6 +25,7 @@ import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LocalizedIOException;
 import org.weasis.core.util.FileUtil;
+import org.weasis.opencv.natives.NativePaths;
 import org.weasis.opencv.op.ImageConversion;
 
 /**
@@ -128,7 +129,7 @@ public class AnimatedImageSink implements FrameSink {
       try {
         written =
             Imgcodecs.imwriteanimation(
-                file.toString(), animation, new MatOfInt(encoderParams(format)));
+                NativePaths.toNativePath(file), animation, new MatOfInt(encoderParams(format)));
       } catch (CvException e) {
         throw unsupported(e);
       }

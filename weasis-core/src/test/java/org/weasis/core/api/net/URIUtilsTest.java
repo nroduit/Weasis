@@ -86,13 +86,15 @@ class URIUtilsTest {
 
   @Test
   void fileURI_commonCases() throws URISyntaxException {
+    // On Windows, the absolute form gets the drive of the working directory
+    String expected = Path.of("/path/to/file").toAbsolutePath().toString();
     URI uri = URIUtils.getURI("file:///path/to/file");
     Assertions.assertTrue(URIUtils.isFileURI(uri));
-    Assertions.assertEquals("/path/to/file", URIUtils.getAbsolutePath(uri).toString());
+    Assertions.assertEquals(expected, URIUtils.getAbsolutePath(uri).toString());
 
     uri = URIUtils.getURI("file:/path/to/file");
     Assertions.assertTrue(URIUtils.isFileURI(uri));
-    Assertions.assertEquals("/path/to/file", URIUtils.getAbsolutePath(uri).toString());
+    Assertions.assertEquals(expected, URIUtils.getAbsolutePath(uri).toString());
 
     uri = URIUtils.getURI("");
     Assertions.assertTrue(URIUtils.isFileURI(uri));
