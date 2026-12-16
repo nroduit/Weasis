@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.52",
+  "apiVersion": "2.53",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -8290,9 +8290,9 @@
         },
         {
           "name": "restore",
-          "description": "Restores a session when its studies are loaded: open views are reused, closed viewers are created again with their series and presentation, the shell follows. A study of the session that is not loaded is reported; load it first.",
+          "description": "Restores a session when its studies are loaded: open views are reused, closed viewers are created again with their series and presentation, the drawings of the shown images and the selection come back, the shell follows. A study of the session that is not loaded is reported; load it first, or pass --load.",
           "since": "5.0",
-          "usage": "state:restore [-h] [--json] [--session=<session-id>] [--study=<study-uid>]",
+          "usage": "state:restore [-h] [--json] [--load] [--session=<session-id>] [--study=<study-uid>]",
           "parameters": [],
           "options": [
             {
@@ -8304,6 +8304,16 @@
               "arity": "0",
               "required": false,
               "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--load"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Loads the studies of the session that are not loaded first: files are read again from where they were, a study of a DICOM node of this installation is retrieved. A study that cannot be loaded is listed under 'missing' and its panes stay empty; when none can be, the restore fails."
             },
             {
               "names": [
@@ -8382,6 +8392,11 @@
                 "name": "views",
                 "type": "array",
                 "description": "ids of the views shown after the restore"
+              },
+              {
+                "name": "missing",
+                "type": "array",
+                "description": "with --load: study UIDs of the session that could not be loaded"
               }
             ]
           }
@@ -8540,6 +8555,34 @@
                 "name": "diff",
                 "type": "object",
                 "description": "with --dry-run: what differs, as 'diff' prints it"
+              }
+            ]
+          }
+        },
+        {
+          "name": "sessions",
+          "description": "Shows the sessions of the user in a dialog of the application: when each was kept, its label, its studies and where they came from. From there a session is opened (its studies are loaded first from where they came from, or asked for), renamed, pinned or deleted. Returns at once.",
+          "since": "5.0",
+          "usage": "state:sessions [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "shown",
+                "type": "boolean",
+                "description": "always true"
               }
             ]
           }

@@ -10,6 +10,10 @@
 package org.weasis.dicom.explorer.internal;
 
 import org.weasis.core.api.command.CommandManager;
+import org.weasis.core.api.event.EventBus;
+import org.weasis.core.api.event.EventFilter;
+import org.weasis.core.api.event.Subscription;
+import org.weasis.core.api.event.WeasisEvents;
 import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -54,6 +58,21 @@ public class Activator extends WeasisPlugin {
     // the attributes of the image as a cell of the layouts of the user
     org.weasis.dicom.explorer.tag.DicomFieldsView.registerAsLayoutComponent();
     GuiUtils.getUICore().addClosingHook(SessionActions::keepOnClose);
+    // Continue where the last run stopped, once the plugins are started and the launch arguments
+    // were run; on its own thread: it reads files and may wait for an answer of the user
+    EventBus.global()
+        .subscribe(
+            EventFilter.parse(WeasisEvents.READY),
+            Subscription.Delivery.ASYNC,
+            "explorer.resume", // NON-NLS
+            _ ->
+                Thread.ofPlatform()
+                    .daemon()
+                    .name("session-resume") // NON-NLS
+                    .start(
+                        () ->
+                            SessionActions.resumeOnStart(
+                                GuiUtils.getUICore().getConfigData().getArguments())));
     // The transaction boundary of the display: checkpoints before a script or a remote batch
     CommandManager.setStateBoundary(CheckpointService.global());
     // a hanging lands after the viewer was selected: the view context learns the protocol then

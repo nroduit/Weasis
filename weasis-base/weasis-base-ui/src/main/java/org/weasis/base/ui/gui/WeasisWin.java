@@ -1641,6 +1641,9 @@ public class WeasisWin {
     openSetup.addActionListener(_ -> openSetup());
     menu.add(openSetup);
     menu.addSeparator();
+    JMenuItem sessions = new JMenuItem(Messages.getString("WeasisWin.sessions"));
+    sessions.addActionListener(_ -> showSessions());
+    menu.add(sessions);
     menu.add(restoreDisplayItem());
   }
 
@@ -1697,6 +1700,27 @@ public class WeasisWin {
       command.add("--with-data"); // NON-NLS
     }
     runSetup(command, choice == 1 ? Messages.getString("WeasisWin.setup_saved_data") : null);
+  }
+
+  /**
+   * <i>Sessions…</i>: the displays kept with their images, listed by the plugin that keeps them. A
+   * session is opened from there whether its studies are loaded or not.
+   */
+  private void showSessions() {
+    CommandManager manager = CommandManager.current();
+    if (manager == null) {
+      return;
+    }
+    CompletableFuture.supplyAsync(
+            () -> manager.run(List.of("state:sessions"), CommandOrigin.LAUNCH_ARGS)) // NON-NLS
+        .whenComplete(
+            (result, error) -> {
+              if (error != null || result.status() != CommandResult.OK) {
+                LOGGER.warn(
+                    "The sessions cannot be shown: {}",
+                    error != null ? error.getMessage() : result.error());
+              }
+            });
   }
 
   /** <i>Open a setup…</i>: applies a setup file; the display before is one restore away. */

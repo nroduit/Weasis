@@ -53,6 +53,17 @@ public final class HpSettings {
           .description("Keep the display as a session when Weasis closes")
           .declare();
 
+  /** Whether the display kept when Weasis closed comes back when it starts without data. */
+  public static final Setting<Boolean> RESTORE_ON_START =
+      Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.hp.restoreOnStart", false) // NON-NLS
+          .since("5.0") // NON-NLS
+          .description(
+              "Continue where the last run stopped: keep the display when Weasis closes and "
+                  + "restore it at the next start, when Weasis is started without data to open. "
+                  + "Local files are read again; studies of an archive are listed and loaded "
+                  + "once the user agrees")
+          .declare();
+
   /** How a study with a kept session opens again. */
   public static final Setting<Restore> RESTORE =
       Setting.builder(SettingType.of(Restore.class), GROUP, "weasis.hp.restore", Restore.OFFER)

@@ -82,6 +82,16 @@ public final class SessionStore {
     purge(Instant.now());
   }
 
+  /** Writes a session again as it is: a label, a pin or a place changed, not its use. */
+  public void update(Session session) throws IOException {
+    document.put(session.toJson());
+  }
+
+  /** The session kept when Weasis last closed, when one was. */
+  public Optional<Session> lastClosed() {
+    return all().stream().filter(s -> s.detail().onClose()).findFirst();
+  }
+
   public boolean delete(String id) throws IOException {
     return document.remove(id);
   }

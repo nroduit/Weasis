@@ -144,7 +144,8 @@ public record Checkpoint(
         step,
         bindings,
         workspace,
-        derived);
+        derived,
+        new Session.Detail(graphics, selectedView, null, null, false));
   }
 
   /** The summary a verb prints: identity, label, what it holds, never the content. */

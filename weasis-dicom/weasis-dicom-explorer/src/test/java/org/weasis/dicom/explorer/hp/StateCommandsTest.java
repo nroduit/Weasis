@@ -31,6 +31,8 @@ class StateCommandsTest {
           "state:list",
           "state:restore --session 2026-10-17T10:00:00Z",
           "state:restore --study 1.2.3",
+          "state:restore --session 2026-10-17T10:00:00Z --load --json",
+          "state:sessions",
           "state:delete --session 2026-10-17T10:00:00Z",
           "state:export --session 2026-10-17T10:00:00Z --out /tmp/session",
           "state:export --study 1.2.3 --out /tmp/session --dicom --json",

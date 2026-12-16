@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.52, protocol 2, application development.
+Command API 2.53, protocol 2, application development.
 
 ## color
 
@@ -2141,13 +2141,14 @@ Usage: `state:list [-h] [--json]`
 
 ### state:restore (since 5.0)
 
-Restores a session when its studies are loaded: open views are reused, closed viewers are created again with their series and presentation, the shell follows. A study of the session that is not loaded is reported; load it first.
+Restores a session when its studies are loaded: open views are reused, closed viewers are created again with their series and presentation, the drawings of the shown images and the selection come back, the shell follows. A study of the session that is not loaded is reported; load it first, or pass --load.
 
-Usage: `state:restore [-h] [--json] [--session=<session-id>] [--study=<study-uid>]`
+Usage: `state:restore [-h] [--json] [--load] [--session=<session-id>] [--study=<study-uid>]`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+| --load | boolean |  | Loads the studies of the session that are not loaded first: files are read again from where they were, a study of a DICOM node of this installation is retrieved. A study that cannot be loaded is listed under 'missing' and its panes stay empty; when none can be, the restore fails. |
 | --session | string |  | Session id from 'list'. |
 | --study | study-uid |  | The most recent session showing this study instead of an id. |
 
@@ -2164,6 +2165,7 @@ Usage: `state:restore [-h] [--json] [--session=<session-id>] [--study=<study-uid
 | step | integer | the step of the protocol, 1-based |
 | restored | boolean | always true |
 | views | array | ids of the views shown after the restore |
+| missing | array | with --load: study UIDs of the session that could not be loaded |
 
 ### state:rollback (since 5.0)
 
@@ -2201,6 +2203,20 @@ Usage: `state:rollback [-h] [--close-new] [--dry-run] [--json] [--to=<checkpoint
 | notCaptured | array | what a checkpoint never holds |
 | dryRun | boolean | with --dry-run: nothing was changed |
 | diff | object | with --dry-run: what differs, as 'diff' prints it |
+
+### state:sessions (since 5.0)
+
+Shows the sessions of the user in a dialog of the application: when each was kept, its label, its studies and where they came from. From there a session is opened (its studies are loaded first from where they came from, or asked for), renamed, pinned or deleted. Returns at once.
+
+Usage: `state:sessions [-h] [--json]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| shown | boolean | always true |
 
 ### Events of state:
 

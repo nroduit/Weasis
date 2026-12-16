@@ -42,6 +42,7 @@ import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
@@ -77,6 +78,7 @@ import picocli.CommandLine.ParentCommand;
       StateCommands.ListSessions.class,
       StateCommands.Restore.class,
       StateCommands.Delete.class,
+      StateCommands.ShowSessions.class,
       StateCommands.Export.class,
       StateCommands.TakeCheckpoint.class,
       StateCommands.ListCheckpoints.class,
@@ -252,10 +254,123 @@ public class StateCommands implements CommandExtension {
         byArchive.computeIfAbsent(archiveOf(series, uid), k -> new LinkedHashSet<>()).add(uid);
       }
     }
+    return sources(byArchive);
+  }
+
+  /** The studies by archive as sources; the local ones with the files they were read from. */
+  private static List<Session.Source> sources(Map<String, Set<String>> byArchive) {
     List<Session.Source> sources = new ArrayList<>();
     byArchive.forEach(
-        (archive, studies) -> sources.add(new Session.Source(archive, List.copyOf(studies))));
+        (archive, studies) ->
+            sources.add(
+                new Session.Source(
+                    archive,
+                    List.copyOf(studies),
+                    Session.LOCAL.equals(archive) ? LocalSources.of(studies) : null)));
     return sources;
+  }
+
+  /** The loaded studies that the given sources do not name, grouped by archive. */
+  static List<Session.Source> othersOf(DicomModel model, List<Session.Source> shown) {
+    Set<String> known = new LinkedHashSet<>();
+    shown.forEach(s -> known.addAll(s.studies()));
+    Map<String, Set<String>> byArchive = new LinkedHashMap<>();
+    for (MediaSeriesGroup patient : model.getChildren(MediaSeriesGroupNode.rootNode)) {
+      for (MediaSeriesGroup study : model.getChildren(patient)) {
+        String uid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
+        if (uid == null || known.contains(uid)) {
+          continue;
+        }
+        String archive = Session.LOCAL;
+        for (MediaSeriesGroup child : model.getChildren(study)) {
+          if (child instanceof MediaSeries<?> series) {
+            String id = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
+            archive =
+                model.findSeries(id).map(found -> archiveOf(found, uid)).orElse(Session.LOCAL);
+            break;
+          }
+        }
+        byArchive.computeIfAbsent(archive, k -> new LinkedHashSet<>()).add(uid);
+      }
+    }
+    return sources(byArchive);
+  }
+
+  /**
+   * A short text per study, for a list that must name a study that is not loaded: the modalities,
+   * the description and the date. Never a name or an identifier of the patient.
+   */
+  static Map<String, String> captionsOf(DicomModel model, Set<String> studyUids) {
+    Map<String, String> captions = new LinkedHashMap<>();
+    for (String uid : studyUids) {
+      MediaSeriesGroup study = model.getStudyNode(uid);
+      if (study == null) {
+        continue;
+      }
+      List<String> parts = new ArrayList<>();
+      String modalities = modalitiesOf(model, study);
+      if (!modalities.isEmpty()) {
+        parts.add(modalities);
+      }
+      String description = TagD.getTagValue(study, Tag.StudyDescription, String.class);
+      if (description != null && !description.isBlank()) {
+        parts.add(description.trim());
+      }
+      java.time.LocalDate date = TagD.getTagValue(study, Tag.StudyDate, java.time.LocalDate.class);
+      if (date != null) {
+        parts.add(
+            java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                .format(date));
+      }
+      if (!parts.isEmpty()) {
+        captions.put(uid, String.join(SEPARATOR, parts));
+      }
+    }
+    return captions;
+  }
+
+  static final String SEPARATOR = " \u00b7 "; // NON-NLS
+
+  /** The modalities of the series of a study, each once, in the order of the series. */
+  static String modalitiesOf(DicomModel model, MediaSeriesGroup study) {
+    Set<String> modalities = new LinkedHashSet<>();
+    for (MediaSeriesGroup series : model.getChildren(study)) {
+      String modality = TagD.getTagValue(series, Tag.Modality, String.class);
+      if (modality != null && !modality.isBlank()) {
+        modalities.add(modality.trim());
+      }
+    }
+    return String.join(", ", modalities);
+  }
+
+  /**
+   * The label a session gets when none is given: the imaging type and the description of the first
+   * study shown, and how many other studies it shows. Null when nothing is known.
+   */
+  static String defaultLabel(DicomModel model, List<Session.Source> shown) {
+    List<String> uids = new ArrayList<>();
+    shown.forEach(s -> uids.addAll(s.studies()));
+    for (String uid : uids) {
+      MediaSeriesGroup study = model.getStudyNode(uid);
+      if (study == null) {
+        continue;
+      }
+      List<String> parts = new ArrayList<>();
+      String modalities = modalitiesOf(model, study);
+      if (!modalities.isEmpty()) {
+        parts.add(modalities);
+      }
+      String description = TagD.getTagValue(study, Tag.StudyDescription, String.class);
+      if (description != null && !description.isBlank()) {
+        parts.add(description.trim());
+      }
+      if (parts.isEmpty()) {
+        continue;
+      }
+      String label = String.join(SEPARATOR, parts);
+      return uids.size() > 1 ? label + " +" + (uids.size() - 1) : label;
+    }
+    return null;
   }
 
   static JsonObjectBuilder summary(Session session) {
@@ -580,8 +695,9 @@ public class StateCommands implements CommandExtension {
       name = "restore",
       description =
           "Restores a session when its studies are loaded: open views are reused, closed viewers "
-              + "are created again with their series and presentation, the shell follows. A study "
-              + "of the session that is not loaded is reported; load it first.")
+              + "are created again with their series and presentation, the drawings of the shown "
+              + "images and the selection come back, the shell follows. A study of the session "
+              + "that is not loaded is reported; load it first, or pass --load.")
   @Since("5.0")
   static class Restore extends Verb {
     @Option(
@@ -595,6 +711,15 @@ public class StateCommands implements CommandExtension {
         paramLabel = "<study-uid>",
         description = "The most recent session showing this study instead of an id.")
     StudyUid studyUid;
+
+    @Option(
+        names = "--load",
+        description =
+            "Loads the studies of the session that are not loaded first: files are read again "
+                + "from where they were, a study of a DICOM node of this installation is "
+                + "retrieved. A study that cannot be loaded is listed under 'missing' and its "
+                + "panes stay empty; when none can be, the restore fails.")
+    boolean load;
 
     @Override
     protected void run() {
@@ -612,6 +737,10 @@ public class StateCommands implements CommandExtension {
                               : "No session shows the study " + studyUid,
                           "state:list")); // NON-NLS
       DicomModel model = parent.model();
+      List<String> missing =
+          load
+              ? SessionLoader.load(session, model, false, CommandContext.current().origin())
+              : List.of();
       // The previous display is one rollback away
       parent
           .checkpointSupplier
@@ -619,15 +748,23 @@ public class StateCommands implements CommandExtension {
           .checkpoint("before state:restore " + session.id(), CommandContext.current().origin());
       SessionActions.rebuildDerived(session);
       List<String> views =
-          GuiExecutor.invokeAndRethrow(() -> SessionActions.restore(session, model, manager()));
+          GuiExecutor.invokeAndRethrow(
+              () -> SessionActions.restore(session, model, manager(), load));
       try {
-        store.touch(session);
+        store.touch(load ? SessionLoader.relocated(session) : session);
       } catch (IOException e) {
         throw new IllegalStateException("Cannot update the session: " + e.getMessage(), e);
       }
       JsonArrayBuilder ids = JsonUtil.createArrayBuilder();
       views.forEach(ids::add);
-      JsonObject json = summary(session).add("restored", true).add("views", ids).build(); // NON-NLS
+      JsonArrayBuilder absent = JsonUtil.createArrayBuilder();
+      missing.forEach(absent::add);
+      JsonObject json =
+          summary(session)
+              .add("restored", true) // NON-NLS
+              .add("views", ids) // NON-NLS
+              .add("missing", absent) // NON-NLS
+              .build();
       print(isJson() ? json.toString() : "restored session " + session.id()); // NON-NLS
     }
 
@@ -636,6 +773,10 @@ public class StateCommands implements CommandExtension {
       return sessionSummary(ResultSchema.of())
           .field("restored", boolean.class, "always true") // NON-NLS
           .field("views", "array", "ids of the views shown after the restore") // NON-NLS
+          .field(
+              "missing", // NON-NLS
+              "array",
+              "with --load: study UIDs of the session that could not be loaded")
           .build();
     }
   }
@@ -745,6 +886,28 @@ public class StateCommands implements CommandExtension {
               "boxes", int.class, "with --dicom: image boxes of the structured display") // NON-NLS
           .field("warnings", "array", "with --dicom: what the object cannot carry") // NON-NLS
           .build();
+    }
+  }
+
+  @Command(
+      name = "sessions",
+      description =
+          "Shows the sessions of the user in a dialog of the application: when each was kept, its "
+              + "label, its studies and where they came from. From there a session is opened (its "
+              + "studies are loaded first from where they came from, or asked for), renamed, "
+              + "pinned or deleted. Returns at once.")
+  @Since("5.0")
+  static class ShowSessions extends Verb {
+    @Override
+    protected void run() {
+      manager();
+      GuiExecutor.execute(() -> SessionsDialog.show(SessionLoader.owner()));
+      print(JsonUtil.createObjectBuilder().add("shown", true).build().toString()); // NON-NLS
+    }
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of().field("shown", boolean.class, "always true").build(); // NON-NLS
     }
   }
 

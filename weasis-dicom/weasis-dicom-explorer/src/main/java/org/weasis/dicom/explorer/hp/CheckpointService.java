@@ -642,21 +642,39 @@ public final class CheckpointService implements StateBoundary {
   /** Gives every image of the checkpoint its graphics back; on the event dispatch thread. */
   static List<String> applyGraphics(
       Checkpoint checkpoint, DicomModel model, WorkspaceManager manager) {
+    return applyGraphics(checkpoint.graphics(), checkpoint.series(), model, manager, true);
+  }
+
+  /**
+   * Gives the images their graphics back, by image key; on the event dispatch thread.
+   *
+   * @param series the series ids in which an image that no pane shows is looked for
+   * @param exact whether the shown images without graphics here lose the ones they have: a rollback
+   *     does, a session kept before it held drawings must not
+   */
+  static List<String> applyGraphics(
+      Map<String, String> graphics,
+      Set<String> series,
+      DicomModel model,
+      WorkspaceManager manager,
+      boolean exact) {
     List<String> problems = new ArrayList<>();
-    if (checkpoint.graphics().isEmpty() && displayedImages(manager).isEmpty()) {
+    if (graphics.isEmpty() && (!exact || displayedImages(manager).isEmpty())) {
       return problems;
     }
-    Map<String, ImageElement> images = imagesOf(checkpoint, model, manager);
-    // the images shown now that had no graphics at the checkpoint lose the ones drawn since
-    Set<String> keys = new LinkedHashSet<>(checkpoint.graphics().keySet());
-    keys.addAll(images.keySet());
+    Map<String, ImageElement> images = imagesOf(graphics.keySet(), series, model, manager);
+    Set<String> keys = new LinkedHashSet<>(graphics.keySet());
+    if (exact) {
+      // the images shown now that had no graphics at the checkpoint lose the ones drawn since
+      keys.addAll(images.keySet());
+    }
     for (String key : keys) {
       ImageElement image = images.get(key);
       if (image == null) {
         problems.add("graphics of " + key + ": image not loaded");
         continue;
       }
-      String xml = checkpoint.graphics().get(key);
+      String xml = graphics.get(key);
       try {
         GraphicModel restored =
             xml == null ? null : XmlSerializer.readPresentationModel(new StringReader(xml));
@@ -680,17 +698,17 @@ public final class CheckpointService implements StateBoundary {
 
   /** The images of the checkpoint's keys: the displayed ones first, then the loaded series. */
   private static Map<String, ImageElement> imagesOf(
-      Checkpoint checkpoint, DicomModel model, WorkspaceManager manager) {
+      Set<String> wanted, Set<String> seriesIds, DicomModel model, WorkspaceManager manager) {
     Map<String, ImageElement> images = displayedImages(manager);
     if (model == null) {
       return images;
     }
-    Set<String> missing = new LinkedHashSet<>(checkpoint.graphics().keySet());
+    Set<String> missing = new LinkedHashSet<>(wanted);
     missing.removeAll(images.keySet());
     if (missing.isEmpty()) {
       return images;
     }
-    for (String seriesId : checkpoint.series()) {
+    for (String seriesId : seriesIds) {
       MediaSeries<? extends MediaElement> series = model.findSeries(seriesId).orElse(null);
       if (series == null) {
         continue;

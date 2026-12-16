@@ -60,8 +60,11 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomMediaIO.Reading;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.SortSeriesStack;
+import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
+import org.weasis.dicom.explorer.hp.LocalSources;
 import org.weasis.dicom.explorer.imp.DicomZipCodec;
 import org.weasis.dicom.explorer.imp.DicomZipMediaIO;
 
@@ -332,6 +335,9 @@ public class LoadLocalDicom extends LoadDicom {
       switch (result.status()) {
         case READABLE -> {
           sourcesWithDicom.add(pendingFile.source());
+          // where the study can be read again, for the session that shows it
+          LocalSources.loadedFrom(
+              (String) reader.getTagValue(TagD.getUID(Level.STUDY)), pendingFile.source());
           DirectoryState directory = pendingFile.directory();
           directory.series.add(buildDicomStructure(reader));
           dirty.add(directory);

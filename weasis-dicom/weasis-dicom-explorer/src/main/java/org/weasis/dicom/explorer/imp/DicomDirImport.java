@@ -24,13 +24,17 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
+import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.HardwareInfo;
+import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.LoadDicomDir;
 import org.weasis.dicom.explorer.LoadLocalDicom;
+import org.weasis.dicom.explorer.hp.LocalSources;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 
 /**
@@ -162,8 +166,24 @@ public final class DicomDirImport {
     if (file != null && file.canRead()) {
       DicomDirLoader dirImport = new DicomDirLoader(file, dicomModel, writeInCache);
       loadSeries = dirImport.readDicomDir();
+      rememberSource(file, loadSeries, dicomModel);
     }
     return loadSeries;
+  }
+
+  /** The folder of the DICOMDIR is where its studies can be read again, for a session. */
+  private static void rememberSource(File dicomDir, List<LoadSeries> series, DicomModel model) {
+    File folder = dicomDir.getParentFile();
+    if (series == null || folder == null) {
+      return;
+    }
+    for (LoadSeries load : series) {
+      MediaSeriesGroup study = model.getParent(load.getDicomSeries(), DicomModel.study);
+      if (study != null) {
+        LocalSources.loadedFrom(
+            TagD.getTagValue(study, Tag.StudyInstanceUID, String.class), folder.toPath());
+      }
+    }
   }
 
   /**

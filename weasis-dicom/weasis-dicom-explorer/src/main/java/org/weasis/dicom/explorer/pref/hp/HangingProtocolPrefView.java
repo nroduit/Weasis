@@ -71,6 +71,8 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
       new JComboBox<>(HpSettings.Restore.values());
   private final JCheckBox keepOnClose =
       new JCheckBox(Messages.getString("HangingProtocolPrefView.keep"));
+  private final JCheckBox restoreOnStart =
+      new JCheckBox(Messages.getString("HangingProtocolPrefView.resume"));
   private final JCheckBox remoteNotice =
       new JCheckBox(Messages.getString("HangingProtocolPrefView.remote_notice"));
   private final JSpinner sessionsMax = new JSpinner(new SpinnerNumberModel(100, 0, 10000, 1));
@@ -123,6 +125,8 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     sessions.add(restore, "wrap"); // NON-NLS
     sessions.add(hint("HangingProtocolPrefView.restore.hint"), HINT); // NON-NLS
     sessions.add(keepOnClose, "span, wrap, gaptop rel"); // NON-NLS
+    sessions.add(restoreOnStart, "span, wrap"); // NON-NLS
+    sessions.add(hint("HangingProtocolPrefView.resume.hint"), HINT); // NON-NLS
     sessions.add(label("HangingProtocolPrefView.sessions_max"), "gaptop rel"); // NON-NLS
     sessions.add(
         GuiUtils.getFlowLayoutPanel(
@@ -184,6 +188,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     opening.setSelectedItem(Settings.get(HpSettings.OPENING));
     restore.setSelectedItem(Settings.get(HpSettings.RESTORE));
     keepOnClose.setSelected(Settings.get(HpSettings.KEEP_ON_CLOSE));
+    restoreOnStart.setSelected(Settings.get(HpSettings.RESTORE_ON_START));
     remoteNotice.setSelected(Settings.get(HpSettings.REMOTE_NOTICE));
     sessionsMax.setValue(Settings.get(HpSettings.SESSIONS_MAX));
     sessionsDays.setValue(Settings.get(HpSettings.SESSIONS_MAX_DAYS));
@@ -283,6 +288,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     Settings.reset(HpSettings.OPENING);
     Settings.reset(HpSettings.RESTORE);
     Settings.reset(HpSettings.KEEP_ON_CLOSE);
+    Settings.reset(HpSettings.RESTORE_ON_START);
     Settings.reset(HpSettings.REMOTE_NOTICE);
     Settings.reset(HpSettings.SESSIONS_MAX);
     Settings.reset(HpSettings.SESSIONS_MAX_DAYS);
@@ -294,6 +300,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     Settings.set(HpSettings.OPENING, (HpSettings.Opening) opening.getSelectedItem());
     Settings.set(HpSettings.RESTORE, (HpSettings.Restore) restore.getSelectedItem());
     Settings.set(HpSettings.KEEP_ON_CLOSE, keepOnClose.isSelected());
+    Settings.set(HpSettings.RESTORE_ON_START, restoreOnStart.isSelected());
     Settings.set(HpSettings.REMOTE_NOTICE, remoteNotice.isSelected());
     Settings.set(HpSettings.SESSIONS_MAX, (Integer) sessionsMax.getValue());
     Settings.set(HpSettings.SESSIONS_MAX_DAYS, (Integer) sessionsDays.getValue());

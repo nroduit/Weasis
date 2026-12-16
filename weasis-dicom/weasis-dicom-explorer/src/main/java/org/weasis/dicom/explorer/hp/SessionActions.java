@@ -16,14 +16,18 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.CommandManager;
+import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaElement;
@@ -36,6 +40,7 @@ import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot;
 import org.weasis.core.ui.editor.DerivedSeriesProvider;
+import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.ViewerRestorer;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.dicom.codec.TagD;
@@ -45,8 +50,9 @@ import org.weasis.dicom.explorer.DicomModel;
 /**
  * The reading-state actions behind the {@code state:} verbs and the preferences: capture the
  * display as a {@link Session}, restore one, keep the display when Weasis closes ({@code
- * weasis.hp.keepOnClose}) and offer or restore the session of a study opened again ({@code
- * weasis.hp.restore}).
+ * weasis.hp.keepOnClose}), offer or restore the session of a study opened again ({@code
+ * weasis.hp.restore}), open a session whose studies are not loaded and continue at the next start
+ * where the last run stopped ({@code weasis.hp.restoreOnStart}).
  */
 public final class SessionActions {
 
@@ -98,10 +104,21 @@ public final class SessionActions {
         }
       }
     }
+    List<Session.Source> others = StateCommands.othersOf(model, sources);
+    Set<String> studies = new LinkedHashSet<>();
+    sources.forEach(s -> studies.addAll(s.studies()));
+    others.forEach(s -> studies.addAll(s.studies()));
+    Session.Detail detail =
+        new Session.Detail(
+            CheckpointService.graphicsOf(manager),
+            manager.selectedView().map(WorkspaceView::viewId).orElse(null),
+            others,
+            StateCommands.captionsOf(model, studies),
+            false);
     Instant now = Instant.now();
     return new Session(
         now.toString(),
-        label,
+        label == null || label.isBlank() ? StateCommands.defaultLabel(model, sources) : label,
         pin,
         now,
         now,
@@ -110,7 +127,8 @@ public final class SessionActions {
         step,
         bindings,
         snapshot,
-        derivedOf(model, snapshot));
+        derivedOf(model, snapshot),
+        detail);
   }
 
   /** The specs of the series of the snapshot that a plugin derived, so they can be built again. */
@@ -168,19 +186,59 @@ public final class SessionActions {
    * @throws IllegalStateException when a study of the session is not loaded
    */
   public static List<String> restore(Session session, DicomModel model, WorkspaceManager manager) {
-    List<String> missing =
-        session.studies().stream().filter(uid -> model.getStudyNode(uid) == null).toList();
-    if (!missing.isEmpty()) {
+    return restore(session, model, manager, false);
+  }
+
+  /**
+   * As {@link #restore(Session, DicomModel, WorkspaceManager)}; with {@code partial}, a session of
+   * which some studies are loaded is restored with them, the panes of the others staying empty.
+   *
+   * @throws IllegalStateException when a study of the session is not loaded, or none with {@code
+   *     partial}
+   */
+  public static List<String> restore(
+      Session session, DicomModel model, WorkspaceManager manager, boolean partial) {
+    List<String> missing = SessionLoader.missing(session, model);
+    if (!missing.isEmpty() && (!partial || missing.size() == session.studies().size())) {
       throw new IllegalStateException(
           "Not loaded, load them first: " + String.join(", ", missing)); // NON-NLS
     }
     List<WorkspaceView> pool = manager.getViews();
+    Set<String> reused = new LinkedHashSet<>();
+    pool.forEach(view -> reused.add(view.viewId()));
     manager.restore(session.workspace(), new ViewerRestorer(pool));
+    // a view kept open is reused as it is: its state comes from the session
+    SeriesResolver resolver = SeriesResolver.ofApplication();
+    Checkpoint.viewsOf(session.workspace())
+        .forEach(
+            (id, descriptor) -> {
+              if (reused.contains(id) && descriptor.state() != null) {
+                manager
+                    .findView(id)
+                    .filter(ViewerPlugin.class::isInstance)
+                    .map(ViewerPlugin.class::cast)
+                    .ifPresent(plugin -> plugin.restoreState(descriptor.state(), resolver));
+              }
+            });
     for (WorkspaceView leftover : pool) {
       if (!manager.isShowing(leftover) && leftover instanceof ViewerPlugin<?> plugin) {
         plugin.close();
         plugin.handleFocusAfterClosing();
       }
+    }
+    // the drawings the session holds; the ones of the other images stay as they are
+    List<String> problems =
+        CheckpointService.applyGraphics(
+            session.detail().graphics(),
+            StateCommands.seriesOf(session.workspace()),
+            model,
+            manager,
+            false);
+    if (!problems.isEmpty()) {
+      LOGGER.info("{} drawing(s) of the session were not restored", problems.size());
+    }
+    if (session.detail().selectedView() != null) {
+      manager.findView(session.detail().selectedView()).ifPresent(manager::select);
     }
     Shell shell = Shell.current();
     if (shell != null && session.workspace().shell() != null) {
@@ -188,6 +246,48 @@ public final class SessionActions {
     }
     StateCommands.reattach(session, model, manager);
     return manager.getViews().stream().map(WorkspaceView::viewId).toList();
+  }
+
+  /**
+   * What opening a session did.
+   *
+   * @param restored whether its display was restored
+   * @param missing the studies it shows that could not be loaded
+   */
+  public record Opened(boolean restored, List<String> missing) {}
+
+  /**
+   * Opens a session whether its studies are loaded or not: they are loaded first from where they
+   * came from ({@link SessionLoader}), asked for when that fails, then the display is restored on
+   * the studies that are there. The previous display is one rollback away. Off the event dispatch
+   * thread.
+   *
+   * @param interactive whether the user is asked: to agree to a retrieve from an archive, to give
+   *     the folder of a study that is not found
+   */
+  public static Opened open(Session session, boolean interactive) {
+    DicomModel model = HpCommands.findModel();
+    WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
+    if (model == null || manager == null) {
+      return new Opened(false, List.copyOf(session.studies()));
+    }
+    // the user asked for the session himself: the origin of what the interface runs
+    List<String> missing =
+        SessionLoader.load(session, model, interactive, CommandOrigin.LAUNCH_ARGS);
+    if (missing.size() == session.studies().size()) {
+      return new Opened(false, missing);
+    }
+    try {
+      rebuildDerived(session);
+      CommandManager.stateBoundary()
+          .checkpoint("before the session " + label(session), CommandOrigin.LAUNCH_ARGS); // NON-NLS
+      GuiExecutor.invokeAndRethrow(() -> restore(session, model, manager, true));
+      store().touch(SessionLoader.relocated(session));
+      return new Opened(true, missing);
+    } catch (RuntimeException | IOException e) {
+      LOGGER.warn("Cannot restore the session {}", session.id(), e);
+      return new Opened(false, missing);
+    }
   }
 
   /** Restores a session by id from any thread; false when it is unknown or cannot be restored. */
@@ -268,7 +368,7 @@ public final class SessionActions {
 
   /** Keeps the display as a session when the setting asks for it; nothing stops the close. */
   public static void keepOnClose() {
-    if (!Settings.get(HpSettings.KEEP_ON_CLOSE)) {
+    if (!Settings.get(HpSettings.KEEP_ON_CLOSE) && !Settings.get(HpSettings.RESTORE_ON_START)) {
       return;
     }
     DicomModel model = HpCommands.findModel();
@@ -277,16 +377,70 @@ public final class SessionActions {
       return;
     }
     try {
-      Session session = GuiExecutor.invokeAndRethrow(() -> capture(model, manager, null, false));
+      Session captured = GuiExecutor.invokeAndRethrow(() -> capture(model, manager, null, false));
+      Session session = captured.withDetail(captured.detail().withOnClose(true));
       if (Session.forbiddenKeys(session.toJson()).isEmpty()) {
+        supersedeLastClosed(session.studies());
         store().keep(session);
         LOGGER.info("Display kept as session {} on close", session.id());
       }
     } catch (IllegalStateException e) {
       LOGGER.debug("Nothing to keep on close: {}", e.getMessage());
+      try {
+        // Weasis closes on an empty display: the next start has nothing to resume
+        supersedeLastClosed(null);
+      } catch (RuntimeException | IOException failure) {
+        LOGGER.warn("Cannot update the sessions on close", failure);
+      }
     } catch (RuntimeException | IOException e) {
       LOGGER.warn("Cannot keep the display on close", e);
     }
+  }
+
+  /**
+   * Only one session is the display of the last close. The earlier ones lose the mark; the one that
+   * showed the same studies is replaced by the new one, unless it is pinned.
+   */
+  private static void supersedeLastClosed(Set<String> studies) throws IOException {
+    SessionStore sessions = store();
+    for (Session earlier : sessions.all()) {
+      if (!earlier.detail().onClose()) {
+        continue;
+      }
+      if (!earlier.pinned() && earlier.studies().equals(studies)) {
+        sessions.delete(earlier.id());
+      } else {
+        sessions.update(earlier.withDetail(earlier.detail().withOnClose(false)));
+      }
+    }
+  }
+
+  /**
+   * Continue where the last run stopped: when the setting asks for it and Weasis started without
+   * anything to open, the display kept at the last close is opened. Local files are read again
+   * without a question; the user is asked for the rest. Off the event dispatch thread.
+   *
+   * @param arguments what Weasis was started with: a file, a link or a command means the user asked
+   *     for something else
+   */
+  public static void resumeOnStart(List<String> arguments) {
+    if (!Settings.get(HpSettings.RESTORE_ON_START) || (arguments != null && !arguments.isEmpty())) {
+      return;
+    }
+    DicomModel model = HpCommands.findModel();
+    if (model == null || !CheckpointService.studiesOf(model).isEmpty()) {
+      return;
+    }
+    store()
+        .lastClosed()
+        .ifPresent(
+            session -> {
+              Opened opened = open(session, true);
+              LOGGER.info(
+                  "Session of the last close {}: {} study(ies) not loaded",
+                  opened.restored() ? "restored" : "not restored", // NON-NLS
+                  opened.missing().size());
+            });
   }
 
   /** The session as a short line: its label, else when it was kept. */

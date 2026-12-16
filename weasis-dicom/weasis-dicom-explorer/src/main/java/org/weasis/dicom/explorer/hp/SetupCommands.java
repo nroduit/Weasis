@@ -155,7 +155,8 @@ public class SetupCommands implements CommandExtension {
         throw new IllegalStateException("No loaded study is displayed");
       }
       Session session = SessionActions.capture(model, manager, label, false);
-      JsonObject json = session.toJson();
+      // a setup is a file that travels: it names no file of this machine
+      JsonObject json = session.withoutPaths().toJson();
       JsonObjectBuilder extra = JsonUtil.createObjectBuilder();
       for (String key : List.of(SOURCES, PROTOCOL, "step", "bindings", "derived")) { // NON-NLS
         if (json.containsKey(key)) {
