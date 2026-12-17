@@ -10,6 +10,8 @@
 package org.weasis.dicom.explorer.rs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +25,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +49,9 @@ class RsQueryResultTest {
   private final RsQueryParams params = mock(RsQueryParams.class);
   private HttpServer server;
 
+  /** The studies the test server answers; overridden by the tests that need other rows. */
+  private volatile String studiesBody = STUDIES;
+
   private static String study(String uid, String date, String modality) {
     return """
         {"0020000D":{"vr":"UI","Value":["%s"]},\
@@ -52,8 +60,16 @@ class RsQueryResultTest {
         .formatted(uid, date, modality);
   }
 
+  private static String studyWithoutModality(String uid, String date) {
+    return """
+        {"0020000D":{"vr":"UI","Value":["%s"]},\
+        "00080020":{"vr":"DA","Value":["%s"]}}"""
+        .formatted(uid, date);
+  }
+
   @BeforeEach
   void startServer() throws IOException {
+    studiesBody = STUDIES;
     server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     server.createContext("/rs/studies", this::answer);
     server.start();
@@ -78,7 +94,7 @@ class RsQueryResultTest {
     if (path.endsWith("/series")) {
       seriesQueries.add(path.substring("/rs/studies/".length(), path.lastIndexOf('/')));
     } else {
-      body = STUDIES;
+      body = studiesBody;
     }
     byte[] content = body.getBytes(StandardCharsets.UTF_8);
     exchange.getResponseHeaders().add("Content-Type", "application/dicom+json");
@@ -110,5 +126,73 @@ class RsQueryResultTest {
     when(params.getModalitiesInStudy()).thenReturn("CT");
 
     assertEquals(List.of(OLD_CT), queryByPatientId());
+  }
+
+  @Test
+  void modalityFilterMatchesWholeTokensNotSubstrings() {
+    when(params.getModalitiesInStudy()).thenReturn("CT");
+    studiesBody =
+        "[" + study("1.2.3.3", "20250101", "OCT") + "," + study(OLD_CT, "20200101", "CT") + "]";
+
+    // "CT" is a whole token of ModalitiesInStudy, "OCT" is not (PS3.3 C.7.3.1).
+    assertEquals(List.of(OLD_CT), queryByPatientId());
+  }
+
+  @Test
+  void modalityFilterDropsStudiesWithoutTheAttribute() {
+    when(params.getModalitiesInStudy()).thenReturn("CT");
+    studiesBody =
+        "["
+            + studyWithoutModality("1.2.3.4", "20250201")
+            + ","
+            + study(OLD_CT, "20200101", "CT")
+            + "]";
+
+    // A study that does not report ModalitiesInStudy cannot match the filter.
+    assertEquals(List.of(OLD_CT), queryByPatientId());
+  }
+
+  @Test
+  void modalityFilterIgnoresSpacesAroundTheValues() {
+    when(params.getModalitiesInStudy()).thenReturn("MR, CT");
+    studiesBody =
+        "[" + study("1.2.3.5", "20250101", "US") + "," + study(OLD_CT, "20200101", "CT") + "]";
+
+    // A list written with spaces after the commas still names CT.
+    assertEquals(List.of(OLD_CT), queryByPatientId());
+  }
+
+  @Test
+  void modalityMatchingIsPerValue() {
+    Attributes study = new Attributes();
+    study.setString(Tag.ModalitiesInStudy, VR.CS, "CT", "MR");
+
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"MR"}));
+    assertFalse(RsQueryResult.matchesModality(study, new String[] {"OCT"}));
+
+    Attributes oct = new Attributes();
+    oct.setString(Tag.ModalitiesInStudy, VR.CS, "OCT");
+    assertFalse(RsQueryResult.matchesModality(oct, new String[] {"CT"}));
+
+    assertFalse(RsQueryResult.matchesModality(new Attributes(), new String[] {"CT"}));
+  }
+
+  @Test
+  void modalityMatchingSkipsNullAndEmptyTokens() {
+    // A multi-valued attribute in DICOM JSON may carry null members (PS3.18 F.2.5); getStrings
+    // returns them verbatim, and a null member must not NPE the filter.
+    Attributes study = new Attributes();
+    study.setValue(Tag.ModalitiesInStudy, VR.CS, new String[] {"CT", null, "", "MR"});
+
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"MR"}));
+  }
+
+  @Test
+  void modalityFilterMatchesCaseInsensitively() {
+    Attributes study = new Attributes();
+    study.setString(Tag.ModalitiesInStudy, VR.CS, "CT", "KO");
+
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"ct"}));
+    assertTrue(RsQueryResult.matchesModality(study, new String[] {"ko"}));
   }
 }
