@@ -405,8 +405,11 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
     SOPInstanceReferenceAndMAC referencedSOP = new SOPInstanceReferenceAndMAC();
     referencedSOP.setReferencedSOPInstanceUID(ref.sopInstanceUID);
     referencedSOP.setReferencedSOPClassUID(ref.sopClassUID);
-    referencedSOP.setInstanceNumber(ref.getInstanceNumber());
-    referencedSOP.setReferencedFrameNumber(ref.frameList.stream().mapToInt(i -> i).toArray());
+    // SOP Instance Reference Macro: no Instance Number, and no frame number for a whole instance
+    // (Type 1C, never present without a value)
+    if (ref.frameList != null && !ref.frameList.isEmpty()) {
+      referencedSOP.setReferencedFrameNumber(ref.frameList.stream().mapToInt(i -> i).toArray());
+    }
     sopInstanceReferenceBySOPInstanceUID.put(ref.sopInstanceUID, referencedSOP);
 
     // Get the SeriesAndInstanceReferenceMap for this studyUID

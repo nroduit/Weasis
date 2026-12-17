@@ -196,6 +196,30 @@ class KeyObjectDocumentTest {
   }
 
   @Test
+  void theEvidenceOfAWholeInstanceHasNoFrameNumber() throws Exception {
+    Attributes ko = DicomMediaUtils.createDicomKeyObject(source(), "key", null);
+    KOSpecialElement element = new KOSpecialElement(new DicomMediaIO(ko));
+    String us = UID.UltrasoundMultiFrameImageStorage;
+
+    element.addKeyObject(new Reference(STUDY_UID, "1.2.3.2", "1.2.3.2.1", us, 4, null));
+    element.addKeyObject(new Reference(STUDY_UID, "1.2.3.2", "1.2.3.2.2", us, 5, new int[] {2}));
+
+    Attributes series =
+        ko.getNestedDataset(Tag.CurrentRequestedProcedureEvidenceSequence)
+            .getNestedDataset(Tag.ReferencedSeriesSequence);
+    Sequence sops = series.getSequence(Tag.ReferencedSOPSequence);
+    assertEquals(2, sops.size());
+    // Type 1C: absent for a whole instance, never empty; Instance Number is not in the macro
+    assertFalse(sops.get(0).contains(Tag.ReferencedFrameNumber));
+    assertFalse(sops.get(0).contains(Tag.InstanceNumber));
+    assertArrayEquals(new int[] {2}, sops.get(1).getInts(Tag.ReferencedFrameNumber));
+    assertFalse(sops.get(1).contains(Tag.InstanceNumber));
+    // a whole instance still selects every frame
+    assertTrue(element.containsSopInstanceUIDReference("1.2.3.2", "1.2.3.2.1", 7));
+    assertFalse(element.containsSopInstanceUIDReference("1.2.3.2", "1.2.3.2.2", 7));
+  }
+
+  @Test
   void aDescriptionOutsideAsciiSwitchesToUtf8AndKeepsTheCopiedNames() {
     Attributes source = source();
     source.setString(Tag.SpecificCharacterSet, VR.CS, "ISO_IR 100");

@@ -1154,7 +1154,7 @@ Key objects: select the images of a loaded study, a series or an instance under 
 
 ### ko:create (since 5.0)
 
-Creates a key object that selects the images of a loaded study, series or instance under a document title, and adds it to the study as the key object toolbar does: it is listed in the explorer, editable in the viewer, and offered as a new object by the send and export pages. Nothing is sent. The rejection titles of IOCM and the titles that need a signature, a complete selection, an image library or describe a video rendition are refused. Returns the document and its series.
+Creates a key object that selects the images of a loaded study, series or instance under a document title, and adds it to the study as the key object toolbar does: it is listed in the explorer, editable in the viewer, and carried with its study by the send and export pages, dicom:export and dicom:send. Nothing is sent. The rejection titles of IOCM and the titles that need a signature, a complete selection, an image library or describe a video rendition are refused. Returns the document and its series.
 
 Usage: `ko:create [-h] [--json] [--description=<text>] [--frame=<n>] [--instance=<sop-uid>] [--modifier=<code|meaning>] [--series=<series-uid>] [--study=<study-uid>] --title=<code|meaning>`
 

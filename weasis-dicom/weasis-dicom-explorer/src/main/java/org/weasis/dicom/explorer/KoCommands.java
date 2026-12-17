@@ -57,7 +57,7 @@ import picocli.CommandLine.ParentCommand;
  * Command namespace {@code ko}: Key Object Selection Documents (PS3.3 A.35.4, PS3.16 TID 2010) made
  * without the key object toolbar. A document is added to the loaded study like one made with the
  * toolbar: it is an object of the explorer, it can be edited in the viewer, and the send and export
- * pages offer it as a new object of the study.
+ * pages, {@code dicom:export} and {@code dicom:send} carry it with its study.
  */
 @Extension
 @Command(
@@ -160,12 +160,12 @@ public class KoCommands implements CommandExtension {
       name = "create",
       description =
           "Creates a key object that selects the images of a loaded study, series or instance"
-              + " under a document title, and adds it to the study as the key object toolbar"
-              + " does: it is listed in the explorer, editable in the viewer, and offered as a"
-              + " new object by the send and export pages. Nothing is sent. The rejection titles"
-              + " of IOCM and the titles that need a signature, a complete selection, an image"
-              + " library or describe a video rendition are refused. Returns the document and its"
-              + " series.")
+              + " under a document title, and adds it to the study as the key object toolbar does:"
+              + " it is listed in the explorer, editable in the viewer, and carried with its study"
+              + " by the send and export pages, dicom:export and dicom:send. Nothing is sent. The"
+              + " rejection titles of IOCM and the titles that need a signature, a complete"
+              + " selection, an image library or describe a video rendition are refused. Returns"
+              + " the document and its series.")
   @Since("5.0")
   static class Create extends Verb implements Returns {
     @Option(

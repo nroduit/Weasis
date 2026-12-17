@@ -26,9 +26,7 @@ import javax.swing.tree.TreePath;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.media.data.MediaSeries;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.util.FileUtil;
-import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.ZipUtil;
 import org.weasis.dicom.codec.TransferSyntax;
 import org.weasis.dicom.explorer.DicomModel;
@@ -91,8 +89,9 @@ public final class CommandExport {
             if (nodes.nextElement() instanceof DefaultMutableTreeNode node
                 && node.getUserObject() instanceof MediaSeries<?> s
                 && wanted.contains(s)
-                // the graphics of a series offered as a new presentation state are not asked here
-                && !LangUtil.nullToFalse((Boolean) s.getTagValue(TagW.ObjectToSave))) {
+                // the graphics of a series offered as a new presentation state are not asked here;
+                // a key object or a presentation state made in the session is written as it is
+                && s.getTagValue(CheckTreeModel.SourceSeriesForPR) == null) {
               paths.add(new TreePath(node.getPath()));
             }
           }
