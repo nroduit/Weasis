@@ -59,6 +59,7 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.HiddenSeriesManager;
+import org.weasis.dicom.codec.HiddenSpecialElement;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.SpecialElementOverlay;
@@ -277,9 +278,16 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       return;
     }
 
+    HiddenSpecialElement hidden = findHiddenElement(patient, ref.getReferencedSOPInstanceUID());
+    if (hidden != null) {
+      openHiddenObject(model, key, hidden, s, patient, study);
+      return;
+    }
+
     SeriesViewerFactory plugin = GuiUtils.getUICore().getViewerFactory(s.getMimeType());
     if (plugin == null || plugin instanceof MimeSystemAppFactory) {
       LOGGER.warn("No viewer for the SR reference {} ({})", key, s.getMimeType());
+      showNotFound("SRView.msg_viewer");
       return;
     }
     if (s instanceof DicomSeries dicomSeries
@@ -289,6 +297,52 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       // Waveform, other SR, presentation state...: let the matching plugin display the series
       ViewerPluginBuilder.openInDefaultViewer(s, model, ViewerOpenOptions.defaults());
     }
+  }
+
+  /**
+   * Opens the image series an object drawn over other images (RT object, segmentation, presentation
+   * state, key object selection) applies to: the series it references, else the series that shares
+   * its Frame of Reference (an RT Dose refers to its plan, not to the planning CT).
+   */
+  private void openHiddenObject(
+      DicomModel model,
+      String key,
+      HiddenSpecialElement element,
+      Series<?> hiddenSeries,
+      MediaSeriesGroup patient,
+      MediaSeriesGroup study) {
+    String hiddenUID = TagD.getTagValue(hiddenSeries, Tag.SeriesInstanceUID, String.class);
+    DicomSeries target = null;
+    for (Map.Entry<String, Set<String>> e :
+        HiddenSeriesManager.getInstance().reference2Series.entrySet()) {
+      if (e.getValue().contains(hiddenUID)
+          && model.getSeriesNode(e.getKey()) instanceof DicomSeries dicomSeries) {
+        target = dicomSeries;
+        break;
+      }
+    }
+    if (target == null) {
+      Attributes dcm =
+          element.getMediaReader() == null ? null : element.getMediaReader().getDicomObject();
+      String forUID = dcm == null ? null : dcm.getString(Tag.FrameOfReferenceUID);
+      target = forUID == null ? null : findSeriesByFrameOfReference(model, patient, study, forUID);
+    }
+    if (target == null) {
+      LOGGER.info("SR reference {}: no loaded series for {}", key, element);
+      showNotFound("SRView.msg_ref_images");
+      return;
+    }
+    SeriesViewerFactory plugin = GuiUtils.getUICore().getViewerFactory(target.getMimeType());
+    if (plugin == null || plugin instanceof MimeSystemAppFactory) {
+      showNotFound("SRView.msg_viewer");
+      return;
+    }
+    ViewerOpenOptions opts =
+        ViewerOpenOptions.builder()
+            .placement(ViewerPlacement.newTab())
+            .uid(UUID.randomUUID().toString())
+            .build();
+    new ViewerPluginBuilder(plugin, List.of(target), model, opts).open();
   }
 
   /** Opens the slice closest to an SCOORD3D item that references a Frame of Reference only. */
@@ -525,6 +579,15 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     return null;
   }
 
+  /** The object drawn over other images (RT, SEG, PR, KO) of the patient with this SOP UID. */
+  private static HiddenSpecialElement findHiddenElement(MediaSeriesGroup patient, String sopUID) {
+    return HiddenSeriesManager.getHiddenElementsFromPatient(HiddenSpecialElement.class, patient)
+        .stream()
+        .filter(e -> sopUID.equals(TagD.getTagValue(e, Tag.SOPInstanceUID, String.class)))
+        .findFirst()
+        .orElse(null);
+  }
+
   /** Special elements (SR, PR, KO, waveform...) are not media of their series: look them up. */
   private static boolean hasSpecialElement(Series<?> series, String sopUID) {
     for (DicomSpecialElement el :
@@ -567,7 +630,8 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       DicomModel model, MediaSeriesGroup study, String forUID) {
     synchronized (model) { // NOSONAR lock object is the list for iterating its elements safely
       for (MediaSeriesGroup seq : model.getChildren(study)) {
-        if (seq instanceof DicomSeries s) {
+        // an RT Dose shares the Frame of Reference of its planning CT: keep the image series
+        if (seq instanceof DicomSeries s && DicomMediaIO.SERIES_MIMETYPE.equals(s.getMimeType())) {
           DicomImageElement first = s.getMedia(MediaSeries.MEDIA_POSITION.FIRST, null, null);
           if (first != null
               && forUID.equals(first.getFrameOfReferenceUID())
