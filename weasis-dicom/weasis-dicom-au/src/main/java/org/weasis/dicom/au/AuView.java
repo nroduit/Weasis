@@ -237,7 +237,7 @@ public class AuView extends JPanel implements SeriesViewerListener {
           new FileNameExtensionFilter("WAVE audio", "wav")); // NON-NLS
       fileChooser.setFileFilter(filter);
 
-      if (fileChooser.showSaveDialog(null) == SystemFileChooser.APPROVE_OPTION
+      if (fileChooser.showSaveDialog(this) == SystemFileChooser.APPROVE_OPTION
           && fileChooser.getSelectedFile() != null) {
         File file = fileChooser.getSelectedFile();
         filter = (FileNameExtensionFilter) fileChooser.getFileFilter();

@@ -62,7 +62,7 @@ public class WinUtil {
     if (c != null && c.isDisplayable()) {
       return c;
     }
-    return GuiUtils.getUICore().getApplicationWindow();
+    return GuiUtils.getUICore().getActiveWindow();
   }
 
   public static RootPaneContainer getRootPaneContainer(Component c) {

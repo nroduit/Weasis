@@ -22,6 +22,7 @@ import bibliothek.gui.dock.common.intern.CDockable;
 import bibliothek.gui.dock.common.intern.CommonDockable;
 import bibliothek.gui.dock.event.KeyboardListener;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.io.DataOutputStream;
@@ -450,6 +451,25 @@ public final class UICore {
 
   public Window getApplicationWindow() {
     return WinUtil.getParentWindow(baseArea);
+  }
+
+  /**
+   * The window the user works in, for a dialog that has no component to open over: the active
+   * window (or the first of its owners still showing, when it is closing), else the window of the
+   * selected viewer, else the main window. A dialog opens then on the screen of what triggered it.
+   */
+  public Window getActiveWindow() {
+    Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+    while (active != null && !active.isShowing()) {
+      active = active.getOwner();
+    }
+    if (active != null) {
+      return active;
+    }
+    return getSelectedPlugin()
+        .map(WinUtil::getParentWindow)
+        .filter(Window::isShowing)
+        .orElseGet(this::getApplicationWindow);
   }
 
   public List<DataExplorerView> getExplorerPlugins() {

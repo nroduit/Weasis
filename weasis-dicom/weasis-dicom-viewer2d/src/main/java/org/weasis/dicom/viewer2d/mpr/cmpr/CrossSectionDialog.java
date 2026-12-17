@@ -79,7 +79,7 @@ public final class CrossSectionDialog {
 
     int result =
         JOptionPane.showConfirmDialog(
-            GuiUtils.getUICore().getApplicationWindow(),
+            GuiUtils.getUICore().getActiveWindow(),
             panel,
             "Build Cross-Sectional Slices", // NON-NLS
             JOptionPane.OK_CANCEL_OPTION,

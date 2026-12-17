@@ -125,7 +125,7 @@ public class DicomExportAction {
 
     int option =
         JOptionPane.showConfirmDialog(
-            UICore.getInstance().getApplicationWindow(),
+            UICore.getInstance().getActiveWindow(),
             scrollPane,
             view.getTitle(),
             JOptionPane.OK_CANCEL_OPTION,

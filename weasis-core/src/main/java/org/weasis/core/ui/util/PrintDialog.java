@@ -134,7 +134,8 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     if (!layout.hasContent()) {
       layout.dispose();
       JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
+          // this dialog is disposed by now: over the window it was opened from
+          WinUtil.getValidComponent(getOwner()),
           Messages.getString("PrintDialog.no_print"),
           null,
           JOptionPane.ERROR_MESSAGE);
