@@ -48,6 +48,28 @@ class GuideLessonsTest {
     assertEquals(files, GuideLessons.packagedFiles().stream().sorted().toList());
   }
 
+  /**
+   * The examples of the skill that teaches how to write a script are copies of packaged lessons, so
+   * an agent learns from lessons the build checks: a copy that differs is copied again.
+   */
+  @Test
+  void theExamplesOfTheScriptSkillAreThePackagedLessons() throws IOException {
+    Path examples = Path.of("../skills/weasis-scripts/examples"); // NON-NLS
+    List<Path> files;
+    try (Stream<Path> list = Files.list(examples)) {
+      files = list.filter(file -> file.toString().endsWith(".weasis")).sorted().toList(); // NON-NLS
+    }
+    assertFalse(files.isEmpty());
+    for (Path example : files) {
+      Path packaged = SOURCES.resolve(example.getFileName());
+      assertTrue(Files.isRegularFile(packaged), example + " is not a packaged lesson");
+      assertEquals(
+          Files.readString(packaged),
+          Files.readString(example),
+          example + " differs from " + packaged + ": copy the lesson again");
+    }
+  }
+
   @Test
   void aPackagedLessonHasANameATitleAndNoParameter() throws IOException {
     for (Lesson lesson : GuideLessons.packaged()) {

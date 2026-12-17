@@ -26,7 +26,7 @@ A script runs inside a checkpoint: `--rollback` restores the display when a step
 ## Scripts shown to a person
 
 The same script can be shown to somebody: `script:run --guided --file <script>` (or *File > Scripts*) plays it with a guide bar in the main window, and holds it wherever the script shows a caption.
-Captions, sections, hints, demonstrations, lessons and quizzes are described in [writing-scripts.md](writing-scripts.md).
+Captions, sections, hints, demonstrations, lessons and quizzes are described in the skill [skills/weasis-scripts](../skills/weasis-scripts/SKILL.md), and the packaged lessons in [writing-scripts.md](writing-scripts.md).
 In a run that is not guided the captions draw nothing and nothing holds, so a lesson is also a check: `skills/weasis/scenarios/guided-lesson.weasis` runs unattended with `--to-section 2`, and the smoke suite runs `script:check` on every packaged lesson and plays the tour of the window to its end.
 
 ## The smoke suite

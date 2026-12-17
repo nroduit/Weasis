@@ -217,6 +217,7 @@ instead of waiting for it. `script:file --path <file or folder>` answers `exists
 `script:check --file <file>` parses a plan without running
 it (unknown verbs and options, unterminated quotes, a reference used before its step) and lists the
 parameters it expects, which is the cheapest way to validate one before proposing it.
+To write a guided script, a lesson or a quiz, use the `weasis-scripts` skill when it is installed.
 
 ## Watching for changes
 
