@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "standard": "PS3.16 2026e",
+  "scheme": "DCM",
+  "groups": [
+    {
+      "cid": "7010",
+      "name": "Key Object Selection Document Title",
+      "includes": ["7023", "7024", "7025", "7014", "7070"],
+      "codes": [
+        {"value": "113000", "meaning": "Of Interest"},
+        {"value": "113001", "meaning": "Rejected for Quality Reasons", "modifier": {"cid": "7011", "required": false}},
+        {"value": "113002", "meaning": "For Referring Provider"},
+        {"value": "113003", "meaning": "For Surgery"},
+        {"value": "113004", "meaning": "For Teaching"},
+        {"value": "113005", "meaning": "For Conference"},
+        {"value": "113006", "meaning": "For Therapy"},
+        {"value": "113007", "meaning": "For Patient"},
+        {"value": "113008", "meaning": "For Peer Review"},
+        {"value": "113009", "meaning": "For Research"},
+        {"value": "113010", "meaning": "Quality Issue", "modifier": {"cid": "7011", "required": false}},
+        {"value": "113013", "meaning": "Best In Set", "modifier": {"cid": "7012", "required": true}},
+        {"value": "113018", "meaning": "For Printing"},
+        {"value": "113020", "meaning": "For Report Attachment"},
+        {"value": "113021", "meaning": "For Litigation"},
+        {"value": "113030", "meaning": "Manifest"},
+        {"value": "113031", "meaning": "Signed Manifest"},
+        {"value": "131560", "meaning": "Manifest with Description"},
+        {"value": "113032", "meaning": "Complete Study Content"},
+        {"value": "113033", "meaning": "Signed Complete Study Content"},
+        {"value": "113034", "meaning": "Complete Acquisition Content"},
+        {"value": "113035", "meaning": "Signed Complete Acquisition Content"},
+        {"value": "113036", "meaning": "Group of Frames for Display"},
+        {"value": "113037", "meaning": "Rejected for Patient Safety Reasons"},
+        {"value": "131360", "meaning": "Rejection Withdrawn"},
+        {"value": "113038", "meaning": "Incorrect Modality Worklist Entry"},
+        {"value": "113039", "meaning": "Data Retention Policy Expired"},
+        {"value": "113022", "meaning": "Collection of Presentation States"},
+        {"value": "128181", "meaning": "Diagnostic Source Images"},
+        {"value": "128182", "meaning": "Segmentation Result"},
+        {"value": "128183", "meaning": "Registration Result"},
+        {"value": "128195", "meaning": "For Diagnosis"},
+        {"value": "128218", "meaning": "Diagnosis Input Used"},
+        {"value": "128196", "meaning": "For Segmentation"},
+        {"value": "128219", "meaning": "Contouring Input Used"},
+        {"value": "128199", "meaning": "For Plan Comparison"},
+        {"value": "128220", "meaning": "Plan Comparison Input Used"},
+        {"value": "128203", "meaning": "For Tumor Board"},
+        {"value": "128221", "meaning": "Tumor Board Input Used"},
+        {"value": "128208", "meaning": "For Tumor Registry"},
+        {"value": "128222", "meaning": "Tumor Registry Input Used"},
+        {"value": "128207", "meaning": "For Clinical Trial Submission"},
+        {"value": "128223", "meaning": "Clinical Trial Submission Input Used"}
+      ]
+    },
+    {
+      "cid": "7023",
+      "name": "RT Process Output",
+      "codes": [
+        {"value": "128184", "meaning": "Pre-Planning Result"},
+        {"value": "128185", "meaning": "RT Prescription Result"},
+        {"value": "128186", "meaning": "Dose Calculation Image Series"},
+        {"value": "128187", "meaning": "Coordinate Alignment Image Series"},
+        {"value": "128188", "meaning": "RT Treatment Simulation Result"},
+        {"value": "128189", "meaning": "RT Planning Result"},
+        {"value": "128190", "meaning": "Dosimetric Result"},
+        {"value": "128191", "meaning": "Patient Setup Verification Result"},
+        {"value": "128192", "meaning": "RT Treatment Session Result"},
+        {"value": "128193", "meaning": "RT Treatment Course Summary"},
+        {"value": "128194", "meaning": "RT Treatment QA Result"}
+      ]
+    },
+    {
+      "cid": "7024",
+      "name": "RT Process Input",
+      "codes": [
+        {"value": "128180", "meaning": "For RT Workflow"},
+        {"value": "128197", "meaning": "For RT Prescription"},
+        {"value": "128198", "meaning": "For RT Treatment Planning"},
+        {"value": "128200", "meaning": "For RT Plan Summation"},
+        {"value": "128201", "meaning": "For Physician Review"},
+        {"value": "128202", "meaning": "For Physicist Review"},
+        {"value": "128204", "meaning": "For Plan Quality Assurance"},
+        {"value": "128205", "meaning": "For Machine Quality Assurance"},
+        {"value": "128206", "meaning": "For Patient Setup Verification"}
+      ]
+    },
+    {
+      "cid": "7025",
+      "name": "RT Process Input Used",
+      "codes": [
+        {"value": "128209", "meaning": "RT Workflow Input Used"},
+        {"value": "128210", "meaning": "RT Prescription Input Used"},
+        {"value": "128211", "meaning": "RT Treatment Planning Input Used"},
+        {"value": "128212", "meaning": "RT Plan Summation Input Used"},
+        {"value": "128213", "meaning": "Physician Review Input Used"},
+        {"value": "128214", "meaning": "Physicist Review Input Used"},
+        {"value": "128215", "meaning": "Plan Quality Assurance Input Used"},
+        {"value": "128216", "meaning": "Machine Quality Assurance Input Used"},
+        {"value": "128217", "meaning": "Patient Setup Verification Input Used"}
+      ]
+    },
+    {
+      "cid": "7014",
+      "name": "Export Additional Information Document Title",
+      "codes": [
+        {"value": "128710", "meaning": "For Teaching File Export"},
+        {"value": "128711", "meaning": "For Clinical Trial Export"},
+        {"value": "128713", "meaning": "For Research Collection Export"},
+        {"value": "128714", "meaning": "For Publication Export"}
+      ]
+    },
+    {
+      "cid": "7070",
+      "name": "Real Time Video Rendition Title",
+      "codes": [
+        {"value": "130370", "meaning": "RTV Rendition"},
+        {"value": "130371", "meaning": "RTV Audio and Video Rendition"},
+        {"value": "130372", "meaning": "RTV Stereo Video Rendition"},
+        {"value": "130373", "meaning": "RTV Audio and Stereo Video Rendition"}
+      ]
+    },
+    {
+      "cid": "7011",
+      "name": "Rejected for Quality Reason",
+      "codes": [
+        {"value": "111207", "meaning": "Image artifact(s)"},
+        {"value": "111208", "meaning": "Grid artifact(s)"},
+        {"value": "111209", "meaning": "Positioning"},
+        {"value": "111210", "meaning": "Motion blur"},
+        {"value": "111211", "meaning": "Under exposed"},
+        {"value": "111212", "meaning": "Over exposed"},
+        {"value": "111213", "meaning": "No image"},
+        {"value": "111214", "meaning": "Detector artifact(s)"},
+        {"value": "111215", "meaning": "Artifact(s) other than grid or detector artifact"},
+        {"value": "111216", "meaning": "Mechanical failure"},
+        {"value": "111217", "meaning": "Electrical failure"},
+        {"value": "111218", "meaning": "Software failure"},
+        {"value": "111219", "meaning": "Inappropriate image processing"},
+        {"value": "111220", "meaning": "Other failure"},
+        {"value": "111221", "meaning": "Unknown failure"},
+        {"value": "113026", "meaning": "Double exposure"}
+      ]
+    },
+    {
+      "cid": "7012",
+      "name": "Best in Set",
+      "codes": [
+        {"value": "113014", "meaning": "Study"},
+        {"value": "113015", "meaning": "Series"},
+        {"value": "113016", "meaning": "Performed Procedure Step"},
+        {"value": "113017", "meaning": "Stage-View"}
+      ]
+    }
+  ]
+}

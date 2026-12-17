@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,11 +24,15 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.UID;
+import org.dcm4che3.data.VR;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 import org.weasis.core.util.StringUtil;
+import org.weasis.dicom.codec.utils.KeyObjectCodes;
 import org.weasis.dicom.macro.HierarchicalSOPInstanceReference;
 import org.weasis.dicom.macro.KODocumentModule;
 import org.weasis.dicom.macro.SOPInstanceReferenceAndMAC;
@@ -108,6 +113,12 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
   protected Map<String, HierarchicalSOPInstanceReference>
       hierarchicalSOPInstanceReferenceByStudyUID;
 
+  /** The value types of the content items that reference instances (TID 2010 rows 8 to 10). */
+  private static final Set<String> REFERENCE_VALUE_TYPES =
+      Set.of("IMAGE", "WAVEFORM", "COMPOSITE"); // NON-NLS
+
+  private static final String CONTAINS = "CONTAINS"; // NON-NLS
+
   public AbstractKOSpecialElement(DicomMediaIO mediaIO) {
     super(mediaIO);
   }
@@ -133,14 +144,33 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
     return OtherIcon.KEY;
   }
 
-  /** The text of the first content item, the title the author gave the selection; may be null. */
+  /**
+   * The text of the Key Object Description, the name the author gave the selection; may be null.
+   * The item is looked up by its concept name: a Document Title Modifier precedes it (TID 2010).
+   */
   public String getLabelWithoutPrefix() {
     Attributes dicom = ((DicomMediaIO) mediaIO).getDicomObject();
-    Attributes item = dicom.getNestedDataset(Tag.ContentSequence);
-    if (item != null) {
-      return item.getString(Tag.TextValue);
+    Sequence content = dicom.getSequence(Tag.ContentSequence);
+    if (content == null) {
+      return null;
     }
-    return null;
+    String firstText = null;
+    for (Attributes item : content) {
+      if (!"TEXT".equals(item.getString(Tag.ValueType))) { // NON-NLS
+        continue;
+      }
+      Attributes concept = item.getNestedDataset(Tag.ConceptNameCodeSequence);
+      if (concept != null
+          && KeyObjectCodes.KEY_OBJECT_DESCRIPTION
+              .value()
+              .equals(concept.getString(Tag.CodeValue))) {
+        return item.getString(Tag.TextValue);
+      }
+      if (firstText == null) {
+        firstText = item.getString(Tag.TextValue);
+      }
+    }
+    return firstText;
   }
 
   public Set<String> getReferencedStudyInstanceUIDSet() {
@@ -333,6 +363,14 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
   }
 
   public boolean addKeyObject(Reference ref) {
+    boolean changed = addReference(ref);
+    if (changed) {
+      updateContentItems();
+    }
+    return changed;
+  }
+
+  private boolean addReference(Reference ref) {
 
     if (hierarchicalSOPInstanceReferenceByStudyUID == null) {
       updateHierarchicalSOPInstanceReference();
@@ -413,11 +451,125 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
     return true;
   }
 
+  /**
+   * Keeps the content items of the document in step with its evidence, see {@link
+   * #syncContentItems}.
+   */
+  protected void updateContentItems() {
+    syncContentItems(getMediaReader().getDicomObject());
+  }
+
+  /**
+   * Keeps the content items that reference instances (TID 2010 rows 8 to 10) in step with the
+   * Current Requested Procedure Evidence Sequence of a Key Object Selection Document: an item whose
+   * instance left the evidence is removed, the frames of the others follow the evidence, and an
+   * instance of the evidence without an item gets one at the end. The remaining items keep their
+   * order, value type and content (presentation state, icon), which may be significant.
+   *
+   * @param ko the attributes of the document, changed in place
+   */
+  public static void syncContentItems(Attributes ko) {
+    Map<String, Attributes> evidence = new LinkedHashMap<>();
+    Sequence studies = ko.getSequence(Tag.CurrentRequestedProcedureEvidenceSequence);
+    if (studies != null) {
+      for (Attributes study : studies) {
+        Sequence series = study.getSequence(Tag.ReferencedSeriesSequence);
+        for (Attributes s : series == null ? List.<Attributes>of() : series) {
+          Sequence sops = s.getSequence(Tag.ReferencedSOPSequence);
+          for (Attributes sop : sops == null ? List.<Attributes>of() : sops) {
+            String uid = sop.getString(Tag.ReferencedSOPInstanceUID);
+            if (uid != null) {
+              evidence.putIfAbsent(uid, sop);
+            }
+          }
+        }
+      }
+    }
+    Sequence content = ko.getSequence(Tag.ContentSequence);
+    if (content == null) {
+      content = ko.newSequence(Tag.ContentSequence, evidence.size());
+    }
+    Set<String> listed = new HashSet<>();
+    for (Iterator<Attributes> it = content.iterator(); it.hasNext(); ) {
+      Attributes item = it.next();
+      if (!isReferenceItem(item)) {
+        continue;
+      }
+      Attributes ref = item.getNestedDataset(Tag.ReferencedSOPSequence);
+      String uid = ref == null ? null : ref.getString(Tag.ReferencedSOPInstanceUID);
+      Attributes sop = uid == null ? null : evidence.get(uid);
+      if (sop == null) {
+        it.remove();
+      } else {
+        listed.add(uid);
+        copyFrames(sop, ref);
+      }
+    }
+    for (Attributes sop : evidence.values()) {
+      if (listed.contains(sop.getString(Tag.ReferencedSOPInstanceUID))) {
+        continue;
+      }
+      String cuid = sop.getString(Tag.ReferencedSOPClassUID);
+      Attributes ref = new Attributes(3);
+      ref.setString(Tag.ReferencedSOPClassUID, VR.UI, cuid);
+      ref.setString(
+          Tag.ReferencedSOPInstanceUID, VR.UI, sop.getString(Tag.ReferencedSOPInstanceUID));
+      copyFrames(sop, ref);
+      Attributes item = new Attributes(3);
+      item.setString(Tag.RelationshipType, VR.CS, CONTAINS);
+      item.setString(Tag.ValueType, VR.CS, referenceValueType(cuid));
+      item.newSequence(Tag.ReferencedSOPSequence, 1).add(ref);
+      content.add(item);
+    }
+  }
+
+  /** Whether a content item of the root references an instance (TID 2010 rows 8 to 10). */
+  public static boolean isReferenceItem(Attributes item) {
+    return CONTAINS.equals(item.getString(Tag.RelationshipType))
+        && REFERENCE_VALUE_TYPES.contains(item.getString(Tag.ValueType));
+  }
+
+  private static void copyFrames(Attributes from, Attributes to) {
+    int[] frames = from.getInts(Tag.ReferencedFrameNumber);
+    if (frames != null && frames.length > 0) {
+      to.setInt(Tag.ReferencedFrameNumber, VR.IS, frames);
+    } else {
+      to.remove(Tag.ReferencedFrameNumber);
+    }
+  }
+
+  /**
+   * The value type of a content item that references an instance of this SOP Class (PS3.3 Table
+   * C.17.3-7): WAVEFORM for a waveform, IMAGE for an image, COMPOSITE for the other composite
+   * objects. An unknown class is taken as an image, the only kind Weasis adds to a selection.
+   */
+  static String referenceValueType(String sopClassUID) {
+    String name = sopClassUID == null ? "?" : UID.nameOf(sopClassUID);
+    if (name.endsWith("Waveform Storage")) {
+      return "WAVEFORM"; // NON-NLS
+    }
+    if ("?".equals(name)
+        || name.contains("Image Storage")
+        || name.contains("Segmentation")
+        || name.equals("Parametric Map Storage")) {
+      return "IMAGE"; // NON-NLS
+    }
+    return "COMPOSITE"; // NON-NLS
+  }
+
   public boolean removeKeyObject(DicomImageElement dicomImage) {
     return removeKeyObject(new Reference(dicomImage));
   }
 
   public boolean removeKeyObject(Reference ref) {
+    boolean changed = removeReference(ref);
+    if (changed) {
+      updateContentItems();
+    }
+    return changed;
+  }
+
+  private boolean removeReference(Reference ref) {
 
     if (hierarchicalSOPInstanceReferenceByStudyUID == null) {
       updateHierarchicalSOPInstanceReference();

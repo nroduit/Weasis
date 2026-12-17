@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import javax.swing.JOptionPane;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.util.ActionState;
@@ -31,6 +32,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
+import org.weasis.dicom.codec.AbstractKOSpecialElement;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
@@ -211,6 +213,18 @@ public final class KOManager {
               new KODocumentModule(dicomSourceAttribute).getCurrentRequestedProcedureEvidences();
 
           new KODocumentModule(ko).setCurrentRequestedProcedureEvidences(referencedStudySequence);
+          // the items that reference the instances, in their order and with their content, then
+          // one for each instance of the evidence the source listed without an item (TID 2010)
+          Sequence sourceContent = dicomSourceAttribute.getSequence(Tag.ContentSequence);
+          if (sourceContent != null) {
+            Sequence content = ko.getSequence(Tag.ContentSequence);
+            for (Attributes item : sourceContent) {
+              if (AbstractKOSpecialElement.isReferenceItem(item)) {
+                content.add(new Attributes(item));
+              }
+            }
+          }
+          AbstractKOSpecialElement.syncContentItems(ko);
         }
         return ko;
       }

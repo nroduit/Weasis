@@ -11,6 +11,7 @@ package org.weasis.dicom.codec.utils;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -18,7 +19,6 @@ import java.time.temporal.TemporalAccessor;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
@@ -26,12 +26,8 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
-import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.ElementDictionary;
@@ -64,7 +60,6 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.media.data.Taggable;
 import org.weasis.core.util.MathUtil;
-import org.weasis.core.util.StreamUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.TagD;
@@ -841,77 +836,56 @@ public class DicomMediaUtils {
   // ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
   /**
-   * Creates a dicomKeyObjectSelection Attributes from another SOP Instance keeping its patient and
-   * study information. For instance, it can be can an IMAGE or a previous build dicomKOS Document.
+   * Creates a Key Object Selection Document from another SOP Instance, keeping its patient and
+   * study information, under the title {@code 113000} "Of Interest" with no Document Title
+   * Modifier. The source can be an image or a Key Object Selection Document built before.
    *
-   * @param dicomSourceAttribute : Must be valid
-   * @param keyObjectDescription : Optional, can be null
+   * @param dicomSourceAttribute the source instance, must be valid
+   * @param keyObjectDescription optional, can be null
    * @param seriesInstanceUID is supposed to be valid and won't be verified, it's the user
    *     responsibility to manage this value. If null a randomly new one will be generated instead
-   * @return new dicomKeyObjectSelection Document Attributes
+   * @return new Key Object Selection Document attributes, without references
    */
   public static Attributes createDicomKeyObject(
       Attributes dicomSourceAttribute, String keyObjectDescription, String seriesInstanceUID) {
+    return createDicomKeyObject(
+        dicomSourceAttribute,
+        keyObjectDescription,
+        seriesInstanceUID,
+        KeyObjectCodes.OF_INTEREST,
+        null);
+  }
 
-    /**
-     * @see DICOM standard PS 3.3 - § C.17.6.1 Key Object Document Series Module
-     * @note Series of Key Object Selection Documents are separate from Series of Images or other
-     *     Composite SOP Instances. Key Object Documents do not reside in a Series of Images or
-     *     other Composite SOP Instances.
-     */
+  /**
+   * Creates a Key Object Selection Document (PS3.3 A.35.4, PS3.16 TID 2010) from another SOP
+   * Instance, keeping its patient and study information, under the given document title and
+   * optional Document Title Modifier. The document has no reference yet: the caller adds the
+   * selected instances.
+   *
+   * <p>A title that takes a coded modifier (see {@link KeyObjectCodes}) only accepts a modifier of
+   * that context group, and Best In Set requires one.
+   *
+   * @param dicomSourceAttribute the source instance, must be valid
+   * @param keyObjectDescription optional, can be null
+   * @param seriesInstanceUID if null, a new one is generated
+   * @param title a document title of CID 7010, see {@link KeyObjectCodes#titles()}
+   * @param titleModifier the Document Title Modifier, or null
+   * @return new Key Object Selection Document attributes, without references
+   * @throws IllegalArgumentException when the modifier does not fit the title
+   */
+  public static Attributes createDicomKeyObject(
+      Attributes dicomSourceAttribute,
+      String keyObjectDescription,
+      String seriesInstanceUID,
+      KeyObjectCodes.Code title,
+      KeyObjectCodes.Code titleModifier) {
+    Objects.requireNonNull(title);
+    checkTitleModifier(title, titleModifier);
 
-    /**
-     * @note Loads properties that reference all "Key Object Codes" defined in the following
-     *     resource : KeyObjectSelectionCodes.xml
-     * @see These Codes are up-to-date regarding Dicom Conformance : <br>
-     *     PS 3.16 - § Context ID 7010 Key Object Selection Document Title <br>
-     *     PS 3.16 - § Context ID 7011 Rejected for Quality Reasons - <br>
-     *     PS 3.16 - § Context ID 7012 Best In Set<br>
-     *     Correction Proposal - § CP 1152 Parts 16 (Additional document titles for Key Object
-     *     Selection Document)
-     */
-    Map<String, KeyObjectSelectionCode> codeByValue = getKeyObjectSelectionMappingResources();
-    Map<String, Set<KeyObjectSelectionCode>> resourcesByContextID = new HashMap<>();
-
-    for (KeyObjectSelectionCode code : codeByValue.values()) {
-      Set<KeyObjectSelectionCode> resourceSet =
-          resourcesByContextID.computeIfAbsent(code.contextGroupID, k -> new TreeSet<>());
-      resourceSet.add(code);
-    }
-
-    /**
-     * Document Title of created KOS - must be one of the values specified by "Context ID 7010" in
-     * KeyObjectSelectionCodes.xml<br>
-     *
-     * @note Default is code [DCM-113000] with following attributes : <br>
-     *     Tag.CodingSchemeDesignator = "DCM" <br>
-     *     Tag.CodeValue = 113000 <br>
-     *     Tag.CodeMeaning = "Of Interest"
-     */
-    final Attributes documentTitle = codeByValue.get("113000").toCodeItem();
-    // TODO - the user or some preferences should be able to set this title value from a predefined
-    // list of code
-
-    /**
-     * @note "Document Title Modifier" should be set when "Document Title" meets one of the
-     *     following case : <br>
-     *     - Concept Name = (113001, DCM, "Rejected for Quality Reasons") <br>
-     *     - Concept Name = (113010, DCM," Quality Issue") <br>
-     *     - Concept Name = (113013, DCM, "Best In Set")
-     * @see PS 3.16 - Structured Reporting Templates § TID 2010 Key Object Selection
-     */
-
-    // TODO - add ability to set "Optional Document Title Modifier" for created KOS from the
-    // predefined list of code
-    // final Attributes documentTitleModifier = null;
-
-    final String seriesNumber = "999"; // A number that identifies the Series. (default: 999)
-    final String instanceNumber = "1"; // A number that identifies the Document. (default: 1)
-
-    // TODO - add ability to override default instanceNumber and seriesNumber from given parameters
-    // in case many
-    // KEY OBJECT DOCUMENT SERIES and KEY OBJECT DOCUMENT are build for the same Study in the same
-    // context
+    // PS3.3 C.17.6.1: a series of Key Object Selection Documents is separate from the series of
+    // images and other composite instances.
+    final String seriesNumber = "999";
+    final String instanceNumber = "1";
 
     final int[] patientStudyAttributes = {
       Tag.SpecificCharacterSet,
@@ -929,13 +903,34 @@ public class DicomMediaUtils {
       Tag.StudyID
     };
     Arrays.sort(patientStudyAttributes);
-
-    /**
-     * @note Add selected attributes from another Attributes object to this. The specified array of
-     *     tag values must be sorted (as by the {@link java.util.Arrays#sort(int[])} method) prior
-     *     to making this call.
-     */
     Attributes dKOS = new Attributes(dicomSourceAttribute, patientStudyAttributes);
+    // PS3.3 C.12.1.1.2: a text outside the default repertoire needs its character set; the copied
+    // values are decoded with the source one before switching to UTF-8
+    if (keyObjectDescription != null
+        && !StandardCharsets.US_ASCII.newEncoder().canEncode(keyObjectDescription)
+        && !isUtf8(dKOS)) {
+      dKOS.setSpecificCharacterSet(UTF_8_TERM);
+    }
+
+    // Type 2 attributes of the Patient (C.7.1.1), General Study (C.7.2.1) and General Equipment
+    // (C.7.5.1) modules: present, empty when the source has no value.
+    dKOS.setString(Tag.Manufacturer, VR.LO, "Weasis"); // NON-NLS
+    for (int tag :
+        new int[] {
+          Tag.PatientName,
+          Tag.PatientID,
+          Tag.PatientBirthDate,
+          Tag.PatientSex,
+          Tag.StudyDate,
+          Tag.StudyTime,
+          Tag.AccessionNumber,
+          Tag.ReferringPhysicianName,
+          Tag.StudyID
+        }) {
+      if (!dKOS.contains(tag)) {
+        dKOS.setNull(tag, ElementDictionary.vrOf(tag, null));
+      }
+    }
 
     dKOS.setString(Tag.SOPClassUID, VR.UI, UID.KeyObjectSelectionDocumentStorage);
     dKOS.setString(Tag.SOPInstanceUID, VR.UI, UIDUtils.createUID());
@@ -950,7 +945,7 @@ public class DicomMediaUtils {
     dKOS.setString(Tag.InstanceNumber, VR.IS, instanceNumber);
     dKOS.setString(Tag.ValueType, VR.CS, "CONTAINER");
     dKOS.setString(Tag.ContinuityOfContent, VR.CS, "SEPARATE");
-    dKOS.newSequence(Tag.ConceptNameCodeSequence, 1).add(documentTitle);
+    dKOS.newSequence(Tag.ConceptNameCodeSequence, 1).add(title.toCodeItem());
     dKOS.newSequence(Tag.CurrentRequestedProcedureEvidenceSequence, 1);
 
     Attributes templateIdentifier = new Attributes(2);
@@ -960,170 +955,74 @@ public class DicomMediaUtils {
 
     Sequence contentSeq = dKOS.newSequence(Tag.ContentSequence, 1);
 
-    // !! Dead Code !! uncomment this when documentTitleModifier will be handled (see above)
-    // if (documentTitleModifier != null) {
-    //
-    // Attributes documentTitleModifierSequence = new Attributes(4);
-    // documentTitleModifierSequence.setString(Tag.RelationshipType, VR.CS, "HAS CONCEPT MOD");
-    // documentTitleModifierSequence.setString(Tag.ValueType, VR.CS, "CODE");
-    // documentTitleModifierSequence.newSequence(Tag.ConceptNameCodeSequence, 1).add(
-    // makeKOS.toCodeItem("DCM-113011"));
-    // documentTitleModifierSequence.newSequence(Tag.ConceptCodeSequence,
-    // 1).add(documentTitleModifier);
-    //
-    // contentSeq.add(documentTitleModifierSequence);
-    // }
-
-    if (StringUtil.hasText(keyObjectDescription)) {
-
-      Attributes keyObjectDescriptionSequence = new Attributes(4);
-      keyObjectDescriptionSequence.setString(Tag.RelationshipType, VR.CS, "CONTAINS");
-      keyObjectDescriptionSequence.setString(Tag.ValueType, VR.CS, "TEXT");
-      keyObjectDescriptionSequence
+    if (titleModifier != null) {
+      Attributes modifier = new Attributes(4);
+      modifier.setString(Tag.RelationshipType, VR.CS, "HAS CONCEPT MOD");
+      modifier.setString(Tag.ValueType, VR.CS, "CODE");
+      modifier
           .newSequence(Tag.ConceptNameCodeSequence, 1)
-          .add(codeByValue.get("113012").toCodeItem());
-      keyObjectDescriptionSequence.setString(Tag.TextValue, VR.UT, keyObjectDescription);
-
-      contentSeq.add(keyObjectDescriptionSequence);
-      dKOS.setString(Tag.SeriesDescription, VR.LO, keyObjectDescription);
+          .add(KeyObjectCodes.DOCUMENT_TITLE_MODIFIER.toCodeItem());
+      modifier.newSequence(Tag.ConceptCodeSequence, 1).add(titleModifier.toCodeItem());
+      contentSeq.add(modifier);
     }
 
-    // TODO - Handle Identical Documents Sequence (see below)
-    /**
-     * @see DICOM standard PS 3.3 - § C.17.6 Key Object Selection Modules && § C.17.6.2.1 Identical
-     *     Documents
-     * @note The Unique identifier for the Study (studyInstanceUID) is supposed to be the same as to
-     *     one of the referenced image, but it's not necessary. Standard says that if the Current
-     *     Requested Procedure Evidence Sequence (0040,A375) references SOP Instances both in the
-     *     current study and in one or more other studies, this document shall be duplicated into
-     *     each of those other studies, and the duplicates shall be referenced in the Identical
-     *     Documents Sequence (0040,A525).
-     */
+    if (StringUtil.hasText(keyObjectDescription)) {
+      Attributes description = new Attributes(4);
+      description.setString(Tag.RelationshipType, VR.CS, "CONTAINS");
+      description.setString(Tag.ValueType, VR.CS, "TEXT");
+      description
+          .newSequence(Tag.ConceptNameCodeSequence, 1)
+          .add(KeyObjectCodes.KEY_OBJECT_DESCRIPTION.toCodeItem());
+      description.setString(Tag.TextValue, VR.UT, keyObjectDescription);
+      contentSeq.add(description);
+      dKOS.setString(Tag.SeriesDescription, VR.LO, maxLength(keyObjectDescription, LO_LENGTH));
+    }
+
+    // The Identical Documents Sequence (PS3.3 C.17.6.2.1) is not written: the references the
+    // caller adds are expected to belong to the study of the document.
     return dKOS;
   }
 
-  static Map<String, KeyObjectSelectionCode> getKeyObjectSelectionMappingResources() {
+  /** The Defined Term of Specific Character Set for UTF-8 (PS3.3 C.12.1.1.2). */
+  private static final String UTF_8_TERM = "ISO_IR 192"; // NON-NLS
 
-    Map<String, KeyObjectSelectionCode> codeByValue = new HashMap<>();
-
-    XMLStreamReader xmler = null;
-    InputStream stream = null;
-    try {
-      XMLInputFactory factory = XMLInputFactory.newInstance();
-      // disable external entities for security
-      factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
-      factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
-      stream =
-          DicomMediaUtils.class.getResourceAsStream(
-              "/config/KeyObjectSelectionCodes.xml"); // NON-NLS
-      xmler = factory.createXMLStreamReader(stream);
-
-      while (xmler.hasNext()) {
-        if (xmler.next() == XMLStreamConstants.START_ELEMENT) {
-          String key = xmler.getName().getLocalPart();
-          if ("resources".equals(key)) { // NON-NLS
-            while (xmler.hasNext()) {
-              if (xmler.next() == XMLStreamConstants.START_ELEMENT) {
-                readCodeResource(xmler, codeByValue);
-              }
-            }
-          }
-        }
-      }
-    } catch (XMLStreamException e) {
-      LOGGER.error("Reading KO Codes", e);
-      codeByValue = null;
-    } finally {
-      StreamUtil.safeClose(xmler);
-      StreamUtil.safeClose(stream);
-    }
-    return codeByValue;
+  private static boolean isUtf8(Attributes dicom) {
+    String[] charsets = dicom.getStrings(Tag.SpecificCharacterSet);
+    return charsets != null && Arrays.asList(charsets).contains(UTF_8_TERM);
   }
 
-  private static void readCodeResource(
-      XMLStreamReader xmler, Map<String, KeyObjectSelectionCode> codeByValue)
-      throws XMLStreamException {
-    String key = xmler.getName().getLocalPart();
-    if ("resource".equals(key)) { // NON-NLS
-      String resourceName = xmler.getAttributeValue(null, "name"); // NON-NLS
-      String contextGroupID = xmler.getAttributeValue(null, "contextId");
+  /** The maximum length of a LO value, in characters (PS3.5 6.2). */
+  static final int LO_LENGTH = 64;
 
-      while (xmler.hasNext()) {
-        int eventType = xmler.next();
-        if (eventType == XMLStreamConstants.START_ELEMENT) {
-          key = xmler.getName().getLocalPart();
-          if ("code".equals(key)) { // NON-NLS
-
-            String codingSchemeDesignator = xmler.getAttributeValue(null, "scheme"); // NON-NLS
-            String codeValue = xmler.getAttributeValue(null, "value"); // NON-NLS
-            String codeMeaning = xmler.getAttributeValue(null, "meaning"); // NON-NLS
-
-            String conceptNameCodeModifier = xmler.getAttributeValue(null, "conceptMod");
-            String contextGroupIdModifier = xmler.getAttributeValue(null, "contexId");
-
-            codeByValue.put(
-                codeValue,
-                new KeyObjectSelectionCode(
-                    resourceName,
-                    contextGroupID,
-                    codingSchemeDesignator,
-                    codeValue,
-                    codeMeaning,
-                    conceptNameCodeModifier,
-                    contextGroupIdModifier));
-          }
-        }
-      }
-    }
+  /** The text cut to the given number of characters, without a trailing space. */
+  static String maxLength(String text, int length) {
+    return text.length() <= length ? text : text.substring(0, length).stripTrailing();
   }
 
-  public static class KeyObjectSelectionCode implements Comparable<KeyObjectSelectionCode> {
-
-    final String resourceName;
-    final String contextGroupID;
-
-    final String codingSchemeDesignator;
-    final String codeValue;
-    final String codeMeaning;
-
-    final String conceptNameCodeModifier;
-    final String contextGroupIdModifier;
-
-    public KeyObjectSelectionCode(
-        String resourceName,
-        String contextGroupID,
-        String codingSchemeDesignator,
-        String codeValue,
-        String codeMeaning,
-        String conceptNameCodeModifier,
-        String contextGroupIdModifier) {
-
-      this.resourceName = resourceName;
-      this.contextGroupID = contextGroupID;
-
-      this.codingSchemeDesignator = codingSchemeDesignator;
-      this.codeValue = codeValue;
-      this.codeMeaning = codeMeaning;
-
-      this.conceptNameCodeModifier = conceptNameCodeModifier;
-      this.contextGroupIdModifier = contextGroupIdModifier;
+  /**
+   * Checks the Document Title Modifier against its title (PS3.16 TID 2010): a title that names a
+   * modifier group takes a modifier of that group only, and a required one must be present.
+   */
+  static void checkTitleModifier(KeyObjectCodes.Code title, KeyObjectCodes.Code modifier) {
+    KeyObjectCodes.Modifier rule = title.modifier();
+    if (rule == null) {
+      return;
     }
-
-    final Boolean hasConceptModifier() {
-      return conceptNameCodeModifier != null;
+    if (modifier == null) {
+      if (rule.required()) {
+        throw new IllegalArgumentException(
+            "The title " + title.value() + " requires a modifier of CID " + rule.group());
+      }
+      return;
     }
-
-    @Override
-    public int compareTo(KeyObjectSelectionCode o) {
-      return this.codeValue.compareToIgnoreCase(o.codeValue);
-    }
-
-    public Attributes toCodeItem() {
-      Attributes attrs = new Attributes(3);
-      attrs.setString(Tag.CodeValue, VR.SH, codeValue);
-      attrs.setString(Tag.CodingSchemeDesignator, VR.SH, codingSchemeDesignator);
-      attrs.setString(Tag.CodeMeaning, VR.LO, codeMeaning);
-      return attrs;
+    if (!rule.group().equals(modifier.group())) {
+      throw new IllegalArgumentException(
+          "The title "
+              + title.value()
+              + " takes a modifier of CID "
+              + rule.group()
+              + ", not "
+              + modifier.value());
     }
   }
 
