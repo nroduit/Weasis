@@ -315,7 +315,8 @@ public class ImageRegionStatistics {
     List<MeasureItem> measList = new ArrayList<>(3);
     addSuvMeasure(measList, IMAGE_MIN, ext, petLayer.pixelToRealValue(min) * suv, unit);
     addSuvMeasure(measList, IMAGE_MAX, ext, petLayer.pixelToRealValue(max) * suv, unit);
-    addSuvMeasure(measList, IMAGE_MEAN, ext, petLayer.pixelToRealValue(sum / count) * suv, unit);
+    // The mean is fractional: on the native PET grid the lookup would truncate it (see realValue)
+    addSuvMeasure(measList, IMAGE_MEAN, ext, realValue(petLayer, sum / count) * suv, unit);
     return measList;
   }
 
