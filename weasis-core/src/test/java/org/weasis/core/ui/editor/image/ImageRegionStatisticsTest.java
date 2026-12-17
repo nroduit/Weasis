@@ -79,6 +79,20 @@ class ImageRegionStatisticsTest {
     assertEquals(1000.5, ImageRegionStatistics.realValue(layer, 2024.5), EPS);
   }
 
+  /**
+   * A layer that already holds real values (the PET volume resampled on the base grid) converts by
+   * identity: the interpolation must give the fractional value back unchanged, as the SUV mean
+   * relies on it for both kinds of layer.
+   */
+  @Test
+  void realValue_keepsAFractionalValueOfALayerThatHoldsRealValues() {
+    MeasurableLayer layer = mock(MeasurableLayer.class);
+    when(layer.pixelToRealValue(any()))
+        .thenAnswer(inv -> ((Number) inv.getArgument(0)).doubleValue());
+    assertEquals(3.75, ImageRegionStatistics.realValue(layer, 3.75), EPS);
+    assertEquals(-0.25, ImageRegionStatistics.realValue(layer, -0.25), EPS);
+  }
+
   @Test
   void getStatistics_distributedHistogramProducesExpectedMeasures() {
     // Symmetric distribution over stored levels 0..6 (binFactor 1), identity modality LUT.
