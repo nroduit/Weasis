@@ -219,6 +219,7 @@ Existing docs (`docs/README.md` is the entry point and indexes them by subject):
 |---|---|
 | `docs/README.md` | developer entry point: module map, build and run, index of the concept pages |
 | `docs/plugins.md` | writing a plugin: the pf4j model, extension points, a command namespace, loading, packaging and signing, changes from 4.x |
+| `docs/writing-scripts.md` | the script language, guided runs, lessons, quizzes, assistants, scripts written by a language model |
 | `docs/testing-with-commands.md` | scripts with `@expect`, the smoke suite, the tests a namespace carries |
 | `docs/i18n.md` | strings and translations: `Messages.getString`, `format`, `common`, developer notes and `# max:N`, the build checks, the `en-XA` pseudo-locale |
 | `docs/release-notes/` | the tester notes of the pre-releases, one file per tag |
