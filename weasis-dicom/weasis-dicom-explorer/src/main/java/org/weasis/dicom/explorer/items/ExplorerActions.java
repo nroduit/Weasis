@@ -14,7 +14,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import org.pf4j.PluginManager;
+import org.pf4j.PluginState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -33,6 +36,11 @@ public final class ExplorerActions {
 
   private static volatile Supplier<List<ExplorerActionProvider>> source =
       ExplorerActions::extensions;
+
+  // The thumbnails ask for the badges at every paint: looking the extensions up each time scans
+  // every plugin and creates new providers. Kept until a plugin starts or stops.
+  private static volatile List<ExplorerActionProvider> cached;
+  private static final AtomicBoolean LISTENING = new AtomicBoolean();
 
   private ExplorerActions() {}
 
@@ -54,8 +62,24 @@ public final class ExplorerActions {
       ExplorerActionProvider provider, Optional<Group> selection, Optional<Group> study) {}
 
   private static List<ExplorerActionProvider> extensions() {
+    List<ExplorerActionProvider> list = cached;
+    if (list != null) {
+      return list;
+    }
     try {
-      return GuiUtils.getUICore().getPluginManager().getExtensions(ExplorerActionProvider.class);
+      PluginManager manager = GuiUtils.getUICore().getPluginManager();
+      if (LISTENING.compareAndSet(false, true)) {
+        manager.addPluginStateListener(
+            event -> {
+              if (event.getPluginState() == PluginState.STARTED
+                  || event.getPluginState() == PluginState.STOPPED) {
+                cached = null;
+              }
+            });
+      }
+      list = List.copyOf(manager.getExtensions(ExplorerActionProvider.class));
+      cached = list;
+      return list;
     } catch (RuntimeException | LinkageError e) {
       return List.of(); // no plugin manager (a test)
     }
