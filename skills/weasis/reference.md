@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.53, protocol 2, application development.
+Command API 2.54, protocol 2, application development.
 
 ## color
 
@@ -1146,6 +1146,38 @@ Usage: `image:unload [-h] [--all] [--json] [--group=<group>]... [--series=<serie
 | --group | string | [] | Group to close, as 'image:load' returns it. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --series | string | [] | Series or image to close, as 'image:load' returns it. |
+
+
+## ko
+
+Key objects: select the images of a loaded study, a series or an instance under a document title (PS3.16 CID 7010), as the key object toolbar does.
+
+### ko:create (since 5.0)
+
+Creates a key object that selects the images of a loaded study, series or instance under a document title, and adds it to the study as the key object toolbar does: it is listed in the explorer, editable in the viewer, and offered as a new object by the send and export pages. Nothing is sent. The rejection titles of IOCM and the titles that need a signature, a complete selection, an image library or describe a video rendition are refused. Returns the document and its series.
+
+Usage: `ko:create [-h] [--json] [--description=<text>] [--frame=<n>] [--instance=<sop-uid>] [--modifier=<code|meaning>] [--series=<series-uid>] [--study=<study-uid>] --title=<code|meaning>`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --description | string |  | Key Object Description, the name shown for the document. |
+| --frame | integer |  | With --instance: select only this frame, from 1. |
+| --instance | string |  | SOP Instance UID of a loaded image, e.g. from 'dicom:list --images': select it. One of --study, --series and --instance. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --modifier | string |  | With the title 113010 Quality Issue: the reason, a code (111219) or meaning (Inappropriate image processing) of CID 7011. Best In Set takes its modifier from the target (Study or Series). |
+| --series | series-uid |  | Series Instance UID, or series id, from 'dicom:list': select its images. |
+| --study | study-uid |  | Study Instance UID from 'dicom:list': select its images. |
+| --title | string |  | Document title of CID 7010: its code (113004) or meaning (For Teaching). |
+
+| Result | Type | Description |
+|---|---|---|
+| object | string | SOP Instance UID of the key object |
+| series | series-uid | its Series Instance UID |
+| study | study-uid | the Study Instance UID it belongs to |
+| title | string | the code of the title |
+| label | string | the meaning of the title |
+| modifier | string | the code of the modifier, or null |
+| references | integer | how many instances it selects |
 
 
 ## measure
@@ -3932,9 +3964,9 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
 | screen-rect | a rectangle in screen pixels: x,y,width,height |  | workspace:detach |
 | screen-role | the role a screen plays in the window model |  | hp:apply, workspace:detach, workspace:move, workspace:screens |
-| series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:retrieve, dicom:send, dicom:tag, dicom:unload, explorer:reveal, explorer:select, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
+| series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:retrieve, dicom:send, dicom:tag, dicom:unload, explorer:reveal, explorer:select, ko:create, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
-| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, state:export, state:restore, subtraction:list |
+| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
 | view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
@@ -3999,6 +4031,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | meaning | the text of a task code |  |
 | measurement | a named value with a unit computed from a graphic or a region | metric |
 | mip | a maximum intensity projection through a stack of images |  |
+| modifier | the Document Title Modifier that qualifies a title: a CID 7011 reason for Quality Issue, the CID 7012 scope of Best In Set |  |
 | motion correction | the per-image translation that aligns the mask with the series before subtracting |  |
 | notch | a display filter that removes the mains frequency |  |
 | object | a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID |  |
@@ -4023,6 +4056,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | reason | why something was done or refused, as the why panel and the refusals say it |  |
 | recording | the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes |  |
 | redaction | pixels hidden over an image; masking is reserved for identity values in text |  |
+| references | the instances a key object selects |  |
 | region | a geometric area given by the caller (rect, ellipse, polygon) in a stated space | roi, zone |
 | requested | how many series a download request covered |  |
 | requester | this user agent, as the server names who asks |  |
@@ -4047,6 +4081,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | thickness | the depth of a thick slab around its center, in millimeters |  |
 | tid offset | time interval differencing: the number of frames between a frame and its mask |  |
 | tile | in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode |  |
+| title | the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010 |  |
 | tool | a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key |  |
 | tool key | the stable id of a measurement or drawing tool, from measure:tools |  |
 | uid | a DICOM unique identifier, the handle of a study, a series, an object or a workitem |  |

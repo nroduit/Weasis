@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.53",
+  "apiVersion": "2.54",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -4594,6 +4594,141 @@
               "description": "Series or image to close, as 'image:load' returns it."
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "ko",
+      "description": "Key objects: select the images of a loaded study, a series or an instance under a document title (PS3.16 CID 7010), as the key object toolbar does.",
+      "since": "5.0",
+      "verbs": [
+        {
+          "name": "create",
+          "description": "Creates a key object that selects the images of a loaded study, series or instance under a document title, and adds it to the study as the key object toolbar does: it is listed in the explorer, editable in the viewer, and offered as a new object by the send and export pages. Nothing is sent. The rejection titles of IOCM and the titles that need a signature, a complete selection, an image library or describe a video rendition are refused. Returns the document and its series.",
+          "since": "5.0",
+          "usage": "ko:create [-h] [--json] [--description=<text>] [--frame=<n>] [--instance=<sop-uid>] [--modifier=<code|meaning>] [--series=<series-uid>] [--study=<study-uid>] --title=<code|meaning>",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--description"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Key Object Description, the name shown for the document."
+            },
+            {
+              "names": [
+                "--frame"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "With --instance: select only this frame, from 1."
+            },
+            {
+              "names": [
+                "--instance"
+              ],
+              "label": "<sop-uid>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "SOP Instance UID of a loaded image, e.g. from 'dicom:list --images': select it. One of --study, --series and --instance."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--modifier"
+              ],
+              "label": "<code|meaning>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "With the title 113010 Quality Issue: the reason, a code (111219) or meaning (Inappropriate image processing) of CID 7011. Best In Set takes its modifier from the target (Study or Series)."
+            },
+            {
+              "names": [
+                "--series"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": false,
+              "description": "Series Instance UID, or series id, from 'dicom:list': select its images."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": false,
+              "description": "Study Instance UID from 'dicom:list': select its images."
+            },
+            {
+              "names": [
+                "--title"
+              ],
+              "label": "<code|meaning>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Document title of CID 7010: its code (113004) or meaning (For Teaching)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "object",
+                "type": "string",
+                "description": "SOP Instance UID of the key object"
+              },
+              {
+                "name": "series",
+                "type": "series-uid",
+                "description": "its Series Instance UID"
+              },
+              {
+                "name": "study",
+                "type": "study-uid",
+                "description": "the Study Instance UID it belongs to"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "the code of the title"
+              },
+              {
+                "name": "label",
+                "type": "string",
+                "description": "the meaning of the title"
+              },
+              {
+                "name": "modifier",
+                "type": "string",
+                "description": "the code of the modifier, or null"
+              },
+              {
+                "name": "references",
+                "type": "integer",
+                "description": "how many instances it selects"
+              }
+            ]
+          }
         }
       ]
     },
@@ -16642,6 +16777,7 @@
         "dicom:unload",
         "explorer:reveal",
         "explorer:select",
+        "ko:create",
         "mpr:delete",
         "mpr:prefetch",
         "mpr:reformat",
@@ -16686,6 +16822,7 @@
         "hp:features",
         "hp:match",
         "hp:open",
+        "ko:create",
         "state:export",
         "state:restore",
         "subtraction:list"
@@ -17051,6 +17188,10 @@
       "definition": "a maximum intensity projection through a stack of images"
     },
     {
+      "term": "modifier",
+      "definition": "the Document Title Modifier that qualifies a title: a CID 7011 reason for Quality Issue, the CID 7012 scope of Best In Set"
+    },
+    {
       "term": "motion correction",
       "definition": "the per-image translation that aligns the mask with the series before subtracting"
     },
@@ -17151,6 +17292,10 @@
     {
       "term": "redaction",
       "definition": "pixels hidden over an image; masking is reserved for identity values in text"
+    },
+    {
+      "term": "references",
+      "definition": "the instances a key object selects"
     },
     {
       "term": "region",
@@ -17262,6 +17407,10 @@
     {
       "term": "tile",
       "definition": "in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode"
+    },
+    {
+      "term": "title",
+      "definition": "the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010"
     },
     {
       "term": "tool",
