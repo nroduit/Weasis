@@ -58,7 +58,9 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.HiddenSeriesManager;
+import org.weasis.dicom.codec.HiddenSpecialElement;
 import org.weasis.dicom.codec.KOSpecialElement;
+import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.SpecialElementOverlay;
 import org.weasis.dicom.codec.TagD;
@@ -71,6 +73,8 @@ import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.LoadDicomObjects;
 import org.weasis.dicom.explorer.MimeSystemAppFactory;
+import org.weasis.dicom.explorer.items.ItemActions;
+import org.weasis.dicom.explorer.items.ObjectItem;
 import org.weasis.dicom.explorer.main.DicomExplorer;
 import org.weasis.dicom.macro.SOPInstanceReference;
 
@@ -293,9 +297,16 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       return;
     }
 
+    HiddenSpecialElement hidden = findHiddenElement(patient, ref.getReferencedSOPInstanceUID());
+    if (hidden != null) {
+      openHiddenObject(model, key, hidden, s);
+      return;
+    }
+
     SeriesViewerFactory plugin = GuiUtils.getUICore().getViewerFactory(s.getMimeType());
     if (plugin == null || plugin instanceof MimeSystemAppFactory) {
       LOGGER.warn("No viewer for the SR reference {} ({})", key, s.getMimeType());
+      showNotFound("SRView.msg_viewer");
       return;
     }
     if (s instanceof DicomSeries dicomSeries
@@ -304,6 +315,21 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     } else {
       // Waveform, other SR, presentation state...: let the matching plugin display the series
       ViewerPluginBuilder.openInDefaultViewer(s, model, ViewerOpenOptions.defaults());
+    }
+  }
+
+  /**
+   * Opens an object shown over other images (RT object, segmentation, presentation state, key
+   * object selection) the way the explorer does: the series it applies to opens and the tool of the
+   * object shows it.
+   */
+  private void openHiddenObject(
+      DicomModel model, String key, HiddenSpecialElement element, Series<?> hiddenSeries) {
+    MediaSeriesGroup study = model.getParent(hiddenSeries, DicomModel.study);
+    ObjectItem item = new ObjectItem(element, ObjectDescriptor.describe(element), study);
+    if (ItemActions.open(item, model) == null) {
+      LOGGER.info("SR reference {}: no loaded series for {}", key, element);
+      showNotFound("SRView.msg_ref_images");
     }
   }
 
@@ -541,6 +567,15 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     return null;
   }
 
+  /** The object drawn over other images (RT, SEG, PR, KO) of the patient with this SOP UID. */
+  private static HiddenSpecialElement findHiddenElement(MediaSeriesGroup patient, String sopUID) {
+    return HiddenSeriesManager.getHiddenElementsFromPatient(HiddenSpecialElement.class, patient)
+        .stream()
+        .filter(e -> sopUID.equals(TagD.getTagValue(e, Tag.SOPInstanceUID, String.class)))
+        .findFirst()
+        .orElse(null);
+  }
+
   /** Special elements (SR, PR, KO, waveform...) are not media of their series: look them up. */
   private static boolean hasSpecialElement(Series<?> series, String sopUID) {
     for (DicomSpecialElement el :
@@ -583,7 +618,8 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
       DicomModel model, MediaSeriesGroup study, String forUID) {
     synchronized (model) { // NOSONAR lock object is the list for iterating its elements safely
       for (MediaSeriesGroup seq : model.getChildren(study)) {
-        if (seq instanceof DicomSeries s) {
+        // an RT Dose shares the Frame of Reference of its planning CT: keep the image series
+        if (seq instanceof DicomSeries s && DicomMediaIO.SERIES_MIMETYPE.equals(s.getMimeType())) {
           DicomImageElement first = s.getMedia(MediaSeries.MEDIA_POSITION.FIRST, null, null);
           if (first != null
               && forUID.equals(first.getFrameOfReferenceUID())
