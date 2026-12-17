@@ -65,8 +65,9 @@ public final class ItemActions {
     if (item.element() instanceof KOSpecialElement ko) {
       MediaSeriesGroup patient = model.getParent(item.study(), DicomModel.patient);
       if (patient != null) {
-        model.openRelatedSeries(ko, patient);
-        return first;
+        // the parts of a split series that hold the selected images, the first one shown
+        List<DicomSeries> shown = model.openRelatedSeries(ko, patient);
+        return shown.isEmpty() ? first : shown.getFirst();
       }
     }
     if (first == null) {

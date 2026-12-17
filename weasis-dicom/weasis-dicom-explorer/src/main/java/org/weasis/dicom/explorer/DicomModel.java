@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -51,6 +52,7 @@ import org.weasis.core.api.explorer.model.Tree;
 import org.weasis.core.api.explorer.model.TreeModel;
 import org.weasis.core.api.explorer.model.TreeModelNode;
 import org.weasis.core.api.gui.util.AppProperties;
+import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.Codec;
@@ -792,31 +794,67 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     return null;
   }
 
-  public void openRelatedSeries(KOSpecialElement koSpecialElement, MediaSeriesGroup patient) {
+  /**
+   * Opens the series that show the images of a key object in a new key image viewer.
+   *
+   * @return the series opened, see {@link #relatedSeries}; empty when nothing was opened
+   */
+  public List<DicomSeries> openRelatedSeries(
+      KOSpecialElement koSpecialElement, MediaSeriesGroup patient) {
     if (koSpecialElement != null && patient != null) {
       SeriesViewerFactory plugin =
           GuiUtils.getUICore().getViewerFactory(DicomMediaIO.SERIES_MIMETYPE);
       if (plugin != null && !(plugin instanceof MimeSystemAppFactory)) {
-        Set<String> koSet = koSpecialElement.getReferencedSeriesInstanceUIDSet();
-        List<MediaSeries<MediaElement>> seriesList = new ArrayList<>();
-
-        for (MediaSeriesGroup st : this.getChildren(patient)) {
-          for (MediaSeriesGroup s : this.getChildren(st)) {
-            if (koSet.contains(TagD.getTagValue(s, Tag.SeriesInstanceUID))) {
-              seriesList.add((MediaSeries<MediaElement>) s);
-            }
-          }
-        }
-        if (!seriesList.isEmpty()) {
+        List<DicomSeries> related = relatedSeries(koSpecialElement, patient);
+        if (!related.isEmpty()) {
           ViewerOpenOptions opts = createViewerKeyImageOpenOptions();
-          ViewerPluginBuilder builder = new ViewerPluginBuilder(plugin, seriesList, this, opts);
+          ViewerPluginBuilder builder = new ViewerPluginBuilder(plugin, related, this, opts);
           builder.open();
           this.firePropertyChange(
               new ObservableEvent(
                   ObservableEvent.BasicAction.SELECT, opts.uid(), null, koSpecialElement));
+          return related;
         }
       }
     }
+    return List.of();
+  }
+
+  /**
+   * The loaded series of the patient that show the images a key object selects. A series that
+   * Weasis split keeps its Series Instance UID in all its parts: only the parts holding a selected
+   * image are kept, or all of them while none holds one yet (still downloading).
+   */
+  public List<DicomSeries> relatedSeries(
+      KOSpecialElement koSpecialElement, MediaSeriesGroup patient) {
+    Set<String> koSet = koSpecialElement.getReferencedSeriesInstanceUIDSet();
+    Filter<DicomImageElement> filter = koSpecialElement.getSOPInstanceUIDFilter();
+    Map<String, List<DicomSeries>> partsByUid = new LinkedHashMap<>();
+    for (MediaSeriesGroup st : this.getChildren(patient)) {
+      for (MediaSeriesGroup s : this.getChildren(st)) {
+        String uid = TagD.getTagValue(s, Tag.SeriesInstanceUID, String.class);
+        if (s instanceof DicomSeries series && koSet.contains(uid)) {
+          partsByUid.computeIfAbsent(uid, _ -> new ArrayList<>()).add(series);
+        }
+      }
+    }
+    List<DicomSeries> related = new ArrayList<>();
+    for (List<DicomSeries> parts : partsByUid.values()) {
+      List<DicomSeries> selected = parts.stream().filter(p -> holdsAny(p, filter)).toList();
+      related.addAll(selected.isEmpty() ? parts : selected);
+    }
+    return related;
+  }
+
+  private static boolean holdsAny(DicomSeries series, Filter<DicomImageElement> filter) {
+    synchronized (series) { // NOSONAR lock object is the list for iterating its elements safely
+      for (DicomImageElement image : series.getMedias(null, null)) {
+        if (filter.passes(image)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Creates typed open options for a Key Image viewer plugin. */
