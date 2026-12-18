@@ -484,6 +484,15 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     return Bundles.labeled(Messages.getString("InfoLayer.pixel"), value);
   }
 
+  /** A value too small for the usual format would read as 0 (activity maps, ratios). */
+  private static String formatWindowLevel(Number value) {
+    double abs = Math.abs(value.doubleValue());
+    if (abs > 0.0 && abs < 0.05) {
+      return DecFormatter.scientificFormat(value);
+    }
+    return DecFormatter.allNumber(value);
+  }
+
   private float paintWindowLevel(
       Graphics2D g2, DicomImageElement image, OpManager disOp, float drawY, int fontHeight) {
     Number window =
@@ -493,7 +502,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
     if (window != null && level != null) {
       boolean outside = isWindowLevelOutside(image, disOp, window, level);
-      String value = DecFormatter.allNumber(window) + "/" + DecFormatter.allNumber(level);
+      String value = formatWindowLevel(window) + "/" + formatWindowLevel(level);
       String labeled = Bundles.labeled(ActionW.WINLEVEL.getTitle(), value);
       String text =
           outside ? labeled + " - " + Messages.getString("InfoLayer.msg_outside_levels") : labeled;
