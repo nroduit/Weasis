@@ -191,7 +191,9 @@ the secrets never leave the workstation; the launch values keep their own exchan
   back from another workstation. When the service is unreachable the local files are used.
 - A change is sent about three seconds after it is saved, and at exit: every file whose content
   differs from what the service last had (checksums in `<prefDir>/sync-state.json`), then the
-  index.
+  index. The checksum leaves out the `updated` date: a file written again with the same values, as
+  a pull does, is not sent back, so its later date does not win a conflict for values that
+  workstation never changed.
 - `config:sync [--pull]` does the same on demand; it needs the network capabilities of the command
   policy.
 

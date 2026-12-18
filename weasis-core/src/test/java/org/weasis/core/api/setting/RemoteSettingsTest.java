@@ -148,6 +148,41 @@ class RemoteSettingsTest {
   }
 
   @Test
+  void a_pull_alone_sends_nothing_back_whenever_the_local_file_is_written(@TempDir Path dir)
+      throws IOException {
+    // the file of the service was written long before this workstation writes its own copy
+    Service service = new Service();
+    service.modules.put(
+        "settings/weasis-core@1",
+        "{\"kind\":\"weasis.settings\",\"id\":\"weasis-core\",\"schema\":1,"
+            + "\"updated\":\"2020-01-01T00:00:00Z\","
+            + "\"values\":{\"theme\":\"remote\"}}");
+    service.modules.put(
+        "index@1",
+        "{\"kind\":\"weasis.index\",\"schema\":1,\"modules\":[\"settings/weasis-core@1\"]}");
+    Station b = new Station(dir.resolve("b"), service);
+
+    b.remote.pull();
+    String pulled = b.store.group(CORE).get("theme", null); // NON-NLS
+    RemoteSettings.Report nothing = b.remote.push();
+    String kept = service.modules.get("settings/weasis-core@1");
+    b.store.group(CORE).put("theme", "local"); // NON-NLS
+    RemoteSettings.Report changed = b.remote.push();
+
+    assertAll(
+        () -> assertEquals("remote", pulled),
+        () -> assertEquals(List.of(), nothing.pushed(), "the same values, written later"),
+        () -> assertTrue(kept.contains("2020-01-01T00:00:00Z"), "the service keeps its date"),
+        () -> assertEquals(List.of("settings/weasis-core@1"), changed.pushed()),
+        () ->
+            assertEquals(
+                "local",
+                json(service.modules.get("settings/weasis-core@1"))
+                    .getJsonObject("values")
+                    .getString("theme")));
+  }
+
+  @Test
   void a_key_changed_on_both_sides_takes_the_value_of_the_newer_file(@TempDir Path dir)
       throws IOException {
     Service service = new Service();

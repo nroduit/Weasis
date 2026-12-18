@@ -179,7 +179,7 @@ public final class RemoteSettings {
       readIndex(index).forEach(modules::add);
       if (index != null && !index.isBlank()) {
         try {
-          pushed.put(INDEX_MODULE, sha(canonical(parse(index))));
+          pushed.put(INDEX_MODULE, fingerprint(index));
         } catch (IOException e) {
           pushed.remove(INDEX_MODULE); // rewritten at the next push
         }
@@ -191,7 +191,7 @@ public final class RemoteSettings {
               if (merge(module, body)) {
                 pulled.add(module);
               }
-              pushed.put(module, sha(canonical(parse(body))));
+              pushed.put(module, fingerprint(body));
             } catch (IOException | RuntimeException e) {
               LOGGER.warn("Cannot merge the remote module {}", module, e);
               errors.add(module + ": " + e.getMessage());
@@ -385,7 +385,7 @@ public final class RemoteSettings {
       collect(documents, DOCUMENTS, local, errors);
       boolean newModule = false;
       for (Map.Entry<String, String> e : local.entrySet()) {
-        String sha = sha(e.getValue());
+        String sha = written(e.getValue());
         if (sha.equals(pushed.get(e.getKey()))) {
           continue;
         }
@@ -400,7 +400,7 @@ public final class RemoteSettings {
         }
       }
       String index = indexBody();
-      String indexSha = sha(index);
+      String indexSha = written(index);
       if (newModule || !indexSha.equals(pushed.get(INDEX_MODULE))) {
         try {
           t.put(INDEX_MODULE, index);
@@ -541,6 +541,29 @@ public final class RemoteSettings {
       return reader.readObject();
     } catch (JsonException | ClassCastException e) {
       throw new IOException("Not a JSON object", e);
+    }
+  }
+
+  /**
+   * What tells a module from the copy last exchanged with the service: the digest of its content
+   * without the date it was written at. A workstation writes its file again after a pull, with the
+   * same values and a later date; sending it back would make its date the newest for values it
+   * never changed, and it would win the next conflict on another workstation.
+   */
+  static String fingerprint(String body) throws IOException {
+    JsonObject json = parse(body);
+    if (json.containsKey(ListDocument.UPDATED)) {
+      json = JsonUtil.createObjectBuilder(json).remove(ListDocument.UPDATED).build();
+    }
+    return sha(canonical(json));
+  }
+
+  // The fingerprint of a body this side wrote, which is always a JSON object
+  private static String written(String body) {
+    try {
+      return fingerprint(body);
+    } catch (IOException e) {
+      return sha(body);
     }
   }
 
