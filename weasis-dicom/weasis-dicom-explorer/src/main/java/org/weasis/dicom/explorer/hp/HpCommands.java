@@ -17,6 +17,9 @@ import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonReader;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
+import jakarta.json.JsonWriter;
+import jakarta.json.JsonWriterFactory;
+import jakarta.json.stream.JsonGenerator;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,6 +81,8 @@ import org.weasis.dicom.codec.hp.ProtocolExchange.Imported;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.ProtocolJson.Document;
 import org.weasis.dicom.codec.hp.ProtocolNames;
+import org.weasis.dicom.codec.hp.ProtocolScaffold;
+import org.weasis.dicom.codec.hp.ProtocolVocabulary;
 import org.weasis.dicom.codec.hp.ReasonProvenance;
 import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
 import org.weasis.dicom.codec.hp.SeriesFeatures;
@@ -97,8 +102,9 @@ import picocli.CommandLine.ParentCommand;
     name = "hp",
     description =
         "Hanging protocols: the protocols of every layer, the plan the engine computes for a "
-            + "loaded study, its hanging on live viewers, the active hanging of a viewer, and the "
-            + "validation of the protocols over a folder of studies.",
+            + "loaded study, its hanging on live viewers, the active hanging of a viewer, the "
+            + "validation of the protocols over a folder of studies, and what it takes to write "
+            + "one: the vocabulary, a draft, the check of a file and its import.",
     subcommands = {
       HpCommands.ListProtocols.class,
       HpCommands.Match.class,
@@ -117,7 +123,9 @@ import picocli.CommandLine.ParentCommand;
       HpCommands.Feature.class,
       HpCommands.Validate.class,
       HpCommands.Export.class,
-      HpCommands.Import.class
+      HpCommands.Import.class,
+      HpCommands.Vocabulary.class,
+      HpCommands.Draft.class
     })
 @Since("5.0")
 public class HpCommands implements CommandExtension {
@@ -1662,17 +1670,19 @@ public class HpCommands implements CommandExtension {
         names = "--file",
         paramLabel = "<input-path>",
         description =
-            "A JSON file of protocol entries checked for rule errors without any study: image "
-                + "set numbers unique and referenced, selectors known, one time-based item per "
-                + "set, grids the viewer offers.")
+            "A JSON file of protocol entries checked without any study, against 'vocabulary': "
+                + "members, features, usages and values that are not known (the reader would "
+                + "drop them without a word), image set numbers unique and referenced, one "
+                + "time-based item per set, grids the viewer offers. 'errors' counts what must "
+                + "be fixed, 'warnings' what is kept but has no effect.")
     InputPath file;
 
     @Option(
         names = "--protocols",
         paramLabel = "<input-path>",
         description =
-            "A JSON file holding protocol entries (an array, or an object with a 'protocols' "
-                + "array) validated instead of the layers.")
+            "A JSON file holding protocol entries (one, an array, or an object with a "
+                + "'protocols' array) validated instead of the layers.")
     InputPath protocols;
 
     @Option(names = "--protocol", paramLabel = "<protocol-id>", description = "Only this protocol.")
@@ -1759,22 +1769,11 @@ public class HpCommands implements CommandExtension {
     }
 
     static List<Candidate> readProtocols(Path file) {
-      JsonArray entries;
-      try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file))) {
-        JsonValue value = reader.readValue();
-        if (value instanceof JsonArray array) {
-          entries = array;
-        } else if (value instanceof JsonObject object
-            && object.get("protocols") instanceof JsonArray array) { // NON-NLS
-          entries = array;
-        } else {
-          throw new IllegalArgumentException("Expected an array of protocol entries in " + file);
-        }
-      } catch (IOException | JsonException e) {
-        throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage());
-      }
       List<Candidate> candidates = new ArrayList<>();
-      for (JsonObject entry : entries.getValuesAs(JsonObject.class)) {
+      for (JsonValue value : ProtocolLint.entries(file)) {
+        if (!(value instanceof JsonObject entry)) {
+          throw new IllegalArgumentException("Expected protocol entries in " + file);
+        }
         candidates.add(
             new Candidate(
                 ProtocolJson.fromJson(entry),
@@ -1858,8 +1857,11 @@ public class HpCommands implements CommandExtension {
           "Reads a protocol file, a DICOM Hanging Protocol Storage object or a JSON entry (one, "
               + "an array, or an object with 'protocols'), and stores the protocols in the user "
               + "layer with their level; a protocol of the same id in the built-in or site layer "
-              + "is overridden by it. An object without the Weasis private block imports with its "
-              + "DICOM selectors alone, with a warning.")
+              + "is overridden by it. A JSON file is checked first as 'validate --file' does and "
+              + "refused when it has errors, unless --force; --dry-run stores nothing and returns "
+              + "the check with the loaded studies each protocol would apply to. An object "
+              + "without the Weasis private block imports with its DICOM selectors alone, with a "
+              + "warning.")
   @Since("5.0")
   static class Import extends Verb {
     @Option(
@@ -1875,25 +1877,55 @@ public class HpCommands implements CommandExtension {
         description = "The id to store a single imported protocol under.")
     String protocolId;
 
+    @Option(
+        names = "--dry-run",
+        description = "Checks and reports without storing; matches the loaded studies.")
+    boolean dryRun;
+
+    @Option(names = "--force", description = "Stores a JSON file although its check has errors.")
+    boolean force;
+
     @Override
     protected void run() throws IOException {
       Path source = file.value();
       if (!Files.isRegularFile(source)) {
         throw invalid("No such file: " + source);
       }
-      List<Imported> imported = ProtocolExchange.read(source);
-      if (protocolId != null && imported.size() != 1) {
+      JsonObject lint = ProtocolExchange.isDicom(source) ? null : ProtocolLint.check(source);
+      boolean broken = lint != null && lint.getInt("errors") > 0; // NON-NLS
+      if (broken && !dryRun && !force) {
         throw invalid(
-            "--id applies to a file holding one protocol, this one holds " + imported.size());
+            "Not stored, the file has errors (--force stores it anyway):\n"
+                + ProtocolLint.text(lint));
       }
-      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
+      List<Document> documents = new ArrayList<>();
       JsonArrayBuilder warnings = JsonUtil.createArrayBuilder();
-      for (Imported item : imported) {
-        Document document =
-            protocolId == null
-                ? item.document()
-                : new Document(protocolId, item.document().protocol(), item.document().weasis());
-        HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(document));
+      try {
+        List<Imported> imported = ProtocolExchange.read(source);
+        if (protocolId != null && imported.size() != 1) {
+          throw invalid(
+              "--id applies to a file holding one protocol, this one holds " + imported.size());
+        }
+        for (Imported item : imported) {
+          Document document =
+              protocolId == null
+                  ? item.document()
+                  : new Document(protocolId, item.document().protocol(), item.document().weasis());
+          documents.add(document);
+          item.warnings().forEach(w -> warnings.add(document.id() + ": " + w));
+        }
+      } catch (IllegalArgumentException | ClassCastException e) {
+        if (!dryRun) {
+          throw e;
+        }
+        // a dry run of a file that cannot be read answers its check
+      }
+      Map<String, JsonObject> matches = dryRun ? matches(documents) : Map.of();
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
+      for (Document document : documents) {
+        if (!dryRun) {
+          HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(document));
+        }
         JsonObjectBuilder entry =
             JsonUtil.createObjectBuilder().add("protocol", document.id()); // NON-NLS
         String name = document.protocol().getHangingProtocolName();
@@ -1904,15 +1936,140 @@ public class HpCommands implements CommandExtension {
         if (level != null) {
           entry.add("level", level); // NON-NLS
         }
+        if (matches.containsKey(document.id())) {
+          entry.add("dryRun", matches.get(document.id())); // NON-NLS
+        }
         list.add(entry);
-        item.warnings().forEach(w -> warnings.add(document.id() + ": " + w));
       }
-      print(
+      JsonObjectBuilder json =
           JsonUtil.createObjectBuilder()
               .add("imported", list) // NON-NLS
-              .add("warnings", warnings) // NON-NLS
-              .build()
-              .toString());
+              .add("saved", !dryRun) // NON-NLS
+              .add("warnings", warnings); // NON-NLS
+      if (lint != null) {
+        json.add("check", lint); // NON-NLS
+      }
+      print(json.build().toString());
+    }
+
+    /** Each protocol matched against every loaded study, nothing when no study is loaded. */
+    private Map<String, JsonObject> matches(List<Document> documents) {
+      DicomModel model = parent.modelSupplier.get();
+      if (model == null || documents.isEmpty()) {
+        return Map.of();
+      }
+      return GuiExecutor.invokeAndRethrow(
+          () ->
+              IdentityMask.callForCommand(
+                  () -> {
+                    Map<String, JsonObject> result = new LinkedHashMap<>();
+                    for (Document document : documents) {
+                      Candidate candidate = new Candidate(document, Origin.USER, true);
+                      result.put(document.id(), Save.dryRun(model, candidate).toJson());
+                    }
+                    return result;
+                  }));
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+
+  @Command(
+      name = "vocabulary",
+      description =
+          "What the author of a protocol writes in the 'weasis' block of an entry: the features "
+              + "a selector tests, each with its type and the values it takes, the usages of a "
+              + "selector, and the members of an image set, a display set, its display, a "
+              + "derivation, a fusion, a projection and a loading strategy; 'grids' gives the "
+              + "grid of a step by its number of cells. 'validate --file' checks a protocol "
+              + "against the same tables; 'features' gives the values of the loaded series.")
+  @Since("5.0")
+  static class Vocabulary extends Verb {
+    @Override
+    protected void run() {
+      JsonObject json = ProtocolVocabulary.toJson();
+      print(isJson() ? json.toString() : ProtocolVocabulary.text(json));
+    }
+  }
+
+  @Command(
+      name = "draft",
+      description =
+          "Writes the entry of a new protocol from its reading steps: per --cells the labels of "
+              + "its cells, the same label naming the same image set wherever it appears and a "
+              + "label 'prior:<label>' an image set of the most recent prior, whose step is left "
+              + "out for a patient without one. The entry holds the DICOM part (image sets, "
+              + "display sets, scrolling groups, definitions) and one image set per label in the "
+              + "'weasis' block, where the selectors and the display of each cell are then "
+              + "written by hand with the words of 'vocabulary'. Nothing is stored: check the "
+              + "file with 'validate --file', try it with 'match --protocols' and 'apply "
+              + "--protocols', store it with 'import'.")
+  @Since("5.0")
+  static class Draft extends Verb {
+    private static final JsonWriterFactory PRETTY =
+        JsonUtil.createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, true));
+
+    @Option(
+        names = "--name",
+        required = true,
+        paramLabel = "<text>",
+        description = "The protocol name; the id is derived from it unless --id.")
+    String name;
+
+    @Option(names = "--id", paramLabel = "<protocol-id>", description = "The entry id.")
+    String protocolId;
+
+    @Option(
+        names = "--modality",
+        required = true,
+        paramLabel = "<modality>",
+        description = "A modality the protocol applies to (CT, MR...); repeatable.")
+    List<String> modalities = new ArrayList<>();
+
+    @Option(
+        names = "--cells",
+        required = true,
+        paramLabel = "<labels>",
+        description =
+            "A reading step: the labels of its cells separated by commas, in reading order; "
+                + "repeatable, one per step.")
+    List<String> steps = new ArrayList<>();
+
+    @Option(
+        names = "--out",
+        paramLabel = "<output-path>",
+        description = "Writes the entry to this file, which 'import --file' reads.")
+    OutputPath out;
+
+    @Override
+    protected void run() throws IOException {
+      String id = protocolId == null ? ProtocolDeriver.idOf(name) : protocolId;
+      List<List<String>> cells =
+          steps.stream().map(step -> List.of(step.split(","))).toList(); // NON-NLS
+      JsonObject entry;
+      try {
+        entry = ProtocolScaffold.entry(id, name, modalities, cells);
+      } catch (IllegalArgumentException e) {
+        throw invalid(e.getMessage());
+      }
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("protocol", id); // NON-NLS
+      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
+      for (int i = 0; i < cells.size(); i++) {
+        list.add(
+            JsonUtil.createObjectBuilder()
+                .add("step", i + 1) // NON-NLS
+                .add("grid", HangingEngine.gridFor(cells.get(i).size())) // NON-NLS
+                .add("cells", cells.get(i).size())); // NON-NLS
+      }
+      json.add("steps", list); // NON-NLS
+      if (out != null) {
+        Path target = out.value();
+        try (JsonWriter writer = PRETTY.createWriter(Files.newBufferedWriter(target))) {
+          writer.writeObject(entry);
+        }
+        json.add("file", target.toAbsolutePath().toString()); // NON-NLS
+      }
+      print(json.add("entry", entry).build().toString()); // NON-NLS
     }
   }
 

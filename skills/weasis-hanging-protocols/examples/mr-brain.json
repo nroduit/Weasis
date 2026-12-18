@@ -1,0 +1,412 @@
+{
+  "id": "user.mr-brain",
+  "schema": 1,
+  "dicom": {
+    "HangingProtocolName": "MR brain, four weightings then the rest",
+    "HangingProtocolLevel": "SINGLE_USER",
+    "HangingProtocolCreator": "Weasis",
+    "HangingProtocolDefinitionSequence": [
+      {
+        "Modality": "MR"
+      }
+    ],
+    "ImageSetsSequence": [
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "MR"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 1,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      },
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "MR"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 2,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      },
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "MR"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 3,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      },
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "MR"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 4,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      },
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "MR"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 5,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      }
+    ],
+    "DisplaySetsSequence": [
+      {
+        "ImageSetNumber": 1,
+        "DisplaySetNumber": 1,
+        "DisplaySetLabel": "T1",
+        "DisplaySetPresentationGroup": 1,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 2,
+        "DisplaySetNumber": 2,
+        "DisplaySetLabel": "T1 after contrast",
+        "DisplaySetPresentationGroup": 1,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 3,
+        "DisplaySetNumber": 3,
+        "DisplaySetLabel": "T2",
+        "DisplaySetPresentationGroup": 1,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 4,
+        "DisplaySetNumber": 4,
+        "DisplaySetLabel": "FLAIR",
+        "DisplaySetPresentationGroup": 1,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 5,
+        "DisplaySetNumber": 5,
+        "DisplaySetLabel": "Other",
+        "DisplaySetPresentationGroup": 2,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      }
+    ],
+    "PartialDataDisplayHandling": "ADAPT_LAYOUT",
+    "SynchronizedScrollingSequence": [
+      {
+        "DisplaySetScrollingGroup": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    ]
+  },
+  "weasis": {
+    "imageSets": {
+      "1": {
+        "label": "T1",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT",
+              "MIP"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "NO_MATCH",
+            "values": [
+              "MIXED"
+            ]
+          },
+          {
+            "feature": "mrWeighting",
+            "usage": "MATCH",
+            "values": [
+              "T1"
+            ]
+          },
+          {
+            "feature": "contrast",
+            "usage": "PREFER",
+            "values": [
+              "NONE",
+              "UNKNOWN"
+            ],
+            "weight": 1
+          },
+          {
+            "feature": "orientation",
+            "usage": "PREFER",
+            "values": [
+              "AXIAL"
+            ],
+            "weight": 1
+          }
+        ]
+      },
+      "2": {
+        "label": "T1 after contrast",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT",
+              "MIP"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "NO_MATCH",
+            "values": [
+              "MIXED"
+            ]
+          },
+          {
+            "feature": "mrWeighting",
+            "usage": "MATCH",
+            "values": [
+              "T1"
+            ]
+          },
+          {
+            "feature": "contrast",
+            "usage": "MATCH",
+            "values": [
+              "WITH"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "PREFER",
+            "values": [
+              "AXIAL"
+            ],
+            "weight": 1
+          }
+        ]
+      },
+      "3": {
+        "label": "T2",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT",
+              "MIP"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "NO_MATCH",
+            "values": [
+              "MIXED"
+            ]
+          },
+          {
+            "feature": "mrWeighting",
+            "usage": "MATCH",
+            "values": [
+              "T2"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "PREFER",
+            "values": [
+              "AXIAL"
+            ],
+            "weight": 1
+          }
+        ]
+      },
+      "4": {
+        "label": "FLAIR",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT",
+              "MIP"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "NO_MATCH",
+            "values": [
+              "MIXED"
+            ]
+          },
+          {
+            "feature": "mrWeighting",
+            "usage": "MATCH",
+            "values": [
+              "FLAIR"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "PREFER",
+            "values": [
+              "AXIAL"
+            ],
+            "weight": 1
+          }
+        ]
+      },
+      "5": {
+        "label": "Other series",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT",
+              "MIP"
+            ]
+          }
+        ]
+      }
+    },
+    "displaySets": {
+      "1": {
+        "display": {
+          "position": "auto"
+        }
+      },
+      "2": {
+        "display": {
+          "position": "auto"
+        }
+      },
+      "3": {
+        "display": {
+          "position": "auto"
+        }
+      },
+      "4": {
+        "display": {
+          "position": "auto"
+        }
+      },
+      "5": {
+        "repeat": 6,
+        "remaining": true,
+        "display": {
+          "position": "auto",
+          "synch": "stack"
+        }
+      }
+    }
+  }
+}

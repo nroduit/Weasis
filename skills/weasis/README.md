@@ -19,8 +19,9 @@ CLI, ...) how to drive a running Weasis through `weasis-cli`.
   version, verbs, options, since and deprecated markers), a snapshot of `weasis-cli help --json`.
 
 Install it by copying or linking this folder into the agent's skills directory, for example
-`~/.claude/skills/weasis` for Claude Code. Its sibling `skills/weasis-scripts` is a second skill, for
-writing scripts, lessons and quizzes; install it the same way. The folder is also shipped with the application under
+`~/.claude/skills/weasis` for Claude Code. Its siblings are two more skills, installed the same way:
+`skills/weasis-scripts` for writing scripts, lessons and quizzes, and `skills/weasis-hanging-protocols`
+for writing, checking and installing hanging protocols. The folder is also shipped with the application under
 `lib/app/skills/weasis`.
 
 ## Without the installer

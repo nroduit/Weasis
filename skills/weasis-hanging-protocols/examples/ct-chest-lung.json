@@ -1,0 +1,293 @@
+{
+  "id": "user.ct-chest-lung",
+  "schema": 1,
+  "dicom": {
+    "HangingProtocolName": "CT chest, lung beside soft tissue",
+    "HangingProtocolLevel": "SINGLE_USER",
+    "HangingProtocolCreator": "Weasis",
+    "HangingProtocolDefinitionSequence": [
+      {
+        "Modality": "CT"
+      }
+    ],
+    "ImageSetsSequence": [
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "CT"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 1,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      },
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "CT"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 2,
+            "ImageSetSelectorCategory": "RELATIVE_TIME",
+            "RelativeTime": [
+              0,
+              0
+            ],
+            "RelativeTimeUnits": "DAYS"
+          }
+        ]
+      },
+      {
+        "ImageSetSelectorSequence": [
+          {
+            "ImageSetSelectorUsageFlag": "MATCH",
+            "SelectorAttribute": "00080060",
+            "SelectorValueNumber": 1,
+            "SelectorAttributeVR": "CS",
+            "SelectorCSValue": "CT"
+          }
+        ],
+        "TimeBasedImageSetsSequence": [
+          {
+            "ImageSetNumber": 3,
+            "ImageSetSelectorCategory": "ABSTRACT_PRIOR",
+            "AbstractPriorValue": [
+              1,
+              -1
+            ]
+          }
+        ]
+      }
+    ],
+    "DisplaySetsSequence": [
+      {
+        "ImageSetNumber": 1,
+        "DisplaySetNumber": 1,
+        "DisplaySetLabel": "Soft tissue",
+        "DisplaySetPresentationGroup": 1,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 2,
+        "DisplaySetNumber": 2,
+        "DisplaySetLabel": "Lung",
+        "DisplaySetPresentationGroup": 1,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 1,
+        "DisplaySetNumber": 3,
+        "DisplaySetLabel": "Soft tissue",
+        "DisplaySetPresentationGroup": 2,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      },
+      {
+        "ImageSetNumber": 3,
+        "DisplaySetNumber": 4,
+        "DisplaySetLabel": "Prior soft tissue",
+        "DisplaySetPresentationGroup": 2,
+        "ImageBoxesSequence": [
+          {
+            "ImageBoxNumber": 1
+          }
+        ]
+      }
+    ],
+    "PartialDataDisplayHandling": "ADAPT_LAYOUT",
+    "SynchronizedScrollingSequence": [
+      {
+        "DisplaySetScrollingGroup": [
+          1,
+          2
+        ]
+      },
+      {
+        "DisplaySetScrollingGroup": [
+          3,
+          4
+        ]
+      }
+    ],
+    "NumberOfPriorsReferenced": 1
+  },
+  "weasis": {
+    "imageSets": {
+      "1": {
+        "label": "Axial soft tissue",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "MATCH",
+            "values": [
+              "AXIAL"
+            ]
+          },
+          {
+            "feature": "ctKernel.family",
+            "usage": "PREFER",
+            "values": [
+              "SOFT"
+            ],
+            "weight": 2
+          },
+          {
+            "feature": "role",
+            "usage": "PREFER",
+            "values": [
+              "ORIGINAL"
+            ],
+            "weight": 1
+          },
+          {
+            "feature": "sliceThickness",
+            "usage": "PREFER",
+            "weight": 0.5,
+            "prefer": "MIN"
+          }
+        ],
+        "required": true
+      },
+      "2": {
+        "label": "Axial lung",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "MATCH",
+            "values": [
+              "AXIAL"
+            ]
+          },
+          {
+            "feature": "ctKernel.family",
+            "usage": "PREFER",
+            "values": [
+              "LUNG"
+            ],
+            "weight": 2
+          },
+          {
+            "feature": "description",
+            "usage": "PREFER",
+            "values": [
+              "LUNG",
+              "HR"
+            ],
+            "weight": 0.5
+          },
+          {
+            "feature": "sliceThickness",
+            "usage": "PREFER",
+            "weight": 0.5,
+            "prefer": "MIN"
+          }
+        ]
+      },
+      "3": {
+        "label": "Prior axial soft tissue",
+        "selectors": [
+          {
+            "feature": "role",
+            "usage": "NO_MATCH",
+            "values": [
+              "LOCALIZER",
+              "DOSE_REPORT",
+              "SCREENSHOT",
+              "DOCUMENT"
+            ]
+          },
+          {
+            "feature": "orientation",
+            "usage": "MATCH",
+            "values": [
+              "AXIAL"
+            ]
+          },
+          {
+            "feature": "ctKernel.family",
+            "usage": "PREFER",
+            "values": [
+              "SOFT"
+            ],
+            "weight": 2
+          },
+          {
+            "feature": "role",
+            "usage": "PREFER",
+            "values": [
+              "ORIGINAL"
+            ],
+            "weight": 1
+          },
+          {
+            "feature": "sliceThickness",
+            "usage": "PREFER",
+            "weight": 0.5,
+            "prefer": "MIN"
+          }
+        ],
+        "sameAnatomy": true
+      }
+    },
+    "displaySets": {
+      "2": {
+        "display": {
+          "preset": "weasis.ct.lung"
+        },
+        "shared": true
+      },
+      "3": {
+        "onlyWith": 3
+      }
+    }
+  }
+}

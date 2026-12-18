@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.54",
+  "apiVersion": "2.55",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -3387,7 +3387,7 @@
     },
     {
       "name": "hp",
-      "description": "Hanging protocols: the protocols of every layer, the plan the engine computes for a loaded study, its hanging on live viewers, the active hanging of a viewer, and the validation of the protocols over a folder of studies.",
+      "description": "Hanging protocols: the protocols of every layer, the plan the engine computes for a loaded study, its hanging on live viewers, the active hanging of a viewer, the validation of the protocols over a folder of studies, and what it takes to write one: the vocabulary, a draft, the check of a file and its import.",
       "since": "5.0",
       "verbs": [
         {
@@ -3655,6 +3655,83 @@
               "arity": "0",
               "required": false,
               "description": "Structured JSON output (default for remote calls)."
+            }
+          ]
+        },
+        {
+          "name": "draft",
+          "description": "Writes the entry of a new protocol from its reading steps: per --cells the labels of its cells, the same label naming the same image set wherever it appears and a label 'prior:<label>' an image set of the most recent prior, whose step is left out for a patient without one. The entry holds the DICOM part (image sets, display sets, scrolling groups, definitions) and one image set per label in the 'weasis' block, where the selectors and the display of each cell are then written by hand with the words of 'vocabulary'. Nothing is stored: check the file with 'validate --file', try it with 'match --protocols' and 'apply --protocols', store it with 'import'.",
+          "since": "5.0",
+          "usage": "hp:draft [-h] [--json] [--id=<protocol-id>] --name=<text> [--out=<output-path>] --cells=<labels> [--cells=<labels>]... --modality=<modality> [--modality=<modality>]...",
+          "needs": [
+            "file-write"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--cells"
+              ],
+              "label": "<labels>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "default": "[]",
+              "description": "A reading step: the labels of its cells separated by commas, in reading order; repeatable, one per step."
+            },
+            {
+              "names": [
+                "--id"
+              ],
+              "label": "<protocol-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "The entry id."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--modality"
+              ],
+              "label": "<modality>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "default": "[]",
+              "description": "A modality the protocol applies to (CT, MR...); repeatable."
+            },
+            {
+              "names": [
+                "--name"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "The protocol name; the id is derived from it unless --id."
+            },
+            {
+              "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": false,
+              "description": "Writes the entry to this file, which 'import --file' reads.",
+              "needs": [
+                "file-write"
+              ]
             }
           ]
         },
@@ -3984,14 +4061,24 @@
         },
         {
           "name": "import",
-          "description": "Reads a protocol file, a DICOM Hanging Protocol Storage object or a JSON entry (one, an array, or an object with 'protocols'), and stores the protocols in the user layer with their level; a protocol of the same id in the built-in or site layer is overridden by it. An object without the Weasis private block imports with its DICOM selectors alone, with a warning.",
+          "description": "Reads a protocol file, a DICOM Hanging Protocol Storage object or a JSON entry (one, an array, or an object with 'protocols'), and stores the protocols in the user layer with their level; a protocol of the same id in the built-in or site layer is overridden by it. A JSON file is checked first as 'validate --file' does and refused when it has errors, unless --force; --dry-run stores nothing and returns the check with the loaded studies each protocol would apply to. An object without the Weasis private block imports with its DICOM selectors alone, with a warning.",
           "since": "5.0",
-          "usage": "hp:import [-h] [--json] --file=<input-path> [--id=<protocol-id>]",
+          "usage": "hp:import [-h] [--dry-run] [--force] [--json] --file=<input-path> [--id=<protocol-id>]",
           "needs": [
             "file-read"
           ],
           "parameters": [],
           "options": [
+            {
+              "names": [
+                "--dry-run"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Checks and reports without storing; matches the loaded studies."
+            },
             {
               "names": [
                 "--file"
@@ -4004,6 +4091,16 @@
               "needs": [
                 "file-read"
               ]
+            },
+            {
+              "names": [
+                "--force"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Stores a JSON file although its check has errors."
             },
             {
               "names": [
@@ -4321,7 +4418,7 @@
               "type": "input-path",
               "arity": "1",
               "required": false,
-              "description": "A JSON file of protocol entries checked for rule errors without any study: image set numbers unique and referenced, selectors known, one time-based item per set, grids the viewer offers.",
+              "description": "A JSON file of protocol entries checked without any study, against 'vocabulary': members, features, usages and values that are not known (the reader would drop them without a word), image set numbers unique and referenced, one time-based item per set, grids the viewer offers. 'errors' counts what must be fixed, 'warnings' what is kept but has no effect.",
               "needs": [
                 "file-read"
               ]
@@ -4354,10 +4451,29 @@
               "type": "input-path",
               "arity": "1",
               "required": false,
-              "description": "A JSON file holding protocol entries (an array, or an object with a 'protocols' array) validated instead of the layers.",
+              "description": "A JSON file holding protocol entries (one, an array, or an object with a 'protocols' array) validated instead of the layers.",
               "needs": [
                 "file-read"
               ]
+            }
+          ]
+        },
+        {
+          "name": "vocabulary",
+          "description": "What the author of a protocol writes in the 'weasis' block of an entry: the features a selector tests, each with its type and the values it takes, the usages of a selector, and the members of an image set, a display set, its display, a derivation, a fusion, a projection and a loading strategy; 'grids' gives the grid of a step by its number of cells. 'validate --file' checks a protocol against the same tables; 'features' gives the values of the loaded series.",
+          "since": "5.0",
+          "usage": "hp:vocabulary [-h] [--json]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
             }
           ]
         }
@@ -16621,6 +16737,7 @@
         "config:export",
         "config:pack",
         "dicom:export",
+        "hp:draft",
         "hp:export",
         "measure:export",
         "measure:profile",

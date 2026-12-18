@@ -193,6 +193,14 @@ line naming the current spelling. Use the current one everywhere.
    `dicom:list --anatomy <notation>` keeps the series of a region group (`CHEST`), a coded value
    (`SCT:816094009`) or a Body Part Examined term (`THORAX`); the hanging-protocol features and the
    window presets use the same words.
+<!--if:hp-->
+13. **A study hangs by a protocol.** `hp:match` answers which hanging protocol applies to a loaded
+   study and its plan (per reading step and per cell, the series chosen and why) without touching
+   the display; `hp:apply [--step <n>]` hangs a step and returns the view ids of its cells, and
+   `hp:group --next` shows the next step in the viewer. To write or change a protocol, use the
+   `weasis-hanging-protocols` skill when it is installed; without it, the loop is `hp:vocabulary`,
+   `hp:draft`, `hp:validate --file`, `hp:match --protocols`, then `hp:import`.
+<!--endif-->
 
 ## Several commands in one call
 

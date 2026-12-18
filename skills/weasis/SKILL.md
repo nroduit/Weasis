@@ -24,7 +24,7 @@ answers that the command is unknown, try the path of the platform:
 | Windows | `C:\Program Files\Weasis\weasis-cli.exe` |
 | Development | `java -cp weasis-launcher.jar org.weasis.launcher.CommandClient` |
 
-This instance runs Weasis development with command API 2.54 and protocol
+This instance runs Weasis development with command API 2.55 and protocol
 2, and answers these namespaces: color, config, dicom, events, explorer, guide, hp, image, ko, measure, mpr, plugins, print, redact, script, setup, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
 
 Check the connection first:
@@ -58,7 +58,7 @@ reading the whole reference: `help` to pick a namespace, `help <namespace>` to p
 `help <namespace>:<verb>` before running it. (In a terminal the same levels are browsed
 interactively; from an agent they print.)
 
-The command API is versioned (`major.minor`, 2.54 here): new verbs and options only add, and a
+The command API is versioned (`major.minor`, 2.55 here): new verbs and options only add, and a
 verb or option is never removed within a major. Verbs marked *since 5.0* need Weasis 5;
 `weasis:info` reports `commandApiVersion` when you have to check. The spellings of Weasis 4 were
 dropped by this major, except the six lines a hospital portal writes (`dicom:get`, `dicom:rs`,
@@ -193,6 +193,12 @@ line naming the current spelling. Use the current one everywhere.
    `dicom:list --anatomy <notation>` keeps the series of a region group (`CHEST`), a coded value
    (`SCT:816094009`) or a Body Part Examined term (`THORAX`); the hanging-protocol features and the
    window presets use the same words.
+13. **A study hangs by a protocol.** `hp:match` answers which hanging protocol applies to a loaded
+   study and its plan (per reading step and per cell, the series chosen and why) without touching
+   the display; `hp:apply [--step <n>]` hangs a step and returns the view ids of its cells, and
+   `hp:group --next` shows the next step in the viewer. To write or change a protocol, use the
+   `weasis-hanging-protocols` skill when it is installed; without it, the loop is `hp:vocabulary`,
+   `hp:draft`, `hp:validate --file`, `hp:match --protocols`, then `hp:import`.
 
 ## Several commands in one call
 
@@ -341,6 +347,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **meaning**: the text of a task code
 - **measurement**: a named value with a unit computed from a graphic or a region (not metric)
 - **mip**: a maximum intensity projection through a stack of images
+- **modifier**: the Document Title Modifier that qualifies a title: a CID 7011 reason for Quality Issue, the CID 7012 scope of Best In Set
 - **motion correction**: the per-image translation that aligns the mask with the series before subtracting
 - **notch**: a display filter that removes the mains frequency
 - **object**: a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID
@@ -365,6 +372,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **reason**: why something was done or refused, as the why panel and the refusals say it
 - **recording**: the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes
 - **redaction**: pixels hidden over an image; masking is reserved for identity values in text
+- **references**: the instances a key object selects
 - **region**: a geometric area given by the caller (rect, ellipse, polygon) in a stated space (not roi, zone)
 - **requested**: how many series a download request covered
 - **requester**: this user agent, as the server names who asks
@@ -389,6 +397,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **thickness**: the depth of a thick slab around its center, in millimeters
 - **tid offset**: time interval differencing: the number of frames between a frame and its mask
 - **tile**: in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode
+- **title**: the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010
 - **tool**: a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key
 - **tool key**: the stable id of a measurement or drawing tool, from measure:tools
 - **uid**: a DICOM unique identifier, the handle of a study, a series, an object or a workitem

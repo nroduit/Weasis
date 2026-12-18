@@ -235,7 +235,7 @@ Existing docs (`docs/README.md` is the entry point and indexes them by subject):
 | `weasis-core/docs/Printing.md` | printing: page model in millimeters, one renderer for preview, system printer and DICOM film, resolution rule, destinations and the print dialog |
 | `weasis-core/docs/Shortcut-Management.md` | shortcut registry and contexts, `KeyBinding`, dispatch tables, menu accelerators, mouse button matching |
 | `weasis-core/docs/Workspace-Docking.md` | workspace docking engine: manager, views, drag, snapshots, `workspace:` commands |
-| `weasis-dicom/weasis-dicom-codec/docs/Hanging-Protocols.md` | hanging protocols: protocol model and layers, series features and selectors, engine and plan, applier, sessions, DICOM exchange |
+| `weasis-dicom/weasis-dicom-codec/docs/Hanging-Protocols.md` | hanging protocols: protocol model and layers, series features and selectors, engine and plan, applier, sessions, DICOM exchange, the vocabulary and lint behind a protocol written by hand (the steps are the skill `skills/weasis-hanging-protocols/SKILL.md`) |
 | `weasis-dicom/weasis-dicom-codec/docs/Segmentation.md` | DICOM SEG model, display paths (2D, MPR, 3D), visibility policy |
 | `weasis-dicom/weasis-dicom-codec/docs/Window-Presets.md` | configured window/level presets: order, model, layers, anatomy matching |
 | `weasis-dicom/weasis-dicom-explorer/docs/Retrieve-Paths.md` | DICOM download transports and shared download layer |

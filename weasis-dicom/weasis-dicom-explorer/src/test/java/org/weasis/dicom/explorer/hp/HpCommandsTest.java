@@ -12,6 +12,7 @@ package org.weasis.dicom.explorer.hp;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -42,6 +43,7 @@ import org.weasis.dicom.codec.hp.BuiltInProtocols;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
 import org.weasis.dicom.codec.hp.ProtocolExchange;
 import org.weasis.dicom.codec.hp.ProtocolJson;
+import org.weasis.dicom.codec.hp.ProtocolScaffold;
 import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.StudyUid;
@@ -90,7 +92,14 @@ class HpCommandsTest {
           "hp:export --id weasis.ct --out /tmp/ct.json",
           "hp:export --id weasis.ct --out /tmp/ct.dcm --dicom --plain --json",
           "hp:import --file /tmp/ct.dcm",
-          "hp:import --file /tmp/ct.json --id user.ct --json");
+          "hp:import --file /tmp/ct.json --id user.ct --json",
+          "hp:import --file /tmp/draft.json --dry-run",
+          "hp:import --file /tmp/draft.json --force",
+          "hp:vocabulary",
+          "hp:vocabulary --json",
+          "hp:draft --name \"CT chest\" --modality CT --cells \"Soft tissue,Lung\"",
+          "hp:draft --name PET --id user.pet --modality PT --modality CT --cells Fused"
+              + " --cells \"CT,prior:CT\" --out /tmp/draft.json --json");
 
   @Test
   void documentedCommandLinesParse() {
@@ -217,5 +226,129 @@ class HpCommandsTest {
                 "Draft",
                 fromObject.getFirst().document().protocol().getHangingProtocolName()), // NON-NLS
         () -> assertTrue(fromArray.getFirst().enabled()));
+  }
+
+  private static JsonObject json(CommandResult result) {
+    assertEquals(CommandResult.OK, result.status(), result.error());
+    return Json.createReader(new StringReader(result.body())).readObject();
+  }
+
+  @Test
+  void aDraftIsWrittenCheckedAndImported(@TempDir Path dir) throws IOException {
+    HangingProtocolDocuments.protocols()
+        .configure(Optional.empty(), dir.resolve(HangingProtocolDocuments.PROTOCOLS));
+    try {
+      Path draft = dir.resolve("draft.json"); // NON-NLS
+      HpCommands commands = new HpCommands().with(() -> null, List::of, List::of);
+      JsonObject written =
+          json(
+              CommandModel.execute(
+                  commands,
+                  "draft", // NON-NLS
+                  new String[] {
+                    "--name", "CT chest", "--modality", "CT", // NON-NLS
+                    "--cells", "Soft tissue,Lung", "--cells",
+                        "Soft tissue,prior:Soft tissue", // NON-NLS
+                    "--out", draft.toString() // NON-NLS
+                  }));
+      JsonObject check = ProtocolLint.check(draft);
+      JsonObject tried =
+          json(
+              CommandModel.execute(
+                  commands,
+                  "import", // NON-NLS
+                  new String[] {"--file", draft.toString(), "--dry-run"})); // NON-NLS
+      boolean storedByTheDryRun =
+          HangingProtocolDocuments.protocols().find("user.ct-chest").isPresent(); // NON-NLS
+      JsonObject imported =
+          json(
+              CommandModel.execute(
+                  commands, "import", new String[] {"--file", draft.toString()})); // NON-NLS
+      assertAll(
+          () -> assertEquals("user.ct-chest", written.getString("protocol")), // NON-NLS
+          () -> assertEquals(2, written.getJsonArray("steps").size()), // NON-NLS
+          () ->
+              assertEquals("1x2", written.getJsonArray("steps").getJsonObject(0).getString("grid")),
+          () -> assertEquals(0, check.getInt("errors"), ProtocolLint.text(check)), // NON-NLS
+          () -> assertEquals(0, check.getInt("warnings"), ProtocolLint.text(check)), // NON-NLS
+          () -> assertFalse(tried.getBoolean("saved")), // NON-NLS
+          () -> assertFalse(storedByTheDryRun),
+          () -> assertEquals(0, tried.getJsonObject("check").getInt("errors")), // NON-NLS
+          () -> assertTrue(imported.getBoolean("saved")), // NON-NLS
+          () ->
+              assertEquals(
+                  Origin.USER,
+                  HangingProtocolDocuments.protocols()
+                      .find("user.ct-chest") // NON-NLS
+                      .orElseThrow()
+                      .origin()));
+    } finally {
+      HangingProtocolDocuments.protocols().configure(Optional.empty(), dir.resolve("x.json"));
+    }
+  }
+
+  @Test
+  void aFileWithErrorsIsNotImportedUnlessForced(@TempDir Path dir) throws IOException {
+    HangingProtocolDocuments.protocols()
+        .configure(Optional.empty(), dir.resolve(HangingProtocolDocuments.PROTOCOLS));
+    try {
+      JsonObject entry =
+          ProtocolScaffold.entry(
+              "user.typo", "Typo", List.of("CT"), List.of(List.of("Axial"))); // NON-NLS
+      Path file = dir.resolve("typo.json"); // NON-NLS
+      Files.writeString(
+          file, entry.toString().replace("\"feature\":\"role\"", "\"feature\":\"rolle\""));
+      HpCommands commands = new HpCommands().with(() -> null, List::of, List::of);
+      String[] plain = {"--file", file.toString()}; // NON-NLS
+      CommandResult refused = CommandModel.execute(commands, "import", plain); // NON-NLS
+      boolean storedAfterTheRefusal =
+          HangingProtocolDocuments.protocols().find("user.typo").isPresent(); // NON-NLS
+      JsonObject tried =
+          json(
+              CommandModel.execute(
+                  commands,
+                  "import", // NON-NLS
+                  new String[] {"--file", file.toString(), "--dry-run"})); // NON-NLS
+      JsonObject forced =
+          json(
+              CommandModel.execute(
+                  commands,
+                  "import", // NON-NLS
+                  new String[] {"--file", file.toString(), "--force"})); // NON-NLS
+      assertAll(
+          () -> assertTrue(refused.status() != CommandResult.OK),
+          () -> assertTrue(refused.error().contains("rolle"), refused.error()), // NON-NLS
+          () -> assertFalse(storedAfterTheRefusal),
+          () -> assertEquals(1, tried.getJsonObject("check").getInt("errors")), // NON-NLS
+          () -> assertFalse(tried.getBoolean("saved")), // NON-NLS
+          () -> assertTrue(forced.getBoolean("saved")), // NON-NLS
+          () ->
+              assertTrue(
+                  HangingProtocolDocuments.protocols().find("user.typo").isPresent())); // NON-NLS
+    } finally {
+      HangingProtocolDocuments.protocols().configure(Optional.empty(), dir.resolve("x.json"));
+    }
+  }
+
+  @Test
+  void theVocabularyListsTheFeaturesAndTheMembers() {
+    JsonObject vocabulary =
+        json(
+            CommandModel.execute(
+                new HpCommands(), "vocabulary", new String[] {"--json"})); // NON-NLS
+    assertAll(
+        () -> assertFalse(vocabulary.getJsonArray("features").isEmpty()), // NON-NLS
+        () -> assertFalse(vocabulary.getJsonArray("displaySet").isEmpty()), // NON-NLS
+        () -> assertEquals("1x2", vocabulary.getJsonObject("grids").getString("2"))); // NON-NLS
+  }
+
+  @Test
+  void aProtocolFileMayHoldOneEntry(@TempDir Path dir) throws IOException {
+    Path one = dir.resolve("one.json"); // NON-NLS
+    Files.writeString(
+        one,
+        ProtocolScaffold.entry("one", "One", List.of("MR"), List.of(List.of("T1")))
+            .toString()); // NON-NLS
+    assertEquals("one", HpCommands.Validate.readProtocols(one).getFirst().document().id());
   }
 }

@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.hp;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.json.Json;
@@ -140,5 +141,142 @@ class ProtocolLintTest {
                     .contains("duplicate id"), // NON-NLS
                 text),
         () -> assertTrue(Json.createObjectBuilder(report).build().containsKey("file"))); // NON-NLS
+  }
+
+  private static JsonObject entry(String weasis) {
+    String entry =
+        """
+        {"id": "draft", "schema": 1,
+         "dicom": {"HangingProtocolName": "Draft",
+           "ImageSetsSequence": [
+             {"ImageSetSelectorSequence": [],
+              "TimeBasedImageSetsSequence": [{"ImageSetNumber": 1, "ImageSetSelectorCategory": "RELATIVE_TIME", "RelativeTime": [0, 0], "RelativeTimeUnits": "DAYS"}]}],
+           "DisplaySetsSequence": [
+             {"ImageSetNumber": 1, "DisplaySetNumber": 1, "DisplaySetPresentationGroup": 1, "ImageBoxesSequence": [{"ImageBoxNumber": 1}]}]},
+         "weasis": %s}
+        """
+            .formatted(weasis);
+    try (var reader = Json.createReader(new StringReader(entry))) {
+      return reader.readObject();
+    }
+  }
+
+  private static List<String> list(JsonObject report, String member) {
+    return report
+        .getJsonArray("protocols") // NON-NLS
+        .getJsonObject(0)
+        .getJsonArray(member)
+        .getValuesAs(jakarta.json.JsonString.class)
+        .stream()
+        .map(jakarta.json.JsonString::getString)
+        .toList();
+  }
+
+  private static JsonObject lint(String weasis) {
+    return ProtocolLint.check("test", List.of(entry(weasis))); // NON-NLS
+  }
+
+  @Test
+  void theBuiltInLibraryIsWrittenWithTheVocabulary() {
+    JsonObject report = ProtocolLint.check("built-in", List.copyOf(BuiltInProtocols.entries()));
+    assertEquals(0, report.getInt("errors"), ProtocolLint.text(report)); // NON-NLS
+  }
+
+  @Test
+  void theExamplesOfTheSkillHaveNoErrorAndNoWarning() throws IOException {
+    Path examples = Path.of("../../skills/weasis-hanging-protocols/examples"); // NON-NLS
+    List<Path> files;
+    try (var stream = Files.list(examples)) {
+      files = stream.filter(f -> f.toString().endsWith(".json")).toList(); // NON-NLS
+    }
+    assertTrue(files.size() >= 2, "the examples the skill names");
+    for (Path file : files) {
+      JsonObject report = ProtocolLint.check(file);
+      assertAll(
+          () -> assertEquals(0, report.getInt("errors"), ProtocolLint.text(report)), // NON-NLS
+          () -> assertEquals(0, report.getInt("warnings"), ProtocolLint.text(report))); // NON-NLS
+    }
+  }
+
+  @Test
+  void whatTheReaderWouldDropWithoutAWordIsAnError() {
+    JsonObject report =
+        lint(
+            """
+            {"imageSet": {},
+             "imageSets": {"1": {"labl": "x", "required": "true", "selectors": [
+               {"feature": "kernel", "usage": "MATCH", "values": ["SOFT"]},
+               {"feature": "orientation", "usage": "MATCH", "values": ["AXIAL", "TRANSVERSE"]},
+               {"feature": "role", "usage": "EXCLUDE", "values": ["LOCALIZER"]},
+               {"feature": "role", "usage": "PREFER", "prefer": "MIN"},
+               {"feature": "sliceThickness", "usage": "PREFER"},
+               {"feature": "volume", "usage": "MATCH", "values": [true]}]}},
+             "displaySets": {
+               "1": {"viewer": "mpr", "dock": "below", "repeat": "2", "shard": true,
+                     "derive": {"kind": "mpr", "imageSet": 4},
+                     "display": {"zoomMode": "fit", "position": "center", "window": 400,
+                                 "projection": {"mode": "MAX"}}},
+               "9": {"shared": true}},
+             "steps": {"3": "weasis.ct"}}
+            """);
+    List<String> errors = list(report, "errors"); // NON-NLS
+    String text = ProtocolLint.text(report);
+    assertAll(
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'imageSet' is not")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'labl' is not")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("required is true or")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'kernel' is not a")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'TRANSVERSE' is not")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("usage 'EXCLUDE'")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("needs a number")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("needs values, or")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("viewer 'mpr'")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("dock 'below'")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("repeat is a number")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'shard' is not")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("needs a plane")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("unknown image set 4")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("zoomMode 'fit'")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'window' is not")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("unknown display set 9")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("presentation group 3")), text),
+        () -> assertTrue(errors.stream().noneMatch(e -> e.contains("position '")), text),
+        () -> assertTrue(errors.stream().noneMatch(e -> e.contains("'MAX'")), text),
+        () -> assertTrue(errors.stream().noneMatch(e -> e.contains("volume")), text));
+  }
+
+  @Test
+  void whatIsKeptWithoutEffectIsAWarning() {
+    JsonObject report =
+        lint(
+            """
+            {"imageSets": {"1": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["CT"]}]}},
+             "displaySets": {"1": {"cells": [{"type": "INFO"}],
+               "derive": {"kind": "perfusion-map"},
+               "display": {"preset3d": "weasis.bone", "mpr": {"planes": ["AXIAL"]}}}}}
+            """);
+    List<String> warnings = list(report, "warnings"); // NON-NLS
+    String text = ProtocolLint.text(report);
+    assertAll(
+        () -> assertEquals(0, report.getInt("errors"), text), // NON-NLS
+        () -> assertEquals(4, report.getInt("warnings"), text), // NON-NLS
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'cells'")), text),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("perfusion-map")), text),
+        () -> assertTrue(text.contains("warning: "), text)); // NON-NLS
+  }
+
+  @Test
+  void aFileHoldsOneEntryAnArrayOrAProtocolsObject(@TempDir Path dir) throws IOException {
+    String entry = entry("{}").toString();
+    Path one = dir.resolve("one.json"); // NON-NLS
+    Path array = dir.resolve("array.json"); // NON-NLS
+    Path text = dir.resolve("text.json"); // NON-NLS
+    Files.writeString(one, entry);
+    Files.writeString(array, "[" + entry + "]"); // NON-NLS
+    Files.writeString(text, "\"protocol\""); // NON-NLS
+    assertAll(
+        () -> assertEquals(1, ProtocolLint.entries(one).size()),
+        () -> assertEquals(1, ProtocolLint.entries(array).size()),
+        () -> assertThrows(IllegalArgumentException.class, () -> ProtocolLint.entries(text)));
   }
 }

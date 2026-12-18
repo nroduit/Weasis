@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.54, protocol 2, application development.
+Command API 2.55, protocol 2, application development.
 
 ## color
 
@@ -822,7 +822,7 @@ Usage: `guide:show [-h] [--dim] [--json] [--open] [--pointer] [--pulse] [--actio
 
 ## hp
 
-Hanging protocols: the protocols of every layer, the plan the engine computes for a loaded study, its hanging on live viewers, the active hanging of a viewer, and the validation of the protocols over a folder of studies.
+Hanging protocols: the protocols of every layer, the plan the engine computes for a loaded study, its hanging on live viewers, the active hanging of a viewer, the validation of the protocols over a folder of studies, and what it takes to write one: the vocabulary, a draft, the check of a file and its import.
 
 ### hp:apply (since 5.0)
 
@@ -891,6 +891,23 @@ Usage: `hp:delete [-h] [--json] --id=<protocol-id>`
 |---|---|---|---|
 | --id | string |  | Protocol id from 'list'. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+
+### hp:draft (since 5.0)
+
+Writes the entry of a new protocol from its reading steps: per --cells the labels of its cells, the same label naming the same image set wherever it appears and a label 'prior:<label>' an image set of the most recent prior, whose step is left out for a patient without one. The entry holds the DICOM part (image sets, display sets, scrolling groups, definitions) and one image set per label in the 'weasis' block, where the selectors and the display of each cell are then written by hand with the words of 'vocabulary'. Nothing is stored: check the file with 'validate --file', try it with 'match --protocols' and 'apply --protocols', store it with 'import'.
+
+Usage: `hp:draft [-h] [--json] [--id=<protocol-id>] --name=<text> [--out=<output-path>] --cells=<labels> [--cells=<labels>]... --modality=<modality> [--modality=<modality>]...`
+
+Needs: file write
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --cells | string | [] | A reading step: the labels of its cells separated by commas, in reading order; repeatable, one per step. |
+| --id | string |  | The entry id. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --modality | string | [] | A modality the protocol applies to (CT, MR...); repeatable. |
+| --name | string |  | The protocol name; the id is derived from it unless --id. |
+| --out | output-path |  | Writes the entry to this file, which 'import --file' reads. |
 
 ### hp:explain (since 5.0)
 
@@ -982,15 +999,17 @@ Usage: `hp:group [-h] [--json] [--next] [--previous] [--index=<step>] [--protoco
 
 ### hp:import (since 5.0)
 
-Reads a protocol file, a DICOM Hanging Protocol Storage object or a JSON entry (one, an array, or an object with 'protocols'), and stores the protocols in the user layer with their level; a protocol of the same id in the built-in or site layer is overridden by it. An object without the Weasis private block imports with its DICOM selectors alone, with a warning.
+Reads a protocol file, a DICOM Hanging Protocol Storage object or a JSON entry (one, an array, or an object with 'protocols'), and stores the protocols in the user layer with their level; a protocol of the same id in the built-in or site layer is overridden by it. A JSON file is checked first as 'validate --file' does and refused when it has errors, unless --force; --dry-run stores nothing and returns the check with the loaded studies each protocol would apply to. An object without the Weasis private block imports with its DICOM selectors alone, with a warning.
 
-Usage: `hp:import [-h] [--json] --file=<input-path> [--id=<protocol-id>]`
+Usage: `hp:import [-h] [--dry-run] [--force] [--json] --file=<input-path> [--id=<protocol-id>]`
 
 Needs: file read
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| --dry-run | boolean |  | Checks and reports without storing; matches the loaded studies. |
 | --file | input-path |  | Source file. |
+| --force | boolean |  | Stores a JSON file although its check has errors. |
 | --id | string |  | The id to store a single imported protocol under. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 
@@ -1081,10 +1100,20 @@ Needs: file read
 |---|---|---|---|
 | --corpus | input-path |  | A folder of DICOM studies, walked recursively. |
 | --expected | input-path |  | A JSON file of expected hangings, {"studies": {"<study-uid>": {"protocol": <id>, "cells": {"1": <series-uid>}}}}: the report says per study whether the chosen protocol and the cells of its first step are the expected ones. |
-| --file | input-path |  | A JSON file of protocol entries checked for rule errors without any study: image set numbers unique and referenced, selectors known, one time-based item per set, grids the viewer offers. |
+| --file | input-path |  | A JSON file of protocol entries checked without any study, against 'vocabulary': members, features, usages and values that are not known (the reader would drop them without a word), image set numbers unique and referenced, one time-based item per set, grids the viewer offers. 'errors' counts what must be fixed, 'warnings' what is kept but has no effect. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --protocol | string |  | Only this protocol. |
-| --protocols | input-path |  | A JSON file holding protocol entries (an array, or an object with a 'protocols' array) validated instead of the layers. |
+| --protocols | input-path |  | A JSON file holding protocol entries (one, an array, or an object with a 'protocols' array) validated instead of the layers. |
+
+### hp:vocabulary (since 5.0)
+
+What the author of a protocol writes in the 'weasis' block of an entry: the features a selector tests, each with its type and the values it takes, the usages of a selector, and the members of an image set, a display set, its display, a derivation, a fusion, a projection and a loading strategy; 'grids' gives the grid of a step by its number of cells. 'validate --file' checks a protocol against the same tables; 'features' gives the values of the loaded series.
+
+Usage: `hp:vocabulary [-h] [--json]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
 
 
 ## image
@@ -3957,7 +3986,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
 | pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |

@@ -12,23 +12,34 @@ package org.weasis.dicom.explorer.hp;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
+import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.json.JsonReader;
+import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import org.dcm4che3.data.ElementDictionary;
 import org.dcm4che3.data.Tag;
+import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.dicom.codec.hp.FeatureSelector;
+import org.weasis.dicom.codec.hp.FeatureSelector.Key;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.ProtocolJson.Document;
+import org.weasis.dicom.codec.hp.ProtocolVocabulary;
+import org.weasis.dicom.codec.hp.ProtocolVocabulary.Member;
 import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.hp.HPDisplaySet;
 import org.weasis.dicom.hp.HPImageBox;
@@ -42,28 +53,44 @@ public final class ProtocolLint {
 
   private ProtocolLint() {}
 
-  /** The report of a file: one entry per protocol with its errors, and the total. */
+  /** The report of a file: one entry per protocol with its errors and warnings, and the totals. */
   public static JsonObject check(Path file) {
-    JsonArray entries;
+    return check(file.toString(), entries(file));
+  }
+
+  /**
+   * The entries of a protocol file: an array, an object with a {@code protocols} array, or one
+   * entry.
+   *
+   * @throws IllegalArgumentException when the file cannot be read or holds something else
+   */
+  public static List<JsonValue> entries(Path file) {
     try (JsonReader reader = JsonUtil.createReader(Files.newBufferedReader(file))) {
       JsonValue value = reader.readValue();
       if (value instanceof JsonArray array) {
-        entries = array;
-      } else if (value instanceof JsonObject object
-          && object.get("protocols") instanceof JsonArray array) { // NON-NLS
-        entries = array;
-      } else {
-        throw new IllegalArgumentException("Expected an array of protocol entries in " + file);
+        return List.copyOf(array);
       }
+      if (value instanceof JsonObject object) {
+        return object.get(HangingProtocolDocuments.PROTOCOL_ENTRIES) instanceof JsonArray array
+            ? List.copyOf(array)
+            : List.of(object);
+      }
+      throw new IllegalArgumentException("Expected protocol entries in " + file);
     } catch (IOException | JsonException e) {
       throw new IllegalArgumentException("Cannot read " + file + ": " + e.getMessage());
     }
+  }
+
+  /** The report of the entries of a source. */
+  public static JsonObject check(String source, List<JsonValue> entries) {
     JsonArrayBuilder protocols = JsonUtil.createArrayBuilder();
     int errors = 0;
+    int warnings = 0;
     Set<String> ids = new HashSet<>();
     for (JsonValue value : entries) {
       List<String> problems = new ArrayList<>();
-      String id = value instanceof JsonObject o ? o.getString("id", null) : null; // NON-NLS
+      List<String> notes = new ArrayList<>();
+      String id = value instanceof JsonObject o ? text(o.get("id")) : null; // NON-NLS
       if (!(value instanceof JsonObject entry)) {
         problems.add("not an object"); // NON-NLS
       } else {
@@ -72,26 +99,306 @@ public final class ProtocolLint {
         } else if (!ids.add(id)) {
           problems.add("duplicate id " + id); // NON-NLS
         }
+        new RawCheck(problems, notes).entry(entry);
         try {
           problems.addAll(check(ProtocolJson.fromJson(entry)));
         } catch (RuntimeException e) {
           problems.add("cannot be read: " + e.getMessage()); // NON-NLS
         }
       }
-      JsonArrayBuilder list = JsonUtil.createArrayBuilder();
-      problems.forEach(list::add);
       JsonObjectBuilder p = JsonUtil.createObjectBuilder();
       if (id != null) {
         p.add("protocol", id); // NON-NLS
       }
-      protocols.add(p.add("errors", list)); // NON-NLS
+      protocols.add(
+          p.add("errors", JsonUtil.createArrayBuilder(problems)) // NON-NLS
+              .add("warnings", JsonUtil.createArrayBuilder(notes))); // NON-NLS
       errors += problems.size();
+      warnings += notes.size();
     }
     return JsonUtil.createObjectBuilder()
-        .add("file", file.toString()) // NON-NLS
+        .add("file", source) // NON-NLS
         .add("protocols", protocols) // NON-NLS
         .add("errors", errors) // NON-NLS
+        .add("warnings", warnings) // NON-NLS
         .build();
+  }
+
+  private static String text(JsonValue value) {
+    return value instanceof JsonString s ? s.getString() : null;
+  }
+
+  /**
+   * What the reader of an entry drops or defaults without a word, checked on the JSON as written: a
+   * misspelled member, feature, usage or value would otherwise give a protocol that reads well and
+   * hangs something else.
+   */
+  private record RawCheck(List<String> errors, List<String> warnings) {
+
+    private static final Set<String> ENTRY =
+        Set.of(
+            "id", // NON-NLS
+            ProtocolJson.SCHEMA_KEY,
+            ProtocolJson.DICOM,
+            ProtocolJson.WEASIS,
+            HangingEngine.ENABLED,
+            "references"); // NON-NLS
+
+    void entry(JsonObject entry) {
+      for (String key : entry.keySet()) {
+        if (!ENTRY.contains(key)) {
+          errors.add("'" + key + "' is not a member of an entry"); // NON-NLS
+        }
+      }
+      int imageSets = 0;
+      Set<Integer> displaySets = new HashSet<>();
+      Set<Integer> groups = new HashSet<>();
+      if (entry.get(ProtocolJson.DICOM) instanceof JsonObject dicom) {
+        keywords(dicom);
+        if (dicom.get("ImageSetsSequence") instanceof JsonArray sets) { // NON-NLS
+          imageSets = sets.size();
+        }
+        if (dicom.get("DisplaySetsSequence") instanceof JsonArray sets) { // NON-NLS
+          for (JsonValue value : sets) {
+            if (value instanceof JsonObject ds) {
+              number(ds.get("DisplaySetNumber")).ifPresent(displaySets::add); // NON-NLS
+              number(ds.get("DisplaySetPresentationGroup")).ifPresent(groups::add); // NON-NLS
+            }
+          }
+        }
+      }
+      JsonValue weasis = entry.get(ProtocolJson.WEASIS);
+      if (weasis == null) {
+        return;
+      }
+      if (!(weasis instanceof JsonObject block)) {
+        errors.add("weasis is not an object"); // NON-NLS
+        return;
+      }
+      members("weasis", block, ProtocolVocabulary.BLOCK); // NON-NLS
+      int sets = imageSets;
+      numbered(block, "imageSets") // NON-NLS
+          .forEach(
+              (number, json) -> {
+                String where = "image set " + number; // NON-NLS
+                members(where, json, ProtocolVocabulary.IMAGE_SET_MEMBERS);
+                selectors(where, json.get("selectors")); // NON-NLS
+              });
+      numbered(block, "displaySets") // NON-NLS
+          .forEach(
+              (number, json) -> {
+                String where = "display set " + number; // NON-NLS
+                if (!displaySets.contains(number)) {
+                  errors.add("options are given for the unknown " + where); // NON-NLS
+                }
+                displaySet(where, json, sets);
+              });
+      if (block.get("steps") instanceof JsonObject steps) { // NON-NLS
+        for (String key : steps.keySet()) {
+          Integer group = integer(key);
+          if (group == null || !groups.contains(group)) {
+            errors.add("steps names the unknown presentation group " + key); // NON-NLS
+          }
+        }
+      }
+      if (block.get("loading") instanceof JsonObject loading) { // NON-NLS
+        members("loading", loading, ProtocolVocabulary.LOADING); // NON-NLS
+      }
+    }
+
+    /** The reader skips a keyword it does not know. */
+    private void keywords(JsonObject dataset) {
+      dataset.forEach(
+          (key, value) -> {
+            if (!key.matches("[0-9A-Fa-f]{8}")
+                && ElementDictionary.tagForKeyword(key, null) == -1) {
+              errors.add("'" + key + "' is not a DICOM keyword"); // NON-NLS
+            } else if (value instanceof JsonArray items) {
+              for (JsonValue item : items) {
+                if (item instanceof JsonObject o) {
+                  keywords(o);
+                }
+              }
+            }
+          });
+    }
+
+    /** The entries of a member keyed by a number, the others reported. */
+    private Map<Integer, JsonObject> numbered(JsonObject block, String member) {
+      Map<Integer, JsonObject> result = new LinkedHashMap<>();
+      JsonValue value = block.get(member);
+      if (value == null) {
+        return result;
+      }
+      if (!(value instanceof JsonObject object)) {
+        errors.add(member + " is not an object keyed by number"); // NON-NLS
+        return result;
+      }
+      object.forEach(
+          (key, json) -> {
+            Integer number = integer(key);
+            if (number == null || !(json instanceof JsonObject o)) {
+              errors.add(member + ": '" + key + "' is not a number with an object"); // NON-NLS
+            } else {
+              result.put(number, o);
+            }
+          });
+      return result;
+    }
+
+    private void displaySet(String where, JsonObject json, int imageSets) {
+      members(where, json, ProtocolVocabulary.DISPLAY_SET);
+      if (json.get("loading") instanceof JsonObject loading) { // NON-NLS
+        members(where + " loading", loading, ProtocolVocabulary.LOADING); // NON-NLS
+      }
+      if (json.get("derive") instanceof JsonObject derive) { // NON-NLS
+        members(where + " derive", derive, ProtocolVocabulary.DERIVE); // NON-NLS
+        String kind = text(derive.get("kind")); // NON-NLS
+        if (kind == null) {
+          errors.add(where + ": derive needs a kind"); // NON-NLS
+        } else if ("mpr".equalsIgnoreCase(kind) && text(derive.get("plane")) == null) { // NON-NLS
+          errors.add(where + ": an mpr derivation needs a plane"); // NON-NLS
+        }
+        for (String reference : List.of("imageSet", "maskImageSet")) { // NON-NLS
+          number(derive.get(reference))
+              .filter(n -> n < 1 || n > imageSets)
+              .ifPresent(
+                  n ->
+                      errors.add(
+                          where + ": derive " + reference + " names the unknown image set " + n));
+        }
+      }
+      if (json.get("display") instanceof JsonObject display) { // NON-NLS
+        members(where + " display", display, ProtocolVocabulary.DISPLAY); // NON-NLS
+        if (display.get("fusion") instanceof JsonObject fusion) { // NON-NLS
+          members(where + " fusion", fusion, ProtocolVocabulary.FUSION); // NON-NLS
+        }
+        if (display.get("projection") instanceof JsonObject projection) { // NON-NLS
+          members(where + " projection", projection, ProtocolVocabulary.PROJECTION); // NON-NLS
+        }
+      }
+    }
+
+    private void selectors(String where, JsonValue value) {
+      if (value == null) {
+        return;
+      }
+      if (!(value instanceof JsonArray array)) {
+        errors.add(where + ": selectors is not an array"); // NON-NLS
+        return;
+      }
+      for (JsonValue item : array) {
+        if (item instanceof JsonObject selector) {
+          selector(where, selector);
+        } else {
+          errors.add(where + ": a selector is not an object"); // NON-NLS
+        }
+      }
+    }
+
+    private void selector(String where, JsonObject json) {
+      String name = text(json.get("feature")); // NON-NLS
+      Key key = Key.of(name).orElse(null);
+      if (key == null) {
+        errors.add(
+            where
+                + ": '"
+                + name
+                + "' is not a feature (see 'hp:vocabulary'); the selector would be dropped");
+        return;
+      }
+      String rule = where + " selector on " + key.id(); // NON-NLS
+      members(rule, json, ProtocolVocabulary.SELECTOR);
+      JsonValue values = json.get("values"); // NON-NLS
+      if (values != null && !(values instanceof JsonArray)) {
+        errors.add(rule + ": values is not an array"); // NON-NLS
+        return;
+      }
+      boolean empty = values == null || ((JsonArray) values).isEmpty();
+      String extreme = text(json.get("prefer")); // NON-NLS
+      if (extreme != null && ProtocolVocabulary.typeOf(key) != ProtocolVocabulary.Type.NUMBER) {
+        errors.add(rule + ": prefer " + extreme + " needs a number feature"); // NON-NLS
+      }
+      if (extreme != null && !empty) {
+        errors.add(rule + ": give values or prefer, not both"); // NON-NLS
+      }
+      if (extreme == null
+          && empty
+          && "PREFER".equalsIgnoreCase(text(json.get("usage")))) { // NON-NLS
+        errors.add(rule + ": a preference needs values, or prefer MIN or MAX"); // NON-NLS
+      }
+      if (json.get("weight") instanceof JsonNumber weight && weight.doubleValue() <= 0) { // NON-NLS
+        errors.add(rule + ": the weight must be above 0"); // NON-NLS
+      }
+      if (!empty && ProtocolVocabulary.isClosed(key)) {
+        List<String> allowed = ProtocolVocabulary.valuesOf(key);
+        for (JsonValue value : (JsonArray) values) {
+          String word =
+              value instanceof JsonString s
+                  ? s.getString().trim().toUpperCase(Locale.ROOT)
+                  : value.toString().toUpperCase(Locale.ROOT);
+          if (!allowed.contains(word)) {
+            errors.add(rule + ": '" + word + "' is not one of " + allowed); // NON-NLS
+          }
+        }
+      }
+    }
+
+    /** Unknown and reserved members, and the values a member takes. */
+    private void members(String where, JsonObject json, Map<String, Member> known) {
+      json.forEach(
+          (key, value) -> {
+            Member member = known.get(key);
+            if (member == null) {
+              errors.add(
+                  where + ": '" + key + "' is not a member, one of " + known.keySet()); // NON-NLS
+              return;
+            }
+            if (member.reserved()) {
+              warnings.add(where + ": '" + key + "' is kept but this version does not act on it");
+            }
+            String type = member.type();
+            if ("boolean".equals(type) // NON-NLS
+                && value != JsonValue.TRUE
+                && value != JsonValue.FALSE) {
+              errors.add(where + ": " + key + " is true or false, without quotes"); // NON-NLS
+            } else if ("number".equals(type) && !(value instanceof JsonNumber)) { // NON-NLS
+              errors.add(where + ": " + key + " is a number, without quotes"); // NON-NLS
+            } else if ("object".equals(type) && !(value instanceof JsonObject)) { // NON-NLS
+              errors.add(where + ": " + key + " is an object"); // NON-NLS
+            } else if (value instanceof JsonString s && !member.values().isEmpty()) {
+              String word = s.getString().trim();
+              boolean exact = "viewer".equals(key); // NON-NLS
+              boolean listed =
+                  member.values().stream()
+                      .anyMatch(v -> exact ? v.equals(word) : v.equalsIgnoreCase(word));
+              if (listed || ProtocolVocabulary.alsoRead(key, word)) {
+                return;
+              }
+              String problem =
+                  where + ": " + key + " '" + word + "' is not one of " + member.values();
+              if (member.open()) {
+                warnings.add(problem + ": a plugin must provide it"); // NON-NLS
+              } else {
+                errors.add(problem);
+              }
+            }
+          });
+    }
+
+    private static Optional<Integer> number(JsonValue value) {
+      return value instanceof JsonNumber n && n.isIntegral()
+          ? Optional.of(n.intValue())
+          : Optional.empty();
+    }
+
+    private static Integer integer(String text) {
+      try {
+        return Integer.valueOf(text);
+      } catch (NumberFormatException e) {
+        return null;
+      }
+    }
   }
 
   /** The rule errors of one protocol. */
@@ -222,14 +529,14 @@ public final class ProtocolLint {
   public static String text(JsonObject report) {
     StringBuilder out = new StringBuilder();
     for (JsonObject p : report.getJsonArray("protocols").getValuesAs(JsonObject.class)) {
-      JsonArray errors = p.getJsonArray("errors"); // NON-NLS
+      List<String> errors = JsonUtil.getStringList(p, "errors"); // NON-NLS
+      List<String> warnings = JsonUtil.getStringList(p, "warnings"); // NON-NLS
       out.append(p.getString("protocol", "?")) // NON-NLS
           .append(": ")
           .append(errors.isEmpty() ? "ok" : errors.size() + " error(s)") // NON-NLS
           .append('\n');
-      for (JsonValue e : errors) {
-        out.append("  ").append(((jakarta.json.JsonString) e).getString()).append('\n');
-      }
+      errors.forEach(e -> out.append("  ").append(e).append('\n'));
+      warnings.forEach(w -> out.append("  warning: ").append(w).append('\n')); // NON-NLS
     }
     return out.append(report.getInt("errors")).append(" error(s)").toString().stripTrailing();
   }

@@ -1,0 +1,175 @@
+---
+name: weasis-hanging-protocols
+description: Write, check, try and install Weasis hanging protocols (JSON entries) - which series go in which cell, with which window, in how many reading steps, with or without a prior - and explain why a protocol hung a study the way it did. Use when the user asks to create, change, review or debug a hanging protocol or a default layout for a kind of study in Weasis.
+license: EPL-2.0 OR Apache-2.0
+---
+
+# Weasis hanging protocols
+
+A hanging protocol says how a kind of study is shown when it opens: which series go in which cell, with which window, over how many reading steps, beside which prior.
+A protocol is one JSON entry, and everything about it is a command of the `hp` namespace.
+This skill gives the concepts, the form of an entry and the loop that takes a protocol from a sentence to the user's library.
+The commands, their options and the JSON they answer come from the running instance: `weasis-cli help hp`, `weasis-cli help hp:<verb>`.
+How to call `weasis-cli`, and the rules for handles, masking and refusals, are in the `weasis` skill: follow it for every command you send.
+
+## Concepts
+
+One word per concept, the same in the commands, the JSON answers and this page.
+
+- **Protocol**: the rules that hang a study; one entry `{id, schema, dicom, weasis}`.
+- **Layer**: where a protocol lives: built-in (shipped), site (the administrator), user. A protocol of a higher layer replaces the one of the same id below it.
+- **Definition**: what a study must be for the protocol to apply: a modality, an anatomic region.
+- **Image set**: a rule that picks series of the current study or of a prior; it has a number, from 1.
+- **Selector**: one test of an image set. A DICOM selector tests a raw attribute; a feature selector tests a feature.
+- **Feature**: a normalized fact about a series, read once from its attributes: `orientation`, `mrWeighting`, `ctKernel.family`, `role`…
+- **Usage**: what a selector does: `MATCH` keeps the series with one of the values, `NO_MATCH` drops them, `PREFER` ranks them first and drops nothing.
+- **Display set**: one cell of a step; it shows the best series of one image set and has a number, from 1.
+- **Step**: a presentation group: the display sets hung together. The reader goes from step to step.
+- **Grid**: the layout of a step, decided by its number of cells (`grids` of `hp:vocabulary`), rows then columns.
+- **Prior**: an earlier study of the same patient; rank 1 is the most recent.
+- **Plan**: what the engine computes for a study before any viewer opens: per step and per cell the series chosen, how it matched and why.
+- **Match**: how well the series of a cell fits its image set: `exact` (every filter and every preference holds), `preferred` (the filters and some preferences), `fallback` (the filters, no preference), `shared` (the best series was already shown by another cell), `empty` (no series).
+
+## What the engine does
+
+1. **Selection**: every enabled protocol whose definition fits the study is scored: a modality and an anatomic region weigh 2 each, a required image set that resolves weighs 2, the share of image sets that resolve counts, and a user protocol gets a bonus over a site one, a site one over a built-in. The best score hangs.
+2. **Resolution**: for each image set, the filters (`MATCH`, `NO_MATCH`, the DICOM selectors) keep the candidates, then the preferences rank them.
+3. **Filling**: each display set takes the best series of its image set that no other cell of the step shows yet.
+   A cell left without a series is dropped and the grid shrinks (`ADAPT_LAYOUT`), or stays empty (`MAINTAIN_LAYOUT`).
+
+Two consequences decide how to write selectors:
+
+- A filter on a value the series does not carry excludes the series: a `MATCH` on `ctKernel.family` drops every series whose kernel is `UNKNOWN`. Filter on what is certain (`orientation`, `role`, `mrWeighting`), prefer the rest.
+- A protocol with only preferences always hangs something. That is the aim for a first cell, and the reason a wrong protocol can look right: a cell whose match is `fallback` shows a series none of its preferences asked for, so read the `match` and the `reasons` of each cell in the plan.
+
+## An entry
+
+```json
+{
+  "id": "user.ct-chest-lung",
+  "schema": 1,
+  "dicom": { "HangingProtocolName": "…", "ImageSetsSequence": [], "DisplaySetsSequence": [] },
+  "weasis": { "imageSets": {}, "displaySets": {} }
+}
+```
+
+- `dicom` is a DICOM Hanging Protocol (PS3.3 A.36) written by keyword: the name and level, the definitions, the image sets with their time-based item (current study or prior), the display sets with their step, and the scrolling groups. **Do not type it: `hp:draft` writes it.**
+- `weasis` is where the work is: per image set number the feature selectors, per display set number how the cell is shown.
+- A user protocol has an id that starts with `user.`; the same id as a built-in protocol replaces it.
+
+### The weasis block
+
+Ask the instance for every word: `weasis-cli hp:vocabulary` lists the features with their type and values, and the members of each object.
+What follows is the shape; the vocabulary is the reference.
+
+```json
+"weasis": {
+  "imageSets": {
+    "1": {
+      "label": "Axial soft tissue",
+      "required": true,
+      "selectors": [
+        {"feature": "role", "usage": "NO_MATCH", "values": ["LOCALIZER", "DOSE_REPORT", "SCREENSHOT", "DOCUMENT"]},
+        {"feature": "orientation", "usage": "MATCH", "values": ["AXIAL"]},
+        {"feature": "ctKernel.family", "usage": "PREFER", "values": ["SOFT"], "weight": 2},
+        {"feature": "sliceThickness", "usage": "PREFER", "prefer": "MIN", "weight": 0.5}
+      ]
+    }
+  },
+  "displaySets": {
+    "2": {"shared": true, "display": {"preset": "weasis.ct.lung"}},
+    "3": {"onlyWith": 3}
+  }
+}
+```
+
+An image set:
+
+| Member | Meaning |
+|---|---|
+| `selectors` | the feature selectors, in any order |
+| `required` | the protocol applies only to a study that fills this image set |
+| `sameAnatomy` | on an image set of a prior: only series of the anatomy of the current study |
+| `label` | what the *why* panel shows |
+
+A selector has a `feature`, a `usage` and `values` in upper case.
+A `PREFER` selector has a `weight` (1 by default): the candidate with the highest sum wins.
+On a number feature (`sliceThickness`, `spacing`, `imageCount`), `"prefer": "MIN"` or `"MAX"` without values ranks the smallest or the largest first.
+
+A display set:
+
+| Member | Meaning |
+|---|---|
+| `display.preset` | a window preset id |
+| `display.colorMap`, `display.zoomMode`, `display.position`, `display.cine` | color map, scaling, first image shown, play at once |
+| `display.scaleGroup` | cells of a step with the same name show the same physical scale |
+| `shared` | show the best series even when another cell of the step shows it: one series, two windows |
+| `onlyWith` | leave the cell out when that image set resolves nothing: a comparison step without a prior |
+| `repeat` | one cell per series of the image set, up to that many (`0`: no limit); the grid grows |
+| `remaining` | with `repeat`: only the series no earlier step shows, continued over further steps |
+| `derive` | show a computed series: `{"kind": "mpr", "plane": "CORONAL", "imageSet": 1, "fallback": true}` |
+| `display.projection` | a slab: `{"mode": "MIP", "thickness": 20}` |
+| `display.fusion` | blend another image set over the cell: `{"overlay": 2, "colorMap": "weasis.dicom.hot-iron"}` |
+| `viewer`, `dock` | another viewer for the cell (`MPR`, `VOLUME_3D`, `WAVEFORM`…) and where it opens |
+
+Ids of presets, color maps and UI profiles are read from the instance, never invented: `view2d:preset` lists the presets of the image a pane shows, `ui:profiles` the profiles, and `hp:show --id <built-in id>` shows the ids the built-in protocols use.
+
+## From a sentence to the library
+
+Work in a file; nothing is stored until the last step.
+
+1. **Look at what exists.** `hp:list` gives the protocols of every layer. When the request is a change to how a kind of study hangs today, start from the protocol that hangs it: `hp:export --id <id> --out <file>` and edit the copy under a `user.` id, or under the same id to replace it.
+2. **Read the features of real studies.** `hp:features` (loaded studies) or `hp:features --corpus <folder>` answers, per series, the values a selector tests. Write selectors on values you saw, not on values you expect.
+3. **Write the draft.** One `--cells` per step, the labels of its cells in reading order:
+
+   ```text
+   hp:draft --name "CT chest, lung beside soft tissue" --modality CT \
+     --cells "Soft tissue,Lung" --cells "Soft tissue,prior:Soft tissue" --out /tmp/weasis/draft.json
+   ```
+
+   The same label names the same image set wherever it appears.
+   `prior:<label>` is an image set of the most recent prior of the same anatomy; the other cells of its step get `onlyWith`, so the step disappears for a patient without a prior.
+   The same label twice in a step gets `shared`.
+4. **Write the selectors and the display** in the `weasis` block of the file, with the words of `hp:vocabulary`. The draft gives each image set the modality and an exclusion of what is not read (localizers, dose reports, screenshots, documents): every cell hangs the first series until you say more.
+5. **Check the file.** `hp:validate --file <file>` must answer `"errors": 0`. An error names a member, a feature, a usage or a value the reader would have dropped without a word. A warning names something kept that has no effect.
+6. **Try it on a study.** `hp:match --protocols <file> --protocol <id>` answers the plan without touching the display: read, per cell, `series`, `match` and `reasons`, and the `unresolved` image sets. Then `hp:apply --protocols <file> --protocol <id>` hangs a step (`--step <n>` for the others) and `view2d:capture --scope layout` shows it.
+7. **Try it on many.** `hp:validate --corpus <folder> --protocols <file>` reports, per protocol, how many studies it applies to and how its cells matched. A protocol that applies to studies it was not written for needs a narrower definition or a `required` image set.
+8. **Install it.** `hp:import --file <file> --dry-run` answers the check and the loaded studies the protocol would apply to; `hp:import --file <file>` stores it in the user layer and refuses a file with errors. `hp:match` then ranks it among the others: check that it wins on the studies it is for, and loses on the others. `hp:delete --id <id>` removes it.
+
+## Recipes
+
+| Need | How |
+|---|---|
+| one series in two windows | two labels for two image sets with the same filters, the second display set `shared` with a `preset` |
+| current beside prior | `prior:<label>` in the draft |
+| only when the study has both a CT and a PET | `required` on one image set of each |
+| only for a region | a `required` image set with `{"feature": "anatomy.group", "usage": "MATCH", "values": ["CHEST"]}`, or the `AnatomicRegionSequence` of a built-in definition (`hp:show --id weasis.ct.chest`) |
+| every series, one per cell | one display set with `repeat` |
+| the named series first, then the rest | named cells in the first step, a last step with `repeat` and `remaining` |
+| a plane the study may not have | `derive` with `kind` `mpr` and `fallback`: the acquired series when there is one, a reformat otherwise |
+| an image tiled in a cell | in `dicom`, the image box of the display set: `"ImageBoxLayoutType": "TILED"` with `ImageBoxTileHorizontalDimension` and `ImageBoxTileVerticalDimension` |
+| mirrored or rotated views | in `dicom`, `DisplaySetPatientOrientation` of the display set, as `hp:show --id weasis.mg` writes it |
+
+## Explaining a hanging
+
+| Question | Command |
+|---|---|
+| which protocol would hang this study, and why | `hp:match` (`candidates` with their `score` and `reasons`) |
+| why this series is in this cell | `hp:explain --cell <n>` on the viewer, or the cell of the plan |
+| what a selector saw | `hp:features --study <study-uid>` |
+| what the viewer is hung with now | `hp:sets` |
+| what the reader corrected by hand | `hp:corrections`, `--stats` for the rules that fail most |
+| a feature read wrong on a series | `hp:feature --series <series-uid> --set mrWeighting=T2 --by agent`, then match again |
+
+## Rules for writing a protocol
+
+1. Start from `hp:draft` or from an exported protocol; never type the `dicom` block from memory.
+2. Use only features, usages, values and members of `hp:vocabulary`; read preset, color map and profile ids from the instance.
+3. Filter on what the series certainly carries, prefer the rest; keep the exclusion of localizers and reports on every image set.
+4. Give every image set a `label` a reader understands, and every protocol an id that starts with `user.` unless the user asks to replace a built-in one.
+5. Check with `hp:validate --file` until it answers no error, then read the plan of `hp:match --protocols` on at least one study the protocol is for and one it is not for.
+6. Store with `hp:import` only when the user asked for the protocol to be installed; otherwise hand over the file.
+7. Say what you verified: the studies matched, the match of each cell (`fallback` and `empty` cells named), and what stayed unresolved.
+
+Complete examples are beside this file: `examples/ct-chest-lung.json` (one series in two windows, a preference on the kernel, a comparison step with a prior of the same anatomy) and `examples/mr-brain.json` (four weightings in a grid, then the other series over further steps).
+The built-in library is the larger reference: `hp:list`, then `hp:show --id <id>`.
