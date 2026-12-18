@@ -85,13 +85,12 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
       return;
     }
 
-    ViewportPane<DicomImageElement> selectedPane = viewerPlugin.getSelectedViewportPane();
-    if (selectedPane != null && selectedPane.isTiled()) {
-      // The selected canvas belongs to a tiled viewport: intra-pane TILE synchronization is
-      // wired by ViewportPane (restored after each listener rebuild); container-level stack
-      // sync does not apply to a tiled viewport.
+    // The tiles of a viewport scroll together whatever happens here: that wiring belongs to
+    // ViewportPane, which restores it after each listener rebuild. Toward the other viewports a
+    // tiled viewport is one view, standing at the slice of its selected tile.
+    boolean tiled = ViewportPane.isTile(viewPane);
+    if (tiled) {
       eventManager.getAction(ActionW.SCROLL_SERIES).ifPresent(a -> a.enableAction(true));
-      return;
     }
 
     MediaSeries<DicomImageElement> series = viewPane.getSeries();
@@ -99,7 +98,9 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
       return;
     }
     SynchData synch = synchView.getSynchData();
-    setupViewPane(viewPane, synch);
+    if (!tiled) {
+      setupViewPane(viewPane, synch);
+    }
 
     if (!synchView.isSynch() && !synch.isOriginal()) {
       handleManuallyDisabledSync(viewerPlugin, viewPane, series);
@@ -131,6 +132,10 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
     String fruid = getFrameOfReferenceUID(series);
     Optional<SliderCineListener> cineAction = eventManager.getAction(ActionW.SCROLL_SERIES);
     for (ViewCanvas<DicomImageElement> pane : getSiblingViews(viewerPlugin, viewPane)) {
+      if (ViewportPane.isTile(pane)) {
+        linkTiledViewport(pane, null, false);
+        continue;
+      }
       pane.getGraphicManager().deleteByLayerType(LayerType.CROSSLINES);
 
       MediaSeries<DicomImageElement> s = pane.getSeries();
@@ -145,7 +150,58 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
       pane.setActionsInView(ActionW.SYNCH_LINK.cmd(), null);
       pane.updateSynchState();
     }
-    viewPane.setActionsInView(ActionW.SYNCH_LINK.cmd(), null);
+    if (ViewportPane.isTile(viewPane)) {
+      linkTiledViewport(viewPane, null, false);
+    } else {
+      viewPane.setActionsInView(ActionW.SYNCH_LINK.cmd(), null);
+    }
+  }
+
+  /**
+   * Sets how a tiled viewport stands toward the other viewports, on all its tiles at once: they
+   * keep their TILE data, which only gains the frame of reference the viewport is linked through.
+   *
+   * @param tile a tile of the viewport
+   * @param frameOfReferenceUID the frame of reference linking the viewport, {@code null} to unlink
+   * @param crosslines whether the tiles show the crosslines of the selected view
+   */
+  private void linkTiledViewport(
+      ViewCanvas<DicomImageElement> tile, String frameOfReferenceUID, boolean crosslines) {
+    ViewportPane<?> viewport = ViewportPane.getOwner(tile);
+    if (viewport == null) {
+      return;
+    }
+    for (ViewCanvas<?> t : viewport.getAllViewCanvases()) {
+      t.getGraphicManager().deleteByLayerType(LayerType.CROSSLINES);
+      t.setActionsInView(ActionW.SYNCH_CROSSLINE.cmd(), crosslines);
+      if (t.getActionValue(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData sd) {
+        sd.setFrameOfReferenceUID(frameOfReferenceUID);
+        sd.setCanBeAutoSynced(frameOfReferenceUID != null);
+      }
+      if (frameOfReferenceUID != null) {
+        // Listens at once: the selected view tells its slice before the tile wiring is restored
+        eventManager.removePropertyChangeListener(ActionW.SYNCH.cmd(), t);
+        eventManager.addPropertyChangeListener(ActionW.SYNCH.cmd(), t);
+      }
+    }
+  }
+
+  /** Links a tiled viewport as one view: by frame of reference, as a stack view is. */
+  private void configureTiledViewport(StackSyncContext ctx, ViewCanvas<DicomImageElement> tile) {
+    MediaSeries<DicomImageElement> tileSeries = tile.getSeries();
+    String frameUID = getFrameOfReferenceUID(tileSeries);
+    List<ViewCanvas<DicomImageElement>> group =
+        frameUID == null ? null : ctx.framesOfReference().get(frameUID);
+    boolean linked =
+        ctx.autoSyncActivated()
+            && ctx.sourceSlicePosition() != null
+            && group != null
+            && group.size() > 1;
+    boolean crosslines =
+        linked
+            && frameUID.equals(getFrameOfReferenceUID(ctx.sourceSeries()))
+            && !ImageOrientation.hasSameOrientation(ctx.sourceSeries(), tileSeries);
+    linkTiledViewport(tile, linked ? frameUID : null, crosslines);
   }
 
   private boolean shouldEnableCrosslines(
@@ -191,12 +247,17 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
       handleMultipleViewsInStack(views, series, synch, slicePosition);
     } else {
       handleSingleViewInStack();
-      viewPane.setActionsInView(ActionW.SYNCH_LINK.cmd(), null);
+      if (ViewportPane.isTile(viewPane)) {
+        linkTiledViewport(viewPane, null, false);
+      } else {
+        viewPane.setActionsInView(ActionW.SYNCH_LINK.cmd(), null);
+      }
     }
 
-    // Force drawing crosslines without changing the slice position
+    // Force drawing crosslines without changing the slice position. A selected tile tells its
+    // slice later, once its viewport has its scroll range back (restoreTiledPaneSynch).
     boolean isMprOrOblique = eventManager.getSelectedView2dContainer() instanceof MprContainer;
-    if (!isMprOrOblique) {
+    if (!isMprOrOblique && !ViewportPane.isTile(viewPane)) {
       eventManager
           .getAction(ActionW.SCROLL_SERIES)
           .ifPresent(a -> a.stateChanged(a.getSliderModel()));
@@ -236,6 +297,10 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
         new StackSyncContext(series, synch, slicePosition, frUidsMap, synchActivated);
 
     for (ViewCanvas<DicomImageElement> pane : views) {
+      if (ViewportPane.isTile(pane)) {
+        configureTiledViewport(ctx, pane);
+        continue;
+      }
       List<ViewCanvas<DicomImageElement>> manuallySyncableViews =
           collectManuallySyncableViews(pane, views, manualSyncActivated);
       configurePaneForStack(ctx, pane, manuallySyncableViews);
@@ -287,6 +352,7 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
         .filter(
             view ->
                 view != null
+                    && !ViewportPane.isTile(view) // manual synchronization links stack views
                     && view.getSeries() != null
                     && ImageOrientation.hasSameOrientation(view.getSeries(), pane.getSeries())
                     && !hasSameFrUid(pane.getSeries(), view.getSeries()))
@@ -489,6 +555,12 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
     }
     List<ViewCanvas<DicomImageElement>> views = viewerPlugin.getSynchableImagePanels();
     views.remove(viewPane);
+    // A tiled viewport takes part as one view, through its selected tile
+    for (ViewportPane<DicomImageElement> viewport : viewerPlugin.getViewportPanes()) {
+      if (viewport.isTiled() && !viewport.getAllViewCanvases().contains(viewPane)) {
+        views.add(viewport.getSelectedCanvas());
+      }
+    }
     return views;
   }
 

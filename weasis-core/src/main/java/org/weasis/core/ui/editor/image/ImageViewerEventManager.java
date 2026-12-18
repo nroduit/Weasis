@@ -482,8 +482,23 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
             ActionW.SYNCH.cmd(),
             null,
             new SynchEvent(getSelectedViewPane(), action.cmd(), selected));
+        realignTiledPanes();
       }
     };
+  }
+
+  /**
+   * Lays out again the tiles of every TILED pane of the selected container, after an action changed
+   * the order of the series: a tile keeps its image as a stack view does, so the tiles would no
+   * longer be consecutive.
+   */
+  protected void realignTiledPanes() {
+    ImageViewerPlugin<E> container = getSelectedView2dContainer();
+    if (container != null) {
+      for (ViewportPane<E> pane : container.getViewportPanes()) {
+        pane.realignTiles();
+      }
+    }
   }
 
   /** Measurement palette fed by the {@link GraphicRegistry} and refreshed when it changes. */
@@ -995,17 +1010,23 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
     }
 
     ViewportPane<E> selectedPane = viewerPlugin.getSelectedViewportPane();
-    if (selectedPane != null && selectedPane.isTiled()) {
-      ViewCanvas<E> canvas = selectedPane.getSelectedCanvas();
-      MediaSeries<E> series = canvas.getSeries();
-      if (series != null) {
-        @SuppressWarnings("unchecked")
-        Filter<E> filter = (Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd());
-        int max = tiledScrollMax(series.size(filter), selectedPane.getAllViewCanvases().size());
-        int value = Math.max(1, canvas.getFrameIndex() - canvas.getTileOffset() + 1);
-        getAction(ActionW.SCROLL_SERIES)
-            .ifPresent(a -> a.setSliderMinMaxValue(1, max, value, false));
-      }
+    if (selectedPane != null
+        && selectedPane.isTiled()
+        && selectedPane.getSelectedCanvas().getSeries() != null) {
+      // The tiles may just have changed order (sort, inverse): they are laid out again around
+      // the selected tile before the position is read
+      selectedPane.realignTiles();
+      // The position is the one of the pane: the selected tile may be empty past the series end
+      int max = selectedPane.getTileScrollCount();
+      int value = selectedPane.getTileScrollIndex() + 1;
+      getAction(ActionW.SCROLL_SERIES)
+          .ifPresent(
+              a -> {
+                a.setSliderMinMaxValue(1, max, value, false);
+                // The viewport tells the linked views the slice of its selected tile, without
+                // changing its position
+                a.stateChanged(a.getSliderModel());
+              });
     }
   }
 

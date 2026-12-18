@@ -91,6 +91,7 @@ import org.weasis.core.ui.editor.image.SynchManager;
 import org.weasis.core.ui.editor.image.SynchView;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.core.ui.editor.image.ViewportPane;
 import org.weasis.core.ui.editor.image.ZoomToolBar;
 import org.weasis.core.ui.editor.image.lut.ColorMapRadioMenu;
 import org.weasis.core.ui.editor.image.lut.LutNames;
@@ -98,8 +99,6 @@ import org.weasis.core.ui.launcher.Launcher;
 import org.weasis.core.ui.model.utils.bean.PanPoint;
 import org.weasis.core.util.LangUtil;
 import org.weasis.dicom.codec.DicomImageElement;
-import org.weasis.dicom.codec.DicomSeries;
-import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.PresentationStateReader;
 import org.weasis.dicom.codec.SortSeriesStack;
@@ -373,11 +372,24 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         Optional<ComboItemListener<MigLayoutModel>> layoutAction = getAction(ActionW.LAYOUT);
         Optional<ComboItemListener<SynchView>> synchAction = getAction(ActionW.SYNCH);
 
+        // A tiled viewport stands toward the other viewports at the slice of its selected tile
+        DicomImageElement located = image;
+        if (image != null && series != null && ViewportPane.isTile(view2d)) {
+          DicomImageElement anchor =
+              series.getMedia(
+                  model.getValue() - 1 + view2d.getTileOffset(),
+                  (Filter<DicomImageElement>) view2d.getActionValue(ActionW.FILTERED_SERIES.cmd()),
+                  view2d.getCurrentSortComparator());
+          if (anchor != null) {
+            located = anchor;
+          }
+        }
+
         if (image != null && layoutAction.isPresent() && synchAction.isPresent()) {
 
           SynchView synchview = (SynchView) synchAction.get().getSelectedItem();
           if (synchview.getSynchData().isActionEnable(ActionW.SCROLL_SERIES.cmd())) {
-            Double val = (Double) image.getTagValue(TagW.SlicePosition);
+            Double val = (Double) located.getTagValue(TagW.SlicePosition);
             if (val != null) {
               mediaEvent.setLocation(val);
             }
@@ -388,7 +400,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
               for (ViewCanvas<DicomImageElement> p : panes) {
                 Boolean cutlines = (Boolean) p.getActionValue(ActionW.SYNCH_CROSSLINE.cmd());
                 if (cutlines != null && cutlines) {
-                  Double val = (Double) image.getTagValue(TagW.SlicePosition);
+                  Double val = (Double) located.getTagValue(TagW.SlicePosition);
                   if (val != null) {
                     mediaEvent.setLocation(val);
                   } else {
@@ -1104,75 +1116,18 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
   }
 
   private void koAction(Feature<?> action, Object selected) {
-    var selectedView = getSelectedViewPane();
     var viewport = getSelectedViewPortPane();
-    boolean tileMode = viewport != null && viewport.isTiled();
-    if (tileMode) {
-      if (selectedView2dContainer instanceof View2dContainer container && selectedView != null) {
-        boolean filterSelection = selected instanceof Boolean;
-        Object selectedKO =
-            filterSelection ? selectedView.getActionValue(ActionW.KO_SELECTION.cmd()) : selected;
-        Boolean enableFilter =
-            (Boolean)
-                (filterSelection ? selected : selectedView.getActionValue(ActionW.KO_FILTER.cmd()));
-        ViewCanvas<DicomImageElement> viewPane = container.getSelectedViewCanvas();
-        int frameIndex =
-            LangUtil.nullToFalse(enableFilter)
-                ? 0
-                : viewPane.getFrameIndex() - viewPane.getTileOffset();
-
-        // KO filtering in tile mode is scoped to the canvases of the tiled viewport
-        for (ViewCanvas<DicomImageElement> view : viewport.getAllViewCanvases()) {
-          if (!(view.getSeries() instanceof DicomSeries) || !(view instanceof View2d)) {
-            continue;
-          }
-
-          KOManager.updateKOFilter(view, selectedKO, enableFilter, frameIndex, false);
-        }
-
-        if (!(selectedView.getSeries() instanceof DicomSeries)) {
-          List<ViewCanvas<DicomImageElement>> panes = selectedView2dContainer.getImagePanels(false);
-          if (!panes.isEmpty()) {
-            selectedView2dContainer.setSelectedImagePane(panes.get(0));
-            return;
-          }
-        }
-      }
+    if (viewport != null && viewport.isTiled()) {
+      // The tiles of a viewport share the KO selection and its filter: the viewport applies them
+      // and lays out its tiles again, instead of each tile reacting on its own
+      boolean filterSelection = selected instanceof Boolean;
+      KOManager.updateKOFilter(
+          viewport, filterSelection ? null : selected, filterSelection ? (Boolean) selected : null);
+      return;
     }
 
     firePropertyChange(
-        ActionW.SYNCH.cmd(), null, new SynchEvent(selectedView, action.cmd(), selected));
-
-    if (tileMode) {
-      Optional<SliderCineListener> cineAction = getAction(ActionW.SCROLL_SERIES);
-      if (cineAction.isPresent() && cineAction.get().isActionEnabled() && selectedView != null) {
-        SliderCineListener moveTroughSliceAction = cineAction.get();
-        boolean koFilterActive =
-            LangUtil.nullToFalse((Boolean) selectedView.getActionValue(ActionW.KO_FILTER.cmd()))
-                && selectedView.getActionValue(ActionW.KO_SELECTION.cmd())
-                    instanceof KOSpecialElement;
-        if (koFilterActive) {
-          // The filtered sequence starts over: jump to its first image
-          if (moveTroughSliceAction.getSliderValue() == 1) {
-            moveTroughSliceAction.stateChanged(moveTroughSliceAction.getSliderModel());
-          } else {
-            moveTroughSliceAction.setSliderValue(1);
-          }
-        } else if (selected instanceof Boolean) {
-          // The KO filter has been turned off: re-display consecutive unfiltered images while
-          // keeping the image of the selected tile in place. The fired value is the pane base
-          // index (each tile adds its own offset).
-          int value = Math.max(1, selectedView.getFrameIndex() - selectedView.getTileOffset() + 1);
-          if (moveTroughSliceAction.getSliderValue() == value) {
-            moveTroughSliceAction.stateChanged(moveTroughSliceAction.getSliderModel());
-          } else {
-            moveTroughSliceAction.setSliderValue(value);
-          }
-        }
-        // A KO selection change with the filter off does not alter the displayed images:
-        // do not touch the scroll position
-      }
-    }
+        ActionW.SYNCH.cmd(), null, new SynchEvent(getSelectedViewPane(), action.cmd(), selected));
   }
 
   private ComboItemListener<ByteLut> newLutAction() {
@@ -1209,6 +1164,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
       public void itemStateChanged(Object object) {
         firePropertyChange(
             ActionW.SYNCH.cmd(), null, new SynchEvent(getSelectedViewPane(), action.cmd(), object));
+        realignTiledPanes();
       }
     };
   }
@@ -1618,6 +1574,11 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
               a.setSliderMinMaxValue(1, Math.max(1, maxSlice), currentSlice, false);
               a.enableAction(true);
             });
+        if (ViewportPane.isTile(view2d)) {
+          // A tile past the end of the series: the KO selection and its filter are the ones of
+          // the viewport and stay reachable from it
+          updateKeyObjectComponentsListener(view2d);
+        }
         ComboItemListener<SynchView> synchAction = getAction(ActionW.SYNCH).orElse(null);
         updateAllListeners(
             selectedView2dContainer,

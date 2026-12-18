@@ -434,30 +434,14 @@ public class View2d extends DefaultView2d<DicomImageElement> {
           actionsInView.put(ActionW.INVERSE_STACK.cmd(), val);
           sortStack(getCurrentSortComparator());
         } else if (command.equals(ActionW.KO_SELECTION.cmd())) {
-          int frameIndex =
-              tile
-                  ? LangUtil.nullToFalse(
-                          (Boolean) synch.getView().getActionValue(ActionW.KO_FILTER.cmd()))
-                      ? 0
-                      : synch.getView().getFrameIndex() - synch.getView().getTileOffset()
-                  : -1;
-          KOManager.updateKOFilter(
-              this,
-              val,
-              (Boolean) (tile ? synch.getView().getActionValue(ActionW.KO_FILTER.cmd()) : null),
-              frameIndex);
+          // The tiles of a viewport are updated as a whole, see KOManager
+          if (!tile) {
+            KOManager.updateKOFilter(this, val, null);
+          }
         } else if (command.equals(ActionW.KO_FILTER.cmd())) {
-          int frameIndex =
-              tile
-                  ? LangUtil.nullToFalse((Boolean) val)
-                      ? 0
-                      : synch.getView().getFrameIndex() - synch.getView().getTileOffset()
-                  : -1;
-          KOManager.updateKOFilter(
-              this,
-              tile ? synch.getView().getActionValue(ActionW.KO_SELECTION.cmd()) : null,
-              (Boolean) val,
-              frameIndex);
+          if (!tile) {
+            KOManager.updateKOFilter(this, null, (Boolean) val);
+          }
         } else if (command.equals(ActionW.CROSSHAIR.cmd())
             && !tile
             && series != null
@@ -619,12 +603,14 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     if (pr == null) {
       // Keeps KO properties (series level)
       Object ko = actionsInView.get(ActionW.KO_SELECTION.cmd());
+      Object koFilter = actionsInView.get(ActionW.KO_FILTER.cmd());
       Object filter = actionsInView.get(ActionW.FILTERED_SERIES.cmd());
       OpManager disOp = getDisplayOpManager();
       Object preset = disOp.getParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd()).orElse(null);
       initActionWState();
-      setActionsInView(ActionW.KO_SELECTION.cmd(), ko);
+      setActionsInView(ActionW.KO_FILTER.cmd(), koFilter);
       setActionsInView(ActionW.FILTERED_SERIES.cmd(), filter);
+      setActionsInView(ActionW.KO_SELECTION.cmd(), ko);
       // Set the image spatial unit
       if (m != null) {
         setActionsInView(ActionW.SPATIAL_UNIT.cmd(), m.getPixelSpacingUnit());
@@ -680,6 +666,15 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     eventManager.updateComponentsListener(this);
   }
 
+  @Override
+  public void setActionsInView(String action, Object value, Boolean repaint) {
+    super.setActionsInView(action, value, repaint);
+    if (ActionW.KO_SELECTION.cmd().equals(action) && series != null) {
+      // The star of the view tells whether its image is in the selected KO
+      updateKOButtonVisibleState();
+    }
+  }
+
   public void updateKOButtonVisibleState() {
 
     Collection<KOSpecialElement> koElements = DicomModel.getKoSpecialElements(getSeries());
@@ -703,13 +698,15 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       needToRepaint = true;
     }
 
-    if (koElementExist) {
-      needToRepaint = updateKOSelectedState(getImage());
+    // Also without any KO left, so that the state of a removed KO does not stay
+    if (updateKOSelectedState(getImage())) {
+      needToRepaint = true;
     }
 
     if (needToRepaint) {
-      // Required to update KO bar (toggle button state)
-      if (eventManager instanceof EventManager manager) {
+      // Required to update KO bar (toggle button state), which shows the selected view
+      if (eventManager.getSelectedViewPane() == this
+          && eventManager instanceof EventManager manager) {
         manager.updateKeyObjectComponentsListener(this);
       }
       repaint();
@@ -810,6 +807,10 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     }
     super.setImage(img);
 
+    if (img == null) {
+      // An emptied view (a tile past the end of the series) has no image in a KO
+      updateKOSelectedState(null);
+    }
     if (newImg) {
       updateSegmentation(img);
       updateOverlays(img);
