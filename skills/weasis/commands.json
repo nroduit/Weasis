@@ -966,6 +966,16 @@
                 "name": "syntaxes",
                 "type": "array",
                 "description": "the transfer syntaxes of the files written, by UID: the writer keeps a file it cannot transcode as it is"
+              },
+              {
+                "name": "other_syntaxes",
+                "type": "object",
+                "description": "with --syntax, the files written in another transfer syntax, by UID: already compressed without --force, or a structure the codec cannot write"
+              },
+              {
+                "name": "marked_lossy",
+                "type": "integer",
+                "description": "the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels changed while converted to RGB"
               }
             ]
           }
