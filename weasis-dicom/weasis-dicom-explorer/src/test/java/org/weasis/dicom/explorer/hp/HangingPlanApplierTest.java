@@ -692,6 +692,22 @@ class HangingPlanApplierTest {
   }
 
   @Test
+  void aPriorIsSynchronizedWithTheCurrentPaneOfItsLinkGroup() {
+    List<String> studies = java.util.Arrays.asList("cur", "cur", "prior", "prior"); // NON-NLS
+    List<String> frames = java.util.Arrays.asList("f1", "f1", "f2", "f2"); // NON-NLS
+    List<int[]> pairs =
+        HangingPlanApplier.manualSynchPairs(
+            studies,
+            frames,
+            java.util.Arrays.asList("group-1", "group-2", "group-2", "alone-4"), // NON-NLS
+            "cur"); // NON-NLS
+    assertAll(
+        () -> assertEquals(1, pairs.size(), "the prior alone has no pane to follow"),
+        () -> assertEquals(2, pairs.getFirst()[0]),
+        () -> assertEquals(1, pairs.getFirst()[1], "the current pane of the same group"));
+  }
+
+  @Test
   void thePriorsOfAnotherFrameOfReferenceAreSynchronizedManuallyWithTheCurrentStudy() {
     List<String> studies = java.util.Arrays.asList("cur", "cur", "prior", "prior", null); // NON-NLS
     List<String> frames = java.util.Arrays.asList("f1", "f1", "f1", "f2", null); // NON-NLS

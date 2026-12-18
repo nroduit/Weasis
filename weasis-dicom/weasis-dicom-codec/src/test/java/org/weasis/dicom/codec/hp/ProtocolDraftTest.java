@@ -277,4 +277,39 @@ class ProtocolDraftTest {
     step.resetGrid();
     assertEquals("2x3", step.grid()); // NON-NLS
   }
+
+  @Test
+  void theCellsOfAStepAreLinkedInGroups() {
+    ProtocolDraft draft = ProtocolDraft.blank("user.links", "links", List.of("CT"), "a"); // NON-NLS
+    ProtocolDraft.Step step = draft.steps().getFirst();
+    for (String label : List.of("b", "c", "d", "e")) { // NON-NLS
+      draft.addCell(step, label);
+    }
+    List<ProtocolDraft.Cell> cells = step.cells();
+    int first = draft.newLink();
+    cells.get(0).setLink(first);
+    cells.get(2).setLink(first);
+    int second = draft.newLink();
+    cells.get(1).setLink(second);
+    cells.get(3).setLink(second);
+    cells.get(4).setLink(draft.newLink()); // alone: not written
+    JsonObject written = draft.toJson();
+    ProtocolDraft read = ProtocolDraft.of(written);
+    ProtocolDraft.Step again = read.steps().getFirst();
+    assertAll(
+        () -> assertEquals(3, draft.linksOf(step).size()),
+        () -> assertEquals(List.of(cells.get(0), cells.get(2)), draft.linked(step, first)),
+        () ->
+            assertEquals(
+                "[{\"DisplaySetScrollingGroup\":[1,3]},{\"DisplaySetScrollingGroup\":[2,4]}]",
+                written
+                    .getJsonObject("dicom") // NON-NLS
+                    .getJsonArray("SynchronizedScrollingSequence") // NON-NLS
+                    .toString()),
+        () -> assertEquals(2, read.linksOf(again).size()),
+        () ->
+            assertEquals(
+                again.cells().get(0).link(), again.cells().get(2).link(), "the first group"),
+        () -> assertNull(again.cells().get(4).link()));
+  }
 }

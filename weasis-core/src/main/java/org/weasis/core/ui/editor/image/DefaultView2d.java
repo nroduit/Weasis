@@ -302,6 +302,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     actionsInView.put(ActionW.ROTATION.cmd(), 0);
     actionsInView.put(JUSTIFY_CMD, null);
     actionsInView.put(SCALE_GROUP_CMD, null);
+    actionsInView.put(LINK_GROUP_CMD, null);
 
     OpManager disOp = getDisplayOpManager();
 

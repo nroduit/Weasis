@@ -1055,7 +1055,61 @@ public final class HangingEngine {
         .select(cells.isEmpty() ? 0 : 1)
         .cine(!cells.isEmpty() && startsCine(document, cells.getFirst()));
     return new Step(
-        group, protocol.getDisplaySetPresentationGroupDescription(group), layout.build(), cells);
+        group,
+        protocol.getDisplaySetPresentationGroupDescription(group),
+        linked(layout.build(), cells, protocol),
+        cells);
+  }
+
+  /**
+   * The layout with the link group of every 2D cell, when the scrolling groups of the protocol do
+   * not link them all together: the cells of a scrolling group share an id, a cell in none has its
+   * own, and a viewer scrolls a pane only with the panes of its id. A step whose 2D cells are all
+   * in one group, or in none, names no group and follows the synchronization of the viewer.
+   */
+  static HangingLayout linked(
+      HangingLayout layout, List<CellPlan> cells, HangingProtocol protocol) {
+    Map<Integer, Integer> groupOf = new HashMap<>();
+    List<HPScrollingGroup> groups = protocol.getScrollingGroups();
+    for (int i = 0; i < groups.size(); i++) {
+      for (HPDisplaySet displaySet : groups.get(i).getDisplaySets()) {
+        if (displaySet.getDisplaySetNumber() != null) {
+          groupOf.putIfAbsent(displaySet.getDisplaySetNumber(), i + 1);
+        }
+      }
+    }
+    Map<Integer, String> ids = new HashMap<>();
+    boolean linked = false;
+    for (CellPlan cell : cells) {
+      if (cell.viewer() == ViewerType.VIEWER_2D) {
+        Integer scrolling = groupOf.get(cell.displaySet());
+        linked |= scrolling != null;
+        ids.put(
+            cell.cell(),
+            scrolling == null ? "alone-" + cell.displaySet() : "group-" + scrolling); // NON-NLS
+      }
+    }
+    if (!linked || new HashSet<>(ids.values()).size() < 2) {
+      return layout;
+    }
+    List<HangingLayout.Cell> placed = new ArrayList<>();
+    for (HangingLayout.Cell cell : layout.cells()) {
+      String id = ids.get(cell.position());
+      placed.add(
+          id == null
+              ? cell
+              : new HangingLayout.Cell(
+                  cell.position(),
+                  cell.tiling(),
+                  cell.panes().stream()
+                      .map(
+                          pane ->
+                              new ViewState(
+                                  pane.data(), pane.view().withLinkGroup(id), pane.blend()))
+                      .toList()));
+    }
+    return new HangingLayout(
+        layout.grid(), layout.synch(), layout.selected(), placed, layout.cine());
   }
 
   /** Whether the display set of a cell asks its stack to start playing. */

@@ -551,4 +551,15 @@ class ViewStateTest {
         () -> assertEquals(1, fired.size(), "nothing fired"),
         () -> assertTrue(actions.get(ViewState.PENDING_CMD) == null, "dropped"));
   }
+
+  @Test
+  void theLinkGroupOfAPaneIsWrittenAndReadBack() {
+    ViewPresentation linked = ViewPresentation.DEFAULT.withLinkGroup("group-1"); // NON-NLS
+    assertAll(
+        () -> assertNull(ViewPresentation.DEFAULT.linkGroup()),
+        () -> assertFalse(ViewPresentation.DEFAULT.toJson().containsKey("linkGroup")), // NON-NLS
+        () -> assertEquals("group-1", linked.toJson().getString("linkGroup")), // NON-NLS
+        () -> assertEquals(linked, ViewPresentation.fromJson(linked.toJson())),
+        () -> assertNull(linked.withLinkGroup(null).linkGroup()));
+  }
 }

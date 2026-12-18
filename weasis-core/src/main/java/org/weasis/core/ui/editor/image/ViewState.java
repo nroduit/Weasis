@@ -334,6 +334,8 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
    * @param scaleGroup the scale group of the pane (see {@link ViewCanvas#SCALE_GROUP_CMD}), null
    *     for none
    * @param projection the slab projection the pane shows instead of the image, null for none
+   * @param linkGroup the link group of the pane (see {@link ViewCanvas#LINK_GROUP_CMD}), null for
+   *     none
    */
   public record ViewPresentation(
       Position position,
@@ -354,7 +356,8 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       boolean inverseStack,
       Justification justify,
       String scaleGroup,
-      Projection projection) {
+      Projection projection,
+      String linkGroup) {
 
     public static final ViewPresentation DEFAULT =
         new ViewPresentation(
@@ -430,6 +433,75 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
           inverseStack,
           null,
           null);
+    }
+
+    /** A presentation of a pane that is in no link group. */
+    public ViewPresentation(
+        Position position,
+        Context context,
+        ZoomType zoomType,
+        double zoom,
+        double panX,
+        double panY,
+        int rotation,
+        boolean flip,
+        Double window,
+        Double level,
+        String preset,
+        String lutShape,
+        String colorMap,
+        boolean invert,
+        String sort,
+        boolean inverseStack,
+        Justification justify,
+        String scaleGroup,
+        Projection projection) {
+      this(
+          position,
+          context,
+          zoomType,
+          zoom,
+          panX,
+          panY,
+          rotation,
+          flip,
+          window,
+          level,
+          preset,
+          lutShape,
+          colorMap,
+          invert,
+          sort,
+          inverseStack,
+          justify,
+          scaleGroup,
+          projection,
+          null);
+    }
+
+    /** The same presentation in a link group, or in none with null. */
+    public ViewPresentation withLinkGroup(String group) {
+      return new ViewPresentation(
+          position,
+          context,
+          zoomType,
+          zoom,
+          panX,
+          panY,
+          rotation,
+          flip,
+          window,
+          level,
+          preset,
+          lutShape,
+          colorMap,
+          invert,
+          sort,
+          inverseStack,
+          justify,
+          scaleGroup,
+          projection,
+          group);
     }
 
     /** A presentation showing the image itself, without a slab projection. */
@@ -535,7 +607,8 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
           Boolean.TRUE.equals(canvas.getActionValue(ActionW.INVERSE_STACK.cmd())),
           canvas.getActionValue(ViewCanvas.JUSTIFY_CMD) instanceof Justification j ? j : null,
           canvas.getActionValue(ViewCanvas.SCALE_GROUP_CMD) instanceof String g ? g : null,
-          adapter.projection(canvas).orElse(null));
+          adapter.projection(canvas).orElse(null),
+          canvas.getActionValue(ViewCanvas.LINK_GROUP_CMD) instanceof String l ? l : null);
     }
 
     @SuppressWarnings("unchecked")
@@ -589,6 +662,8 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       boolean exact = data != null && data.image() > 0;
       ViewStateAdapter<E> adapter = canvas.getViewStateAdapter();
       Filter<E> filter = (Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd());
+      // who the pane scrolls with is the layout's, whoever owns its presentation
+      canvas.setActionsInView(ViewCanvas.LINK_GROUP_CMD, linkGroup);
 
       if (navigate) {
         SynchEvent order = new SynchEvent(canvas);
@@ -818,6 +893,9 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       if (projection != null) {
         json.add("projection", projection.toJson()); // NON-NLS
       }
+      if (linkGroup != null) {
+        json.add("linkGroup", linkGroup); // NON-NLS
+      }
       return json.build();
     }
 
@@ -855,7 +933,8 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
           json.getString("scaleGroup", null), // NON-NLS
           json.get("projection") instanceof JsonObject p // NON-NLS
               ? Projection.fromJson(p)
-              : null);
+              : null,
+          json.getString("linkGroup", null)); // NON-NLS
     }
 
     private static ZoomType zoomType(String name) {

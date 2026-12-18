@@ -119,6 +119,76 @@ class ProtocolDeriverTest {
         () -> assertEquals(1, document.protocol().getScrollingGroups().size()));
   }
 
+  private static HangingLayout.Cell linkedCell(int position, String uid, String link) {
+    ViewState pane = pane(uid, false, null);
+    return new HangingLayout.Cell(
+        position,
+        null,
+        List.of(new ViewState(pane.data(), pane.view().withLinkGroup(link), pane.blend())));
+  }
+
+  private static List<String> linkGroups(HangingLayout layout) {
+    HangingLayout hung =
+        HangingEngine.plan(
+                ProtocolDeriver.derive(
+                        "user.links", "links", "SINGLE_USER", layout, HangingEngineTest.STUDY)
+                    .document(),
+                HangingEngineTest.STUDY)
+            .steps()
+            .getFirst()
+            .layout();
+    return hung.cells().stream()
+        .map(cell -> String.valueOf(cell.panes().getFirst().view().linkGroup()))
+        .toList();
+  }
+
+  @Test
+  void theLinkGroupsOfTheDisplayAreWrittenAsScrollingGroups() {
+    HangingLayout.Builder display =
+        HangingLayout.builder().grid("1x3").synch("stack").select(1); // NON-NLS
+    HangingLayout pairAndOne =
+        display
+            .cell(linkedCell(0, "B", "group-7")) // NON-NLS
+            .cell(linkedCell(1, "C", "alone-2")) // NON-NLS
+            .cell(linkedCell(2, "A", "group-7")) // NON-NLS
+            .build();
+    Document document =
+        ProtocolDeriver.derive(
+                "user.links", "links", "SINGLE_USER", pairAndOne, HangingEngineTest.STUDY)
+            .document();
+    HangingLayout allAlone =
+        HangingLayout.builder()
+            .grid("1x2") // NON-NLS
+            .synch("stack") // NON-NLS
+            .cell(linkedCell(0, "B", "alone-1")) // NON-NLS
+            .cell(linkedCell(1, "C", "alone-2")) // NON-NLS
+            .build();
+    HangingLayout hungAlone =
+        HangingEngine.plan(
+                ProtocolDeriver.derive(
+                        "user.alone", "alone", "SINGLE_USER", allAlone, HangingEngineTest.STUDY)
+                    .document(),
+                HangingEngineTest.STUDY)
+            .steps()
+            .getFirst()
+            .layout();
+    assertAll(
+        () -> assertEquals(1, document.protocol().getScrollingGroups().size()),
+        () ->
+            assertEquals(
+                List.of(1, 3),
+                document.protocol().getScrollingGroups().getFirst().getDisplaySets().stream()
+                    .map(set -> set.getDisplaySetNumber())
+                    .toList()),
+        () ->
+            assertEquals(
+                List.of("group-1", "alone-2", "group-1"), // NON-NLS
+                linkGroups(pairAndOne),
+                "hung again, the pair scrolls together and the third cell on its own"),
+        () -> assertEquals("none", hungAlone.synch(), "no pane follows another"), // NON-NLS
+        () -> assertEquals(List.of("null", "null"), linkGroups(display()), "one group")); // NON-NLS
+  }
+
   @Test
   void theProtocolSurvivesTheJsonRoundTripAndHasNoRuleError() {
     Derivation derivation =

@@ -193,6 +193,8 @@ Work in a file; nothing is stored until the last step.
 The user can look at any protocol, and change it, in the visual editor: `hp:edit --id <protocol-id>` opens it on the protocol (`hp:edit` alone on a new one), with the steps as tabs, the cells in their grid and what each cell shows of a loaded study.
 When the cells of a step go to several screens, the editor frames the cells of each screen under the name of its role.
 The list *Screen* of the selected cell sets its role, so the user can move a cell to another screen there.
+The cells that scroll together carry the letter and the color of their link group, and the list *Scrolls with* of a cell changes its group.
+When hung, the cells of a scrolling group scroll together and apart from the other 2D cells of the step: two groups scroll separately, and a cell in no group scrolls on its own as soon as another cell of its step is linked.
 There the user splits and merges cells and drags the line between two columns or two rows, which writes `layouts`.
 *Save as protocol* writes `layouts` too, from the grid the viewer shows, when every cell before the last one shown has a series.
 The verb returns at once and the user saves or closes the editor, so do not wait for it and do not use it to write a protocol yourself.

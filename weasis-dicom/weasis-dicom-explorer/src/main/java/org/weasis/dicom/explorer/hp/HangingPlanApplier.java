@@ -1170,6 +1170,7 @@ public final class HangingPlanApplier {
     List<ViewCanvas<?>> panes = new ArrayList<>();
     List<String> studies = new ArrayList<>();
     List<String> frames = new ArrayList<>();
+    List<String> groups = new ArrayList<>();
     for (ViewCanvas<?> pane : image.getImagePanels()) {
       MediaSeries<?> series = pane.getSeries();
       if (series == null) {
@@ -1182,8 +1183,9 @@ public final class HangingPlanApplier {
           study == null ? null : TagD.getTagValue(study, Tag.StudyInstanceUID, String.class));
       frames.add(
           series.getTagValue(TagW.get("FrameOfReferenceUID")) instanceof String f ? f : null);
+      groups.add(pane.getActionValue(ViewCanvas.LINK_GROUP_CMD) instanceof String g ? g : null);
     }
-    for (int[] pair : manualSynchPairs(studies, frames, current)) {
+    for (int[] pair : manualSynchPairs(studies, frames, groups, current)) {
       panes.get(pair[0]).synchManuallyWith(panes.get(pair[1]));
     }
   }
@@ -1193,17 +1195,34 @@ public final class HangingPlanApplier {
    * frame of reference is not the one of the first pane of the current study.
    */
   static List<int[]> manualSynchPairs(List<String> studies, List<String> frames, String current) {
-    int reference = studies.indexOf(current);
+    return manualSynchPairs(
+        studies, frames, java.util.Collections.nCopies(studies.size(), null), current);
+  }
+
+  /**
+   * As {@link #manualSynchPairs(List, List, String)} with the link group of every pane: a pane of
+   * another study is paired with the first pane of the current study in its own link group, and
+   * with none when the current study has no pane there.
+   */
+  static List<int[]> manualSynchPairs(
+      List<String> studies, List<String> frames, List<String> groups, String current) {
     List<int[]> pairs = new ArrayList<>();
-    if (reference < 0) {
-      return pairs;
-    }
-    String frame = frames.get(reference);
     for (int i = 0; i < studies.size(); i++) {
       String study = studies.get(i);
-      if (study != null
-          && !study.equals(current)
-          && (frame == null || !frame.equals(frames.get(i)))) {
+      if (study == null || study.equals(current)) {
+        continue;
+      }
+      int reference = -1;
+      for (int k = 0; k < studies.size() && reference < 0; k++) {
+        if (current.equals(studies.get(k)) && Objects.equals(groups.get(k), groups.get(i))) {
+          reference = k;
+        }
+      }
+      if (reference < 0) {
+        continue;
+      }
+      String frame = frames.get(reference);
+      if (frame == null || !frame.equals(frames.get(i))) {
         pairs.add(new int[] {i, reference});
       }
     }

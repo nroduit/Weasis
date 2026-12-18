@@ -560,6 +560,46 @@ public final class ProtocolEditor extends JDialog {
     automaticGrid.setEnabled(edit && step.isCustomGrid());
   }
 
+  private static final String NEW_LINK = "new"; // NON-NLS
+
+  /** The colors of the link groups of a step, taken in turn; the letter of a group says it too. */
+  private static final Color[] LINK_COLORS = {
+    new Color(0x4C9AFF),
+    new Color(0x3DBE8B),
+    new Color(0xB07CF0),
+    new Color(0x2BB5C4),
+    new Color(0xE86FA8),
+    new Color(0x9AA5B1)
+  };
+
+  /** The rank of the link group of a cell among the groups of its step, -1 for a cell alone. */
+  private int linkRank(Step owner, Cell c) {
+    return c.link() == null ? -1 : draft.linksOf(owner).indexOf(c.link());
+  }
+
+  private static Color linkColor(int rank) {
+    return LINK_COLORS[rank % LINK_COLORS.length];
+  }
+
+  /** The name of a link group: a letter, then a number past the alphabet. */
+  private static String linkName(int rank) {
+    return rank < 26 ? String.valueOf((char) ('A' + rank)) : String.valueOf(rank + 1);
+  }
+
+  /** The number a cell shows in its title: its rank among the cells of all the steps. */
+  private int rankOf(Cell c) {
+    int rank = 0;
+    for (Step each : draft.steps()) {
+      for (Cell other : each.cells()) {
+        rank++;
+        if (other == c) {
+          return rank;
+        }
+      }
+    }
+    return 0;
+  }
+
   /** Whether the screens of a step each have a grid of their own, apart from the grid of it. */
   private static boolean separate(List<ScreenView> screens) {
     return screens.size() > 1 && screens.getFirst().grid() != null;
@@ -781,10 +821,70 @@ public final class ProtocolEditor extends JDialog {
           Math.max(0, (int) Math.round(area[3] * height) - GAP - y));
     }
 
+    /**
+     * A bar across the gap between two cells of a link group that lie side by side or one above the
+     * other, in the color of the group, so the cells that scroll together are seen joined.
+     */
+    private void paintLinks(Graphics g) {
+      List<Cell> cells = owner.cells();
+      Graphics2D g2 = (Graphics2D) g.create();
+      g2.setRenderingHint(
+          java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+      int count = Math.min(cells.size(), getComponentCount());
+      for (int i = 0; i < count; i++) {
+        Integer link = cells.get(i).link();
+        if (link == null) {
+          continue;
+        }
+        java.awt.Rectangle a = getComponent(i).getBounds();
+        for (int k = i + 1; k < count; k++) {
+          if (!link.equals(cells.get(k).link())) {
+            continue;
+          }
+          java.awt.Rectangle b = getComponent(k).getBounds();
+          if (a.isEmpty() || b.isEmpty()) {
+            continue;
+          }
+          g2.setColor(linkColor(linkRank(owner, cells.get(i))));
+          java.awt.Rectangle first = a.x <= b.x ? a : b;
+          java.awt.Rectangle second = first == a ? b : a;
+          int top = Math.max(a.y, b.y);
+          int bottom = Math.min(a.y + a.height, b.y + b.height);
+          if (second.x - (first.x + first.width) == GAP && bottom - top > 2 * LINK_BAR) {
+            g2.fillRoundRect(
+                first.x + first.width - 3,
+                (top + bottom - LINK_BAR) / 2,
+                GAP + 6,
+                LINK_BAR,
+                LINK_BAR,
+                LINK_BAR);
+            continue;
+          }
+          first = a.y <= b.y ? a : b;
+          second = first == a ? b : a;
+          int left = Math.max(a.x, b.x);
+          int right = Math.min(a.x + a.width, b.x + b.width);
+          if (second.y - (first.y + first.height) == GAP && right - left > 2 * LINK_BAR) {
+            g2.fillRoundRect(
+                (left + right - LINK_BAR) / 2,
+                first.y + first.height - 3,
+                LINK_BAR,
+                GAP + 6,
+                LINK_BAR,
+                LINK_BAR);
+          }
+        }
+      }
+      g2.dispose();
+    }
+
+    private static final int LINK_BAR = 6;
+
     /** The frame and the name of every screen of the step, over its cells. */
     @Override
     protected void paintChildren(Graphics g) {
       super.paintChildren(g);
+      paintLinks(g);
       if (screens.isEmpty()) {
         return;
       }
@@ -964,6 +1064,8 @@ public final class ProtocolEditor extends JDialog {
 
   /** A cell of the grid of a step: its label, its rule and what it shows of the preview study. */
   private final class Tile extends JPanel {
+    private static final int CHIP = 20;
+    private final transient Step owner;
     private final transient Cell shown;
     private final int rank;
     private final JLabel title = new JLabel();
@@ -974,6 +1076,7 @@ public final class ProtocolEditor extends JDialog {
 
     Tile(Step owner, Cell shown, int rank) {
       super(new MigLayout("ins 8, fillx, wrap 1", "[grow,fill]")); // NON-NLS
+      this.owner = owner;
       this.shown = shown;
       this.rank = rank;
       title.setFont(title.getFont().deriveFont(java.awt.Font.BOLD));
@@ -983,7 +1086,8 @@ public final class ProtocolEditor extends JDialog {
       add(rule, "wmin 0"); // NON-NLS
       add(match, "wmin 0, gaptop 6"); // NON-NLS
       add(series, "wmin 0"); // NON-NLS
-      add(extra, "wmin 0, pushy, aligny bottom"); // NON-NLS
+      // room on the side for the chip of the link group
+      add(extra, "wmin 0, pushy, aligny bottom, gapafter 24"); // NON-NLS
       addMouseListener(
           new MouseAdapter() {
             @Override
@@ -994,6 +1098,35 @@ public final class ProtocolEditor extends JDialog {
               showCell();
             }
           });
+    }
+
+    /** The chip of the link group of the cell, its letter on its color, in the lower corner. */
+    @Override
+    protected void paintChildren(Graphics g) {
+      super.paintChildren(g);
+      int group = linkRank(owner, shown);
+      if (group < 0) {
+        return;
+      }
+      Graphics2D g2 = (Graphics2D) g.create();
+      g2.setRenderingHint(
+          java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+      g2.setRenderingHint(
+          java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+          java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      int x = getComponentOrientation().isLeftToRight() ? getWidth() - CHIP - 8 : 8;
+      int y = getHeight() - CHIP - 8;
+      g2.setColor(linkColor(group));
+      g2.fillRoundRect(x, y, CHIP, CHIP, 8, 8);
+      g2.setFont(title.getFont());
+      java.awt.FontMetrics metrics = g2.getFontMetrics();
+      String name = linkName(group);
+      g2.setColor(new Color(0x1E1E1E));
+      g2.drawString(
+          name,
+          x + (CHIP - metrics.stringWidth(name)) / 2,
+          y + (CHIP - metrics.getHeight()) / 2 + metrics.getAscent());
+      g2.dispose();
     }
 
     void refresh() {
@@ -1032,9 +1165,6 @@ public final class ProtocolEditor extends JDialog {
         if (shown.display(member) != null) {
           more.add(shown.display(member));
         }
-      }
-      if (shown.link() != null) {
-        more.add(Messages.getString("ProtocolEditor.linked"));
       }
       extra.setText(String.join(" · ", more)); // NON-NLS
       setToolTipText(criteria.isEmpty() ? null : String.join(" · ", criteria)); // NON-NLS
@@ -1311,22 +1441,42 @@ public final class ProtocolEditor extends JDialog {
       tilePanel.setToolTipText(Messages.getString("ProtocolEditor.tiles.tip"));
       row("ProtocolEditor.tiles", tilePanel); // NON-NLS
 
-      JCheckBox linked = new JCheckBox(Messages.getString("ProtocolEditor.link"), c.link() != null);
-      linked.setToolTipText(Messages.getString("ProtocolEditor.link.tip"));
-      linked.addActionListener(
-          e ->
-              apply(
-                  () ->
-                      c.setLink(
-                          linked.isSelected()
-                              ? step.cells().stream()
-                                  .map(Cell::link)
-                                  .filter(java.util.Objects::nonNull)
-                                  .findFirst()
-                                  .orElse(1)
-                              : null),
-                  false));
-      inspector.add(linked, "span"); // NON-NLS
+      List<Integer> groups = draft.linksOf(step);
+      JComboBox<Choice> link = new JComboBox<>();
+      link.addItem(new Choice(null, Messages.getString("ProtocolEditor.link.none")));
+      for (int i = 0; i < groups.size(); i++) {
+        List<Cell> members = draft.linked(step, groups.get(i));
+        String numbers =
+            members.stream()
+                .map(m -> String.valueOf(rankOf(m)))
+                .collect(java.util.stream.Collectors.joining(", ")); // NON-NLS
+        link.addItem(
+            new Choice(
+                String.valueOf(groups.get(i)),
+                Messages.format(
+                    members.size() == 1 ? "ProtocolEditor.link.alone" : "ProtocolEditor.link.group",
+                    linkName(i),
+                    numbers)));
+      }
+      boolean alone = c.link() != null && draft.linked(step, c.link()).size() == 1;
+      if (!alone) {
+        link.addItem(new Choice(NEW_LINK, Messages.getString("ProtocolEditor.link.new")));
+      }
+      select(link, c.link() == null ? null : String.valueOf(c.link()));
+      link.setToolTipText(Messages.getString("ProtocolEditor.link.tip"));
+      // the groups change: the cells and the list are drawn again
+      link.addActionListener(
+          e -> {
+            String id = idOf(link);
+            apply(
+                () ->
+                    c.setLink(
+                        id == null
+                            ? null
+                            : NEW_LINK.equals(id) ? draft.newLink() : Integer.valueOf(id)),
+                true);
+          });
+      row("ProtocolEditor.link", link); // NON-NLS
     } finally {
       building = false;
     }

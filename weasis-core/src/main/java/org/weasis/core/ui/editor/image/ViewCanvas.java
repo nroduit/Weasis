@@ -87,6 +87,13 @@ public interface ViewCanvas<E extends ImageElement>
    */
   String SCALE_GROUP_CMD = "scale.group";
 
+  /**
+   * The id of a link group: the views carrying one follow the synchronization of a stack only with
+   * the views that carry the same id, so the cells a hanging protocol links in separate groups
+   * scroll apart; null for a view linked as the synchronization of its viewer says.
+   */
+  String LINK_GROUP_CMD = "link.group";
+
   int CENTER_POINTER = 1 << 1;
   int HIGHLIGHTED_POINTER = 1 << 2;
 

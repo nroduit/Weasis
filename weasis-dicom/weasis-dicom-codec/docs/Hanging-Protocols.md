@@ -159,6 +159,14 @@ The positions of a step whose display sets name a screen ask for no grid: in one
 The positions of the derived grid ask for nothing, so such a step still follows the cells that are hung.
 Positions that overlap, leave a cell out before the last one or do not follow the order of the display sets describe no grid; the check of a protocol notes them as a warning, as it notes positions that describe another grid than the one `layouts` names, which is the one hung.
 A viewer builds the layout from the id alone (`ImageViewerPlugin.gridOf`), so a kept session, `view2d:grid` and the DICOM export of a session, which writes the rectangle of each cell, carry it as any other grid.
+The cells of a step that scroll together are a link group, a scrolling group of the Synchronized Scrolling Sequence (0072,0210); a step may have several.
+The editor draws them: every linked cell carries a chip with the letter of its group on the color of the group (`A`, `B`… in the order of the first cell of each group), and a bar of that color joins two cells of a group that lie side by side or one above the other.
+The list *Scrolls with* of the selected cell moves it to a group, starts a new one or takes it out (`ProtocolDraft.linksOf`, `linked`, `newLink`); a group of one cell is not written.
+The hanging honors the groups (`HangingEngine.linked`): when the 2D cells of a step are not all in one scrolling group, every pane carries the id of its link group in its state (`linkGroup` of `ViewState.ViewPresentation`, `ViewCanvas.LINK_GROUP_CMD` on the pane), `group-<n>` for the cells of the n-th scrolling group and `alone-<display set>` for a cell in none.
+The stack synchronization of the 2D viewer then keeps, around the selected pane, only the panes that carry its id (`DicomSynchManager.handleStackMode`), in the other visible viewers of the patient too, so a group spread over two screens still scrolls together.
+A step whose 2D cells are all in one group, or all in none, names no id and follows the synchronization of the viewer as before; MPR and 3D cells take no id.
+The priors of another frame of reference are synchronized manually with the first pane of the current study in their own group (`HangingPlanApplier.manualSynchPairs`).
+A session keeps the ids with the state of its panes, and *Save as protocol* writes them back (`ProtocolDeriver`): a scrolling group per link group of the display with two cells at least, the panes without an id forming a group of their own; when every pane scrolls on its own, no group can say it and the display sets name the synchronization `none`.
 What the editor does not show (derivations, fusion, loading, placement, the UI profile of a step) is kept as written and is edited as text.
 
 ## Hanging on live viewers

@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.weasis.core.api.gui.util.ActionW;
@@ -179,6 +180,11 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
     DicomImageElement img = series.getMedia(MEDIA_POSITION.MIDDLE, null, null);
     Double slicePosition = img == null ? null : (Double) img.getTagValue(TagW.SlicePosition);
     List<ViewCanvas<DicomImageElement>> views = getAllVisibleSiblingViews(viewerPlugin, viewPane);
+    if (viewerPlugin instanceof View2dContainer) {
+      // the link groups of a hanging: the pane follows, and leads, only the panes of its group
+      Object group = viewPane.getActionValue(ViewCanvas.LINK_GROUP_CMD);
+      views.removeIf(v -> !Objects.equals(group, v.getActionValue(ViewCanvas.LINK_GROUP_CMD)));
+    }
     views.add(viewPane);
 
     if (views.size() > 1) {

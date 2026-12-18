@@ -1049,6 +1049,36 @@ public final class ProtocolDraft {
   }
 
   /**
+   * The link groups of a step: the numbers its cells carry, in the order of the first cell of each
+   * group. The cells of a group scroll together; a group of one cell is not written.
+   */
+  public List<Integer> linksOf(Step step) {
+    List<Integer> links = new ArrayList<>();
+    for (Cell cell : step.cells) {
+      if (cell.link != null && !links.contains(cell.link)) {
+        links.add(cell.link);
+      }
+    }
+    return links;
+  }
+
+  /** The cells of a link group of a step, in their order. */
+  public List<Cell> linked(Step step, int link) {
+    return step.cells.stream().filter(c -> c.link != null && c.link == link).toList();
+  }
+
+  /** A link number no cell of the protocol carries, for a new group. */
+  public int newLink() {
+    int max = 0;
+    for (Step step : steps) {
+      for (Cell cell : step.cells) {
+        max = cell.link == null ? max : Math.max(max, cell.link);
+      }
+    }
+    return max + 1;
+  }
+
+  /**
    * Hangs a cell on the screen of a role, or on the screen of its step again with null. When no
    * cell names a role any more, the screen definitions written for the roles, equal strips side by
    * side, leave the protocol, as they do when it is written.

@@ -231,6 +231,31 @@ class HangingEngineTest {
   }
 
   @Test
+  void theCellsOfAStepCarryTheirLinkGroupWhenTheyAreNotAllLinkedTogether() {
+    Document together = chestCt("MAINTAIN_LAYOUT"); // NON-NLS
+    HangingLayout one = HangingEngine.plan(together, STUDY).steps().getFirst().layout();
+    Document apart = chestCt("MAINTAIN_LAYOUT"); // NON-NLS
+    HPScrollingGroup group = apart.protocol().getScrollingGroups().getFirst();
+    group.removeDisplaySet(apart.protocol().getDisplaySets().get(1));
+    HangingLayout two = HangingEngine.plan(apart, STUDY).steps().getFirst().layout();
+    assertAll(
+        () ->
+            assertNull(
+                one.cells().get(0).panes().getFirst().view().linkGroup(),
+                "one group for the whole step: the synchronization of the viewer"),
+        () -> assertNull(one.cells().get(1).panes().getFirst().view().linkGroup()),
+        () -> assertEquals("stack", two.synch()), // NON-NLS
+        () ->
+            assertEquals(
+                "group-1", two.cells().get(0).panes().getFirst().view().linkGroup()), // NON-NLS
+        () ->
+            assertEquals(
+                "alone-2", // NON-NLS
+                two.cells().get(1).panes().getFirst().view().linkGroup(),
+                "a cell in no scrolling group scrolls on its own"));
+  }
+
+  @Test
   void theLayoutOfAStepCarriesTilingSortInversionAndSynchronization() {
     HangingPlan plan = HangingEngine.plan(chestCt("MAINTAIN_LAYOUT"), STUDY); // NON-NLS
     HangingLayout layout = plan.steps().getFirst().layout();

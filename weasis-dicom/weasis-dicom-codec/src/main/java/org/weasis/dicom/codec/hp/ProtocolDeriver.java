@@ -53,8 +53,8 @@ import org.weasis.dicom.hp.enums.SortingDirection;
  * series of the study, the most specific stable features first and the description tokens last; the
  * presentation intent from the view part of the cell: preset, color map, LUT shape, zoom mode,
  * inversion, sort and direction, tiling; the grid as display sets; the synchronization as a
- * scrolling group. The derivation is reported per cell so that a review panel can show the rule and
- * which series of the study match it now.
+ * scrolling group per link group of the display. The derivation is reported per cell so that a
+ * review panel can show the rule and which series of the study match it now.
  */
 public final class ProtocolDeriver {
 
@@ -125,6 +125,22 @@ public final class ProtocolDeriver {
     List<HPDisplaySet> shown = new ArrayList<>();
     Set<String> modalities = new LinkedHashSet<>();
     int displayNumber = 0;
+    // the link group of every cell that is derived; "" for a pane linked as the viewer says
+    List<String> links = new ArrayList<>();
+    for (HangingLayout.Cell cell : layout.cells()) {
+      if (cell.seriesId().map(byUid::get).orElse(null) != null) {
+        String link = cell.panes().isEmpty() ? null : cell.panes().getFirst().view().linkGroup();
+        links.add(link == null ? "" : link);
+      }
+    }
+    boolean synchronizedDisplay =
+        layout.synch() != null && !"none".equalsIgnoreCase(layout.synch()); // NON-NLS
+    boolean grouped = links.stream().anyMatch(link -> !link.isEmpty());
+    boolean together =
+        links.stream().anyMatch(link -> java.util.Collections.frequency(links, link) > 1);
+    // panes that all scroll on their own: no scrolling group can say it, the step is not linked
+    String synch =
+        !synchronizedDisplay ? null : grouped && !together ? "none" : layout.synch(); // NON-NLS
     for (HangingLayout.Cell cell : layout.cells()) {
       String uid = cell.seriesId().orElse(null);
       StudySeries series = uid == null ? null : byUid.get(uid);
@@ -200,7 +216,7 @@ public final class ProtocolDeriver {
       shown.add(displaySet);
       displaySets.put(
           displayNumber,
-          new DisplaySet(ViewerType.VIEWER_2D, display(view, layout.synch()), List.of(), null));
+          new DisplaySet(ViewerType.VIEWER_2D, display(view, synch), List.of(), null));
     }
 
     for (String modality : modalities) {
@@ -208,12 +224,20 @@ public final class ProtocolDeriver {
       definition.setModality(modality);
       hp.addHangingProtocolDefinition(definition);
     }
-    String synch = layout.synch();
-    if (shown.size() > 1 && synch != null && !"none".equalsIgnoreCase(synch)) { // NON-NLS
-      HPScrollingGroup scrolling = new HPScrollingGroup();
-      shown.forEach(scrolling::addDisplaySet);
-      scrolling.updateAttributes();
-      hp.addScrollingGroup(scrolling);
+    if (synchronizedDisplay) {
+      // a scrolling group per link group of the display, the panes without one forming a group too
+      Map<String, List<HPDisplaySet>> linked = new LinkedHashMap<>();
+      for (int i = 0; i < shown.size(); i++) {
+        linked.computeIfAbsent(links.get(i), k -> new ArrayList<>()).add(shown.get(i));
+      }
+      for (List<HPDisplaySet> members : linked.values()) {
+        if (members.size() > 1) {
+          HPScrollingGroup scrolling = new HPScrollingGroup();
+          members.forEach(scrolling::addDisplaySet);
+          scrolling.updateAttributes();
+          hp.addScrollingGroup(scrolling);
+        }
+      }
     }
     Map<Integer, String> layouts =
         grid(layout, rules).map(grid -> Map.of(1, grid)).orElse(Map.of());
@@ -404,7 +428,7 @@ public final class ProtocolDeriver {
         null,
         null,
         zoom,
-        synch == null || "none".equalsIgnoreCase(synch) ? null : synch, // NON-NLS
+        synch,
         view.scaleGroup());
   }
 
