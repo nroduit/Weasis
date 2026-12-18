@@ -956,8 +956,10 @@ public class PRManager {
         }
       }
       Object currentPr = view.getActionValue(ActionW.PR_STATE.cmd());
+      boolean applyLatest = view.getEventManager().getOptions().getBooleanProperty(PR_APPLY, false);
 
-      if (!view.getEventManager().getOptions().getBooleanProperty(PR_APPLY, false)) {
+      if (!applyLatest && !(currentPr instanceof PRSpecialElement)) {
+        // Nothing is applied by default, but a state the user selected stays selected
         currentPr = ActionState.NoneLabel.NONE_SERIES;
         view.setActionsInView(ActionW.PR_STATE.cmd(), currentPr);
       }
@@ -965,9 +967,17 @@ public class PRManager {
       if (currentPr == null
           || currentPr.equals(ActionState.NoneLabel.NONE)
           || currentPr instanceof PRSpecialElement) {
-        // Set the previous selected value, otherwise set the more recent PR by default
-        var selectedPr = prList.contains(currentPr) ? currentPr : prList.getFirst();
-        view.setPresentationState(selectedPr, true);
+        if (prList.contains(currentPr)) {
+          view.setPresentationState(currentPr, true);
+        } else if (applyLatest) {
+          // Otherwise set the most recent PR by default
+          view.setPresentationState(prList.getFirst(), true);
+        } else {
+          // The selected state does not apply to this image: show the image without it and keep
+          // the selection for the images it applies to
+          view.setPresentationState(null, true);
+          view.setActionsInView(ActionW.PR_STATE.cmd(), currentPr);
+        }
       }
     }
 
