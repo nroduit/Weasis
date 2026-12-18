@@ -191,7 +191,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
         }
         masterScroll.setPreferredSize(new Dimension(GuiUtils.getScaleLength(MASTER_WIDTH), 10));
         detailScroll.setViewportView(seriesPane);
-        add(masterScroll, BorderLayout.WEST);
+        add(masterScroll, BorderLayout.LINE_START);
         add(detailScroll, BorderLayout.CENTER);
       } else {
         if (studies.size() > 1) {
