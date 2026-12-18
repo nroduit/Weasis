@@ -66,7 +66,8 @@ public class PatientOrientation {
         try {
           return Biped.valueOf(val);
         } catch (Exception e) {
-          LOGGER.error("Cannot find Quadruped: {}", val);
+          // An unknown value comes from the file and is asked for at each paint: not an error
+          LOGGER.debug("Cannot find Biped: {}", val);
         }
       }
       return null;
@@ -107,7 +108,7 @@ public class PatientOrientation {
         try {
           return Quadruped.valueOf(val);
         } catch (Exception e) {
-          LOGGER.error("Cannot find Quadruped: {}", val, e);
+          LOGGER.debug("Cannot find Quadruped: {}", val);
         }
       }
       return null;
