@@ -12,7 +12,9 @@ package org.weasis.dicom.qr;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.dcm4che3.data.Attributes;
@@ -63,6 +65,9 @@ public class RetrieveContext {
   private final DicomListener dicomListener;
   private final Path storageDir;
   private final Set<LoadQrSeries> pendingTasks = ConcurrentHashMap.newKeySet();
+
+  /** Storage SOP classes by Series Instance UID, as the image level C-FIND returned them. */
+  private final Map<String, Set<String>> sopClasses = new ConcurrentHashMap<>();
 
   public RetrieveContext(
       RetrieveType type,
@@ -139,6 +144,34 @@ public class RetrieveContext {
     if (instanceList == null || !instanceList.isEmpty()) {
       return;
     }
+    enumerate(series, instanceList);
+  }
+
+  /**
+   * Storage SOP classes of the objects of the series, which the image level C-FIND returns along
+   * with the instances. A C-GET offers these classes first, with one presentation context for each
+   * transfer syntax: the archive then sends each object as it is stored instead of failing on a
+   * class or a compression the static list does not hold.
+   *
+   * @return the SOP class UIDs, empty when the archive does not return them
+   */
+  public Set<String> getSopClasses(DicomSeries series) {
+    String seriesUid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
+    if (!StringUtil.hasText(seriesUid)) {
+      return Set.of();
+    }
+    Set<String> known = sopClasses.get(seriesUid);
+    if (known == null) {
+      SeriesInstanceList instanceList =
+          (SeriesInstanceList) series.getTagValue(TagW.WadoInstanceReferenceList);
+      enumerate(series, instanceList);
+      // Empty after a failed query, so the archive is not asked again for each request
+      known = sopClasses.computeIfAbsent(seriesUid, k -> Set.of());
+    }
+    return known;
+  }
+
+  private void enumerate(DicomSeries series, SeriesInstanceList instanceList) {
     MediaSeriesGroup study = dicomModel.getParent(series, DicomModel.study);
     String studyUid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
     String seriesUid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
@@ -150,7 +183,8 @@ public class RetrieveContext {
       new DicomParam(Tag.StudyInstanceUID, studyUid),
       new DicomParam(Tag.SeriesInstanceUID, seriesUid),
       CFind.SOPInstanceUID,
-      CFind.InstanceNumber
+      CFind.InstanceNumber,
+      CFind.SopClassUID
     };
     DicomState state =
         CFind.process(
@@ -160,14 +194,22 @@ public class RetrieveContext {
       LOGGER.warn("No instance found for series {}: {}", seriesUid, state.getMessage());
       return;
     }
+    Set<String> classes = new LinkedHashSet<>();
     for (Attributes instanceDataset : instances) {
       String sopUid = instanceDataset.getString(Tag.SOPInstanceUID);
+      String sopClassUid = instanceDataset.getString(Tag.SOPClassUID);
+      if (StringUtil.hasText(sopClassUid)) {
+        classes.add(sopClassUid.trim());
+      }
       Integer instanceNumber =
           DicomUtils.getIntegerFromDicomElement(instanceDataset, Tag.InstanceNumber, null);
-      if (StringUtil.hasText(sopUid) && instanceList.getSopInstance(sopUid) == null) {
+      if (instanceList != null
+          && StringUtil.hasText(sopUid)
+          && instanceList.getSopInstance(sopUid) == null) {
         instanceList.addSopInstance(new SopInstance(sopUid, instanceNumber));
       }
     }
+    sopClasses.put(seriesUid, Set.copyOf(classes));
   }
 
   public void register(LoadQrSeries task) {
