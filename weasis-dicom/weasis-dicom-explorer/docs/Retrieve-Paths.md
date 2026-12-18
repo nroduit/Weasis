@@ -45,6 +45,9 @@ Invariants shared by every transport:
 - **Resume is list, filter, fetch the remainder.** A resumed series lists its instances, drops the SOP Instance UIDs already held by the model (`LoadSeries.isSOPInstanceUIDExist`, `SeriesInstanceList`), then requests what is left.
 - **Identity tags from the query answer are forced onto received objects**, so every transport produces the same patient / study / series identity in the model.
 - **A QIDO query never inherits a retrieve `Accept` header.** Code that reuses retrieve-scoped headers for a query passes them through `RsQueryResult.jsonQueryParameters` first.
+- **A C-GET offers the SOP classes of the series it retrieves.** The objects come back through the retrieve association, which carries at most 128 presentation contexts: not enough for every storage SOP class, let alone for every transfer syntax of each.
+  `LoadQrSeries` therefore enumerates the series first (`RetrieveContext.getSopClasses`, the image-level C-FIND that also lists the instances) and offers its classes first, with one context for each transfer syntax, so the archive sends each object as it is stored.
+  The static list `store-tcs.properties` of the resources fills the contexts left, and applies alone when the archive does not return the SOP class; `dicom:retrieve` does the same for a series, and reads SOP Classes in Study for a whole study.
 - **C-MOVE runs on `DownloadManager.UNIQUE_EXECUTOR`** because all objects return to one local listener; the other transports use `DownloadManager.CONCURRENT_EXECUTOR`.
 
 ## Entry points
@@ -67,7 +70,7 @@ The first level is the default, so a script or an agent that does not care never
 | --- | --- | --- |
 | `RetrieveTask` | `weasis-dicom-qr` | Drives a Query/Retrieve, one task per series |
 | `RetrieveSelection` | `weasis-dicom-qr` | Checked studies, each narrowed to chosen series |
-| `RetrieveContext` | `weasis-dicom-qr` | Shared DIMSE parameters, image-level C-FIND, store listener |
+| `RetrieveContext` | `weasis-dicom-qr` | Shared DIMSE parameters, image-level C-FIND (instances and SOP classes of a series), store listener |
 | `LoadQrSeries` | `weasis-dicom-qr` | One series retrieved with C-GET or C-MOVE |
 | `LoadWadoUriSeries` | `weasis-dicom-qr` | One series queried with C-FIND, downloaded over WADO-URI |
 | `LoadSeries` | `weasis-dicom-explorer` | Base download task: progress, stop, resume, priority |

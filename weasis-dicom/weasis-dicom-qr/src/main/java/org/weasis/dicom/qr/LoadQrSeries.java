@@ -120,9 +120,14 @@ public class LoadQrSeries extends LoadSeries {
   @Override
   protected Boolean doInBackground() {
     awaitPrevious();
+    if (RetrieveType.CGET == context.getType()) {
+      // The association must offer the SOP classes of the series: enumerate it before the progress
+      // bar is set up, which then gets its exact total
+      context.getSopClasses(getDicomSeries());
+    }
     if (getDicomSeries().size(null) > 0) {
       // Resuming: only a known instance list tells what is left, whereas a first pass asks for the
-      // whole series and would pay an image level C-FIND for nothing
+      // whole series and, with a C-MOVE, would pay an image level C-FIND for nothing
       context.fillInstances(getDicomSeries());
     }
     List<SopInstance> missing = getMissingInstances();
@@ -288,6 +293,7 @@ public class LoadQrSeries extends LoadSeries {
         progress,
         context.getStorageDir(),
         RetrieveContext.getCGetSopClassUrl(),
+        context.getSopClasses(getDicomSeries()),
         keys);
   }
 

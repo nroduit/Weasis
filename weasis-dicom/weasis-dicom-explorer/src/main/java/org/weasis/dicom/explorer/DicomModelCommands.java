@@ -47,6 +47,7 @@ import org.dcm4che3.data.ElementDictionary;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.dcm4che3.net.Status;
+import org.dcm4che3.net.service.QueryRetrieveLevel;
 import org.dcm4che3.util.TagUtils;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.Capability;
@@ -124,6 +125,7 @@ import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.op.CFind;
 import org.weasis.dicom.op.CGet;
 import org.weasis.dicom.op.CStore;
 import org.weasis.dicom.param.AdvancedParams;
@@ -1072,6 +1074,44 @@ final class DicomModelCommands {
 
     @Mixin WaitOptions wait;
 
+    /**
+     * Storage SOP classes of the objects to retrieve, so the association offers them with every
+     * transfer syntax instead of the static list: the instances of the series tell them, or the SOP
+     * Classes in Study attribute, which an archive is not required to return.
+     *
+     * @return the SOP class UIDs, empty when the archive does not tell them
+     */
+    private Set<String> storedSopClasses(
+        AdvancedParams params, DicomNode calling, DicomNode called) {
+      List<DicomParam> query = new ArrayList<>();
+      query.add(new DicomParam(Tag.StudyInstanceUID, study.value()));
+      int tag;
+      QueryRetrieveLevel level;
+      if (series == null) {
+        level = QueryRetrieveLevel.STUDY;
+        tag = Tag.SOPClassesInStudy;
+      } else {
+        level = QueryRetrieveLevel.IMAGE;
+        tag = Tag.SOPClassUID;
+        query.add(new DicomParam(Tag.SeriesInstanceUID, series.value()));
+        query.add(CFind.SOPInstanceUID);
+      }
+      query.add(new DicomParam(tag));
+      DicomState state =
+          CFind.process(params, calling, called, 0, level, query.toArray(new DicomParam[0]));
+      Set<String> classes = new LinkedHashSet<>();
+      List<Attributes> responses = state.getDicomRSP();
+      if (responses != null) {
+        for (Attributes response : responses) {
+          String[] values = response.getStrings(tag);
+          if (values != null) {
+            Stream.of(values).filter(StringUtil::hasText).map(String::trim).forEach(classes::add);
+          }
+        }
+      }
+      return classes;
+    }
+
     @Override
     protected void run() throws IOException {
       DefaultDicomNode target = node(node);
@@ -1100,6 +1140,7 @@ final class DicomModelCommands {
               new DicomProgress(),
               folder,
               sopClasses,
+              storedSopClasses(params, new DicomNode(calling), target.getDicomNode()),
               keys.toArray(new DicomParam[0]));
       List<Path> files = filesUnder(folder);
       boolean complete = state.getStatus() == Status.Success;
