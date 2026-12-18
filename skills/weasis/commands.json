@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.55",
+  "apiVersion": "2.56",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -14,9 +14,47 @@
   "namespaces": [
     {
       "name": "color",
-      "description": "Color management of the display: switch, display profile, view conversion.",
+      "description": "Color management of the display (switch, display profile, view conversion) and the color maps a pane, a fusion or a hanging protocol names by id.",
       "since": "5.0",
       "verbs": [
+        {
+          "name": "maps",
+          "description": "The color maps, each with the id a pane, a fusion overlay ('view2d:fusion --color-map') or a hanging protocol names it by: the bundled, site and user maps of a 2D view, or with --volume the presets of a volume rendering; --modality keeps the maps offered for a modality.",
+          "usage": "color:maps [-h] [--json] [--volume] [--modality=<modality>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--modality"
+              ],
+              "label": "<modality>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Only the maps offered for this modality (CT, MR, PT...)."
+            },
+            {
+              "names": [
+                "--volume"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "The volume rendering presets instead."
+            }
+          ]
+        },
         {
           "name": "set",
           "description": "Switches color management or sets the display profile, then prints the status.",
@@ -3392,7 +3430,7 @@
       "verbs": [
         {
           "name": "apply",
-          "description": "Hangs a protocol on a loaded study: computes its plan as 'match' does and opens the viewers of one reading step, the 2D cells in one viewer and each MPR or 3D cell in its own. A 2D viewer of the same patient is re-hung unless --new-tab. Returns the cells with the view ids they went to, so 'view2d:' verbs can address them.",
+          "description": "Hangs a protocol on a loaded study: computes its plan as 'match' does and opens the viewers of one reading step, the 2D cells in one viewer and each MPR or 3D cell in its own. A 2D viewer of the same patient is re-hung unless --new-tab. Returns the cells with the view ids they went to, so 'view2d:' verbs can address them. An MPR or 3D cell whose volume needs a rectification asks the user in a dialog and the command waits for the answer: run it with -y to accept.",
           "since": "5.0",
           "usage": "hp:apply [-h] [--json] [--new-tab] [--protocol=<protocol-id>] [--protocols=<input-path>] [--screen=<screen-role>] [--step=<step>] [--study=<study-uid>]",
           "needs": [
@@ -4418,7 +4456,7 @@
               "type": "input-path",
               "arity": "1",
               "required": false,
-              "description": "A JSON file of protocol entries checked without any study, against 'vocabulary': members, features, usages and values that are not known (the reader would drop them without a word), image set numbers unique and referenced, one time-based item per set, grids the viewer offers. 'errors' counts what must be fixed, 'warnings' what is kept but has no effect.",
+              "description": "A JSON file of protocol entries checked without any study, against 'vocabulary': members, features, usages and values that are not known (the reader would drop them without a word), image set numbers unique and referenced, one time-based item per set, grids the viewer offers. 'errors' counts what must be fixed, 'warnings' what is kept but has no effect: a member this version does not act on, a preset, color map or UI profile id this instance does not know.",
               "needs": [
                 "file-read"
               ]

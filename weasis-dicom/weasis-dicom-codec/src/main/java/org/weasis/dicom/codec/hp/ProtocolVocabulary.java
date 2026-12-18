@@ -128,6 +128,7 @@ public final class ProtocolVocabulary {
   public static final Map<String, Member> DERIVE = derive();
   public static final Map<String, Member> FUSION = fusion();
   public static final Map<String, Member> PROJECTION = projection();
+  public static final Map<String, Member> MPR = mpr();
   public static final Map<String, Member> LOADING = loading();
 
   private ProtocolVocabulary() {}
@@ -298,7 +299,7 @@ public final class ProtocolVocabulary {
   private static Map<String, Member> display() {
     Map<String, Member> m = new LinkedHashMap<>();
     m.put("preset", new Member(TEXT, "a window preset id, from 'view2d:preset'"));
-    m.put("colorMap", new Member(TEXT, "a color map id: weasis.turbo, weasis.dicom.hot-iron..."));
+    m.put("colorMap", new Member(TEXT, "a color map id, from 'color:maps'"));
     m.put("lutShape", new Member(TEXT, "a LUT shape name"));
     m.put(
         "zoomMode", // NON-NLS
@@ -317,8 +318,10 @@ public final class ProtocolVocabulary {
     m.put("projection", new Member(OBJECT, "a slab projection shown instead of the images"));
     m.put("fusion", new Member(OBJECT, "a second series blended over the one of the cell"));
     m.put("measurementProfile", new Member(TEXT, "a measurement profile id"));
-    m.put("mpr", Member.reserved(OBJECT, "MPR configuration"));
-    m.put("preset3d", Member.reserved(TEXT, "3D preset id"));
+    m.put("mpr", new Member(OBJECT, "on an MPR cell, the slab of its three planes"));
+    m.put(
+        "preset3d", // NON-NLS
+        new Member(TEXT, "on a VOLUME_3D cell, a preset id from 'color:maps --volume'"));
     return m;
   }
 
@@ -339,7 +342,7 @@ public final class ProtocolVocabulary {
     Map<String, Member> m = new LinkedHashMap<>();
     m.put("overlay", new Member(IMAGE_SET, "the series blended over the cell"));
     m.put("base", new Member(IMAGE_SET, "the image set of the cell itself, or absent"));
-    m.put("colorMap", new Member(TEXT, "the color map id of the overlay"));
+    m.put("colorMap", new Member(TEXT, "the color map id of the overlay, from 'color:maps'"));
     m.put("opacity", new Member(NUMBER, "the opacity of the overlay, 0 to 1"));
     return m;
   }
@@ -348,6 +351,14 @@ public final class ProtocolVocabulary {
     Map<String, Member> m = new LinkedHashMap<>();
     m.put("mode", new Member(TEXT, "the projection", PROJECTION_MODES));
     m.put("thickness", new Member(NUMBER, "the slab thickness in mm"));
+    return m;
+  }
+
+  private static Map<String, Member> mpr() {
+    Map<String, Member> m = new LinkedHashMap<>();
+    m.put("mode", new Member(TEXT, "the projection of the slab", PROJECTION_MODES));
+    m.put("thickness", new Member(NUMBER, "the slab thickness in mm"));
+    m.put("planes", Member.reserved("array", "the planes shown"));
     return m;
   }
 
@@ -402,6 +413,7 @@ public final class ProtocolVocabulary {
         .add("derive", members(DERIVE)) // NON-NLS
         .add("fusion", members(FUSION)) // NON-NLS
         .add("projection", members(PROJECTION)) // NON-NLS
+        .add("mpr", members(MPR)) // NON-NLS
         .add("loading", members(LOADING)) // NON-NLS
         .add("grids", grids) // NON-NLS
         .build();
@@ -451,6 +463,7 @@ public final class ProtocolVocabulary {
             "derive", // NON-NLS
             "fusion", // NON-NLS
             "projection", // NON-NLS
+            "mpr", // NON-NLS
             "loading")) { // NON-NLS
       out.append(section).append('\n');
       for (JsonObject m : json.getJsonArray(section).getValuesAs(JsonObject.class)) {

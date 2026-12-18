@@ -253,13 +253,14 @@ class ProtocolLintTest {
             {"imageSets": {"1": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["CT"]}]}},
              "displaySets": {"1": {"cells": [{"type": "INFO"}],
                "derive": {"kind": "perfusion-map"},
-               "display": {"preset3d": "weasis.bone", "mpr": {"planes": ["AXIAL"]}}}}}
+               "display": {"preset3d": "weasis.bone", "mpr": {"mode": "MIP", "thickness": 20, "planes": ["AXIAL"]}}}}}
             """);
     List<String> warnings = list(report, "warnings"); // NON-NLS
     String text = ProtocolLint.text(report);
     assertAll(
         () -> assertEquals(0, report.getInt("errors"), text), // NON-NLS
-        () -> assertEquals(4, report.getInt("warnings"), text), // NON-NLS
+        () -> assertEquals(3, report.getInt("warnings"), text), // NON-NLS
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'planes'")), text),
         () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'cells'")), text),
         () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("perfusion-map")), text),
         () -> assertTrue(text.contains("warning: "), text)); // NON-NLS
@@ -278,5 +279,52 @@ class ProtocolLintTest {
         () -> assertEquals(1, ProtocolLint.entries(one).size()),
         () -> assertEquals(1, ProtocolLint.entries(array).size()),
         () -> assertThrows(IllegalArgumentException.class, () -> ProtocolLint.entries(text)));
+  }
+
+  @Test
+  void anIdTheInstanceDoesNotKnowIsAWarning() {
+    ProtocolLint.Known known =
+        new ProtocolLint.Known(
+            "weasis.ct.lung"::equals, // NON-NLS
+            "weasis.turbo"::equals, // NON-NLS
+            "weasis.vr.bone"::equals, // NON-NLS
+            "weasis.ct"::equals); // NON-NLS
+    String block =
+        """
+        {"uiProfile": "%s", "steps": {"1": "weasis.ct"},
+         "imageSets": {"1": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["CT"]}]}},
+         "displaySets": {"1": {"display": {"preset": "%s", "colorMap": "%s", "preset3d": "%s",
+           "fusion": {"overlay": 1, "colorMap": "%s"}}}}}
+        """;
+    JsonObject right =
+        ProtocolLint.check(
+            "test", // NON-NLS
+            List.of(
+                entry(
+                    block.formatted(
+                        "weasis.ct", // NON-NLS
+                        "weasis.ct.lung", // NON-NLS
+                        "weasis.turbo", // NON-NLS
+                        "weasis.vr.bone", // NON-NLS
+                        "weasis.turbo"))), // NON-NLS
+            known);
+    JsonObject wrong =
+        ProtocolLint.check(
+            "test", // NON-NLS
+            List.of(entry(block.formatted("ct", "lung", "weasis.vr.bone", "weasis.turbo", "hot"))),
+            known);
+    List<String> warnings = list(wrong, "warnings"); // NON-NLS
+    String text = ProtocolLint.text(wrong);
+    assertAll(
+        () -> assertEquals(0, right.getInt("warnings"), ProtocolLint.text(right)), // NON-NLS
+        () -> assertEquals(0, wrong.getInt("errors"), text), // NON-NLS
+        () -> assertEquals(5, wrong.getInt("warnings"), text), // NON-NLS
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("UI profile 'ct'")), text),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("preset 'lung'")), text),
+        () ->
+            assertTrue(
+                warnings.stream().anyMatch(w -> w.contains("volume preset 'weasis.turbo'")),
+                "a 2D map is no volume preset: " + text),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("color:maps --volume")), text));
   }
 }

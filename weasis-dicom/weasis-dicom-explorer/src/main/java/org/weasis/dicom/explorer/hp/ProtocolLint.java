@@ -29,10 +29,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.dcm4che3.data.ElementDictionary;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
+import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.util.JsonUtil;
+import org.weasis.core.ui.editor.UiProfiles;
+import org.weasis.dicom.codec.display.WindowPresetRegistry;
 import org.weasis.dicom.codec.hp.FeatureSelector;
 import org.weasis.dicom.codec.hp.FeatureSelector.Key;
 import org.weasis.dicom.codec.hp.HangingEngine;
@@ -53,9 +57,49 @@ public final class ProtocolLint {
 
   private ProtocolLint() {}
 
+  /**
+   * The ids an instance knows, for the members of a protocol that name one: a protocol that names
+   * another id is read and hangs, the member having no effect.
+   *
+   * @param preset whether a window preset has this id
+   * @param colorMap whether a color map of a 2D view has this id
+   * @param volumePreset whether a volume rendering preset has this id
+   * @param uiProfile whether a UI profile has this id
+   */
+  public record Known(
+      Predicate<String> preset,
+      Predicate<String> colorMap,
+      Predicate<String> volumePreset,
+      Predicate<String> uiProfile) {
+
+    /** No registry at hand: every id passes. */
+    public static final Known ANY = new Known(id -> true, id -> true, id -> true, id -> true);
+
+    /** The registries of the running instance. */
+    public static Known ofInstance() {
+      return new Known(
+          id -> WindowPresetRegistry.getInstance().find(id).isPresent(),
+          id -> colorMap(id, false),
+          id -> colorMap(id, true),
+          id -> UiProfiles.find(id).isPresent());
+    }
+
+    private static boolean colorMap(String id, boolean volume) {
+      return ColorMapRegistry.getInstance()
+          .findById(id)
+          .filter(map -> (map.lighting() != null) == volume)
+          .isPresent();
+    }
+  }
+
   /** The report of a file: one entry per protocol with its errors and warnings, and the totals. */
   public static JsonObject check(Path file) {
-    return check(file.toString(), entries(file));
+    return check(file, Known.ANY);
+  }
+
+  /** The report of a file, its ids checked against the ones given. */
+  public static JsonObject check(Path file, Known known) {
+    return check(file.toString(), entries(file), known);
   }
 
   /**
@@ -81,8 +125,13 @@ public final class ProtocolLint {
     }
   }
 
-  /** The report of the entries of a source. */
+  /** The report of the entries of a source, every id accepted. */
   public static JsonObject check(String source, List<JsonValue> entries) {
+    return check(source, entries, Known.ANY);
+  }
+
+  /** The report of the entries of a source. */
+  public static JsonObject check(String source, List<JsonValue> entries, Known known) {
     JsonArrayBuilder protocols = JsonUtil.createArrayBuilder();
     int errors = 0;
     int warnings = 0;
@@ -99,7 +148,7 @@ public final class ProtocolLint {
         } else if (!ids.add(id)) {
           problems.add("duplicate id " + id); // NON-NLS
         }
-        new RawCheck(problems, notes).entry(entry);
+        new RawCheck(problems, notes, known).entry(entry);
         try {
           problems.addAll(check(ProtocolJson.fromJson(entry)));
         } catch (RuntimeException e) {
@@ -133,7 +182,7 @@ public final class ProtocolLint {
    * misspelled member, feature, usage or value would otherwise give a protocol that reads well and
    * hangs something else.
    */
-  private record RawCheck(List<String> errors, List<String> warnings) {
+  private record RawCheck(List<String> errors, List<String> warnings, Known known) {
 
     private static final Set<String> ENTRY =
         Set.of(
@@ -176,6 +225,7 @@ public final class ProtocolLint {
         return;
       }
       members("weasis", block, ProtocolVocabulary.BLOCK); // NON-NLS
+      id("weasis", "UI profile", block.get("uiProfile"), known.uiProfile(), "ui:profiles");
       int sets = imageSets;
       numbered(block, "imageSets") // NON-NLS
           .forEach(
@@ -199,6 +249,7 @@ public final class ProtocolLint {
           if (group == null || !groups.contains(group)) {
             errors.add("steps names the unknown presentation group " + key); // NON-NLS
           }
+          id("step " + key, "UI profile", steps.get(key), known.uiProfile(), "ui:profiles");
         }
       }
       if (block.get("loading") instanceof JsonObject loading) { // NON-NLS
@@ -270,8 +321,25 @@ public final class ProtocolLint {
       }
       if (json.get("display") instanceof JsonObject display) { // NON-NLS
         members(where + " display", display, ProtocolVocabulary.DISPLAY); // NON-NLS
+        id(where, "preset", display.get("preset"), known.preset(), "view2d:preset");
+        id(where, "color map", display.get("colorMap"), known.colorMap(), "color:maps");
+        id(
+            where,
+            "volume preset", // NON-NLS
+            display.get("preset3d"), // NON-NLS
+            known.volumePreset(),
+            "color:maps --volume"); // NON-NLS
         if (display.get("fusion") instanceof JsonObject fusion) { // NON-NLS
           members(where + " fusion", fusion, ProtocolVocabulary.FUSION); // NON-NLS
+          id(
+              where + " fusion",
+              "color map",
+              fusion.get("colorMap"),
+              known.colorMap(),
+              "color:maps");
+        }
+        if (display.get("mpr") instanceof JsonObject mpr) { // NON-NLS
+          members(where + " mpr", mpr, ProtocolVocabulary.MPR); // NON-NLS
         }
         if (display.get("projection") instanceof JsonObject projection) { // NON-NLS
           members(where + " projection", projection, ProtocolVocabulary.PROJECTION); // NON-NLS
@@ -341,6 +409,22 @@ public final class ProtocolLint {
             errors.add(rule + ": '" + word + "' is not one of " + allowed); // NON-NLS
           }
         }
+      }
+    }
+
+    /** An id this instance does not know leaves its member without effect. */
+    private void id(
+        String where, String kind, JsonValue value, Predicate<String> isKnown, String listedBy) {
+      if (value instanceof JsonString s && !isKnown.test(s.getString())) {
+        warnings.add(
+            where
+                + ": the "
+                + kind
+                + " '"
+                + s.getString()
+                + "' is not known to this instance (see '"
+                + listedBy
+                + "'), it has no effect");
       }
     }
 

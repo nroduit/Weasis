@@ -34,6 +34,7 @@ class MprStateTest {
             new double[] {10, 20.5, 30},
             new double[] {0, 0, 0.7071, 0.7071},
             "max", // NON-NLS
+            20.0,
             Map.of(
                 Plane.AXIAL, new PlaneState(3, ViewPresentation.DEFAULT),
                 Plane.CORONAL, new PlaneState(0, ViewPresentation.DEFAULT)));
@@ -52,6 +53,9 @@ class MprStateTest {
         () -> assertArrayEquals(state.crosshair(), read.crosshair()),
         () -> assertArrayEquals(state.rotation(), read.rotation()),
         () -> assertEquals("max", read.mip()), // NON-NLS
+        () -> assertEquals(20.0, read.slab()),
+        () -> assertEquals(10, MprState.extentOf(20, 1), "21 voxels of 1 mm"),
+        () -> assertEquals(1, MprState.extentOf(0.5, 1), "never thinner than a slab"),
         () -> assertEquals(3, read.planes().get(Plane.AXIAL).thickness()),
         () -> assertEquals(0, read.planes().get(Plane.CORONAL).thickness()),
         () -> assertTrue(!read.planes().containsKey(Plane.SAGITTAL)),

@@ -1437,7 +1437,7 @@ public final class HangingEngine {
     return new ViewState.Projection(projectionType(mode), null, thickness);
   }
 
-  private static String projectionType(String mode) {
+  public static String projectionType(String mode) {
     if (mode == null) {
       return "MEAN"; // NON-NLS
     }

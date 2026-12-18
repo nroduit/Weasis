@@ -1,10 +1,22 @@
 # Weasis commands
 
-Command API 2.55, protocol 2, application development.
+Command API 2.56, protocol 2, application development.
 
 ## color
 
-Color management of the display: switch, display profile, view conversion.
+Color management of the display (switch, display profile, view conversion) and the color maps a pane, a fusion or a hanging protocol names by id.
+
+### color:maps
+
+The color maps, each with the id a pane, a fusion overlay ('view2d:fusion --color-map') or a hanging protocol names it by: the bundled, site and user maps of a 2D view, or with --volume the presets of a volume rendering; --modality keeps the maps offered for a modality.
+
+Usage: `color:maps [-h] [--json] [--volume] [--modality=<modality>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --modality | string |  | Only the maps offered for this modality (CT, MR, PT...). |
+| --volume | boolean |  | The volume rendering presets instead. |
 
 ### color:set
 
@@ -826,7 +838,7 @@ Hanging protocols: the protocols of every layer, the plan the engine computes fo
 
 ### hp:apply (since 5.0)
 
-Hangs a protocol on a loaded study: computes its plan as 'match' does and opens the viewers of one reading step, the 2D cells in one viewer and each MPR or 3D cell in its own. A 2D viewer of the same patient is re-hung unless --new-tab. Returns the cells with the view ids they went to, so 'view2d:' verbs can address them.
+Hangs a protocol on a loaded study: computes its plan as 'match' does and opens the viewers of one reading step, the 2D cells in one viewer and each MPR or 3D cell in its own. A 2D viewer of the same patient is re-hung unless --new-tab. Returns the cells with the view ids they went to, so 'view2d:' verbs can address them. An MPR or 3D cell whose volume needs a rectification asks the user in a dialog and the command waits for the answer: run it with -y to accept.
 
 Usage: `hp:apply [-h] [--json] [--new-tab] [--protocol=<protocol-id>] [--protocols=<input-path>] [--screen=<screen-role>] [--step=<step>] [--study=<study-uid>]`
 
@@ -1100,7 +1112,7 @@ Needs: file read
 |---|---|---|---|
 | --corpus | input-path |  | A folder of DICOM studies, walked recursively. |
 | --expected | input-path |  | A JSON file of expected hangings, {"studies": {"<study-uid>": {"protocol": <id>, "cells": {"1": <series-uid>}}}}: the report says per study whether the chosen protocol and the cells of its first step are the expected ones. |
-| --file | input-path |  | A JSON file of protocol entries checked without any study, against 'vocabulary': members, features, usages and values that are not known (the reader would drop them without a word), image set numbers unique and referenced, one time-based item per set, grids the viewer offers. 'errors' counts what must be fixed, 'warnings' what is kept but has no effect. |
+| --file | input-path |  | A JSON file of protocol entries checked without any study, against 'vocabulary': members, features, usages and values that are not known (the reader would drop them without a word), image set numbers unique and referenced, one time-based item per set, grids the viewer offers. 'errors' counts what must be fixed, 'warnings' what is kept but has no effect: a member this version does not act on, a preset, color map or UI profile id this instance does not know. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --protocol | string |  | Only this protocol. |
 | --protocols | input-path |  | A JSON file holding protocol entries (one, an array, or an object with a 'protocols' array) validated instead of the layers. |

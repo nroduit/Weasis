@@ -40,6 +40,8 @@ import org.weasis.dicom.viewer2d.mpr.MprView.Plane;
  * @param crosshair center of the axes in slice space, null when unknown
  * @param rotation global rotation of the volume as {@code x, y, z, w}, null for none
  * @param mip MIP mode, lower case name of {@link MipView.Type}
+ * @param slab slab thickness in mm given to the three planes, as a hanging protocol asks; null when
+ *     each plane keeps its own
  * @param planes per plane, the slab thickness and the presentation
  */
 public record MprState(
@@ -48,6 +50,7 @@ public record MprState(
     double[] crosshair,
     double[] rotation,
     String mip,
+    Double slab,
     Map<Plane, PlaneState> planes) {
 
   /** The state of one plane: its slab thickness extension and its presentation. */
@@ -90,6 +93,7 @@ public record MprState(
         controller.getVolume() == null ? null : new double[] {center.x, center.y, center.z},
         rotation == null ? null : new double[] {rotation.x, rotation.y, rotation.z, rotation.w},
         mip instanceof MipView.Type type ? type.name().toLowerCase(Locale.ROOT) : null,
+        null,
         planes);
   }
 
@@ -118,6 +122,15 @@ public record MprState(
             axis.setThicknessExtension(state.thickness());
           }
         });
+    if (slab != null && controller.getVolume() != null) {
+      int extent = extentOf(slab, controller.getVolume().getMinPixelRatio());
+      for (Plane plane : Plane.values()) {
+        MprAxis axis = controller.getMprAxis(plane);
+        if (axis != null) {
+          axis.setThicknessExtension(extent);
+        }
+      }
+    }
     controller.updateAllViews();
     controller.fireCrossHairChanged();
     planes.forEach(
@@ -127,6 +140,11 @@ public record MprState(
             state.view().applyTo(view, null, false);
           }
         });
+  }
+
+  /** The thickness extension of a slab of that many millimeters, at least one voxel each side. */
+  static int extentOf(double millimeters, double voxel) {
+    return voxel <= 0 ? 1 : Math.max(1, (int) Math.round((millimeters / voxel - 1) / 2));
   }
 
   /** Writes this state into {@code json}, replacing the series list with the source series. */
@@ -146,6 +164,9 @@ public record MprState(
     }
     if (mip != null) {
       mprJson.add("mip", mip); // NON-NLS
+    }
+    if (slab != null) {
+      mprJson.add("slab", slab); // NON-NLS
     }
     JsonObjectBuilder planesJson = JsonUtil.createObjectBuilder();
     planes.forEach(
@@ -186,6 +207,9 @@ public record MprState(
         mpr == null ? null : doubles(mpr.getJsonArray("crosshair")), // NON-NLS
         mpr == null ? null : doubles(mpr.getJsonArray("rotation")), // NON-NLS
         mpr == null ? null : mpr.getString("mip", null), // NON-NLS
+        mpr != null && mpr.get("slab") instanceof jakarta.json.JsonNumber n // NON-NLS
+            ? Double.valueOf(n.doubleValue())
+            : null,
         planes);
   }
 

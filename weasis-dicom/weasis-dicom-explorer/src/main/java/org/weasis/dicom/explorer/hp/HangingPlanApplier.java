@@ -44,6 +44,7 @@ import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.editor.DerivedSeriesProvider;
 import org.weasis.core.ui.editor.ExternalDisplay;
+import org.weasis.core.ui.editor.PromptPolicy;
 import org.weasis.core.ui.editor.ScreenRoles;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.SeriesViewer;
@@ -68,6 +69,7 @@ import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
 import org.weasis.dicom.codec.hp.HangingPlan.Step;
 import org.weasis.dicom.codec.hp.ProtocolNames;
+import org.weasis.dicom.codec.hp.WeasisExtensions.Display;
 import org.weasis.dicom.codec.hp.WeasisExtensions.Dock;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 import org.weasis.dicom.explorer.DicomModel;
@@ -339,6 +341,7 @@ public final class HangingPlanApplier {
   private final Supplier<List<SeriesViewerFactory>> factories;
   private final Supplier<List<ViewerPlugin<?>>> viewers;
   private final BiConsumer<ViewerPlugin<?>, ViewerOpenOptions> show;
+  private PromptPolicy promptPolicy = PromptPolicy.ASK;
 
   /** Applies against the factories, viewers and workspace of the application. */
   public HangingPlanApplier() {
@@ -580,6 +583,7 @@ public final class HangingPlanApplier {
       placements.computeIfAbsent(screen, s -> placementOn(s, placement, warnings));
     }
     Map<Integer, Dock> docks = docksOf(context, plan);
+    Map<Integer, Display> displays = displaysOf(context, plan);
     // the hanging this one replaces: its MPR and 3D viewers are kept or closed, never doubled
     Applied previous =
         placement instanceof ViewerPlacement.ReuseViewer ? previousOf(preferred, group) : null;
@@ -618,7 +622,16 @@ public final class HangingPlanApplier {
             if (viewer == null) {
               ViewerPlugin<?> anchor = dock == null ? null : anchors.get(screen);
               ViewerPlacement at = dockOf(dock, cell, where, anchor, warnings);
-              viewer = hangOwn(cell, model, group, at, anchor, resolver, warnings);
+              viewer =
+                  hangOwn(
+                      cell,
+                      displays.get(cell.displaySet()),
+                      model,
+                      group,
+                      at,
+                      anchor,
+                      resolver,
+                      warnings);
               if (viewer != null && anchor != null && dock != Dock.TAB) {
                 if (!beside.contains(anchor)) {
                   beside.add(anchor);
@@ -671,6 +684,55 @@ public final class HangingPlanApplier {
                           }
                         }));
     return screens;
+  }
+
+  /** The display each display set of the plan's protocol asks for, by display set number. */
+  static Map<Integer, Display> displaysOf(Context context, HangingPlan plan) {
+    Map<Integer, Display> displays = new LinkedHashMap<>();
+    ActiveHanging.documentOf(context, plan.protocolId())
+        .ifPresent(
+            document ->
+                document
+                    .weasis()
+                    .displaySets()
+                    .forEach(
+                        (number, ds) -> {
+                          if (ds.display() != null) {
+                            displays.put(number, ds.display());
+                          }
+                        }));
+    return displays;
+  }
+
+  /**
+   * The state the own viewer of a cell restores: its series and, from the display of its display
+   * set, the slab of an MPR viewer (mode and thickness in mm, for the three planes) or the preset
+   * of a volume rendering.
+   */
+  static JsonObject ownState(CellPlan cell, Display display) {
+    JsonObjectBuilder state =
+        JsonUtil.createObjectBuilder()
+            .add("series", JsonUtil.createArrayBuilder().add(cell.series())); // NON-NLS
+    if (display == null) {
+      return state.build();
+    }
+    if (cell.viewer() == ViewerType.MPR && display.mpr() != null) {
+      JsonObjectBuilder mpr = JsonUtil.createObjectBuilder();
+      String mode = display.mpr().mode();
+      if (mode != null) {
+        mpr.add("mip", HangingEngine.projectionType(mode).toLowerCase(Locale.ROOT)); // NON-NLS
+      }
+      if (display.mpr().thickness() != null && display.mpr().thickness() > 0) {
+        mpr.add("slab", display.mpr().thickness()); // NON-NLS
+      }
+      state.add("mpr", mpr); // NON-NLS
+    }
+    if (cell.viewer() == ViewerType.VOLUME_3D && display.preset3d() != null) {
+      state.add(
+          "volume", // NON-NLS
+          JsonUtil.createObjectBuilder().add("preset", display.preset3d())); // NON-NLS
+    }
+    return state.build();
   }
 
   /** The dock each display set of the plan's protocol asks for, by display set number. */
@@ -953,6 +1015,7 @@ public final class HangingPlanApplier {
 
   private ViewerPlugin<?> hangOwn(
       CellPlan cell,
+      Display display,
       DataExplorerModel model,
       MediaSeriesGroup group,
       ViewerPlacement placement,
@@ -994,10 +1057,7 @@ public final class HangingPlanApplier {
       anchor.setSelectedAndGetFocus();
     }
     show.accept(viewer, options(placement, 1));
-    JsonObject state =
-        JsonUtil.createObjectBuilder()
-            .add("series", JsonUtil.createArrayBuilder().add(cell.series())) // NON-NLS
-            .build();
+    JsonObject state = ownState(cell, display);
     boolean hung;
     try {
       hung = viewer.restoreState(state, resolver);
@@ -1086,8 +1146,22 @@ public final class HangingPlanApplier {
     return factories.get().stream().filter(f -> typeId.equals(f.getViewerTypeId())).findFirst();
   }
 
-  private static ViewerOpenOptions options(ViewerPlacement placement, int seriesCount) {
-    return ViewerOpenOptions.builder().placement(placement).seriesCount(seriesCount).build();
+  private ViewerOpenOptions options(ViewerPlacement placement, int seriesCount) {
+    return ViewerOpenOptions.builder()
+        .placement(placement)
+        .seriesCount(seriesCount)
+        .promptPolicy(promptPolicy)
+        .build();
+  }
+
+  /**
+   * How the viewers of the cells settle the questions they would ask while opening, such as the
+   * rectification of a volume: a command run with {@code -y} accepts them instead of waiting on a
+   * dialog. {@code ASK} by default.
+   */
+  public HangingPlanApplier withPromptPolicy(PromptPolicy policy) {
+    this.promptPolicy = policy == null ? PromptPolicy.ASK : policy;
+    return this;
   }
 
   private static void showInApplication(ViewerPlugin<?> plugin, ViewerOpenOptions options) {

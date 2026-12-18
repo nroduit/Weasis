@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.hp;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -605,5 +606,42 @@ class HangingPlanApplierTest {
             assertTrue(
                 unprepared.steps().getFirst().cells().getFirst().reasons().stream()
                     .anyMatch(r -> r.contains("no plugin"))));
+  }
+
+  private static org.weasis.dicom.codec.hp.WeasisExtensions.Display display(String json) {
+    try (var reader = jakarta.json.Json.createReader(new java.io.StringReader(json))) {
+      return org.weasis.dicom.codec.hp.WeasisExtensions.fromJson(reader.readObject())
+          .displaySets()
+          .get(1)
+          .display();
+    }
+  }
+
+  @Test
+  void theOwnViewerOfACellGetsTheSlabOrThePresetOfItsDisplaySet() {
+    var display =
+        display(
+            """
+            {"displaySets": {"1": {"display": {
+              "mpr": {"mode": "MIP", "thickness": 20}, "preset3d": "weasis.vr.bone"}}}}
+            """);
+    jakarta.json.JsonObject mpr =
+        HangingPlanApplier.ownState(cell(0, "1.2.3", ViewerType.MPR, Match.EXACT), display);
+    jakarta.json.JsonObject volume =
+        HangingPlanApplier.ownState(cell(0, "1.2.3", ViewerType.VOLUME_3D, Match.EXACT), display);
+    jakarta.json.JsonObject plain =
+        HangingPlanApplier.ownState(cell(0, "1.2.3", ViewerType.MPR, Match.EXACT), null);
+    assertAll(
+        () -> assertEquals("1.2.3", mpr.getJsonArray("series").getString(0)), // NON-NLS
+        () -> assertEquals("max", mpr.getJsonObject("mpr").getString("mip")), // NON-NLS
+        () ->
+            assertEquals(
+                20.0, mpr.getJsonObject("mpr").getJsonNumber("slab").doubleValue()), // NON-NLS
+        () -> assertFalse(mpr.containsKey("volume")), // NON-NLS
+        () ->
+            assertEquals(
+                "weasis.vr.bone", volume.getJsonObject("volume").getString("preset")), // NON-NLS
+        () -> assertFalse(volume.containsKey("mpr")), // NON-NLS
+        () -> assertEquals(1, plain.size()));
   }
 }

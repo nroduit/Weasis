@@ -61,6 +61,7 @@ import org.weasis.core.api.provenance.Provenance;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.ExternalDisplay;
+import org.weasis.core.ui.editor.PromptPolicy;
 import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -134,6 +135,7 @@ public class HpCommands implements CommandExtension {
   private Supplier<List<Candidate>> candidateSupplier = HangingEngine::candidates;
   private Supplier<List<DicomSeries>> selectionSupplier = HpCommands::explorerSelection;
   private Supplier<HangingPlanApplier> applier = HangingPlanApplier::new;
+  private Supplier<ProtocolLint.Known> known = ProtocolLint.Known::ofInstance;
 
   @Override
   public List<Term> getTerms() {
@@ -158,6 +160,12 @@ public class HpCommands implements CommandExtension {
     this.modelSupplier = Objects.requireNonNull(model);
     this.candidateSupplier = Objects.requireNonNull(candidates);
     this.selectionSupplier = Objects.requireNonNull(selection);
+    return this;
+  }
+
+  /** Replaces the registries the ids of a protocol are checked against, for headless tests. */
+  HpCommands withKnown(Supplier<ProtocolLint.Known> known) {
+    this.known = Objects.requireNonNull(known);
     return this;
   }
 
@@ -521,7 +529,9 @@ public class HpCommands implements CommandExtension {
           "Hangs a protocol on a loaded study: computes its plan as 'match' does and opens the "
               + "viewers of one reading step, the 2D cells in one viewer and each MPR or 3D cell "
               + "in its own. A 2D viewer of the same patient is re-hung unless --new-tab. Returns "
-              + "the cells with the view ids they went to, so 'view2d:' verbs can address them.")
+              + "the cells with the view ids they went to, so 'view2d:' verbs can address them. "
+              + "An MPR or 3D cell whose volume needs a rectification asks the user in a dialog "
+              + "and the command waits for the answer: run it with -y to accept.")
   @Since("5.0")
   static class Apply extends Verb {
     @Option(
@@ -607,6 +617,9 @@ public class HpCommands implements CommandExtension {
             CommandContext.current().origin());
     // The derivations compute pixels: done here, off the event thread, before the hanging
     HangingPlan prepared = HangingPlanApplier.prepare(planned.plan(), index);
+    // With -y a volume that asks to be rectified is, instead of waiting on a dialog
+    PromptPolicy policy =
+        CommandContext.current().assumeYes() ? PromptPolicy.ACCEPT : PromptPolicy.ASK;
     return GuiExecutor.invokeAndRethrow(
         () ->
             IdentityMask.callForCommand(
@@ -614,6 +627,7 @@ public class HpCommands implements CommandExtension {
                     parent
                         .applier
                         .get()
+                        .withPromptPolicy(policy)
                         .apply(prepared, index, planned.context(), placement, null)));
   }
 
@@ -1674,7 +1688,9 @@ public class HpCommands implements CommandExtension {
                 + "members, features, usages and values that are not known (the reader would "
                 + "drop them without a word), image set numbers unique and referenced, one "
                 + "time-based item per set, grids the viewer offers. 'errors' counts what must "
-                + "be fixed, 'warnings' what is kept but has no effect.")
+                + "be fixed, 'warnings' what is kept but has no effect: a member this version does "
+                + "not act on, a preset, color map or UI profile id this instance does not "
+                + "know.")
     InputPath file;
 
     @Option(
@@ -1700,7 +1716,7 @@ public class HpCommands implements CommandExtension {
     @Override
     protected void run() {
       if (file != null) {
-        JsonObject lint = ProtocolLint.check(file.value());
+        JsonObject lint = ProtocolLint.check(file.value(), parent.known.get());
         print(isJson() ? lint.toString() : ProtocolLint.text(lint));
         return;
       }
@@ -1891,7 +1907,8 @@ public class HpCommands implements CommandExtension {
       if (!Files.isRegularFile(source)) {
         throw invalid("No such file: " + source);
       }
-      JsonObject lint = ProtocolExchange.isDicom(source) ? null : ProtocolLint.check(source);
+      JsonObject lint =
+          ProtocolExchange.isDicom(source) ? null : ProtocolLint.check(source, parent.known.get());
       boolean broken = lint != null && lint.getInt("errors") > 0; // NON-NLS
       if (broken && !dryRun && !force) {
         throw invalid(

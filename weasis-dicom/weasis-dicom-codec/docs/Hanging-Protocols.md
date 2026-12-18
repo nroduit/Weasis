@@ -118,7 +118,7 @@ A protocol is also written as text, by a person or by an agent, and three pieces
 `ProtocolVocabulary` is the one table of what the `weasis` block takes: the features with their type and values, and the members of each object (`hp:vocabulary`).
 `ProtocolScaffold` writes the entry of a new protocol from the labels of the cells of each reading step, so the DICOM part is never typed (`hp:draft`).
 `ProtocolLint` reads the JSON as written, before the model does, because the reader is lenient by design: it keeps a member it does not know and drops a selector whose feature it does not know, which lets an older version read a newer protocol but hides a misspelling.
-An unknown member, feature, usage or value is an error of the lint; a member this version keeps without acting on it is a warning.
+An unknown member, feature, usage or value is an error of the lint; a member this version keeps without acting on it is a warning, and so is a preset, color map or UI profile id the registries of the instance do not hold (`ProtocolLint.Known`), since the protocol still hangs.
 `hp:import` runs the lint on a JSON file and refuses one with errors unless it is forced; the site folder and the user document are read without it, so a protocol of a newer version still loads.
 A member added to `WeasisExtensions` is added to `ProtocolVocabulary` in the same change: the built-in library is linted by the tests, so a member it uses and the table lacks fails the build.
 The steps an author follows are the skill [skills/weasis-hanging-protocols](../../../skills/weasis-hanging-protocols/SKILL.md), whose examples the tests lint too.
@@ -126,7 +126,7 @@ The steps an author follows are the skill [skills/weasis-hanging-protocols](../.
 ## Hanging on live viewers
 
 `HangingPlanApplier` hangs one step headlessly: the 2D cells of the step become one 2D container
-that takes the step's layout, a display set whose viewer is MPR or 3D opens its own container; a
+that takes the step's layout, a display set whose viewer is MPR or 3D opens its own container and gives it, from its display, the slab of the three planes (`mpr`: mode and thickness in mm) or the preset of the volume rendering (`preset3d`); a
 container of the same patient is reused when the placement says so. The option `dock` of such a
 display set says where its container goes: `tab` (a tab beside the 2D container), `right`,
 `bottom`, `left` or `top` (a split of the same window on that side of the 2D container) or

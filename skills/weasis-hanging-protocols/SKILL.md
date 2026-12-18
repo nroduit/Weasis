@@ -111,8 +111,12 @@ A display set:
 | `display.projection` | a slab: `{"mode": "MIP", "thickness": 20}` |
 | `display.fusion` | blend another image set over the cell: `{"overlay": 2, "colorMap": "weasis.dicom.hot-iron"}` |
 | `viewer`, `dock` | another viewer for the cell (`MPR`, `VOLUME_3D`, `WAVEFORM`…) and where it opens |
+| `display.mpr` | on an `MPR` cell, the slab of its three planes: `{"mode": "MIP", "thickness": 20}` |
+| `display.preset3d` | on a `VOLUME_3D` cell, the preset of the volume rendering |
 
-Ids of presets, color maps and UI profiles are read from the instance, never invented: `view2d:preset` lists the presets of the image a pane shows, `ui:profiles` the profiles, and `hp:show --id <built-in id>` shows the ids the built-in protocols use.
+Run `hp:apply` with `-y` when a cell opens an MPR or 3D viewer: a volume that needs a rectification otherwise asks the user in a dialog and the command waits for the answer.
+
+Ids of presets, color maps and UI profiles are read from the instance, never invented: `view2d:preset` lists the window presets of the image a pane shows, `color:maps` the color maps, `color:maps --volume` the presets of a volume rendering, and `ui:profiles` the profiles.
 
 ## From a sentence to the library
 
@@ -131,7 +135,7 @@ Work in a file; nothing is stored until the last step.
    `prior:<label>` is an image set of the most recent prior of the same anatomy; the other cells of its step get `onlyWith`, so the step disappears for a patient without a prior.
    The same label twice in a step gets `shared`.
 4. **Write the selectors and the display** in the `weasis` block of the file, with the words of `hp:vocabulary`. The draft gives each image set the modality and an exclusion of what is not read (localizers, dose reports, screenshots, documents): every cell hangs the first series until you say more.
-5. **Check the file.** `hp:validate --file <file>` must answer `"errors": 0`. An error names a member, a feature, a usage or a value the reader would have dropped without a word. A warning names something kept that has no effect.
+5. **Check the file.** `hp:validate --file <file>` must answer `"errors": 0`. An error names a member, a feature, a usage or a value the reader would have dropped without a word. A warning names something kept that has no effect: a member this version does not act on, or a preset, color map or UI profile id this instance does not know. Clear the warnings too, unless the protocol is meant for another instance that has those ids.
 6. **Try it on a study.** `hp:match --protocols <file> --protocol <id>` answers the plan without touching the display: read, per cell, `series`, `match` and `reasons`, and the `unresolved` image sets. Then `hp:apply --protocols <file> --protocol <id>` hangs a step (`--step <n>` for the others) and `view2d:capture --scope layout` shows it.
 7. **Try it on many.** `hp:validate --corpus <folder> --protocols <file>` reports, per protocol, how many studies it applies to and how its cells matched. A protocol that applies to studies it was not written for needs a narrower definition or a `required` image set.
 8. **Install it.** `hp:import --file <file> --dry-run` answers the check and the loaded studies the protocol would apply to; `hp:import --file <file>` stores it in the user layer and refuses a file with errors. `hp:match` then ranks it among the others: check that it wins on the studies it is for, and loses on the others. `hp:delete --id <id>` removes it.
@@ -147,6 +151,8 @@ Work in a file; nothing is stored until the last step.
 | every series, one per cell | one display set with `repeat` |
 | the named series first, then the rest | named cells in the first step, a last step with `repeat` and `remaining` |
 | a plane the study may not have | `derive` with `kind` `mpr` and `fallback`: the acquired series when there is one, a reformat otherwise |
+| the three planes of a volume, with a slab | a display set with `"viewer": "MPR"`, a `dock`, and `display.mpr` |
+| a volume rendering beside the images | a display set with `"viewer": "VOLUME_3D"`, a `dock`, and `display.preset3d` |
 | an image tiled in a cell | in `dicom`, the image box of the display set: `"ImageBoxLayoutType": "TILED"` with `ImageBoxTileHorizontalDimension` and `ImageBoxTileVerticalDimension` |
 | mirrored or rotated views | in `dicom`, `DisplaySetPatientOrientation` of the display set, as `hp:show --id weasis.mg` writes it |
 
