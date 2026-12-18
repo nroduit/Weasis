@@ -114,7 +114,8 @@ public final class BuiltInNames {
         .trim()
         .toLowerCase(java.util.Locale.ROOT)
         .replaceAll("[^a-z0-9]+", "-") // NON-NLS
-        .replaceAll("(^-|-$)", ""); // NON-NLS
+        .replaceFirst("^-", "") // NON-NLS
+        .replaceFirst("-$", ""); // NON-NLS
   }
 
   private static String key(String domain, String id) {

@@ -45,7 +45,9 @@ public class Messages {
     } catch (IllegalFormatException e) {
       LOGGER.warn("Invalid translated pattern \"{}\": {}", pattern, e.getMessage());
       String text =
-          pattern.replaceAll("%(\\d+\\$)?[-#+0,(<]*\\d*(\\.\\d+)?[sSdfxXeEgGcCbBhHno]", "").trim();
+          pattern
+              .replaceAll("%(\\d++\\$)?[-#+0,(<]*+\\d*+(\\.\\d++)?[sSdfxXeEgGcCbBhHno]", "")
+              .trim();
       String values = Arrays.stream(args).map(String::valueOf).collect(Collectors.joining(", "));
       return text.isEmpty() ? values : text + " " + values;
     }

@@ -30,7 +30,7 @@ public final class Bundles {
 
   /** An argument conversion of {@link java.util.Formatter}, with its index, flags and width. */
   private static final Pattern CONVERSION =
-      Pattern.compile("%(\\d+\\$)?[-#+0,(<]*\\d*(\\.\\d+)?[sSdfxXeEgGcCbBhHno]"); // NON-NLS
+      Pattern.compile("%(\\d++\\$)?[-#+0,(<]*+\\d*+(\\.\\d++)?[sSdfxXeEgGcCbBhHno]"); // NON-NLS
 
   private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
