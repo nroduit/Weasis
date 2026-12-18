@@ -79,8 +79,16 @@ public class ImageRegionStatistics {
       // Always apply pixel padding (deactivate in Display has no effect in statistics)
       Integer paddingValue = (Integer) layer.getSourceTagValue(TagW.get("PixelPaddingValue"));
       Integer paddingLimit = (Integer) layer.getSourceTagValue(TagW.get("PixelPaddingRangeLimit"));
-      if (graphic instanceof SegGraphic) {
-        return getRasterMaskImage(image.toMat(), roi, paddingValue, paddingLimit);
+      if (roi != null) {
+        // The pixels of a region are those whose center lies inside its shape. The contour of
+        // ImageAnalyzer is rounded to whole pixels and filled with its border included, which
+        // adds a row and a column to a rectangle and misses or adds pixels on a small ellipse.
+        List<Mat> raster = getRasterMaskImage(image.toMat(), roi, paddingValue, paddingLimit);
+        if (graphic instanceof SegGraphic
+            || (raster.size() == 2 && Core.countNonZero(raster.get(1)) > 0)) {
+          return raster;
+        }
+        // No pixel center inside (shape smaller than a pixel): measure the pixels it touches
       }
       return ImageAnalyzer.getMaskImage(image.toMat(), roi, paddingValue, paddingLimit);
     }
@@ -90,7 +98,8 @@ public class ImageRegionStatistics {
   /**
    * Same contract as {@link ImageAnalyzer#getMaskImage}, but selects the pixels whose centre lies
    * inside the shape, as the shape is filled on screen. A segmentation outline follows the pixel
-   * edges, so this selects exactly the segmented pixels.
+   * edges, so this selects exactly the segmented pixels; for a drawn region the number of pixels
+   * matches its area.
    */
   private static List<Mat> getRasterMaskImage(
       Mat source, Shape roi, Integer paddingValue, Integer paddingLimit) {
