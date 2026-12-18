@@ -263,7 +263,9 @@ public class HistogramData {
     MatOfFloat histRange = new MatOfFloat((float) pixMin, (float) pixMax + 1.0f);
     Mat img;
     int cvType = CvType.depth(imageSource.type());
-    if (cvType == CvType.CV_16S || cvType == CvType.CV_32S) {
+    // calcHist only takes 8U, 16U and 32F: read any other depth (signed, 32-bit integer, Double
+    // Float Pixel Data) as 32-bit floats, which is precise enough to place a value in its bin
+    if (cvType != CvType.CV_8U && cvType != CvType.CV_16U && cvType != CvType.CV_32F) {
       Mat floatImage = new Mat(imageSource.height(), imageSource.width(), CvType.CV_32F);
       imageSource.convertTo(floatImage, CvType.CV_32F);
       img = floatImage;

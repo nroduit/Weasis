@@ -77,7 +77,9 @@ class HistogramDataTest {
     try (Stream<Path> dirs = Files.list(opencvModules)) {
       List<Path> candidates =
           dirs.filter(Files::isDirectory)
-              .map(d -> d.resolve("target").resolve("classes").resolve(libFile))
+              .map(d -> d.resolve("target").resolve("classes"))
+              // OpenCV 5.1 packages the library under natives/
+              .flatMap(c -> Stream.of(c.resolve("natives").resolve(libFile), c.resolve(libFile)))
               .filter(Files::isRegularFile)
               .toList();
       for (Path lib : candidates) {
@@ -108,6 +110,23 @@ class HistogramDataTest {
     float[] bins = new float[(int) hist.total()];
     hist.get(0, 0, bins);
     return bins;
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      ints = {CvType.CV_8S, CvType.CV_32S, CvType.CV_64F})
+  void computeHistogram_countsEveryPixelOfADepthCalcHistDoesNotTake(int depth) {
+    // Double Float Pixel Data is read as CV_64F: its statistics were empty
+    Mat src = new Mat(10, 10, CvType.makeType(depth, 1));
+    src.setTo(new Scalar(-5));
+    src.submat(new Rect(0, 0, 10, 4)).setTo(new Scalar(7));
+
+    List<Mat> hists =
+        HistogramData.computeHistogram(src, null, 13, new int[] {0}, Model.GRAY, -5, 7);
+
+    float[] bins = readBins(hists.get(0));
+    assertEquals(60.0f, bins[0]);
+    assertEquals(40.0f, bins[12]);
   }
 
   @Test
