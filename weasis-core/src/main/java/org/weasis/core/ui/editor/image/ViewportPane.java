@@ -487,7 +487,7 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     }
     int offset = tiles.contains(anchor) ? anchor.getTileOffset() : 0;
     int max = ImageViewerEventManager.tiledScrollMax(images.size(), tiles.size());
-    int base = Math.clamp(index - offset, 0, max - 1);
+    int base = Math.clamp((long) index - offset, 0, max - 1);
     if (base == 0) {
       return; // where setSeries already put the tiles
     }
