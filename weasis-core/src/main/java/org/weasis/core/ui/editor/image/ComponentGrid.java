@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 import org.weasis.core.api.gui.layout.ConstraintSpec;
 import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.layout.CustomLayouts.Span;
+import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 
 /**
@@ -161,6 +162,228 @@ public record ComponentGrid(
       }
     }
     return list;
+  }
+
+  /**
+   * The grid a layout of viewports shows now, with its merged cells and the sizes its columns and
+   * rows were given, by hand included. Empty when a cell holds something else than a viewport, or
+   * when the cells are not numbered along the rows.
+   *
+   * @param viewportClass the class of a viewport
+   */
+  public static Optional<ComponentGrid> of(MigLayoutModel model, String viewportClass) {
+    if (model == null || model.getCells().isEmpty()) {
+      return Optional.empty();
+    }
+    int cols = model.getGridSize().width;
+    int rows = model.getGridSize().height;
+    List<MigCell> ordered =
+        model.getCells().stream()
+            .sorted(java.util.Comparator.comparingInt(MigCell::position))
+            .toList();
+    List<Span> spans = new ArrayList<>();
+    List<Span> shown = new ArrayList<>();
+    for (MigCell cell : ordered) {
+      if (!cell.type().equals(viewportClass)) {
+        return Optional.empty();
+      }
+      Span span = new Span(cell.y(), cell.x(), cell.spanY(), cell.spanX());
+      shown.add(span);
+      if (span.rowSpan() * span.colSpan() > 1) {
+        spans.add(span);
+      }
+    }
+    ComponentGrid grid =
+        new ComponentGrid(
+            rows,
+            cols,
+            Map.of(),
+            spans,
+            weights(ConstraintSpec.parseAll(model.getColumnConstraints(), cols)),
+            weights(ConstraintSpec.parseAll(model.getRowConstraints(), rows)));
+    return grid.cells().equals(shown) ? Optional.of(grid) : Optional.empty();
+  }
+
+  /**
+   * The grid whose cells are those rectangles, each one {@code left, top, right, bottom} in any
+   * unit, the top of the area at the lowest value: the area they cover together is the grid, the
+   * edges they share its lines. The last cells of the grid may have no rectangle. Empty when the
+   * rectangles overlap, leave a cell out before the last one, or do not come along the rows, a
+   * merged cell at its top left corner, as the cells of a grid do.
+   */
+  public static Optional<ComponentGrid> ofRectangles(List<double[]> rectangles) {
+    if (rectangles == null || rectangles.isEmpty()) {
+      return Optional.empty();
+    }
+    List<Double> xs = new ArrayList<>();
+    List<Double> ys = new ArrayList<>();
+    for (double[] r : rectangles) {
+      if (r == null || r.length != 4 || !(r[2] > r[0]) || !(r[3] > r[1])) {
+        return Optional.empty();
+      }
+      xs.add(r[0]);
+      xs.add(r[2]);
+      ys.add(r[1]);
+      ys.add(r[3]);
+    }
+    double[] columns = lines(xs);
+    double[] rows = lines(ys);
+    if (columns.length - 1 > CustomLayouts.MAX_GRID || rows.length - 1 > CustomLayouts.MAX_GRID) {
+      return Optional.empty();
+    }
+    List<Span> spans = new ArrayList<>();
+    List<Span> shown = new ArrayList<>();
+    for (double[] r : rectangles) {
+      int col = lineOf(columns, r[0]);
+      int row = lineOf(rows, r[1]);
+      Span span = new Span(row, col, lineOf(rows, r[3]) - row, lineOf(columns, r[2]) - col);
+      shown.add(span);
+      if (span.rowSpan() * span.colSpan() > 1) {
+        spans.add(span);
+      }
+    }
+    ComponentGrid grid =
+        new ComponentGrid(
+            rows.length - 1,
+            columns.length - 1,
+            Map.of(),
+            spans,
+            weights(gaps(columns)),
+            weights(gaps(rows)));
+    // the cells of the grid in their order, the last ones possibly left empty: nothing overlaps
+    List<Span> cells = grid.cells();
+    return cells.size() >= shown.size()
+            && cells.subList(0, shown.size()).equals(shown)
+            && parsable(grid)
+        ? Optional.of(grid)
+        : Optional.empty();
+  }
+
+  private static boolean parsable(ComponentGrid grid) {
+    return grid.isPlain() || parse(grid.id()).isPresent();
+  }
+
+  /** The distinct values in order, two that differ by less than 0.5% of the extent being one. */
+  private static double[] lines(List<Double> values) {
+    List<Double> sorted = values.stream().sorted().toList();
+    double tolerance = (sorted.getLast() - sorted.getFirst()) * LINE_TOLERANCE;
+    List<Double> lines = new ArrayList<>();
+    for (double value : sorted) {
+      if (lines.isEmpty() || value - lines.getLast() > tolerance) {
+        lines.add(value);
+      }
+    }
+    return lines.stream().mapToDouble(Double::doubleValue).toArray();
+  }
+
+  private static int lineOf(double[] lines, double value) {
+    int best = 0;
+    for (int i = 1; i < lines.length; i++) {
+      if (Math.abs(lines[i] - value) < Math.abs(lines[best] - value)) {
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  private static double[] gaps(double[] lines) {
+    double[] gaps = new double[lines.length - 1];
+    for (int i = 0; i < gaps.length; i++) {
+      gaps[i] = lines[i + 1] - lines[i];
+    }
+    return gaps;
+  }
+
+  /**
+   * The smallest whole weights that give those sizes, within the tolerance of a line; none when the
+   * sizes are equal.
+   */
+  private static List<Integer> weights(double[] sizes) {
+    double sum = 0;
+    for (double size : sizes) {
+      sum += size;
+    }
+    if (sizes.length < 2 || sum <= 0) {
+      return List.of();
+    }
+    for (int total = sizes.length; total <= 200; total++) {
+      List<Integer> weights = new ArrayList<>();
+      for (double size : sizes) {
+        long weight = Math.round(size * total / sum);
+        if (weight < 1 || Math.abs(weight - size * total / sum) > WEIGHT_TOLERANCE * total) {
+          break;
+        }
+        weights.add((int) weight);
+      }
+      if (weights.size() == sizes.length
+          && weights.stream().mapToInt(Integer::intValue).sum() == total) {
+        return weights.stream().distinct().count() == 1 ? List.of() : weights;
+      }
+    }
+    return List.of();
+  }
+
+  private static final double LINE_TOLERANCE = 0.005;
+  private static final double WEIGHT_TOLERANCE = 0.001;
+
+  /**
+   * The rectangle of every cell in order, each one {@code left, top, right, bottom} as shares of
+   * the width and of the height of the grid, the top at 0.
+   */
+  public List<double[]> rectangles() {
+    double[] columns = edges(columnShares());
+    double[] lines = edges(rowShares());
+    List<double[]> rectangles = new ArrayList<>();
+    for (Span cell : cells()) {
+      rectangles.add(
+          new double[] {
+            columns[cell.col()],
+            lines[cell.row()],
+            columns[cell.col() + cell.colSpan()],
+            lines[cell.row() + cell.rowSpan()]
+          });
+    }
+    return rectangles;
+  }
+
+  private static double[] edges(double[] shares) {
+    double[] edges = new double[shares.length + 1];
+    for (int i = 0; i < shares.length; i++) {
+      edges[i + 1] = edges[i] + shares[i];
+    }
+    edges[shares.length] = 1;
+    return edges;
+  }
+
+  /** The grow weights as whole percentages, reduced; none when the sizes are equal. */
+  private static List<Integer> weights(ConstraintSpec[] specs) {
+    double sum = 0;
+    for (ConstraintSpec spec : specs) {
+      sum += spec.growWeight();
+    }
+    if (specs.length < 2 || sum <= 0) {
+      return List.of();
+    }
+    int[] percents = new int[specs.length];
+    int divisor = 0;
+    boolean equal = true;
+    for (int i = 0; i < specs.length; i++) {
+      percents[i] = (int) Math.max(1, Math.round(specs[i].growWeight() * 100 / sum));
+      divisor = gcd(divisor, percents[i]);
+      equal &= percents[i] == percents[0];
+    }
+    if (equal) {
+      return List.of();
+    }
+    List<Integer> weights = new ArrayList<>();
+    for (int percent : percents) {
+      weights.add(percent / divisor);
+    }
+    return weights;
+  }
+
+  private static int gcd(int a, int b) {
+    return b == 0 ? a : gcd(b, a % b);
   }
 
   /** Whether the grid is uniform and holds viewports only: its id is {@code <rows>x<cols>}. */

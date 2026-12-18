@@ -41,7 +41,8 @@ class ProtocolDraftTest {
   void everyBuiltInProtocolIsWrittenBackAsItWasRead() {
     for (JsonObject entry : BuiltInProtocols.entries()) {
       JsonObject written = ProtocolDraft.of(entry).toJson();
-      Document before = ProtocolJson.fromJson(entry);
+      // but for the place of the image boxes, which the draft states from the grid of the step
+      Document before = ProtocolJson.fromJson(ImageBoxPositions.write(entry));
       Document after = ProtocolJson.fromJson(written);
       String id = before.id();
       assertAll(

@@ -55,6 +55,7 @@ import javax.swing.event.DocumentListener;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.command.ScreenRole;
 import org.weasis.core.api.gui.layout.CustomLayouts.Span;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
@@ -62,6 +63,7 @@ import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.editor.ScreenRoles;
 import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.DefaultView2d.ZoomType;
 import org.weasis.dicom.codec.display.WindowPresetRegistry;
@@ -74,6 +76,7 @@ import org.weasis.dicom.codec.hp.HangingPlan.Match;
 import org.weasis.dicom.codec.hp.ProtocolDraft;
 import org.weasis.dicom.codec.hp.ProtocolDraft.Cell;
 import org.weasis.dicom.codec.hp.ProtocolDraft.Rule;
+import org.weasis.dicom.codec.hp.ProtocolDraft.ScreenView;
 import org.weasis.dicom.codec.hp.ProtocolDraft.Step;
 import org.weasis.dicom.codec.hp.ProtocolVocabulary;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
@@ -133,6 +136,7 @@ public final class ProtocolEditor extends JDialog {
           "ProtocolEditor.grid.equal", () -> gridEdit(() -> step.setSizes(List.of(), List.of())));
   private final JButton automaticGrid =
       button("ProtocolEditor.grid.auto", () -> gridEdit(() -> step.resetGrid())); // NON-NLS
+  private final JLabel screensNote = new JLabel(Messages.getString("ProtocolEditor.screen.note"));
   private final JPanel header = new JPanel(new MigLayout("ins 0")); // NON-NLS
   private final JPanel inspector = new WidthTrackingPanel();
   private final JLabel status = new JLabel(" ");
@@ -312,6 +316,8 @@ public final class ProtocolEditor extends JDialog {
     gridBar.add(equalSizes);
     gridBar.add(automaticGrid);
     bars.add(gridBar);
+    screensNote.setEnabled(false);
+    bars.add(screensNote, "hidemode 3"); // NON-NLS
 
     tabs.addChangeListener(
         e -> {
@@ -542,13 +548,29 @@ public final class ProtocolEditor extends JDialog {
 
   /** The actions on the grid that make sense for the selected cell. */
   private void showGridActions() {
-    boolean edit = !readOnly && step != null && cell != null;
+    // cells on several screens: each screen has the grid of its number of cells, not one to edit
+    boolean separate = step != null && separate(draft.screensOf(step));
+    screensNote.setVisible(separate);
+    boolean edit = !readOnly && step != null && cell != null && !separate;
     splitSide.setEnabled(edit);
     splitStack.setEnabled(edit);
     mergeSide.setEnabled(edit && draft.mergeDrops(step, cell, false).isPresent());
     mergeDown.setEnabled(edit && draft.mergeDrops(step, cell, true).isPresent());
     equalSizes.setEnabled(edit && step.isSized());
     automaticGrid.setEnabled(edit && step.isCustomGrid());
+  }
+
+  /** Whether the screens of a step each have a grid of their own, apart from the grid of it. */
+  private static boolean separate(List<ScreenView> screens) {
+    return screens.size() > 1 && screens.getFirst().grid() != null;
+  }
+
+  /** The name of a screen of a step: its role, or the screen the step is hung on. */
+  private static String screenName(String role) {
+    if (role.isEmpty()) {
+      return Messages.getString("ProtocolEditor.screen.step");
+    }
+    return ScreenRoles.label(ScreenRole.parse(role));
   }
 
   /** Runs an edit of the draft made in the dialog and shows what it changes. */
@@ -662,6 +684,7 @@ public final class ProtocolEditor extends JDialog {
     private transient double[] rows;
     private int line = -1;
     private boolean rowLine;
+    private transient List<ScreenView> screens = List.of();
 
     GridPanel(Step owner) {
       super(null);
@@ -734,6 +757,71 @@ public final class ProtocolEditor extends JDialog {
       addMouseMotionListener(mouse);
     }
 
+    /** Reads the screens of the step and keeps the room of their names above the grid. */
+    private void frame() {
+      screens = draft.screensOf(owner);
+      int top = screens.isEmpty() ? 8 : 8 + getFontMetrics(getFont()).getHeight() + 6;
+      if (getInsets().top != top) {
+        setBorder(BorderFactory.createEmptyBorder(top, 8, 8, 8));
+      }
+    }
+
+    /** The area of a screen inside the grid, before the mirroring of a right-to-left locale. */
+    private java.awt.Rectangle region(ScreenView screen) {
+      Insets in = getInsets();
+      int width = getWidth() - in.left - in.right + GAP;
+      int height = getHeight() - in.top - in.bottom + GAP;
+      double[] area = screen.area();
+      int x = (int) Math.round(area[0] * width);
+      int y = (int) Math.round(area[1] * height);
+      return new java.awt.Rectangle(
+          x,
+          y,
+          Math.max(0, (int) Math.round(area[2] * width) - GAP - x),
+          Math.max(0, (int) Math.round(area[3] * height) - GAP - y));
+    }
+
+    /** The frame and the name of every screen of the step, over its cells. */
+    @Override
+    protected void paintChildren(Graphics g) {
+      super.paintChildren(g);
+      if (screens.isEmpty()) {
+        return;
+      }
+      Insets in = getInsets();
+      boolean ltr = getComponentOrientation().isLeftToRight();
+      Graphics2D g2 = (Graphics2D) g.create();
+      g2.setRenderingHint(
+          java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+          java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      // not the color of the selected cell: a screen is not a selection
+      Color text = UIManager.getColor("Label.disabledForeground"); // NON-NLS
+      Color frame = text;
+      java.awt.FontMetrics metrics = g2.getFontMetrics();
+      for (ScreenView screen : screens) {
+        java.awt.Rectangle r = region(screen);
+        int left = ltr ? in.left + r.x : getWidth() - in.right - r.x - r.width;
+        int top = in.top + r.y;
+        g2.setColor(frame == null ? Color.GRAY : frame);
+        g2.drawRoundRect(left - 4, top - 4, r.width + 7, r.height + 7, 8, 8);
+        String name = screenName(screen.role());
+        int width = metrics.stringWidth(name);
+        int x = ltr ? left : left + r.width - width;
+        if (screen.area()[1] < 0.001) {
+          // above the screen, in the room kept for the names
+          g2.setColor(text == null ? Color.GRAY : text);
+          g2.drawString(name, x, top - 7 - metrics.getDescent());
+        } else {
+          // a screen below another one: its name on its upper corner
+          g2.setColor(getBackground());
+          g2.fillRect(x - 2, top - 2, width + 4, metrics.getHeight());
+          g2.setColor(text == null ? Color.GRAY : text);
+          g2.drawString(name, x, top - 2 + metrics.getAscent());
+        }
+      }
+      g2.dispose();
+    }
+
     private static List<Integer> percents(double[] shares) {
       List<Integer> list = new ArrayList<>();
       for (double share : shares) {
@@ -754,6 +842,9 @@ public final class ProtocolEditor extends JDialog {
 
     /** The line between two columns (0) or two rows (1) under the pointer, from 1. */
     private int[] lineAt(MouseEvent e) {
+      if (separate(screens)) {
+        return null; // no grid of the step to size
+      }
       ComponentGrid grid = owner.layout();
       for (int vertical = 0; vertical <= 1; vertical++) {
         double[] shares = vertical == 1 ? grid.rowShares() : grid.columnShares();
@@ -786,11 +877,19 @@ public final class ProtocolEditor extends JDialog {
     }
 
     private java.awt.Rectangle bounds(Span place, int[] xs, int[] ys) {
+      return bounds(place, xs, ys, 0, 0);
+    }
+
+    /**
+     * @param ox the start of the grid along the width of the panel, inside its border
+     * @param oy the start of the grid along its height
+     */
+    private java.awt.Rectangle bounds(Span place, int[] xs, int[] ys, int ox, int oy) {
       Insets in = getInsets();
-      int x = xs[place.col()];
-      int width = xs[place.col() + place.colSpan()] - GAP - x;
-      int y = ys[place.row()];
-      int height = ys[place.row() + place.rowSpan()] - GAP - y;
+      int x = ox + xs[place.col()];
+      int width = ox + xs[place.col() + place.colSpan()] - GAP - x;
+      int y = oy + ys[place.row()];
+      int height = oy + ys[place.row() + place.rowSpan()] - GAP - y;
       int left =
           getComponentOrientation().isLeftToRight()
               ? in.left + x
@@ -800,6 +899,23 @@ public final class ProtocolEditor extends JDialog {
 
     @Override
     public void doLayout() {
+      frame();
+      if (separate(screens)) {
+        // a frame per screen, each one with the grid of its own cells
+        for (ScreenView screen : screens) {
+          java.awt.Rectangle r = region(screen);
+          int[] xs = edges(screen.grid().columnShares(), r.width);
+          int[] ys = edges(screen.grid().rowShares(), r.height);
+          List<Span> places = screen.grid().cells();
+          for (int i = 0; i < screen.cells().size(); i++) {
+            int index = owner.cells().indexOf(screen.cells().get(i));
+            if (index >= 0 && index < getComponentCount() && i < places.size()) {
+              getComponent(index).setBounds(bounds(places.get(i), xs, ys, r.x, r.y));
+            }
+          }
+        }
+        return;
+      }
       ComponentGrid grid = owner.layout();
       Insets in = getInsets();
       int[] xs =
@@ -821,7 +937,7 @@ public final class ProtocolEditor extends JDialog {
       super.paintComponent(g);
       ComponentGrid grid = owner.layout();
       List<Span> places = grid.cells();
-      if (places.size() <= getComponentCount()) {
+      if (separate(screens) || places.size() <= getComponentCount()) {
         return;
       }
       Insets in = getInsets();
@@ -1085,6 +1201,18 @@ public final class ProtocolEditor extends JDialog {
       row(
           "ProtocolEditor.viewer", // NON-NLS
           choice(viewers, c.viewer(), "ProtocolEditor.viewer.default", c::setViewer)); // NON-NLS
+      List<Choice> roles = new ArrayList<>();
+      for (ScreenRole role : ScreenRole.values()) {
+        roles.add(new Choice(role.key(), ScreenRoles.label(role)));
+      }
+      JComboBox<Choice> screen = new JComboBox<>();
+      screen.addItem(new Choice(null, Messages.getString("ProtocolEditor.screen.step")));
+      roles.forEach(screen::addItem);
+      select(screen, c.screen());
+      screen.setToolTipText(Messages.getString("ProtocolEditor.screen.tip"));
+      // the cells change place: the screens of the step are drawn again
+      screen.addActionListener(e -> apply(() -> draft.setScreen(c, idOf(screen)), true));
+      row("ProtocolEditor.screen", screen); // NON-NLS
       Set<String> modalitySet = new LinkedHashSet<>(draft.modalities());
       List<Choice> presets = new ArrayList<>();
       WindowPresetRegistry.getInstance().presets().stream()

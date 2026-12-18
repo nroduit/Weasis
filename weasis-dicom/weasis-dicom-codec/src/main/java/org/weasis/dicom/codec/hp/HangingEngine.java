@@ -1463,7 +1463,50 @@ public final class HangingEngine {
    * meant for the cells the protocol declares, so it is left when the study drops or repeats some.
    */
   static String gridOf(Document document, int group, int cells) {
-    String asked = document.weasis().layouts().get(group);
+    String named = document.weasis().layouts().get(group);
+    // a step that names no grid takes the one the positions of its image boxes describe
+    String asked =
+        named != null
+            ? named
+            : namesScreens(document, group)
+                ? null // the positions then spread the step over the strips of its screens
+                : ImageBoxPositions.askedGrid(document.protocol(), group).orElse(null);
+    long declared =
+        document.protocol().getDisplaySets().stream()
+            .filter(
+                ds ->
+                    ds.getDisplaySetPresentationGroup() != null
+                        && ds.getDisplaySetPresentationGroup() == group)
+            .count();
+    return fittingGrid(asked, cells, (int) declared);
+  }
+
+  /** Whether a display set of a step names the screen it opens on. */
+  private static boolean namesScreens(Document document, int group) {
+    List<HPDisplaySet> displaySets = document.protocol().getDisplaySets();
+    for (int i = 0; i < displaySets.size(); i++) {
+      HPDisplaySet displaySet = displaySets.get(i);
+      Integer g = displaySet.getDisplaySetPresentationGroup();
+      Integer number = displaySet.getDisplaySetNumber();
+      DisplaySet extension = document.weasis().displaySets().get(number == null ? i + 1 : number);
+      if ((g == null ? 1 : g) == group
+          && extension != null
+          && !ImageBoxPositions.roleOf(extension.screen()).isEmpty()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The grid that many cells are hung in: the asked one when it holds them, a grid with merged
+   * cells or sizes only when they are all the cells it was declared for, else the derived grid.
+   *
+   * @param asked the id of the grid asked for, null for none
+   * @param cells the cells hung
+   * @param declared the cells the grid was asked for
+   */
+  public static String fittingGrid(String asked, int cells, int declared) {
     if (asked != null) {
       java.util.regex.Matcher plain = PLAIN_GRID.matcher(asked);
       if (plain.matches()) {
@@ -1474,13 +1517,6 @@ public final class HangingEngine {
         }
       } else {
         ComponentGrid grid = ComponentGrid.parse(asked).orElse(null);
-        long declared =
-            document.protocol().getDisplaySets().stream()
-                .filter(
-                    ds ->
-                        ds.getDisplaySetPresentationGroup() != null
-                            && ds.getDisplaySetPresentationGroup() == group)
-                .count();
         if (grid != null
             && grid.components().isEmpty()
             && cells == declared

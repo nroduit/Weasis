@@ -138,6 +138,26 @@ The grid of a step is the one the engine derives from the number of cells (`Hang
 The grid is a `ComponentGrid` id: `<rows>x<cols>`, then `_m<row>.<col>-<rows>x<cols>` for each merged cell (its top left cell, from 1, and the rows and columns it covers), `_c<w>-<w>…` for the relative widths of the columns and `_r<w>-<w>…` for the relative heights of the rows, so `2x2_m1.1-2x1_c3-2` is a tall cell on the left, three fifths wide, beside two cells.
 The display sets of the step take its cells in order, along the rows, a merged cell counting once.
 The engine hangs the grid of a step when it has a cell for every cell hung; a grid with merged cells or sizes is hung only when the step shows the cells it declares, so a step that drops a cell without a series (`ADAPT_LAYOUT`) or repeats a display set falls back to the derived grid.
+The first image box of every display set also states its place as DICOM does, in Display Environment Spatial Position (0072,0108): `x1\y1\x2\y2`, the upper left corner first, the origin at the lower left of the display environment (`ImageBoxPositions`).
+The editor, `hp:draft` and *Save as protocol* write it from the grid of the step, the grid taking the whole environment, and the DICOM export completes it for a protocol that leaves it out, as the built-in ones do, since the attribute is type 1.
+A step that names no grid in `layouts` takes the one its image boxes describe, which is how the arrangement of a protocol from another application is hung: the area the image boxes of the step cover together is the grid, the edges they share its lines.
+The Nominal Screen Definition Sequence (0072,0102) says which screen an image box sits on: the screen that holds its center, the screens ranked from left to right then from top to bottom (`ImageBoxPositions.screens`).
+When the image boxes of a step lie on several screens, the cells of the first one are hung in the window of the step, those of the second on the screen `viewer-1` and those of the third on `viewer-2`, each screen in the grid its own image boxes describe (`HangingPlanApplier.nominalScreens`).
+A screen the workstation does not have joins the last one it has, with a warning, and on a workstation with one screen the step stays in one window, folded into the grid all its image boxes describe together.
+A `screen` a display set names in the `weasis` block wins over the nominal screens.
+A hanging hung again keeps its viewers: the cells of the step go to the 2D viewer of the step, never to one a hanging opened for a screen role, the cells of a role screen go to the viewer the previous hanging opened for that role, and a viewer opened for a role that the new hanging does not use is closed, as its MPR and 3D viewers are.
+Written, the screens are the other way round: when display sets name a `screen` role, the protocol gets a nominal screen definition per screen, equal strips of the display environment side by side, the screen of the steps first, then the roles in the order `control`, `viewer-1`, `viewer-2`, `color`, `portrait`.
+Each is a nominal 1920 x 1080 screen, upright for `portrait`, with a minimum color bit depth of 8 for `color` and a grayscale one for the others, and every image box is placed in the strip of its screen: in the grid of the step when the whole step is on that screen, else in the grid derived from the number of its display sets on that screen, which is the one hung there.
+A reader that knows nothing of the `weasis` block then finds which cells go together on a screen; it does not find the roles, which DICOM cannot say, so Weasis itself reads the second strip back as `viewer-1`.
+The editor, `hp:draft` and the DICOM export write them; the export also states the number of screens, and completes an entry stored before, whose roles are in the `weasis` block only.
+The editor shows the screens of a step: a frame around the cells of each one, with the name of its role above, *Screen of the step* for the one the step opens on.
+Cells that name a screen role are drawn as they are hung, each screen in the grid of its number of cells, and the grid actions are disabled, since the step then has no single grid to edit.
+A protocol that defines nominal screens without a role, as one of another application does, keeps its grid, and the frames show which cells go to the first viewer screen and to the second.
+The list *Screen* of the selected cell names its role, or *Screen of the step* (`ProtocolDraft.setScreen`); taking the last role back also drops the strips written for the roles.
+A protocol that names no role keeps the definitions it has, but for such strips, which are removed when the roles they were written for are gone.
+The positions of a step whose display sets name a screen ask for no grid: in one window it keeps the grid `layouts` names or the derived one.
+The positions of the derived grid ask for nothing, so such a step still follows the cells that are hung.
+Positions that overlap, leave a cell out before the last one or do not follow the order of the display sets describe no grid; the check of a protocol notes them as a warning, as it notes positions that describe another grid than the one `layouts` names, which is the one hung.
 A viewer builds the layout from the id alone (`ImageViewerPlugin.gridOf`), so a kept session, `view2d:grid` and the DICOM export of a session, which writes the rectangle of each cell, carry it as any other grid.
 What the editor does not show (derivations, fusion, loading, placement, the UI profile of a step) is kept as written and is edited as text.
 
@@ -178,6 +198,16 @@ most specific stable features first and the description tokens last, and the pre
 of the cell (preset, color map, LUT shape, zoom mode, inversion, sort and direction, tiling); the
 grid becomes display sets and the synchronization a scrolling group. The derivation is reported
 per cell so the review can show the rule and which series match it now.
+
+The grid is recorded in `layouts` when the protocol has to name it to hang it again.
+That is a uniform grid other than the one derived from the number of cells (a column of two, a
+2x2 whose last cell is empty), or a grid with merged cells or with columns and rows sized by hand
+in the viewer.
+The dialog reads it from the layout as it is shown (`ComponentGrid.of`), so the two layouts with
+a merged cell of the layout menu and the sizes dragged in the viewer are kept.
+The grid is not recorded when an empty cell comes before a cell that shows a series, as the
+cells of the protocol would no longer sit at their place, when a grid with merged cells or sizes
+has an empty cell, or when a cell holds a component such as the histogram.
 
 ## Sessions
 

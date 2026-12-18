@@ -542,6 +542,21 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     return layout.build();
   }
 
+  /**
+   * {@link #captureLayout()} with the grid as it is shown instead of the id of the layout: its
+   * merged cells and the sizes its columns and rows were given by hand ({@link ComponentGrid#of}).
+   * A layout that is not such a grid keeps its id.
+   */
+  public HangingLayout captureShownLayout() {
+    HangingLayout captured = captureLayout();
+    String grid =
+        ComponentGrid.of(getLayoutModel(), VIEWPORT_CLASS.getName())
+            .map(ComponentGrid::id)
+            .orElse(captured.grid());
+    return new HangingLayout(
+        grid, captured.synch(), captured.selected(), captured.cells(), captured.cine());
+  }
+
   private Optional<HangingLayout.Cell> captureCell(int position) {
     Component component = cellManager.getComponent(position);
     if (component instanceof ViewportPane<?> pane) {

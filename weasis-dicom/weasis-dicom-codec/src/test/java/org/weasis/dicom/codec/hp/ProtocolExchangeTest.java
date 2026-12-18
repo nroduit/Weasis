@@ -66,7 +66,9 @@ class ProtocolExchangeTest {
       ProtocolExchange.writeDicom(original, file, true);
       assertTrue(ProtocolExchange.isDicom(file));
       Imported imported = ProtocolExchange.readDicom(file);
-      JsonObject before = ProtocolJson.toJson(original);
+      // the object states the place of every image box, which the built-in entries leave out
+      JsonObject before =
+          ProtocolJson.toJson(ProtocolJson.fromJson(ImageBoxPositions.write(entry)));
       JsonObject after = ProtocolJson.toJson(imported.document());
       assertAll(
           original.id(),

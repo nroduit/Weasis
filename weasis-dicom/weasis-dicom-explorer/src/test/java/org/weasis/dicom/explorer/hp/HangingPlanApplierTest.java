@@ -353,6 +353,220 @@ class HangingPlanApplierTest {
         () -> assertTrue(whole.warnings().isEmpty(), whole.warnings().toString()));
   }
 
+  private static HangingPlan twoCells(String protocol) {
+    return new HangingPlan(
+        protocol,
+        "CT chest", // NON-NLS
+        "USER", // NON-NLS
+        1,
+        List.of(),
+        List.of(
+            new Step(
+                1,
+                "reading", // NON-NLS
+                HangingLayout.builder().grid("1x2").series(0, SOFT).series(1, LUNG).build(),
+                List.of(
+                    cell(0, SOFT, ViewerType.VIEWER_2D, Match.EXACT),
+                    cell(1, LUNG, ViewerType.VIEWER_2D, Match.EXACT)))),
+        List.of());
+  }
+
+  private static String seriesOf(jakarta.json.JsonObject state) {
+    return HangingLayout.fromJson(state).cells().getFirst().seriesId().orElse(null);
+  }
+
+  @Test
+  void aHangingWithAScreenRoleIsHungAgainInTheSameViewers() {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    ViewerPlugin<MediaElement> first = viewer("v-1", true); // NON-NLS
+    ViewerPlugin<MediaElement> second = viewer("v-2", true); // NON-NLS
+    ViewerPlugin<MediaElement> third = viewer("v-3", true); // NON-NLS
+    for (ViewerPlugin<MediaElement> v : List.of(first, second, third)) {
+      when(v.typeId()).thenReturn("2d"); // NON-NLS
+      when(v.getGroupID()).thenReturn(patient);
+    }
+    org.weasis.dicom.codec.hp.ProtocolJson.Document document =
+        new org.weasis.dicom.codec.hp.ProtocolJson.Document(
+            "ct-chest", // NON-NLS
+            new org.weasis.dicom.hp.HangingProtocol(),
+            org.weasis.dicom.codec.hp.WeasisExtensions.fromJson(
+                jakarta.json.Json.createObjectBuilder()
+                    .add(
+                        "displaySets", // NON-NLS
+                        jakarta.json.Json.createObjectBuilder()
+                            .add(
+                                "2",
+                                jakarta.json.Json.createObjectBuilder()
+                                    .add("screen", "viewer-2"))) // NON-NLS
+                    .build()));
+    HangingPlanApplier.Context context =
+        new HangingPlanApplier.Context(
+            model(),
+            patient,
+            null,
+            List.of(
+                new org.weasis.dicom.codec.hp.HangingEngine.Candidate(
+                    document, org.weasis.core.api.util.LayeredEntries.Origin.USER, true)),
+            List.of());
+    SeriesViewerFactory factory = mock(SeriesViewerFactory.class);
+    when(factory.getViewerTypeId()).thenReturn("2d"); // NON-NLS
+    doReturn(first, second, third).when(factory).createSeriesViewer(any(), any());
+    HangingPlanApplier applier = applier(factory).withMonitors(role -> false);
+
+    Applied once =
+        applier.apply(twoCells("ct-chest"), 0, context, ViewerPlacement.reuseViewer(), null);
+    open.addAll(once.viewers()); // the role container is the last one opened
+    Applied again =
+        applier.apply(twoCells("ct-chest"), 0, context, ViewerPlacement.reuseViewer(), null);
+    org.mockito.ArgumentCaptor<jakarta.json.JsonObject> onFirst =
+        org.mockito.ArgumentCaptor.forClass(jakarta.json.JsonObject.class);
+    org.mockito.ArgumentCaptor<jakarta.json.JsonObject> onSecond =
+        org.mockito.ArgumentCaptor.forClass(jakarta.json.JsonObject.class);
+    org.mockito.Mockito.verify(first, org.mockito.Mockito.times(2))
+        .restoreState(onFirst.capture(), any());
+    org.mockito.Mockito.verify(second, org.mockito.Mockito.times(2))
+        .restoreState(onSecond.capture(), any());
+    assertAll(
+        () -> assertEquals(List.of(first, second), once.viewers()),
+        () -> assertEquals(List.of(first, second), again.viewers(), "no viewer more"),
+        () -> assertEquals(first, again.container().orElseThrow()),
+        () ->
+            assertEquals(
+                SOFT,
+                seriesOf(onFirst.getAllValues().getLast()),
+                "the cell of the step stays in the viewer of the step"),
+        () -> assertEquals(LUNG, seriesOf(onSecond.getAllValues().getLast())),
+        () ->
+            org.mockito.Mockito.verify(third, org.mockito.Mockito.never())
+                .restoreState(any(), any()),
+        () -> org.mockito.Mockito.verify(second, org.mockito.Mockito.never()).close());
+
+    // a hanging that names no screen takes the viewer of the step and closes the other one
+    Applied plain =
+        applier.apply(
+            twoCells("other"), 0, context, ViewerPlacement.reuseViewer(), null); // NON-NLS
+    assertAll(
+        () -> assertEquals(List.of(first), plain.viewers()),
+        () -> org.mockito.Mockito.verify(second).close());
+  }
+
+  /** Two screens side by side: one cell on the left one, two cells one above the other beside. */
+  private static org.weasis.dicom.hp.HangingProtocol twoScreens() {
+    org.weasis.dicom.hp.HangingProtocol protocol = new org.weasis.dicom.hp.HangingProtocol();
+    for (double[] place : List.of(new double[] {0, 1, 0.5, 0}, new double[] {0.5, 1, 1, 0})) {
+      org.weasis.dicom.hp.HPScreenDefinition screen = new org.weasis.dicom.hp.HPScreenDefinition();
+      screen.setDisplayEnvironmentSpatialPosition(place);
+      protocol.addNominalScreenDefinition(screen);
+    }
+    List<double[]> boxes =
+        List.of(
+            new double[] {0, 1, 0.5, 0},
+            new double[] {0.5, 1, 1, 0.5},
+            new double[] {0.5, 0.5, 1, 0});
+    for (int i = 0; i < boxes.size(); i++) {
+      org.weasis.dicom.hp.HPDisplaySet displaySet = new org.weasis.dicom.hp.HPDisplaySet();
+      displaySet.setDisplaySetNumber(i + 1);
+      displaySet.setDisplaySetPresentationGroup(1);
+      org.weasis.dicom.hp.HPImageBox box = new org.weasis.dicom.hp.HPImageBox();
+      box.setImageBoxNumber(1);
+      box.setDisplayEnvironmentSpatialPosition(boxes.get(i));
+      displaySet.addImageBox(box);
+      protocol.addDisplaySet(displaySet);
+    }
+    return protocol;
+  }
+
+  @Test
+  void theCellsOfASecondNominalScreenAreHungOnItInTheGridOfTheirImageBoxes() {
+    ViewerPlugin<MediaElement> first = viewer("v-1", true); // NON-NLS
+    ViewerPlugin<MediaElement> second = viewer("v-2", true); // NON-NLS
+    org.weasis.dicom.codec.hp.ProtocolJson.Document document =
+        new org.weasis.dicom.codec.hp.ProtocolJson.Document(
+            "two-screens", // NON-NLS
+            twoScreens(),
+            org.weasis.dicom.codec.hp.WeasisExtensions.fromJson(
+                jakarta.json.JsonValue.EMPTY_JSON_OBJECT));
+    HangingPlanApplier.Context context =
+        new HangingPlanApplier.Context(
+            model(),
+            mock(MediaSeriesGroup.class),
+            null,
+            List.of(
+                new org.weasis.dicom.codec.hp.HangingEngine.Candidate(
+                    document, org.weasis.core.api.util.LayeredEntries.Origin.USER, true)),
+            List.of());
+    HangingLayout layout =
+        HangingLayout.builder()
+            .grid("2x2_m1.1-2x1") // NON-NLS
+            .series(0, SOFT)
+            .series(1, LUNG)
+            .series(2, SOFT)
+            .build();
+    HangingPlan plan =
+        new HangingPlan(
+            "two-screens", // NON-NLS
+            "Two screens", // NON-NLS
+            "USER", // NON-NLS
+            1,
+            List.of(),
+            List.of(
+                new Step(
+                    1,
+                    "reading", // NON-NLS
+                    layout,
+                    List.of(
+                        cell(0, SOFT, ViewerType.VIEWER_2D, Match.EXACT),
+                        cell(1, LUNG, ViewerType.VIEWER_2D, Match.EXACT),
+                        cell(2, SOFT, ViewerType.VIEWER_2D, Match.EXACT)))),
+            List.of());
+    SeriesViewerFactory factory = mock(SeriesViewerFactory.class);
+    when(factory.getViewerTypeId()).thenReturn("2d"); // NON-NLS
+    doReturn(first, second).when(factory).createSeriesViewer(any(), any());
+
+    Applied split =
+        applier(factory)
+            .withMonitors(role -> true)
+            .withDisplayOfRole(
+                role ->
+                    org.weasis.core.ui.editor.ExternalDisplay.atBounds(
+                        new java.awt.Rectangle(0, 0, 10, 10)))
+            .apply(plan, 0, context, ViewerPlacement.reuseViewer(), null);
+    org.mockito.ArgumentCaptor<jakarta.json.JsonObject> onFirst =
+        org.mockito.ArgumentCaptor.forClass(jakarta.json.JsonObject.class);
+    org.mockito.ArgumentCaptor<jakarta.json.JsonObject> onSecond =
+        org.mockito.ArgumentCaptor.forClass(jakarta.json.JsonObject.class);
+    org.mockito.Mockito.verify(first).restoreState(onFirst.capture(), any());
+    org.mockito.Mockito.verify(second).restoreState(onSecond.capture(), any());
+    assertAll(
+        () -> assertEquals(2, split.viewers().size(), "one viewer per screen"),
+        () -> assertTrue(split.warnings().isEmpty(), split.warnings().toString()),
+        () -> assertEquals("1x1", HangingLayout.fromJson(onFirst.getValue()).grid()), // NON-NLS
+        () ->
+            assertEquals(
+                "2x1", // NON-NLS
+                HangingLayout.fromJson(onSecond.getValue()).grid(),
+                "one above the other, as the image boxes of that screen say"));
+
+    // a workstation with one screen: the step stays in one window, in the grid of the plan
+    shown.clear();
+    open.clear();
+    ViewerPlugin<MediaElement> only = viewer("v-3", true); // NON-NLS
+    doReturn(only).when(factory).createSeriesViewer(any(), any());
+    Applied folded =
+        applier(factory)
+            .withMonitors(role -> false)
+            .apply(plan, 0, context, ViewerPlacement.reuseViewer(), null);
+    org.mockito.ArgumentCaptor<jakarta.json.JsonObject> onOnly =
+        org.mockito.ArgumentCaptor.forClass(jakarta.json.JsonObject.class);
+    org.mockito.Mockito.verify(only).restoreState(onOnly.capture(), any());
+    assertAll(
+        () -> assertEquals(1, folded.viewers().size()),
+        () -> assertTrue(folded.warnings().isEmpty(), folded.warnings().toString()),
+        () ->
+            assertEquals(
+                "2x2_m1.1-2x1", HangingLayout.fromJson(onOnly.getValue()).grid())); // NON-NLS
+  }
+
   /** The context of {@link #plan()} whose MPR display set (number 3) asks for a dock. */
   private static HangingPlanApplier.Context docked(
       DataExplorerModel model, MediaSeriesGroup patient, String dock) {

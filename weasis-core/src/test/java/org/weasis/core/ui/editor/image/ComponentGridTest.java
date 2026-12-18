@@ -13,8 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.gui.layout.ConstraintSpec;
 import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 
@@ -111,5 +113,67 @@ class ComponentGridTest {
         () ->
             assertTrue(
                 ComponentGrid.parse("2x2_m1.1-2x2+histogram@1").isEmpty(), "no viewport left"));
+  }
+
+  @Test
+  void theGridOfALayoutIsReadWithItsMergedCellsAndTheSizesGivenByHand() {
+    String viewport = "viewport"; // NON-NLS
+    MigLayoutModel merged = ImageViewerPlugin.gridOf("2x2_m1.1-2x1").orElseThrow(); // NON-NLS
+    merged.setColumnConstraintSpecs(
+        new ConstraintSpec[] {new ConstraintSpec(59.3), new ConstraintSpec(40.7)});
+    MigLayoutModel uniform = new MigLayoutModel("2x1", "2x1", 2, 1, viewport); // NON-NLS
+    MigLayoutModel histogram = ImageViewerPlugin.gridOf("1x2+histogram@2").orElseThrow(); // NON-NLS
+    String viewportClass = ImageViewerPlugin.VIEWPORT_CLASS.getName();
+    assertAll(
+        () ->
+            assertEquals(
+                "2x2_m1.1-2x1_c59-41", // NON-NLS
+                ComponentGrid.of(merged, viewportClass).orElseThrow().id()),
+        () ->
+            assertEquals(
+                "2x2_m1.2-2x1", // NON-NLS
+                ComponentGrid.of(ImageViewerPlugin.VIEWS_2x2_f2, viewportClass).orElseThrow().id()),
+        () -> assertEquals("2x1", ComponentGrid.of(uniform, viewport).orElseThrow().id()),
+        () ->
+            assertTrue(
+                ComponentGrid.of(histogram, viewportClass).isEmpty()
+                    || ComponentGrid.of(histogram, viewportClass).orElseThrow().isPlain(),
+                "a cell that holds a component is not a viewport"));
+  }
+
+  @Test
+  void aGridIsReadBackFromTheRectanglesOfItsCells() {
+    for (String id :
+        List.of(
+            "2x2_m1.1-2x1_c3-2", // NON-NLS
+            "2x2_m1.2-2x1_c7-13_r13-7", // NON-NLS
+            "3x3_m1.1-2x2_r1-2-1", // NON-NLS
+            "1x3_c1-2-1")) { // NON-NLS
+      ComponentGrid grid = ComponentGrid.parse(id).orElseThrow();
+      assertEquals(id, ComponentGrid.ofRectangles(grid.rectangles()).orElseThrow().id());
+    }
+    ComponentGrid uniform = new ComponentGrid(2, 2, Map.of());
+    List<double[]> three = uniform.rectangles().subList(0, 3);
+    List<double[]> swapped = List.of(three.get(1), three.get(0), three.get(2));
+    List<double[]> overlapping = List.of(new double[] {0, 0, 0.6, 1}, new double[] {0.4, 0, 1, 1});
+    assertAll(
+        () ->
+            assertEquals(
+                "2x2", ComponentGrid.ofRectangles(uniform.rectangles()).orElseThrow().id()),
+        () ->
+            assertEquals(
+                "2x2", // NON-NLS
+                ComponentGrid.ofRectangles(three).orElseThrow().id(),
+                "the last cell may be left empty"),
+        () ->
+            assertEquals(
+                "1x2", // NON-NLS
+                ComponentGrid.ofRectangles(
+                        List.of(new double[] {100, 50, 200, 90}, new double[] {200, 50, 300, 90}))
+                    .orElseThrow()
+                    .id(),
+                "the area the rectangles cover is the grid"),
+        () -> assertTrue(ComponentGrid.ofRectangles(swapped).isEmpty(), "not along the rows"),
+        () -> assertTrue(ComponentGrid.ofRectangles(overlapping).isEmpty()));
   }
 }

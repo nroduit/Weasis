@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
+import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.ViewState.ViewPresentation;
 import org.weasis.dicom.codec.hp.FeatureSelector.Extreme;
@@ -214,10 +215,45 @@ public final class ProtocolDeriver {
       scrolling.updateAttributes();
       hp.addScrollingGroup(scrolling);
     }
+    Map<Integer, String> layouts =
+        grid(layout, rules).map(grid -> Map.of(1, grid)).orElse(Map.of());
+    ImageBoxPositions.write(hp, layouts);
     WeasisExtensions weasis =
-        new WeasisExtensions(imageSets, displaySets, Map.of(), null, null, null, null, null);
+        new WeasisExtensions(
+            imageSets, displaySets, Map.of(), null, null, null, null, null, layouts);
     return new Derivation(new Document(id, hp, weasis), rules);
   }
+
+  /**
+   * The grid of the display, when the protocol has to name it to hang it again: a uniform grid that
+   * is not the one derived from the number of cells, or a grid with merged cells or sizes. None
+   * when a cell before the last one shown gave no rule, as the cells of the protocol then no longer
+   * sit at their place, or when a grid with merged cells or sizes has a cell without a rule.
+   */
+  static Optional<String> grid(HangingLayout layout, List<CellRule> rules) {
+    String id = layout.grid();
+    if (id == null || rules.isEmpty()) {
+      return Optional.empty();
+    }
+    for (int i = 0; i < rules.size(); i++) {
+      if (rules.get(i).cell() != i) {
+        return Optional.empty();
+      }
+    }
+    java.util.regex.Matcher plain = PLAIN_GRID.matcher(id);
+    if (plain.matches()) {
+      int cells = Integer.parseInt(plain.group(1)) * Integer.parseInt(plain.group(2));
+      return cells >= rules.size() && !id.equals(HangingEngine.gridFor(rules.size()))
+          ? Optional.of(id)
+          : Optional.empty();
+    }
+    return ComponentGrid.parse(id)
+        .filter(grid -> grid.components().isEmpty() && grid.cellCount() == rules.size())
+        .map(ComponentGrid::id);
+  }
+
+  private static final java.util.regex.Pattern PLAIN_GRID =
+      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /**
    * The rule of a series among the study: categorical filters added while they exclude another

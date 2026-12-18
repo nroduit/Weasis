@@ -166,12 +166,14 @@ public final class ProtocolScaffold {
     if (extended) {
       weasis.add("displaySets", displaySetExtensions); // NON-NLS
     }
-    return JsonUtil.createObjectBuilder()
-        .add(ListDocument.ID, id)
-        .add(ProtocolJson.SCHEMA_KEY, ProtocolJson.SCHEMA)
-        .add(ProtocolJson.DICOM, dicom)
-        .add(ProtocolJson.WEASIS, weasis)
-        .build();
+    // the image boxes state the place of their cell in the grid of the step
+    return ImageBoxPositions.write(
+        JsonUtil.createObjectBuilder()
+            .add(ListDocument.ID, id)
+            .add(ProtocolJson.SCHEMA_KEY, ProtocolJson.SCHEMA)
+            .add(ProtocolJson.DICOM, dicom)
+            .add(ProtocolJson.WEASIS, weasis)
+            .build());
   }
 
   private static List<List<Cell>> cells(List<List<String>> steps) {

@@ -371,4 +371,48 @@ class ProtocolLintTest {
                 "a 2D map is no volume preset: " + text),
         () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("color:maps --volume")), text));
   }
+
+  /** A step of two cells whose image boxes state those positions. */
+  private static ProtocolJson.Document positioned(String layout, String first, String second) {
+    String entry =
+        org.weasis.dicom.codec.hp.ProtocolScaffold.entry(
+                "user.positions", "Positions", List.of("CT"), List.of(List.of("a", "b")))
+            .toString();
+    int one = entry.indexOf("\"DisplayEnvironmentSpatialPosition\":[");
+    int two = entry.indexOf("\"DisplayEnvironmentSpatialPosition\":[", one + 1);
+    String text =
+        entry.substring(0, entry.indexOf('[', one))
+            + first
+            + entry.substring(entry.indexOf(']', one) + 1, entry.indexOf('[', two))
+            + second
+            + entry.substring(entry.indexOf(']', two) + 1);
+    if (layout != null) {
+      text = text.replace("\"weasis\":{", "\"weasis\":{\"layouts\":{\"1\":\"" + layout + "\"},");
+    }
+    return ProtocolJson.fromJson(Json.createReader(new StringReader(text)).readObject());
+  }
+
+  @Test
+  void positionsOfImageBoxesThatAreNotFollowedAreNoted() {
+    String left = "[0, 1, 0.5, 0]"; // NON-NLS
+    String right = "[0.5, 1, 1, 0]"; // NON-NLS
+    List<String> swapped = ProtocolLint.positionNotes(positioned(null, right, left));
+    List<String> other = ProtocolLint.positionNotes(positioned("2x1", left, right)); // NON-NLS
+    assertAll(
+        () -> assertEquals(List.of(), ProtocolLint.positionNotes(positioned(null, left, right))),
+        () ->
+            assertEquals(
+                List.of(),
+                ProtocolLint.positionNotes(
+                    positioned("2x1", "[0, 1, 1, 0.5]", "[0, 0.5, 1, 0]"))), // NON-NLS
+        () ->
+            assertTrue(
+                swapped.size() == 1 && swapped.getFirst().contains("describe no grid"),
+                String.valueOf(swapped)),
+        () ->
+            assertTrue(
+                other.size() == 1
+                    && other.getFirst().contains("describe the grid 1x2, layouts names 2x1"),
+                String.valueOf(other)));
+  }
 }

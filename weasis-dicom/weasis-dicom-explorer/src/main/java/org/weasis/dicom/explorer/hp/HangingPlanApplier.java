@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
@@ -71,6 +72,8 @@ import org.weasis.dicom.codec.hp.HangingPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
 import org.weasis.dicom.codec.hp.HangingPlan.Step;
+import org.weasis.dicom.codec.hp.ImageBoxPositions;
+import org.weasis.dicom.codec.hp.ProtocolJson.Document;
 import org.weasis.dicom.codec.hp.ProtocolNames;
 import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.codec.hp.WeasisExtensions.Display;
@@ -102,6 +105,13 @@ public final class HangingPlanApplier {
   static final String TYPE_AUDIO = "audio"; // NON-NLS
 
   private static final Map<ViewerPlugin<?>, Applied> ACTIVE =
+      Collections.synchronizedMap(new WeakHashMap<>());
+
+  /**
+   * The screen role a 2D container was opened for by a hanging; the container of the step, the one
+   * a hanging is hung again in, has none.
+   */
+  private static final Map<ViewerPlugin<?>, String> ROLE_SCREEN =
       Collections.synchronizedMap(new WeakHashMap<>());
 
   private static final List<Consumer<Applied>> LISTENERS = new CopyOnWriteArrayList<>();
@@ -165,7 +175,13 @@ public final class HangingPlanApplier {
 
     /** The 2D container of the hanging, the one a step change re-hangs. */
     public Optional<ViewerPlugin<?>> container() {
-      return viewers.stream().filter(v -> TYPE_2D.equals(v.typeId())).findFirst();
+      List<ViewerPlugin<?>> flat =
+          viewers.stream().filter(v -> TYPE_2D.equals(v.typeId())).toList();
+      // not a container opened on the screen some display sets name, when the step has its own
+      return flat.stream()
+          .filter(v -> !ROLE_SCREEN.containsKey(v))
+          .findFirst()
+          .or(() -> flat.stream().findFirst());
     }
 
     /** The cells placed on a viewer, in the order of its layout positions. */
@@ -360,6 +376,8 @@ public final class HangingPlanApplier {
 
   private Predicate<ScreenRole> monitors = HangingPlanApplier::hasMonitor;
   private Supplier<ExternalDisplay> otherScreen = HangingPlanApplier::anotherScreen;
+  private java.util.function.Function<ScreenRole, ExternalDisplay> displayOfRole =
+      ExternalDisplay::onRole;
   private final Supplier<List<SeriesViewerFactory>> factories;
   private final Supplier<List<ViewerPlugin<?>>> viewers;
   private final BiConsumer<ViewerPlugin<?>, ViewerOpenOptions> show;
@@ -579,8 +597,12 @@ public final class HangingPlanApplier {
     // the cells by the screen their display set asks for: "" for the screen of the step
     Map<String, List<CellPlan>> flatByScreen = new LinkedHashMap<>();
     Map<String, List<CellPlan>> ownByScreen = new LinkedHashMap<>();
+    boolean oneWindow = placement instanceof ViewerPlacement.External;
     Map<Integer, String> screens =
-        placement instanceof ViewerPlacement.External ? Map.of() : screensOf(context, plan);
+        oneWindow ? Map.of() : new LinkedHashMap<>(screensOf(context, plan));
+    // the screens the image boxes sit on, when the protocol defines them and names none itself
+    Map<String, AskedGrid> screenGrids =
+        oneWindow ? Map.of() : nominalScreens(context, plan, stepPlan, screens, warnings);
     for (CellPlan cell : stepPlan.cells()) {
       ViewerType type = cell.viewer() == null ? ViewerType.VIEWER_2D : cell.viewer();
       String screen = screens.getOrDefault(cell.displaySet(), "");
@@ -626,12 +648,18 @@ public final class HangingPlanApplier {
                   model,
                   group,
                   onStep ? placement : placements.get(screen),
-                  onStep ? preferred : null,
+                  onStep ? preferred : roleContainer(previous, screen, used),
                   resolver,
+                  screenGrids.get(screen),
                   warnings);
           if (container != null) {
             used.add(container);
             anchors.put(screen, container);
+            if (onStep) {
+              ROLE_SCREEN.remove(container);
+            } else {
+              ROLE_SCREEN.put(container, screen);
+            }
           }
           flat.forEach(cell -> placed.add(new Placed(cell, container)));
         });
@@ -690,6 +718,71 @@ public final class HangingPlanApplier {
       }
     }
     return applied;
+  }
+
+  /**
+   * The grid the cells of a screen were declared in.
+   *
+   * @param grid the id of the grid
+   * @param declared the display sets it was declared for
+   */
+  record AskedGrid(String grid, int declared) {}
+
+  /**
+   * The screens the image boxes of a step sit on, from the nominal screen definitions of its
+   * protocol. The first screen is the one of the step; the display sets of the second get the role
+   * {@code viewer-1} in {@code screens} and those of the third {@code viewer-2}, when a monitor
+   * fills the role, else the last role one fills. Every screen gets the grid its own image boxes
+   * describe. Nothing when the protocol names screens itself, which win, or when no monitor fills a
+   * viewer role: the step then stays in one window, in the grid all its image boxes describe
+   * together.
+   */
+  private Map<String, AskedGrid> nominalScreens(
+      Context context,
+      HangingPlan plan,
+      Step step,
+      Map<Integer, String> screens,
+      List<String> warnings) {
+    Document document = ActiveHanging.documentOf(context, plan.protocolId()).orElse(null);
+    if (document == null) {
+      return Map.of();
+    }
+    Map<Integer, Integer> nominal = ImageBoxPositions.screens(document.protocol(), step.group());
+    if (nominal.isEmpty() || nominal.keySet().stream().anyMatch(screens::containsKey)) {
+      return Map.of();
+    }
+    // the first screen is the one of the step; the next ones are the viewer screens that exist
+    List<ScreenRole> others =
+        java.util.stream.Stream.of(ScreenRole.VIEWER_1, ScreenRole.VIEWER_2)
+            .filter(monitors)
+            .toList();
+    if (others.isEmpty()) {
+      return Map.of();
+    }
+    if (nominal.values().stream().anyMatch(rank -> rank - 1 > others.size())) {
+      warnings.add(
+          "the step spreads over more screens than the workstation has, the cells of the last"
+              + " ones join the screen "
+              + others.getLast().key());
+    }
+    Map<String, Set<Integer>> onScreen = new LinkedHashMap<>();
+    nominal.forEach(
+        (number, rank) -> {
+          String screen = rank == 1 ? "" : others.get(Math.min(rank - 2, others.size() - 1)).key();
+          if (rank > 1) {
+            screens.put(number, screen);
+          }
+          onScreen.computeIfAbsent(screen, k -> new java.util.LinkedHashSet<>()).add(number);
+        });
+    Map<String, AskedGrid> grids = new LinkedHashMap<>();
+    onScreen.forEach(
+        (screen, numbers) ->
+            ImageBoxPositions.grid(document.protocol(), numbers)
+                .map(ComponentGrid::id)
+                // the grid derived from the number of cells asks for nothing
+                .filter(id -> !id.equals(HangingEngine.gridFor(numbers.size())))
+                .ifPresent(id -> grids.put(screen, new AskedGrid(id, numbers.size()))));
+    return grids;
   }
 
   /** The screen role each display set of the plan's protocol asks for, by display set number. */
@@ -844,7 +937,41 @@ public final class HangingPlanApplier {
     if (preferred != null && viewers.get().contains(preferred)) {
       return ACTIVE.get(preferred);
     }
-    return group == null ? null : reusable(TYPE_2D, group).map(ACTIVE::get).orElse(null);
+    return group == null ? null : stepContainer(group).map(ACTIVE::get).orElse(null);
+  }
+
+  /**
+   * The open 2D viewer of a patient a hanging is hung again in: the last one opened that no hanging
+   * opened for a screen role, so the cells of the step never land on the screen some display sets
+   * name.
+   */
+  private Optional<ViewerPlugin<?>> stepContainer(MediaSeriesGroup group) {
+    List<ViewerPlugin<?>> open = viewers.get();
+    for (int i = open.size() - 1; i >= 0; i--) {
+      ViewerPlugin<?> p = open.get(i);
+      if (group.equals(p.getGroupID())
+          && TYPE_2D.equals(p.typeId())
+          && !ROLE_SCREEN.containsKey(p)) {
+        return Optional.of(p);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
+   * The 2D container the previous hanging opened for a screen role and that is still open, to hang
+   * the cells of that screen in it again instead of opening a window more.
+   */
+  private ViewerPlugin<?> roleContainer(
+      Applied previous, String screen, List<ViewerPlugin<?>> used) {
+    if (previous == null) {
+      return null;
+    }
+    List<ViewerPlugin<?>> open = viewers.get();
+    return previous.viewers().stream()
+        .filter(v -> screen.equals(ROLE_SCREEN.get(v)) && open.contains(v) && !used.contains(v))
+        .findFirst()
+        .orElse(null);
   }
 
   /**
@@ -875,7 +1002,10 @@ public final class HangingPlanApplier {
     return null;
   }
 
-  /** Closes the MPR and 3D viewers of the previous hanging that the new one does not use. */
+  /**
+   * Closes the viewers of the previous hanging that the new one does not use: its MPR and 3D
+   * viewers, and the 2D containers it opened for a screen role.
+   */
   private void closeUnused(Applied previous, List<ViewerPlugin<?>> used) {
     if (previous == null) {
       return;
@@ -883,8 +1013,11 @@ public final class HangingPlanApplier {
     List<ViewerPlugin<?>> open = viewers.get();
     for (Placed p : previous.placed()) {
       ViewerPlugin<?> viewer = p.viewer();
-      if (viewer != null && isVolumeViewer(p.cell()) && !used.contains(viewer)) {
+      if (viewer != null
+          && (isVolumeViewer(p.cell()) || ROLE_SCREEN.containsKey(viewer))
+          && !used.contains(viewer)) {
         ACTIVE.remove(viewer);
+        ROLE_SCREEN.remove(viewer);
         if (open.contains(viewer)) {
           viewer.close();
         }
@@ -924,10 +1057,17 @@ public final class HangingPlanApplier {
       return fallback;
     }
     if (monitors.test(role)) {
-      return ViewerPlacement.external(ExternalDisplay.onRole(role));
+      return ViewerPlacement.external(displayOfRole.apply(role));
     }
     warnings.add("no monitor for the screen " + role.key() + ", shown as a tab"); // NON-NLS
     return ViewerPlacement.newTab();
+  }
+
+  /** Replaces the display of a screen role, for tests. */
+  HangingPlanApplier withDisplayOfRole(
+      java.util.function.Function<ScreenRole, ExternalDisplay> displayOfRole) {
+    this.displayOfRole = Objects.requireNonNull(displayOfRole);
+    return this;
   }
 
   /** Replaces the monitor lookup, for tests. */
@@ -949,6 +1089,7 @@ public final class HangingPlanApplier {
       ViewerPlacement placement,
       ViewerPlugin<?> preferred,
       SeriesResolver resolver,
+      AskedGrid asked,
       List<String> warnings) {
     SeriesViewerFactory factory = factoryOf(TYPE_2D).orElse(null);
     if (factory == null) {
@@ -960,8 +1101,11 @@ public final class HangingPlanApplier {
       if (preferred != null && viewers.get().contains(preferred)) {
         container = preferred;
       } else if (group != null) {
-        container = reusable(TYPE_2D, group).orElse(null);
+        container = stepContainer(group).orElse(null);
       }
+    } else if (preferred != null && viewers.get().contains(preferred)) {
+      // the container the previous hanging opened on that screen
+      container = preferred;
     }
     boolean created = container == null;
     if (created) {
@@ -973,7 +1117,7 @@ public final class HangingPlanApplier {
     }
     HangingLayout layout =
         withComponents(
-            layoutOf(step, cells),
+            layoutOf(step, cells, asked),
             cells,
             cells.size() == step.cells().size(),
             components,
@@ -1268,13 +1412,23 @@ public final class HangingPlanApplier {
 
   /** The step layout reduced to the given cells, renumbered from 0 in their order. */
   static HangingLayout layoutOf(Step step, List<CellPlan> cells) {
+    return layoutOf(step, cells, null);
+  }
+
+  /**
+   * @param asked the grid the cells of that screen were declared in, null for the derived one
+   */
+  static HangingLayout layoutOf(Step step, List<CellPlan> cells, AskedGrid asked) {
     HangingLayout full = step.layout();
     if (cells.size() == step.cells().size()) {
       return full;
     }
     HangingLayout.Builder builder =
         HangingLayout.builder()
-            .grid(HangingEngine.gridFor(cells.size()))
+            .grid(
+                asked == null
+                    ? HangingEngine.gridFor(cells.size())
+                    : HangingEngine.fittingGrid(asked.grid(), cells.size(), asked.declared()))
             .synch(full.synch())
             .cine(full.cine());
     int position = 0;
@@ -1308,17 +1462,6 @@ public final class HangingPlanApplier {
       plugin.setPluginName(group::toString);
     }
     return plugin;
-  }
-
-  private Optional<ViewerPlugin<?>> reusable(String type, MediaSeriesGroup group) {
-    List<ViewerPlugin<?>> open = viewers.get();
-    for (int i = open.size() - 1; i >= 0; i--) {
-      ViewerPlugin<?> p = open.get(i);
-      if (group.equals(p.getGroupID()) && type.equals(p.typeId())) {
-        return Optional.of(p);
-      }
-    }
-    return Optional.empty();
   }
 
   /** The open viewer of a type and a patient that shows the series, if any. */

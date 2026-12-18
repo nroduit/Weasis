@@ -97,6 +97,8 @@ public final class ProtocolExchange {
     if (!dcm.containsValue(Tag.NumberOfPriorsReferenced)) {
       dcm.setInt(Tag.NumberOfPriorsReferenced, VR.US, 0); // type 1 (PS3.3 C.23.1)
     }
+    // type 1 (PS3.3 C.23.3): the place of every image box, and of the screens the cells name
+    ImageBoxPositions.complete(dcm, document.weasis());
     if (withExtensions) {
       JsonObjectBuilder envelope =
           JsonUtil.createObjectBuilder()

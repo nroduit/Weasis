@@ -120,6 +120,11 @@ Run `hp:apply` with `-y` when a cell opens an MPR or 3D viewer: a volume that ne
 A step gets a grid other than the one of its number of cells with `layouts` in the `weasis` block, by presentation group: `"layouts": {"1": "2x2_m1.1-2x1_c3-2"}`.
 The id is `<rows>x<cols>` (`1x4` for four cells in a row), then `_m<row>.<col>-<rows>x<cols>` for each merged cell (its top left cell, from 1, and the rows and columns it covers), `_c<w>-<w>…` for the relative widths of the columns and `_r<w>-<w>…` for the relative heights of the rows.
 The display sets of the step take the cells in order, along the rows, a merged cell counting once: in the example the first display set is the tall cell on the left, three fifths wide, the second is on its right and the third below the second.
+`hp:draft` and the editor also write the place of each cell in `dicom`, as `DisplayEnvironmentSpatialPosition` of the image box of its display set (`[x1, y1, x2, y2]`, the upper left corner first, the origin at the lower left).
+When you set or change `layouts` by hand, remove those positions or make them agree: `layouts` is the grid hung, and `hp:validate --file` warns when the positions describe another one.
+A step without `layouts` takes the grid its positions describe, which is how a protocol imported from another application keeps its arrangement.
+A cell that names a `screen` role makes the editor and the DICOM export write the screens as `NominalScreenDefinitionSequence`, equal strips side by side with the image boxes placed in the strip of their screen, so another application sees which cells share a screen; when you add or remove a `screen` by hand, drop that sequence and the positions, the export writes them again.
+When such a protocol also defines its screens (`NominalScreenDefinitionSequence`) and the workstation has a second screen, the cells whose image box sits on the second screen open there, in the grid of their own positions; `workspace:screens` says which roles a monitor fills.
 The grid needs a cell for every display set of the step, and one with merged cells or sizes is hung only when every cell of the step has a series; set `PartialDataDisplayHandling` to `MAINTAIN_LAYOUT` to keep it when a series is missing, and do not use `repeat` in such a step.
 
 Ids of presets, color maps and UI profiles are read from the instance, never invented: `view2d:preset` lists the window presets of the image a pane shows, `color:maps` the color maps, `color:maps --volume` the presets of a volume rendering, and `ui:profiles` the profiles.
@@ -186,7 +191,10 @@ Work in a file; nothing is stored until the last step.
 7. Say what you verified: the studies matched, the match of each cell (`fallback` and `empty` cells named), and what stayed unresolved.
 
 The user can look at any protocol, and change it, in the visual editor: `hp:edit --id <protocol-id>` opens it on the protocol (`hp:edit` alone on a new one), with the steps as tabs, the cells in their grid and what each cell shows of a loaded study.
+When the cells of a step go to several screens, the editor frames the cells of each screen under the name of its role.
+The list *Screen* of the selected cell sets its role, so the user can move a cell to another screen there.
 There the user splits and merges cells and drags the line between two columns or two rows, which writes `layouts`.
+*Save as protocol* writes `layouts` too, from the grid the viewer shows, when every cell before the last one shown has a series.
 The verb returns at once and the user saves or closes the editor, so do not wait for it and do not use it to write a protocol yourself.
 
 Complete examples are beside this file: `examples/ct-chest-lung.json` (one series in two windows, a preference on the kernel, a comparison step with a prior of the same anatomy) and `examples/mr-brain.json` (four weightings in a grid, then the other series over further steps).

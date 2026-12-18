@@ -243,7 +243,8 @@ public class SaveProtocolDialog extends JDialog {
     if (model == null || viewer == null || !viewer.supportsViewportPanes()) {
       return;
     }
-    HangingLayout layout = viewer.captureLayout();
+    // the grid as it is shown: a layout with merged cells, the sizes given by hand
+    HangingLayout layout = viewer.captureShownLayout();
     MediaSeriesGroup study = HpStudies.studyOf(model, layout).orElse(null);
     if (study == null) {
       JOptionPane.showMessageDialog(

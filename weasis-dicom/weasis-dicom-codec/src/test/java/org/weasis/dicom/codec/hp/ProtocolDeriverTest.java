@@ -165,4 +165,62 @@ class ProtocolDeriverTest {
                 thick.selectors().stream().anyMatch(s -> s.prefer() == FeatureSelector.Extreme.MAX),
                 String.valueOf(thick.selectors())));
   }
+
+  private static HangingLayout display(String grid, String... uids) {
+    HangingLayout.Builder layout = HangingLayout.builder().grid(grid).select(1);
+    for (int i = 0; i < uids.length; i++) {
+      if (uids[i] != null) {
+        layout.cell(new HangingLayout.Cell(i, null, List.of(pane(uids[i], false, null))));
+      }
+    }
+    return layout.build();
+  }
+
+  private static Document derived(HangingLayout layout) {
+    return ProtocolDeriver.derive(
+            "user.grid", "Grid", "SINGLE_USER", layout, HangingEngineTest.STUDY) // NON-NLS
+        .document();
+  }
+
+  @Test
+  void theGridOfTheDisplayIsRecordedWhenTheProtocolHasToNameIt() {
+    String merged = "2x2_m1.1-2x1_c3-2"; // NON-NLS
+    Document custom = derived(display(merged, "B", "C", "A")); // NON-NLS
+    Document back = ProtocolJson.fromJson(ProtocolJson.toJson(custom));
+    assertAll(
+        () -> assertEquals(merged, custom.weasis().layouts().get(1)),
+        () ->
+            assertEquals(
+                merged,
+                HangingEngine.plan(back, HangingEngineTest.STUDY)
+                    .steps()
+                    .getFirst()
+                    .layout()
+                    .grid()),
+        () ->
+            assertEquals(
+                "2x1", // NON-NLS
+                derived(display("2x1", "B", "C")).weasis().layouts().get(1), // NON-NLS
+                "a column of two is not the grid derived for two cells"),
+        () ->
+            assertEquals(
+                "2x2", // NON-NLS
+                derived(display("2x2", "B", "C", "A", null)).weasis().layouts().get(1), // NON-NLS
+                "the empty cell at the end keeps its place"),
+        () ->
+            assertTrue(
+                derived(display("1x2", "B", "C")).weasis().layouts().isEmpty(), // NON-NLS
+                "the derived grid needs no name"),
+        () ->
+            assertTrue(
+                derived(display("2x2", "B", null, "C", "A"))
+                    .weasis()
+                    .layouts()
+                    .isEmpty(), // NON-NLS
+                "an empty cell in the middle moves the cells that follow"),
+        () ->
+            assertTrue(
+                derived(display(merged, "B", "C", null)).weasis().layouts().isEmpty(),
+                "a grid with merged cells is hung only when every cell has a series"));
+  }
 }

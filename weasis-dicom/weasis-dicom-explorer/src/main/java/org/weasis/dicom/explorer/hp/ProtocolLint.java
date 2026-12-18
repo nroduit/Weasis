@@ -42,6 +42,7 @@ import org.weasis.dicom.codec.display.WindowPresetRegistry;
 import org.weasis.dicom.codec.hp.FeatureSelector;
 import org.weasis.dicom.codec.hp.FeatureSelector.Key;
 import org.weasis.dicom.codec.hp.HangingEngine;
+import org.weasis.dicom.codec.hp.ImageBoxPositions;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.ProtocolJson.Document;
 import org.weasis.dicom.codec.hp.ProtocolVocabulary;
@@ -156,7 +157,9 @@ public final class ProtocolLint {
         }
         new RawCheck(problems, notes, known).entry(entry);
         try {
-          problems.addAll(check(ProtocolJson.fromJson(entry)));
+          Document document = ProtocolJson.fromJson(entry);
+          problems.addAll(check(document));
+          notes.addAll(positionNotes(document));
         } catch (RuntimeException e) {
           problems.add("cannot be read: " + e.getMessage()); // NON-NLS
         }
@@ -668,6 +671,67 @@ public final class ProtocolLint {
       problems.add("no grid for " + cells + " cells"); // NON-NLS
     }
     return problems;
+  }
+
+  /**
+   * What the positions of the image boxes say that is not followed: positions that describe no
+   * grid, or another grid than the one the step names.
+   */
+  public static List<String> positionNotes(Document document) {
+    List<String> notes = new ArrayList<>();
+    Set<Integer> groups = new java.util.TreeSet<>();
+    for (HPDisplaySet ds : document.protocol().getDisplaySets()) {
+      groups.add(
+          ds.getDisplaySetPresentationGroup() == null ? 1 : ds.getDisplaySetPresentationGroup());
+    }
+    for (int group : groups) {
+      List<double[]> positions = ImageBoxPositions.positions(document.protocol(), group);
+      if (positions.stream().allMatch(java.util.Objects::isNull)) {
+        continue;
+      }
+      String where = "step " + group + ": the positions of the image boxes "; // NON-NLS
+      Map<Integer, Integer> screens = ImageBoxPositions.screens(document.protocol(), group);
+      if (!screens.isEmpty()) {
+        // a step over several screens: each screen has its own grid, layouts names none of them
+        new java.util.TreeSet<>(screens.values())
+            .forEach(
+                screen -> {
+                  Set<Integer> on = new HashSet<>();
+                  screens.forEach(
+                      (number, rank) -> {
+                        if (rank.equals(screen)) {
+                          on.add(number);
+                        }
+                      });
+                  if (ImageBoxPositions.grid(document.protocol(), on).isEmpty()) {
+                    notes.add(
+                        where
+                            + "of the screen "
+                            + screen
+                            + " describe no grid in the order of the display sets, the grid of"
+                            + " that screen does not follow them");
+                  }
+                });
+        continue;
+      }
+      ComponentGrid described = ImageBoxPositions.grid(positions).orElse(null);
+      ComponentGrid named = ImageBoxPositions.gridOf(document.weasis().layouts().get(group));
+      if (described == null) {
+        notes.add(
+            where
+                + "describe no grid in the order of the display sets, the grid of the step does"
+                + " not follow them");
+      } else if (named != null && !named.id().equals(described.id())) {
+        notes.add(
+            where
+                + "describe the grid "
+                + described.id()
+                + ", layouts names "
+                + named.id()
+                + ", which is the one hung");
+      }
+    }
+    return notes;
   }
 
   /** The grid of a step is one a viewer builds, for a step of the protocol, with enough cells. */

@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.weasis.core.api.command.ScreenRole;
 import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.layout.CustomLayouts.Span;
 import org.weasis.core.api.util.JsonUtil;
@@ -266,6 +267,12 @@ public final class ProtocolDraft {
 
     public void setViewer(String viewer) {
       put(extension, "viewer", viewer); // NON-NLS
+    }
+
+    /** The key of the screen role the cell is hung on, null for the screen of its step. */
+    public String screen() {
+      String role = ImageBoxPositions.roleOf(text(extension.get("screen"))); // NON-NLS
+      return role.isEmpty() ? null : role;
     }
 
     /** A member of the display set extension ({@code repeat}, {@code shared}…), null if absent. */
@@ -867,6 +874,7 @@ public final class ProtocolDraft {
         w.get(W_LAYOUTS) instanceof JsonObject o ? o : JsonValue.EMPTY_JSON_OBJECT;
     Map<Integer, Step> byGroup = new java.util.TreeMap<>();
     Map<Integer, Cell> cellByNumber = new HashMap<>();
+    Map<Integer, List<double[]>> boxPositions = new HashMap<>();
     int position = 0;
     for (JsonObject item : objects(d.get(DISPLAY_SETS))) {
       position++;
@@ -898,7 +906,24 @@ public final class ProtocolDraft {
               rule);
       step.cells.add(cell);
       cellByNumber.putIfAbsent(number, cell);
+      boxPositions
+          .computeIfAbsent(group, g -> new ArrayList<>())
+          .add(ImageBoxPositions.positionOf(item));
     }
+    // a step that names no grid takes the one the positions of its image boxes describe
+    byGroup.forEach(
+        (group, step) -> {
+          boolean screens =
+              step.cells.stream()
+                  .anyMatch(
+                      cell ->
+                          cell.extension.get("screen") instanceof JsonString role // NON-NLS
+                              && !ImageBoxPositions.roleOf(role.getString()).isEmpty());
+          // not when cells name a screen: the positions then spread the step over its screens
+          if (step.layout == null && !screens) {
+            step.layout = ImageBoxPositions.grid(boxPositions.get(group)).orElse(null);
+          }
+        });
     steps.addAll(byGroup.values());
     int link = 0;
     for (JsonObject group : objects(d.get(SCROLLING))) {
@@ -1021,6 +1046,140 @@ public final class ProtocolDraft {
     steps.add(step);
     addCell(step, cellLabel);
     return step;
+  }
+
+  /**
+   * Hangs a cell on the screen of a role, or on the screen of its step again with null. When no
+   * cell names a role any more, the screen definitions written for the roles, equal strips side by
+   * side, leave the protocol, as they do when it is written.
+   *
+   * @throws IllegalArgumentException when the text is no screen role
+   */
+  public void setScreen(Cell cell, String role) {
+    if (role == null || role.isBlank()) {
+      cell.extension.remove("screen"); // NON-NLS
+    } else {
+      cell.extension.put("screen", JsonUtil.createValue(ScreenRole.parse(role).key())); // NON-NLS
+    }
+    boolean named = steps.stream().flatMap(s -> s.cells.stream()).anyMatch(c -> c.screen() != null);
+    if (!named) {
+      List<double[]> defined = new ArrayList<>();
+      for (JsonObject screen : objects(dicom.get(SCREENS))) {
+        defined.add(
+            screen.get(ImageBoxPositions.POSITION) instanceof JsonArray values
+                    && values.stream().allMatch(JsonNumber.class::isInstance)
+                ? values.stream().mapToDouble(v -> ((JsonNumber) v).doubleValue()).toArray()
+                : null);
+      }
+      if (ImageBoxPositions.areStrips(defined)) {
+        dicom.remove(SCREENS);
+      }
+    }
+  }
+
+  private static final String SCREENS = "NominalScreenDefinitionSequence"; // NON-NLS
+
+  /**
+   * A screen of a reading step, as it is hung on a workstation that has it.
+   *
+   * @param role the key of the screen role, an empty text for the screen of the step
+   * @param area the place of the screen in the area of the step: {@code left, top, right, bottom}
+   *     as shares of its width and of its height, the top at 0
+   * @param grid the grid the cells of the screen are hung in, null when they keep their place in
+   *     the grid of the step, which the area of the screen only outlines
+   * @param cells the cells of the screen, in their order
+   */
+  public record ScreenView(String role, double[] area, ComponentGrid grid, List<Cell> cells) {
+    public ScreenView {
+      cells = List.copyOf(cells);
+    }
+  }
+
+  /**
+   * The screens the cells of a step are hung on, none when the step is on one screen that no cell
+   * names. Cells that name a screen role give a screen per role, the screen of the step first, side
+   * by side, each one in the grid derived from the number of its cells, the one hung there. A
+   * protocol that defines nominal screens without naming a role, as one of another application
+   * does, gives the screens its cells sit on in the grid of the step: the second one is hung on the
+   * first viewer screen, the next ones on the second.
+   */
+  public List<ScreenView> screensOf(Step step) {
+    Map<String, List<Cell>> named = new LinkedHashMap<>();
+    for (Cell cell : step.cells) {
+      String role =
+          cell.extension.get("screen") instanceof JsonString text // NON-NLS
+              ? ImageBoxPositions.roleOf(text.getString())
+              : "";
+      named.computeIfAbsent(role, r -> new ArrayList<>()).add(cell);
+    }
+    if (named.keySet().stream().anyMatch(role -> !role.isEmpty())) {
+      List<String> roles = new ArrayList<>();
+      if (named.containsKey("")) {
+        roles.add("");
+      }
+      for (ScreenRole role : ScreenRole.values()) {
+        if (named.containsKey(role.key())) {
+          roles.add(role.key());
+        }
+      }
+      List<ScreenView> screens = new ArrayList<>();
+      for (int k = 0; k < roles.size(); k++) {
+        List<Cell> cells = named.get(roles.get(k));
+        screens.add(
+            new ScreenView(
+                roles.get(k),
+                new double[] {(double) k / roles.size(), 0, (double) (k + 1) / roles.size(), 1},
+                roles.size() == 1 ? step.layout() : uniform(HangingEngine.gridFor(cells.size())),
+                cells));
+      }
+      return screens;
+    }
+    // the nominal screens: where the image boxes will be written, in the grid of the step
+    List<double[]> defined = new ArrayList<>();
+    for (JsonObject screen : objects(dicom.get(SCREENS))) {
+      if (screen.get(ImageBoxPositions.POSITION) instanceof JsonArray values
+          && values.size() == 4
+          && values.stream().allMatch(JsonNumber.class::isInstance)) {
+        double[] p = values.stream().mapToDouble(v -> ((JsonNumber) v).doubleValue()).toArray();
+        if (p[2] > p[0] && p[1] > p[3]) {
+          defined.add(new double[] {p[0], 1 - p[1], p[2], 1 - p[3]});
+        }
+      }
+    }
+    if (defined.size() < 2) {
+      return List.of();
+    }
+    defined.sort(
+        java.util.Comparator.comparingDouble((double[] p) -> p[0]).thenComparing(p -> p[1]));
+    List<double[]> places = step.layout().rectangles();
+    Map<Integer, List<Cell>> onScreen = new java.util.TreeMap<>();
+    for (int i = 0; i < step.cells.size(); i++) {
+      double x = (places.get(i)[0] + places.get(i)[2]) / 2;
+      double y = (places.get(i)[1] + places.get(i)[3]) / 2;
+      int screen = -1;
+      for (int k = 0; k < defined.size() && screen < 0; k++) {
+        double[] p = defined.get(k);
+        if (x >= p[0] && x <= p[2] && y >= p[1] && y <= p[3]) {
+          screen = k;
+        }
+      }
+      if (screen < 0) {
+        return List.of();
+      }
+      onScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(step.cells.get(i));
+    }
+    if (onScreen.size() < 2) {
+      return List.of();
+    }
+    List<ScreenView> screens = new ArrayList<>();
+    for (Map.Entry<Integer, List<Cell>> entry : onScreen.entrySet()) {
+      String role =
+          screens.isEmpty()
+              ? ""
+              : (screens.size() == 1 ? ScreenRole.VIEWER_1 : ScreenRole.VIEWER_2).key();
+      screens.add(new ScreenView(role, defined.get(entry.getKey()), null, entry.getValue()));
+    }
+    return screens;
   }
 
   /** Removes a step and its cells; the last step stays. */
@@ -1372,7 +1531,8 @@ public final class ProtocolDraft {
         json.add(key, member.getValue());
       }
     }
-    return json.build();
+    // the image boxes state the place of their cell in the grid of the step
+    return ImageBoxPositions.write(json.build());
   }
 
   /** The protocol as edited, for the engine. */

@@ -1270,7 +1270,7 @@ public class HpCommands implements CommandExtension {
                       () -> {
                         DicomModel model = parent.model();
                         ImageViewerPlugin<?> viewer = viewerOf(target.viewId);
-                        HangingLayout layout = viewer.captureLayout();
+                        HangingLayout layout = viewer.captureShownLayout();
                         MediaSeriesGroup study = studyOf(model, layout);
                         List<StudySeries> series = studySeries(model, study);
                         ProtocolDeriver.Derivation derivation =
