@@ -429,9 +429,37 @@ public class DicomImageElement extends ImageElement implements DicomElement {
    */
   public PresetWindowLevel getDefaultPreset(WlPresentation wlp) {
     if (isImageInitialized()) {
+      List<PresetWindowLevel> presets = validPresets(adapter.getPresetList(wlp));
+      if (presets != null && !presets.isEmpty()) {
+        return presets.getFirst();
+      }
       return adapter.getDefaultPreset(wlp);
     }
     return null;
+  }
+
+  /**
+   * Removes the presets of the file that cannot be displayed: a window width of 0 or less gives a
+   * black and white image, and such a preset would be the default one. The automatic level, always
+   * the last of the list, then takes its place.
+   */
+  private List<PresetWindowLevel> validPresets(List<PresetWindowLevel> presets) {
+    if (presets != null && presets.size() > 1) {
+      synchronized (adapter) {
+        try {
+          int last = presets.size() - 1;
+          for (int i = last - 1; i >= 0; i--) {
+            PresetWindowLevel preset = presets.get(i);
+            if (preset.getWindow() <= 0.0 && preset.getLutShape().getLookup() == null) {
+              presets.remove(i);
+            }
+          }
+        } catch (UnsupportedOperationException e) {
+          // Read-only list: keep the presets as they are
+        }
+      }
+    }
+    return presets;
   }
 
   public boolean containsPreset(PresetWindowLevel preset) {
@@ -469,7 +497,7 @@ public class DicomImageElement extends ImageElement implements DicomElement {
 
   public List<PresetWindowLevel> getPresetList(WlPresentation wl, boolean reload) {
     if (isImageInitialized()) {
-      return adapter.getPresetList(wl, reload);
+      return validPresets(adapter.getPresetList(wl, reload));
     }
     return Collections.emptyList();
   }
