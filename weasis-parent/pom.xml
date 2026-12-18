@@ -49,7 +49,7 @@
 
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
-    <dockingframes.version>1.1.8</dockingframes.version>
+    <dockingframes.version>1.1.9</dockingframes.version>
     <weasis-dicom-tools.version>5.35.2.1</weasis-dicom-tools.version>
     <weasis.core.img.version>5.0.0.2</weasis.core.img.version>
     <weasis.opencv.native.version>5.0.0-dcm</weasis.opencv.native.version>
