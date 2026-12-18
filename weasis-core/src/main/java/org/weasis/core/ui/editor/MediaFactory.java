@@ -27,6 +27,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.Series;
+import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.BundleTools;
 import org.weasis.core.ui.model.GraphicModel;
@@ -129,7 +130,13 @@ public final class MediaFactory {
     String gUID = groupUID == null ? UUID.randomUUID().toString() : groupUID;
     MediaSeriesGroup group1 = defaultModel.getHierarchyNode(MediaSeriesGroupNode.rootNode, gUID);
     if (group1 == null) {
-      group1 = new MediaSeriesGroupNode(TagW.Group, gUID, AbstractFileModel.group.tagView());
+      if (groupUID == null && medias.length > 0 && medias[0] != null) {
+        // A generated identifier means nothing to the user: the group shows the name of its file
+        group1 = new MediaSeriesGroupNode(TagW.Group, gUID, new TagView(TagW.FileName));
+        group1.setTagNoNull(TagW.FileName, medias[0].getName());
+      } else {
+        group1 = new MediaSeriesGroupNode(TagW.Group, gUID, AbstractFileModel.group.tagView());
+      }
       group1.setTagNoNull(groupName, groupValue);
       defaultModel.addHierarchyNode(MediaSeriesGroupNode.rootNode, group1);
     }
