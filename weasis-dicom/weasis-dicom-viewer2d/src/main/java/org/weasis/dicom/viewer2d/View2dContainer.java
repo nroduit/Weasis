@@ -526,7 +526,8 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
                     v.setActionsInView(ActionW.PROGRESSION.cmd(), param);
                     // Set image to null for getting correct W/L values
                     v.getImageLayer().setImage(null, null);
-                    v.setSeries(v.getSeries());
+                    // Keep the image: without it a stack would jump back to its first image
+                    v.setSeries(v.getSeries(), dcm);
                   } else {
                     v.propertyChange(
                         new PropertyChangeEvent(dcm, ActionW.PROGRESSION.cmd(), null, param));
