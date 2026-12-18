@@ -1544,10 +1544,18 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
   private void resetWindowLevel() {
     // Select the default preset: this updates the window/level sliders and the preset combo and
     // propagates the preset to the views that synchronize it.
-    getAction(ActionW.PRESET).ifPresent(a -> a.setSelectedItem(a.getFirstItem()));
+    Optional<? extends ComboItemListener<?>> presetAction = getAction(ActionW.PRESET);
+    presetAction.ifPresent(a -> a.setSelectedItem(a.getFirstItem()));
     SynchEvent event = new SynchEvent(getSelectedViewPane());
-    getAction(ActionW.WINDOW).ifPresent(a -> event.put(ActionW.WINDOW.cmd(), a.getRealValue()));
-    getAction(ActionW.LEVEL).ifPresent(a -> event.put(ActionW.LEVEL.cmd(), a.getRealValue()));
+    if (presetAction.map(ComboItemListener::getFirstItem).orElse(null)
+        instanceof PresetWindowLevel preset) {
+      // The values of the preset itself: those of the sliders are rounded to a slider step
+      event.put(ActionW.WINDOW.cmd(), preset.getWindow());
+      event.put(ActionW.LEVEL.cmd(), preset.getLevel());
+    } else {
+      getAction(ActionW.WINDOW).ifPresent(a -> event.put(ActionW.WINDOW.cmd(), a.getRealValue()));
+      getAction(ActionW.LEVEL).ifPresent(a -> event.put(ActionW.LEVEL.cmd(), a.getRealValue()));
+    }
     firePropertyChange(ActionW.SYNCH.cmd(), null, event);
   }
 
