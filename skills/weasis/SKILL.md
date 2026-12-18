@@ -405,6 +405,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **view**: one tab of the workspace, an instance of a viewer type showing series; its handle is the view id (not viewer id)
 - **viewer type**: a kind of view (2d, mpr, 3d, sr, …) able to open a given series
 - **viewport**: a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows
+- **volume**: the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering
 - **window**: a top-level area of the application on a screen, the main one or a detached one
 - **window center**: DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it (not window centre)
 - **window level**: the window width and window center pair of a pane, always these words

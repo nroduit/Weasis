@@ -126,7 +126,7 @@ The steps an author follows are the skill [skills/weasis-hanging-protocols](../.
 ## Hanging on live viewers
 
 `HangingPlanApplier` hangs one step headlessly: the 2D cells of the step become one 2D container
-that takes the step's layout, a display set whose viewer is MPR or 3D opens its own container and gives it, from its display, the slab of the three planes (`mpr`: mode and thickness in mm) or the preset of the volume rendering (`preset3d`); a
+that takes the step's layout, a display set whose viewer is MPR or 3D opens its own container and gives it, from its display, the slab of the three planes (`mpr`: mode and thickness in mm) or the preset of the volume rendering (`preset3d`), and the MPR grid whose large pane shows the first of the `planes`; a
 container of the same patient is reused when the placement says so. The option `dock` of such a
 display set says where its container goes: `tab` (a tab beside the 2D container), `right`,
 `bottom`, `left` or `top` (a split of the same window on that side of the 2D container) or
@@ -141,6 +141,10 @@ they arrive and, once they stop for a quiet period, the best protocol is matched
 recent study and its first step hung; a series arriving later fills a cell left empty, never
 replaces one shown. Hanging publishes the view context, so the tools, toolbars and UI profile of
 the workspace follow it (see `weasis-core/docs/Workspace-Docking.md`).
+
+The non-image cells of a display set (`cells`: the histogram, the attributes of the image) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
+The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), so a kept session and `view2d:grid` name it as any other grid.
+The cells of the plan stay numbered by image: `Applied.cellAt` and a correction go through the rank of the viewport.
 
 A user who puts another series in a hung cell leaves a `Corrections` entry: what the protocol
 chose, what the user chose, the features of both and the rule change that would have produced the

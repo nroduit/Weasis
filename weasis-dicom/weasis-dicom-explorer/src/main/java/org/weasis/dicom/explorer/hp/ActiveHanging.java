@@ -218,7 +218,7 @@ public final class ActiveHanging {
         HangingLayout.builder()
             .cell(
                 new HangingLayout.Cell(
-                    cell,
+                    Applied.positionOfViewport(container, cell),
                     layoutCell == null ? null : layoutCell.tiling(),
                     List.of(
                         new ViewState(

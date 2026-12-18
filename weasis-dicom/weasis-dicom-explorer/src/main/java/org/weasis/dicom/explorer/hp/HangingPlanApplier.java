@@ -55,8 +55,10 @@ import org.weasis.core.ui.editor.ViewContexts;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.core.ui.editor.VolumePrefetcher;
+import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
+import org.weasis.core.ui.editor.image.LayoutComponents;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
@@ -69,6 +71,7 @@ import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
 import org.weasis.dicom.codec.hp.HangingPlan.Step;
 import org.weasis.dicom.codec.hp.ProtocolNames;
+import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.codec.hp.WeasisExtensions.Display;
 import org.weasis.dicom.codec.hp.WeasisExtensions.Dock;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
@@ -172,8 +175,26 @@ public final class HangingPlanApplier {
     /** The cell at a layout position of a viewer of this hanging. */
     public Optional<CellPlan> cellAt(ViewerPlugin<?> viewer, int position) {
       List<CellPlan> cells = cellsOn(viewer);
-      return position >= 0 && position < cells.size()
-          ? Optional.of(cells.get(position))
+      int rank = viewportRank(viewer, position);
+      return rank >= 0 && rank < cells.size() ? Optional.of(cells.get(rank)) : Optional.empty();
+    }
+
+    /**
+     * The rank of a layout position among the viewports of a viewer: the position itself unless the
+     * grid holds components ({@link ComponentGrid}), which are not cells of the plan.
+     */
+    public static int viewportRank(ViewerPlugin<?> viewer, int position) {
+      return gridOf(viewer).map(grid -> grid.viewportRank(position)).orElse(position);
+    }
+
+    /** The layout position of the viewport of that rank in a viewer. */
+    public static int positionOfViewport(ViewerPlugin<?> viewer, int rank) {
+      return gridOf(viewer).map(grid -> grid.positionOfViewport(rank)).orElse(rank);
+    }
+
+    private static Optional<ComponentGrid> gridOf(ViewerPlugin<?> viewer) {
+      return viewer instanceof ImageViewerPlugin<?> image && image.getLayoutModel() != null
+          ? ComponentGrid.parse(image.getLayoutModel().getId())
           : Optional.empty();
     }
 
@@ -342,6 +363,7 @@ public final class HangingPlanApplier {
   private final Supplier<List<ViewerPlugin<?>>> viewers;
   private final BiConsumer<ViewerPlugin<?>, ViewerOpenOptions> show;
   private PromptPolicy promptPolicy = PromptPolicy.ASK;
+  private Map<Integer, List<WeasisExtensions.Cell>> components = Map.of();
 
   /** Applies against the factories, viewers and workspace of the application. */
   public HangingPlanApplier() {
@@ -584,6 +606,7 @@ public final class HangingPlanApplier {
     }
     Map<Integer, Dock> docks = docksOf(context, plan);
     Map<Integer, Display> displays = displaysOf(context, plan);
+    components = componentsOf(context, plan);
     // the hanging this one replaces: its MPR and 3D viewers are kept or closed, never doubled
     Applied previous =
         placement instanceof ViewerPlacement.ReuseViewer ? previousOf(preferred, group) : null;
@@ -727,12 +750,34 @@ public final class HangingPlanApplier {
       }
       state.add("mpr", mpr); // NON-NLS
     }
+    if (cell.viewer() == ViewerType.MPR && display.mpr() != null) {
+      String grid = mprGrid(display.mpr().planes());
+      if (grid != null) {
+        state.add("grid", grid); // NON-NLS
+      }
+    }
     if (cell.viewer() == ViewerType.VOLUME_3D && display.preset3d() != null) {
       state.add(
           "volume", // NON-NLS
           JsonUtil.createObjectBuilder().add("preset", display.preset3d())); // NON-NLS
     }
     return state.build();
+  }
+
+  /**
+   * The grid of the MPR viewer whose large pane shows the first plane a protocol lists; the three
+   * planes are always shown. Null when no known plane leads the list: the viewer keeps its grid.
+   */
+  static String mprGrid(List<String> planes) {
+    if (planes == null || planes.isEmpty() || planes.getFirst() == null) {
+      return null;
+    }
+    return switch (planes.getFirst().trim().toUpperCase(Locale.ROOT)) {
+      case "AXIAL" -> "mpr1"; // NON-NLS
+      case "CORONAL" -> "mpr2"; // NON-NLS
+      case "SAGITTAL" -> "mpr4"; // NON-NLS
+      default -> null;
+    };
   }
 
   /** The dock each display set of the plan's protocol asks for, by display set number. */
@@ -925,7 +970,14 @@ public final class HangingPlanApplier {
         return null;
       }
     }
-    HangingLayout layout = layoutOf(step, cells);
+    HangingLayout layout =
+        withComponents(
+            layoutOf(step, cells),
+            cells,
+            cells.size() == step.cells().size(),
+            components,
+            kind -> offers(kind, factory),
+            warnings);
     if (container instanceof ImageViewerPlugin<?> image
         && layout.grid() != null
         && image.findLayout(layout.grid()).isEmpty()) {
@@ -1071,6 +1123,139 @@ public final class HangingPlanApplier {
       return null;
     }
     return viewer;
+  }
+
+  /** The non-image cells each display set of the plan's protocol asks for, by its number. */
+  static Map<Integer, List<WeasisExtensions.Cell>> componentsOf(Context context, HangingPlan plan) {
+    Map<Integer, List<WeasisExtensions.Cell>> asked = new LinkedHashMap<>();
+    ActiveHanging.documentOf(context, plan.protocolId())
+        .ifPresent(
+            document ->
+                document
+                    .weasis()
+                    .displaySets()
+                    .forEach(
+                        (number, ds) -> {
+                          if (ds.cells() != null && !ds.cells().isEmpty()) {
+                            asked.put(number, ds.cells());
+                          }
+                        }));
+    return asked;
+  }
+
+  /** Whether a kind of component is declared; the 2D viewer shows every declared kind. */
+  private static boolean offers(String kind, SeriesViewerFactory factory) {
+    return factory != null && LayoutComponents.find(kind).isPresent();
+  }
+
+  /**
+   * The id of the kind of component ({@link LayoutComponents}) a non-image cell of a protocol
+   * names: {@code INFO} is the attributes of the image, {@code HISTOGRAM} the histogram, any other
+   * type the kind of that id in lower case, which a plugin may declare.
+   */
+  public static String componentKind(String type) {
+    if (type == null || type.isBlank()) {
+      return null;
+    }
+    return switch (type.trim().toUpperCase(Locale.ROOT)) {
+      case "INFO" -> "dicom-information"; // NON-NLS
+      case "HISTOGRAM" -> LayoutComponents.HISTOGRAM;
+      default -> type.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+    };
+  }
+
+  private static final java.util.regex.Pattern PLAIN_GRID =
+      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
+
+  /**
+   * The layout with the non-image cells of its display sets: each one takes the grid cell after the
+   * image cell it follows, the cells behind move on and the grid grows when it has to. A display
+   * set hung in several cells (repeated) gets its components once, after the cell {@code follows}
+   * counts (the first by default). A type no declared component shows is left out with a warning,
+   * and so are all of them when the grid is not a uniform one.
+   *
+   * @param whole whether the layout is the one of the step, its positions being the cell numbers of
+   *     the plan; otherwise the cells are numbered from 0 in their order
+   * @param offered whether the viewer shows a kind of component
+   */
+  static HangingLayout withComponents(
+      HangingLayout layout,
+      List<CellPlan> cells,
+      boolean whole,
+      Map<Integer, List<WeasisExtensions.Cell>> asked,
+      Predicate<String> offered,
+      List<String> warnings) {
+    if (asked.isEmpty() || cells.stream().noneMatch(c -> asked.containsKey(c.displaySet()))) {
+      return layout;
+    }
+    java.util.regex.Matcher grid = layout.grid() == null ? null : PLAIN_GRID.matcher(layout.grid());
+    if (grid == null || !grid.matches()) {
+      warnings.add("the non-image cells need a uniform grid, left out"); // NON-NLS
+      return layout;
+    }
+    Map<Integer, Integer> displaySetAt = new LinkedHashMap<>();
+    for (int i = 0; i < cells.size(); i++) {
+      displaySetAt.put(whole ? cells.get(i).cell() : i, cells.get(i).displaySet());
+    }
+    int last = layout.cells().stream().mapToInt(HangingLayout.Cell::position).max().orElse(-1);
+    last =
+        Math.max(last, displaySetAt.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1));
+    Map<Integer, Integer> moved = new LinkedHashMap<>();
+    Map<Integer, String> kinds = new LinkedHashMap<>();
+    Map<Integer, Integer> seen = new LinkedHashMap<>();
+    int next = 0;
+    for (int position = 0; position <= last; position++) {
+      moved.put(position, next++);
+      Integer displaySet = displaySetAt.get(position);
+      List<WeasisExtensions.Cell> list = displaySet == null ? null : asked.get(displaySet);
+      if (list == null) {
+        continue;
+      }
+      int occurrence = seen.merge(displaySet, 1, Integer::sum);
+      for (WeasisExtensions.Cell cell : list) {
+        int follows = cell.follows() == null || cell.follows() < 1 ? 1 : cell.follows();
+        if (follows != occurrence) {
+          continue;
+        }
+        String kind = componentKind(cell.type());
+        if (kind == null || !offered.test(kind)) {
+          warnings.add(
+              "display set " // NON-NLS
+                  + displaySet
+                  + ": no component shows a cell of type " // NON-NLS
+                  + cell.type());
+        } else {
+          kinds.put(next++, kind);
+        }
+      }
+    }
+    if (kinds.isEmpty()) {
+      return layout;
+    }
+    int rows = Integer.parseInt(grid.group(1));
+    int cols = Integer.parseInt(grid.group(2));
+    if (rows * cols < next) {
+      java.util.regex.Matcher grown = PLAIN_GRID.matcher(HangingEngine.gridFor(next));
+      if (grown.matches()) {
+        rows = Integer.parseInt(grown.group(1));
+        cols = Integer.parseInt(grown.group(2));
+      }
+    }
+    String id = new ComponentGrid(rows, cols, kinds).id();
+    if (rows * cols < next || ComponentGrid.parse(id).isEmpty()) {
+      warnings.add("no grid holds the non-image cells with the " + cells.size() + " images");
+      return layout;
+    }
+    HangingLayout.Builder builder =
+        HangingLayout.builder()
+            .grid(id)
+            .synch(layout.synch())
+            .select(layout.selected())
+            .cine(layout.cine());
+    for (HangingLayout.Cell cell : layout.cells()) {
+      builder.cell(new HangingLayout.Cell(moved.get(cell.position()), cell.tiling(), cell.panes()));
+    }
+    return builder.build();
   }
 
   /** The step layout reduced to the given cells, renumbered from 0 in their order. */

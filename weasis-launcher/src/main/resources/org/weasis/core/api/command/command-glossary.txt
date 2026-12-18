@@ -32,6 +32,7 @@ window center | DICOM Window Center (0028,1050), the middle of the range of pixe
 window level | the window width and window center pair of a pane, always these words
 preset | a named window width and window center pair
 color map | a named mapping of the pixel values to colors applied to a pane
+volume | the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering
 redaction | pixels hidden over an image; masking is reserved for identity values in text
 masking | identity values hidden in text, lists and events; redaction is reserved for pixels
 device entry | a saved set of redaction regions matched by the attributes of a device | template

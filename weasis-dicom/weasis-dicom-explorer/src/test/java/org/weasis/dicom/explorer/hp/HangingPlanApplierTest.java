@@ -644,4 +644,44 @@ class HangingPlanApplierTest {
         () -> assertFalse(volume.containsKey("mpr")), // NON-NLS
         () -> assertEquals(1, plain.size()));
   }
+
+  @Test
+  void theNonImageCellsTakeTheGridCellsAfterTheirImageCell() {
+    HangingLayout layout =
+        HangingLayout.builder()
+            .grid("1x2") // NON-NLS
+            .select(2)
+            .cell(HangingLayout.Cell.of(0, SOFT))
+            .cell(HangingLayout.Cell.of(1, LUNG))
+            .build();
+    List<CellPlan> cells =
+        List.of(
+            cell(0, SOFT, ViewerType.VIEWER_2D, Match.EXACT),
+            cell(1, LUNG, ViewerType.VIEWER_2D, Match.EXACT));
+    var asked =
+        java.util.Map.of(
+            1,
+            List.of(
+                new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("HISTOGRAM", null), // NON-NLS
+                new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("PROFILE", null)), // NON-NLS
+            2,
+            List.of(new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("INFO", 1))); // NON-NLS
+    List<String> warnings = new ArrayList<>();
+    HangingLayout hung =
+        HangingPlanApplier.withComponents(
+            layout, cells, true, asked, kind -> !"profile".equals(kind), warnings); // NON-NLS
+    HangingLayout plain =
+        HangingPlanApplier.withComponents(
+            layout, cells, true, java.util.Map.of(), kind -> true, new ArrayList<>());
+    assertAll(
+        () -> assertEquals("2x2+histogram@2+dicom-information@4", hung.grid()), // NON-NLS
+        () -> assertEquals(List.of(0, 2), hung.cells().stream().map(c -> c.position()).toList()),
+        () -> assertEquals(2, hung.selected(), "the slots are the viewports"),
+        () -> assertEquals(1, warnings.size(), warnings.toString()),
+        () -> assertTrue(warnings.getFirst().contains("PROFILE"), warnings.toString()),
+        () -> assertEquals(layout, plain),
+        () -> assertEquals("mpr2", HangingPlanApplier.mprGrid(List.of("CORONAL", "AXIAL"))),
+        () -> assertEquals("mpr4", HangingPlanApplier.mprGrid(List.of("sagittal"))), // NON-NLS
+        () -> assertEquals(null, HangingPlanApplier.mprGrid(List.of())));
+  }
 }

@@ -251,19 +251,62 @@ class ProtocolLintTest {
         lint(
             """
             {"imageSets": {"1": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["CT"]}]}},
-             "displaySets": {"1": {"cells": [{"type": "INFO"}],
-               "derive": {"kind": "perfusion-map"},
-               "display": {"preset3d": "weasis.bone", "mpr": {"mode": "MIP", "thickness": 20, "planes": ["AXIAL"]}}}}}
+             "displaySets": {"1": {"derive": {"kind": "perfusion-map"}}}}
             """);
     List<String> warnings = list(report, "warnings"); // NON-NLS
     String text = ProtocolLint.text(report);
     assertAll(
         () -> assertEquals(0, report.getInt("errors"), text), // NON-NLS
-        () -> assertEquals(3, report.getInt("warnings"), text), // NON-NLS
-        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'planes'")), text),
-        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'cells'")), text),
+        () -> assertEquals(1, report.getInt("warnings"), text), // NON-NLS
         () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("perfusion-map")), text),
         () -> assertTrue(text.contains("warning: "), text)); // NON-NLS
+  }
+
+  @Test
+  void theNonImageCellsAndThePlanesAreChecked() {
+    ProtocolLint.Known known =
+        new ProtocolLint.Known(
+            id -> true, id -> true, id -> true, id -> true, "histogram"::equals); // NON-NLS
+    String sets =
+        """
+        {"imageSets": {"1": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["CT"]}]}},
+         "displaySets": {"1": %s}}
+        """;
+    JsonObject right =
+        ProtocolLint.check(
+            "test", // NON-NLS
+            List.of(
+                entry(
+                    sets.formatted(
+                        """
+                        {"cells": [{"type": "HISTOGRAM", "follows": 1}],
+                         "display": {"mpr": {"planes": ["CORONAL", "AXIAL", "SAGITTAL"]}}}
+                        """))),
+            known);
+    JsonObject wrong =
+        ProtocolLint.check(
+            "test", // NON-NLS
+            List.of(
+                entry(
+                    sets.formatted(
+                        """
+                        {"viewer": "MPR",
+                         "cells": [{"type": "PROFILE"}, {"kind": "x"}, {"type": "HISTOGRAM", "follows": 0}],
+                         "display": {"mpr": {"planes": ["OBLIQUE"]}}}
+                        """))),
+            known);
+    List<String> errors = list(wrong, "errors"); // NON-NLS
+    List<String> warnings = list(wrong, "warnings"); // NON-NLS
+    String text = ProtocolLint.text(wrong);
+    assertAll(
+        () -> assertEquals(0, right.getInt("errors"), ProtocolLint.text(right)), // NON-NLS
+        () -> assertEquals(0, right.getInt("warnings"), ProtocolLint.text(right)), // NON-NLS
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("OBLIQUE")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("'kind' is not a member")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("type is missing")), text),
+        () -> assertTrue(errors.stream().anyMatch(e -> e.contains("follows")), text),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'PROFILE'")), text),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("on a MPR cell")), text));
   }
 
   @Test
@@ -288,7 +331,8 @@ class ProtocolLintTest {
             "weasis.ct.lung"::equals, // NON-NLS
             "weasis.turbo"::equals, // NON-NLS
             "weasis.vr.bone"::equals, // NON-NLS
-            "weasis.ct"::equals); // NON-NLS
+            "weasis.ct"::equals, // NON-NLS
+            id -> true);
     String block =
         """
         {"uiProfile": "%s", "steps": {"1": "weasis.ct"},

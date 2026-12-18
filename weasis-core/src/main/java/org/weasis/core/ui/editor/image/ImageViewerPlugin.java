@@ -756,12 +756,14 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
 
   /**
    * The uniform grid of viewports of that id, {@code <rows>x<cols>} with both sides from 1 to
-   * {@value #MAX_GRID_SIDE}.
+   * {@value #MAX_GRID_SIDE}. An id that names components ({@link ComponentGrid}, {@code
+   * 2x2+histogram@2}) gives the same grid with those cells holding them.
    */
   public static Optional<MigLayoutModel> gridOf(String id) {
     java.util.regex.Matcher m = id == null ? null : GRID_ID.matcher(id);
     if (m == null || !m.matches()) {
-      return Optional.empty();
+      // a grid in which some cells hold a component, as a hanging protocol asks
+      return ComponentGrid.parse(id).map(grid -> grid.toModel(VIEWPORT_CLASS.getName()));
     }
     int rows = Integer.parseInt(m.group(1));
     int cols = Integer.parseInt(m.group(2));

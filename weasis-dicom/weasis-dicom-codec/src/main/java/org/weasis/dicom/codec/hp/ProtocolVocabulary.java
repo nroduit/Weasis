@@ -129,6 +129,7 @@ public final class ProtocolVocabulary {
   public static final Map<String, Member> FUSION = fusion();
   public static final Map<String, Member> PROJECTION = projection();
   public static final Map<String, Member> MPR = mpr();
+  public static final Map<String, Member> CELL = cell();
   public static final Map<String, Member> LOADING = loading();
 
   private ProtocolVocabulary() {}
@@ -292,7 +293,11 @@ public final class ProtocolVocabulary {
     m.put(
         "screen", new Member(TEXT, "the screen role the cell opens on, from 'workspace:screens'"));
     m.put("loading", new Member(OBJECT, "the loading strategy of the image set"));
-    m.put("cells", Member.reserved("array", "non-image cells"));
+    m.put(
+        "cells", // NON-NLS
+        new Member(
+            "array", // NON-NLS
+            "on a 2D cell, the non-image cells that take the grid cells after it"));
     return m;
   }
 
@@ -358,7 +363,28 @@ public final class ProtocolVocabulary {
     Map<String, Member> m = new LinkedHashMap<>();
     m.put("mode", new Member(TEXT, "the projection of the slab", PROJECTION_MODES));
     m.put("thickness", new Member(NUMBER, "the slab thickness in mm"));
-    m.put("planes", Member.reserved("array", "the planes shown"));
+    m.put(
+        "planes", // NON-NLS
+        new Member(
+            "array", // NON-NLS
+            "the first plane takes the large pane; the three planes are always shown",
+            PLANES));
+    return m;
+  }
+
+  private static Map<String, Member> cell() {
+    Map<String, Member> m = new LinkedHashMap<>();
+    m.put(
+        "type", // NON-NLS
+        new Member(
+            TEXT,
+            "what the cell shows: the attributes of the image, its histogram",
+            List.of("INFO", "HISTOGRAM"), // NON-NLS
+            false,
+            true));
+    m.put(
+        "follows", // NON-NLS
+        new Member(NUMBER, "on a repeated display set, the image cell it follows; 1 by default"));
     return m;
   }
 
@@ -414,6 +440,7 @@ public final class ProtocolVocabulary {
         .add("fusion", members(FUSION)) // NON-NLS
         .add("projection", members(PROJECTION)) // NON-NLS
         .add("mpr", members(MPR)) // NON-NLS
+        .add("cell", members(CELL)) // NON-NLS
         .add("loading", members(LOADING)) // NON-NLS
         .add("grids", grids) // NON-NLS
         .build();
@@ -464,6 +491,7 @@ public final class ProtocolVocabulary {
             "fusion", // NON-NLS
             "projection", // NON-NLS
             "mpr", // NON-NLS
+            "cell", // NON-NLS
             "loading")) { // NON-NLS
       out.append(section).append('\n');
       for (JsonObject m : json.getJsonArray(section).getValuesAs(JsonObject.class)) {

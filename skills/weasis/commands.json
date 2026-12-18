@@ -17599,6 +17599,10 @@
       "definition": "a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows"
     },
     {
+      "term": "volume",
+      "definition": "the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering"
+    },
+    {
       "term": "window",
       "definition": "a top-level area of the application on a screen, the main one or a detached one"
     },

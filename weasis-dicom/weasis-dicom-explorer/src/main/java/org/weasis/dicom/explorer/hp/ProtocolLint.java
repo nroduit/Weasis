@@ -36,6 +36,7 @@ import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.UiProfiles;
+import org.weasis.core.ui.editor.image.LayoutComponents;
 import org.weasis.dicom.codec.display.WindowPresetRegistry;
 import org.weasis.dicom.codec.hp.FeatureSelector;
 import org.weasis.dicom.codec.hp.FeatureSelector.Key;
@@ -65,15 +66,18 @@ public final class ProtocolLint {
    * @param colorMap whether a color map of a 2D view has this id
    * @param volumePreset whether a volume rendering preset has this id
    * @param uiProfile whether a UI profile has this id
+   * @param component whether a kind of layout component has this id
    */
   public record Known(
       Predicate<String> preset,
       Predicate<String> colorMap,
       Predicate<String> volumePreset,
-      Predicate<String> uiProfile) {
+      Predicate<String> uiProfile,
+      Predicate<String> component) {
 
     /** No registry at hand: every id passes. */
-    public static final Known ANY = new Known(id -> true, id -> true, id -> true, id -> true);
+    public static final Known ANY =
+        new Known(id -> true, id -> true, id -> true, id -> true, id -> true);
 
     /** The registries of the running instance. */
     public static Known ofInstance() {
@@ -81,7 +85,8 @@ public final class ProtocolLint {
           id -> WindowPresetRegistry.getInstance().find(id).isPresent(),
           id -> colorMap(id, false),
           id -> colorMap(id, true),
-          id -> UiProfiles.find(id).isPresent());
+          id -> UiProfiles.find(id).isPresent(),
+          id -> LayoutComponents.find(id).isPresent());
     }
 
     private static boolean colorMap(String id, boolean volume) {
@@ -299,6 +304,7 @@ public final class ProtocolLint {
 
     private void displaySet(String where, JsonObject json, int imageSets) {
       members(where, json, ProtocolVocabulary.DISPLAY_SET);
+      cells(where, json);
       if (json.get("loading") instanceof JsonObject loading) { // NON-NLS
         members(where + " loading", loading, ProtocolVocabulary.LOADING); // NON-NLS
       }
@@ -340,6 +346,7 @@ public final class ProtocolLint {
         }
         if (display.get("mpr") instanceof JsonObject mpr) { // NON-NLS
           members(where + " mpr", mpr, ProtocolVocabulary.MPR); // NON-NLS
+          planes(where + " mpr", mpr.get("planes")); // NON-NLS
         }
         if (display.get("projection") instanceof JsonObject projection) { // NON-NLS
           members(where + " projection", projection, ProtocolVocabulary.PROJECTION); // NON-NLS
@@ -408,6 +415,76 @@ public final class ProtocolLint {
           if (!allowed.contains(word)) {
             errors.add(rule + ": '" + word + "' is not one of " + allowed); // NON-NLS
           }
+        }
+      }
+    }
+
+    /** The planes of an MPR cell: known ones, the first deciding the large pane. */
+    private void planes(String where, JsonValue value) {
+      if (value == null) {
+        return;
+      }
+      if (!(value instanceof JsonArray array) || array.isEmpty()) {
+        errors.add(where + ": planes is an array of " + ProtocolVocabulary.PLANES); // NON-NLS
+        return;
+      }
+      for (JsonValue plane : array) {
+        if (!(plane instanceof JsonString s)
+            || ProtocolVocabulary.PLANES.stream()
+                .noneMatch(p -> p.equalsIgnoreCase(s.getString().trim()))) {
+          errors.add(where + ": plane " + plane + " is not one of " + ProtocolVocabulary.PLANES);
+        }
+      }
+    }
+
+    /** The non-image cells of a display set: a type a component shows, after a 2D image cell. */
+    private void cells(String where, JsonObject displaySet) {
+      JsonValue value = displaySet.get("cells"); // NON-NLS
+      if (value == null) {
+        return;
+      }
+      if (!(value instanceof JsonArray array)) {
+        errors.add(where + ": cells is an array of {\"type\": ...}"); // NON-NLS
+        return;
+      }
+      if (displaySet.get("viewer") instanceof JsonString viewer // NON-NLS
+          && !"VIEWER_2D".equals(viewer.getString())) { // NON-NLS
+        warnings.add(
+            where
+                + ": cells go with the grid of the 2D viewer, they have no effect on a " // NON-NLS
+                + viewer.getString()
+                + " cell"); // NON-NLS
+      }
+      int index = 0;
+      for (JsonValue item : array) {
+        String cell = where + " cell " + ++index; // NON-NLS
+        if (!(item instanceof JsonObject object)) {
+          errors.add(cell + " is an object"); // NON-NLS
+          continue;
+        }
+        object.forEach(
+            (key, v) -> {
+              if (!ProtocolVocabulary.CELL.containsKey(key)) {
+                errors.add(
+                    cell
+                        + ": '" // NON-NLS
+                        + key
+                        + "' is not a member, one of " // NON-NLS
+                        + ProtocolVocabulary.CELL.keySet());
+              }
+            });
+        if (!(object.get("type") instanceof JsonString type)) { // NON-NLS
+          errors.add(cell + ": type is missing"); // NON-NLS
+        } else if (!known.component().test(HangingPlanApplier.componentKind(type.getString()))) {
+          warnings.add(
+              cell
+                  + ": no component of this instance shows the type '" // NON-NLS
+                  + type.getString()
+                  + "', the cell is left out"); // NON-NLS
+        }
+        JsonValue follows = object.get("follows"); // NON-NLS
+        if (follows != null && number(follows).filter(n -> n >= 1).isEmpty()) {
+          errors.add(cell + ": follows is a whole number from 1"); // NON-NLS
         }
       }
     }

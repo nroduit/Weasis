@@ -111,7 +111,8 @@ A display set:
 | `display.projection` | a slab: `{"mode": "MIP", "thickness": 20}` |
 | `display.fusion` | blend another image set over the cell: `{"overlay": 2, "colorMap": "weasis.dicom.hot-iron"}` |
 | `viewer`, `dock` | another viewer for the cell (`MPR`, `VOLUME_3D`, `WAVEFORM`…) and where it opens |
-| `display.mpr` | on an `MPR` cell, the slab of its three planes: `{"mode": "MIP", "thickness": 20}` |
+| `display.mpr` | on an `MPR` cell, the slab of its three planes and the plane of the large pane: `{"mode": "MIP", "thickness": 20, "planes": ["CORONAL", "AXIAL", "SAGITTAL"]}` (the first plane leads, the three are always shown) |
+| `cells` | on a 2D cell, what takes the grid cells after it: `[{"type": "HISTOGRAM"}, {"type": "INFO"}]` (the histogram, the attributes of the image); the grid grows to hold them |
 | `display.preset3d` | on a `VOLUME_3D` cell, the preset of the volume rendering |
 
 Run `hp:apply` with `-y` when a cell opens an MPR or 3D viewer: a volume that needs a rectification otherwise asks the user in a dialog and the command waits for the answer.
@@ -152,6 +153,7 @@ Work in a file; nothing is stored until the last step.
 | the named series first, then the rest | named cells in the first step, a last step with `repeat` and `remaining` |
 | a plane the study may not have | `derive` with `kind` `mpr` and `fallback`: the acquired series when there is one, a reformat otherwise |
 | the three planes of a volume, with a slab | a display set with `"viewer": "MPR"`, a `dock`, and `display.mpr` |
+| the histogram or the attributes of the image beside it | `"cells": [{"type": "HISTOGRAM"}]` on the display set of the image |
 | a volume rendering beside the images | a display set with `"viewer": "VOLUME_3D"`, a `dock`, and `display.preset3d` |
 | an image tiled in a cell | in `dicom`, the image box of the display set: `"ImageBoxLayoutType": "TILED"` with `ImageBoxTileHorizontalDimension` and `ImageBoxTileVerticalDimension` |
 | mirrored or rotated views | in `dicom`, `DisplaySetPatientOrientation` of the display set, as `hp:show --id weasis.mg` writes it |
