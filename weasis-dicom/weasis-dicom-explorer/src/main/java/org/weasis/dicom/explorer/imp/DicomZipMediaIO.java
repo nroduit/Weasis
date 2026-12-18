@@ -28,6 +28,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.Timer;
 import net.lingala.zip4j.ZipFile;
+import net.lingala.zip4j.model.UnzipParameters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
@@ -62,6 +63,16 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
   private static final Logger LOGGER = LoggerFactory.getLogger(DicomZipMediaIO.class);
 
   public static final String MIME_TYPE = "application/x-zip"; // NON-NLS
+
+  /** Most entries an archive may hold: far above a study, low enough to stop an entry bomb. */
+  static final long MAX_ENTRY_COUNT = 1_000_000L;
+
+  /**
+   * Highest uncompressed to compressed size ratio of an entry. DEFLATE cannot go beyond about 1032,
+   * so only entries made almost entirely of one repeated byte are refused.
+   */
+  static final double MAX_COMPRESSION_RATIO = 1000.0;
+
   private final URI uri;
   private final FileCache fileCache;
   private final DicomZipCodec codec;
@@ -216,9 +227,11 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
             zipFile.setPassword(pass.getPassword());
           }
         }
-        zipFile.extractAll(dir.toString());
+        zipFile.extractAll(dir.toString(), unzipParameters(dir));
       } catch (IOException e) {
-        LOGGER.error("unzipping", e);
+        LOGGER.error("Cannot extract the DICOM archive {}", file, e);
+        FileUtil.delete(dir);
+        return;
       }
       File dicomdir = new File(dir.toFile(), "DICOMDIR");
       // A directory named DICOMDIR is not a PS3.10 index file; import its contents recursively.
@@ -237,6 +250,24 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
         DicomModel.LOADING_EXECUTOR.execute(dicom);
       }
     }
+  }
+
+  /**
+   * Limits for an archive that may come from a link: symbolic links are skipped, and the number of
+   * entries, their compression ratio and their total size (the free space of the destination) are
+   * bounded. zip4j checks them on the declared sizes before writing anything.
+   */
+  static UnzipParameters unzipParameters(Path dir) {
+    UnzipParameters params = new UnzipParameters();
+    params.setExtractSymbolicLinks(false);
+    params.setMaxEntryCount(MAX_ENTRY_COUNT);
+    params.setMaxCompressionRatio(MAX_COMPRESSION_RATIO);
+    try {
+      params.setMaxTotalUncompressedSize(Files.getFileStore(dir).getUsableSpace());
+    } catch (IOException e) {
+      LOGGER.warn("Cannot read the free space of {}", dir, e);
+    }
+    return params;
   }
 
   public static void loadDicomZip(String uri, DicomModel dicomModel) {
