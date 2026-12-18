@@ -58,9 +58,9 @@
     <miglayout.version>11.4.3</miglayout.version>
     <xz.version>1.13</xz.version>
 
-    <pf4j.version>3.15.0</pf4j.version>
+    <pf4j.version>3.16.1</pf4j.version>
     <picocli.version>4.7.7</picocli.version>
-    <semver4j.version>6.0.0</semver4j.version>
+    <semver4j.version>6.2.0</semver4j.version>
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
     <!-- weasis-dicom-tools is versioned <dcm4che version>.<patch>: the suffix is its own patch -->
