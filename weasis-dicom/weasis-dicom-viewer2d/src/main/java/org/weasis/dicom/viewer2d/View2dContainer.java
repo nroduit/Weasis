@@ -533,14 +533,15 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
             }
           } else if (SeriesEvent.Action.UPDATE_IMAGE.equals(action2)) {
             if (source instanceof DicomImageElement dcm) {
-              for (ViewCanvas<DicomImageElement> v : cellManager) {
+              for (ViewCanvas<DicomImageElement> v : getAllCanvasesIncludingPanes()) {
                 if (dcm == v.getImage()) {
                   // Force to repaint the same image
                   if (v.getImageLayer().getDisplayImage() == null) {
                     v.setActionsInView(ActionW.PROGRESSION.cmd(), param);
                     // Set image to null for getting correct W/L values
                     v.getImageLayer().setImage(null, null);
-                    v.setSeries(v.getSeries());
+                    // Keep the image: without it a stack would jump back to its first image
+                    v.setSeries(v.getSeries(), dcm);
                   } else {
                     v.propertyChange(
                         new PropertyChangeEvent(dcm, ActionW.PROGRESSION.cmd(), null, param));
@@ -550,7 +551,7 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
             }
           } else if (SeriesEvent.Action.PRELOADING.equals(action2)
               && source instanceof DicomSeries dcm) {
-            for (ViewCanvas<DicomImageElement> v : cellManager) {
+            for (ViewCanvas<DicomImageElement> v : getAllCanvasesIncludingPanes()) {
               if (dcm == v.getSeries()) {
                 v.getJComponent().repaint(v.getInfoLayer().getPreloadingProgressBound());
               }
@@ -580,7 +581,7 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
         }
       } else if (ObservableEvent.BasicAction.REPLACE.equals(action)) {
         if (newVal instanceof Series series) {
-          for (ViewCanvas<DicomImageElement> v : cellManager) {
+          for (ViewCanvas<DicomImageElement> v : getAllCanvasesIncludingPanes()) {
             MediaSeries<DicomImageElement> s = v.getSeries();
             if (series.equals(s)) {
               /*
@@ -612,7 +613,7 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
         }
 
         if (specialElement instanceof PRSpecialElement prSpecialElement) {
-          for (ViewCanvas<DicomImageElement> view : cellManager) {
+          for (ViewCanvas<DicomImageElement> view : getAllCanvasesIncludingPanes()) {
             if (view instanceof View2d view2d
                 && PresentationStateReader.isImageApplicable(prSpecialElement, view.getImage())) {
               view2d.updatePR();
@@ -620,7 +621,7 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
           }
         } else if (specialElement instanceof SpecialElementRegion region) {
           ViewCanvas<DicomImageElement> pane = getSelectedViewCanvas();
-          for (ViewCanvas<DicomImageElement> view : cellManager) {
+          for (ViewCanvas<DicomImageElement> view : getAllCanvasesIncludingPanes()) {
             if (view instanceof View2d view2d) {
               // Also refresh views with a pending build: when it ends without producing a volume
               // the region may no longer match the image, and the loading message would stay.
@@ -934,7 +935,7 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
 
   /** Rebuilds the SR overlays of every view of this container. */
   private void refreshOverlays() {
-    for (ViewCanvas<DicomImageElement> view : cellManager) {
+    for (ViewCanvas<DicomImageElement> view : getAllCanvasesIncludingPanes()) {
       if (view instanceof View2d view2d) {
         view2d.updateOverlays();
       }

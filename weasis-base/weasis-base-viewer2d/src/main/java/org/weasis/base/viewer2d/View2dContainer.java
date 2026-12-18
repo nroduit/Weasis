@@ -347,7 +347,7 @@ public class View2dContainer extends ImageViewerPlugin<ImageElement>
             }
           } else if (SeriesEvent.Action.PRELOADING.equals(action2)) {
             if (source instanceof Series s) {
-              for (ViewCanvas<ImageElement> v : cellManager) {
+              for (ViewCanvas<ImageElement> v : getAllCanvasesIncludingPanes()) {
                 if (s == v.getSeries()) {
                   v.getJComponent().repaint(v.getInfoLayer().getPreloadingProgressBound());
                 }
@@ -367,7 +367,7 @@ public class View2dContainer extends ImageViewerPlugin<ImageElement>
           }
           // Series Group
           else if (TagW.SubseriesInstanceUID.equals(group.getTagID())) {
-            for (ViewCanvas<ImageElement> v : cellManager) {
+            for (ViewCanvas<ImageElement> v : getAllCanvasesIncludingPanes()) {
               if (newVal.equals(v.getSeries())) {
                 v.setSeries(null);
                 if (closeIfNoContent()) {
@@ -379,7 +379,7 @@ public class View2dContainer extends ImageViewerPlugin<ImageElement>
         }
       } else if (ObservableEvent.BasicAction.REPLACE.equals(action)) {
         if (newVal instanceof Series series) {
-          for (ViewCanvas<ImageElement> v : cellManager) {
+          for (ViewCanvas<ImageElement> v : getAllCanvasesIncludingPanes()) {
             MediaSeries<ImageElement> s = v.getSeries();
             if (series.equals(s)) {
               // Set to null to be sure that all parameters from the view are applied again to the
