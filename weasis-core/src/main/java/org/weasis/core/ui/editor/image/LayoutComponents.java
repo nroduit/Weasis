@@ -75,6 +75,14 @@ public final class LayoutComponents {
             () -> ResourceUtil.getIcon("svg/other/histogram.svg"), // NON-NLS
             HistogramView::new,
             ImageViewerPlugin.class::isInstance));
+    register(
+        new Kind(
+            LineProfileView.COMPONENT_ID,
+            LineProfileView.class.getName(),
+            () -> Messages.getString("LineProfileView.component"),
+            () -> ResourceUtil.getIcon("svg/other/histogram.svg"), // NON-NLS
+            LineProfileView::new,
+            ImageViewerPlugin.class::isInstance));
   }
 
   private LayoutComponents() {}

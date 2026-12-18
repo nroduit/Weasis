@@ -378,8 +378,9 @@ public final class ProtocolVocabulary {
         "type", // NON-NLS
         new Member(
             TEXT,
-            "what the cell shows: the attributes of the image, its histogram",
-            List.of("INFO", "HISTOGRAM"), // NON-NLS
+            "what the cell shows: the attributes of the image, its histogram, the values along "
+                + "the selected line, the ECG or the report of the study",
+            List.of("INFO", "HISTOGRAM", "PROFILE", "WAVEFORM", "SR_TEXT"), // NON-NLS
             false,
             true));
     m.put(

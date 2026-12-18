@@ -142,8 +142,9 @@ recent study and its first step hung; a series arriving later fills a cell left 
 replaces one shown. Hanging publishes the view context, so the tools, toolbars and UI profile of
 the workspace follow it (see `weasis-core/docs/Workspace-Docking.md`).
 
-The non-image cells of a display set (`cells`: the histogram, the attributes of the image) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
+The non-image cells of a display set (`cells`: the attributes of the image, the histogram, the line profile, the ECG and the report of the study) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
 The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), so a kept session and `view2d:grid` name it as any other grid.
+Each type is a kind of `LayoutComponents`: `LineProfileView` in the core, `WaveformCell` and `SRTextCell` declared by the waveform and report plugins on `StudyObjectCell`, which follows the study of the selected view; the same kinds are offered in the layouts of the user.
 The cells of the plan stay numbered by image: `Applied.cellAt` and a correction go through the rank of the viewport.
 
 A user who puts another series in a hung cell leaves a `Corrections` entry: what the protocol

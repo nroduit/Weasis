@@ -11,8 +11,10 @@ package org.weasis.dicom.wave.internal;
 
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.setting.SettingCatalog;
+import org.weasis.core.ui.editor.image.LayoutComponents;
 import org.weasis.dicom.wave.WaveContainer;
 import org.weasis.dicom.wave.WaveSettings;
+import org.weasis.dicom.wave.WaveformCell;
 import org.weasis.plugin.WeasisPlugin;
 
 public class Activator extends WeasisPlugin {
@@ -24,10 +26,12 @@ public class Activator extends WeasisPlugin {
   @Override
   public void start() {
     SettingCatalog.declare(WaveSettings.class);
+    WaveformCell.registerAsLayoutComponent();
   }
 
   @Override
   public void stop() {
+    LayoutComponents.unregister(WaveformCell.COMPONENT_ID);
     GuiUtils.getUICore().closeSeriesViewerType(WaveContainer.class);
   }
 }

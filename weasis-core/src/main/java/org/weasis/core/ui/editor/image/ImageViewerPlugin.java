@@ -866,8 +866,9 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     grid.removeAll();
     updateMigLayoutContraints(newLayout);
 
-    var graphicListener = populateGridWithComponents(newLayout, preserved);
-    configureViewsAndFireEvents(graphicListener);
+    List<GraphicSelectionListener> graphicListeners =
+        populateGridWithComponents(newLayout, preserved);
+    configureViewsAndFireEvents(graphicListeners);
   }
 
   /** Content carried over to a new layout: whole panes (keeping their mode) and direct canvases. */
@@ -931,17 +932,18 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
    *
    * @param layout the layout model
    * @param preserved panes and canvases to reuse
-   * @return GraphicSelectionListener if a HistogramView was created, null otherwise
+   * @return the components that follow the selected graphic (a histogram, a line profile)
    */
-  private GraphicSelectionListener populateGridWithComponents(
+  private List<GraphicSelectionListener> populateGridWithComponents(
       MigLayoutModel layout, PreservedContent<E> preserved) {
-    GraphicSelectionListener graphicListener = null;
+    List<GraphicSelectionListener> graphicListeners = new ArrayList<>();
 
     for (MigCell cell : layout.getCells()) {
       Component component = createComponentForCell(cell, preserved);
 
-      if (component instanceof HistogramView histogramView) {
-        graphicListener = histogramView;
+      if (component instanceof GraphicSelectionListener listener
+          && component instanceof LayoutComponent) {
+        graphicListeners.add(listener);
       }
 
       if (component != null) {
@@ -950,7 +952,7 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     }
 
     layout.applyConstraintsToLayout(grid);
-    return graphicListener;
+    return graphicListeners;
   }
 
   /**
@@ -1061,9 +1063,9 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
   /**
    * Configures all views with mouse listeners and fires layout events.
    *
-   * @param graphicListener optional GraphicSelectionListener to register with views
+   * @param graphicListeners the components to register with the views, may be empty
    */
-  private void configureViewsAndFireEvents(GraphicSelectionListener graphicListener) {
+  private void configureViewsAndFireEvents(List<GraphicSelectionListener> graphicListeners) {
     List<ViewCanvas<E>> allViews = getAllCanvasesIncludingPanes();
     if (allViews.isEmpty()) {
       return;
@@ -1090,9 +1092,7 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     for (ViewCanvas<E> view : allViews) {
       view.closeLens();
       view.enableMouseAndKeyListener(mouseActions);
-      if (graphicListener != null) {
-        view.getGraphicManager().addGraphicSelectionListener(graphicListener);
-      }
+      graphicListeners.forEach(view.getGraphicManager()::addGraphicSelectionListener);
     }
 
     selected.setSelected(true);

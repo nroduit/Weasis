@@ -10,7 +10,9 @@
 package org.weasis.dicom.sr.internal;
 
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.ui.editor.image.LayoutComponents;
 import org.weasis.dicom.sr.SRContainer;
+import org.weasis.dicom.sr.SRTextCell;
 import org.weasis.plugin.WeasisPlugin;
 
 public class Activator extends WeasisPlugin {
@@ -20,7 +22,13 @@ public class Activator extends WeasisPlugin {
   }
 
   @Override
+  public void start() {
+    SRTextCell.registerAsLayoutComponent();
+  }
+
+  @Override
   public void stop() {
+    LayoutComponents.unregister(SRTextCell.COMPONENT_ID);
     GuiUtils.getUICore().closeSeriesViewerType(SRContainer.class);
   }
 }

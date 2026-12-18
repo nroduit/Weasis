@@ -663,13 +663,13 @@ class HangingPlanApplierTest {
             1,
             List.of(
                 new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("HISTOGRAM", null), // NON-NLS
-                new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("PROFILE", null)), // NON-NLS
+                new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("DOSE_CHART", null)), // NON-NLS
             2,
             List.of(new org.weasis.dicom.codec.hp.WeasisExtensions.Cell("INFO", 1))); // NON-NLS
     List<String> warnings = new ArrayList<>();
     HangingLayout hung =
         HangingPlanApplier.withComponents(
-            layout, cells, true, asked, kind -> !"profile".equals(kind), warnings); // NON-NLS
+            layout, cells, true, asked, kind -> !"dose-chart".equals(kind), warnings); // NON-NLS
     HangingLayout plain =
         HangingPlanApplier.withComponents(
             layout, cells, true, java.util.Map.of(), kind -> true, new ArrayList<>());
@@ -678,8 +678,11 @@ class HangingPlanApplierTest {
         () -> assertEquals(List.of(0, 2), hung.cells().stream().map(c -> c.position()).toList()),
         () -> assertEquals(2, hung.selected(), "the slots are the viewports"),
         () -> assertEquals(1, warnings.size(), warnings.toString()),
-        () -> assertTrue(warnings.getFirst().contains("PROFILE"), warnings.toString()),
+        () -> assertTrue(warnings.getFirst().contains("DOSE_CHART"), warnings.toString()),
         () -> assertEquals(layout, plain),
+        () -> assertEquals("line-profile", HangingPlanApplier.componentKind("PROFILE")),
+        () -> assertEquals("sr-text", HangingPlanApplier.componentKind("SR_TEXT")), // NON-NLS
+        () -> assertEquals("waveform", HangingPlanApplier.componentKind("waveform")), // NON-NLS
         () -> assertEquals("mpr2", HangingPlanApplier.mprGrid(List.of("CORONAL", "AXIAL"))),
         () -> assertEquals("mpr4", HangingPlanApplier.mprGrid(List.of("sagittal"))), // NON-NLS
         () -> assertEquals(null, HangingPlanApplier.mprGrid(List.of())));
