@@ -63,7 +63,9 @@ class RedactionRendererTest {
   private static boolean loadFirst(Path modules, String libFile) {
     try (Stream<Path> dirs = Files.list(modules)) {
       for (Path lib :
-          dirs.map(d -> d.resolve("target").resolve("classes").resolve(libFile))
+          dirs.map(d -> d.resolve("target").resolve("classes"))
+              // OpenCV 5.1 packages the library under natives/
+              .flatMap(c -> Stream.of(c.resolve("natives").resolve(libFile), c.resolve(libFile)))
               .filter(Files::isRegularFile)
               .toList()) {
         try {
