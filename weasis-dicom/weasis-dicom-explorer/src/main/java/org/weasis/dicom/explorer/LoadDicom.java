@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.explorer;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -192,7 +193,7 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
         }
         dicomReader.writeMetaData(dicomSeries);
         dicomModel.addHierarchyNode(study, dicomSeries);
-        getDicomImageElements(dicomReader, dicomSeries, editableDicom);
+        DicomImageElement[] medias = getDicomImageElements(dicomReader, dicomSeries, editableDicom);
 
         Integer splitNb = (Integer) dicomSeries.getTagValue(TagW.SplitSeriesNumber);
         if (splitNb != null) {
@@ -200,7 +201,7 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
               new ObservableEvent(
                   ObservableEvent.BasicAction.UPDATE, dicomModel, null, dicomSeries));
         }
-        openingStrategy.openViewerPlugin(patient, dicomModel, dicomSeries);
+        openViewer(patient, study, dicomSeries, medias);
       } else {
         // Test if SOPInstanceUID already exists
         if (isSOPInstanceUIDExist(
@@ -232,12 +233,43 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
               new ObservableEvent(
                   ObservableEvent.BasicAction.UPDATE, dicomModel, null, dicomSeries));
         }
-        openingStrategy.openViewerPlugin(patient, dicomModel, dicomSeries);
+        openViewer(patient, study, dicomSeries, medias);
       }
     } catch (Exception e) {
       LOGGER.error("Build DICOM hierarchy", e);
     }
     return dicomSeries;
+  }
+
+  /**
+   * Opens the viewer on the series that received the object. The splitting rules may have stored it
+   * in a sub-series: when the series starts with a video, the original series cannot be displayed
+   * and the images of its sub-series would never open.
+   */
+  private void openViewer(
+      MediaSeriesGroup patient,
+      MediaSeriesGroup study,
+      DicomSeries dicomSeries,
+      DicomImageElement[] medias) {
+    DicomSeries target = dicomSeries;
+    if (medias != null
+        && medias.length > 0
+        && dicomSeries.getTagValue(TagW.SplitSeriesNumber) != null
+        && !openingStrategy.containsPatient(patient)) {
+      Object seriesUID = dicomSeries.getTagValue(TagD.get(Tag.SeriesInstanceUID));
+      TagW sopTag = TagD.getUID(Level.INSTANCE);
+      Object sopUID = medias[0].getTagValue(sopTag);
+      for (MediaSeriesGroup node : dicomModel.getChildren(study)) {
+        if (node instanceof DicomSeries s
+            && s != dicomSeries
+            && Objects.equals(seriesUID, s.getTagValue(TagD.get(Tag.SeriesInstanceUID)))
+            && s.hasMediaContains(sopTag, sopUID)) {
+          target = s;
+          break;
+        }
+      }
+    }
+    openingStrategy.openViewerPlugin(patient, dicomModel, target);
   }
 
   private DicomImageElement[] getDicomImageElements(
