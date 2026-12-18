@@ -14,6 +14,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
@@ -29,6 +30,9 @@ import java.util.Arrays;
  * @param mask row-major values, 255 inside the shape and 0 outside
  */
 public record ShapeRaster(Rectangle bounds, byte[] mask) {
+
+  /** Largest distance, in pixels, between a curve and the segments that replace it. */
+  private static final double FLATNESS = 0.01;
 
   /**
    * Rasterizes {@code shape} within {@code clip}, or returns {@code null} when its bounds do not
@@ -54,7 +58,11 @@ public record ShapeRaster(Rectangle bounds, byte[] mask) {
       // Java2D fills a raster pixel when the point half a pixel past its index is inside
       g.translate(0.5 - bounds.x, 0.5 - bounds.y);
       g.setColor(Color.WHITE);
-      g.fill(shape);
+      // Without antialiasing the renderer cuts curves into coarse segments and leaves out up to
+      // 0.6 % of the pixels of a circle: hand it segments that are already fine enough
+      Path2D.Double outline = new Path2D.Double();
+      outline.append(shape.getPathIterator(null, FLATNESS), false);
+      g.fill(outline);
     } finally {
       g.dispose();
     }
