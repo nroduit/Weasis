@@ -126,13 +126,15 @@ import picocli.CommandLine.ParentCommand;
       HpCommands.Export.class,
       HpCommands.Import.class,
       HpCommands.Vocabulary.class,
-      HpCommands.Draft.class
+      HpCommands.Draft.class,
+      HpCommands.Edit.class
     })
 @Since("5.0")
 public class HpCommands implements CommandExtension {
 
   private Supplier<DicomModel> modelSupplier = HpCommands::findModel;
   private Supplier<List<Candidate>> candidateSupplier = HangingEngine::candidates;
+  private java.util.function.Consumer<String> editorOpener = HpCommands::openEditor;
   private Supplier<List<DicomSeries>> selectionSupplier = HpCommands::explorerSelection;
   private Supplier<HangingPlanApplier> applier = HangingPlanApplier::new;
   private Supplier<ProtocolLint.Known> known = ProtocolLint.Known::ofInstance;
@@ -172,6 +174,27 @@ public class HpCommands implements CommandExtension {
   /** Replaces the applier, for headless tests. */
   HpCommands withApplier(Supplier<HangingPlanApplier> applier) {
     this.applier = Objects.requireNonNull(applier);
+    return this;
+  }
+
+  /** Asks the event dispatch thread for the editor, on a protocol or on a new one (null). */
+  private static void openEditor(String protocolId) {
+    if (java.awt.GraphicsEnvironment.isHeadless()) {
+      throw new IllegalStateException("The protocol editor needs a display");
+    }
+    javax.swing.SwingUtilities.invokeLater(
+        () -> {
+          if (protocolId == null) {
+            ProtocolEditor.create(null);
+          } else {
+            ProtocolEditor.edit(null, protocolId);
+          }
+        });
+  }
+
+  /** For the tests: what opens the editor. */
+  HpCommands withEditorOpener(java.util.function.Consumer<String> opener) {
+    this.editorOpener = opener;
     return this;
   }
 
@@ -2006,6 +2029,36 @@ public class HpCommands implements CommandExtension {
     protected void run() {
       JsonObject json = ProtocolVocabulary.toJson();
       print(isJson() ? json.toString() : ProtocolVocabulary.text(json));
+    }
+  }
+
+  @Command(
+      name = "edit",
+      description =
+          "Opens the visual editor of the preferences on a protocol, or on a new one without "
+              + "--id: the reading steps as tabs, the cells of each step in their grid, the rule "
+              + "and the presentation of the selected cell, and what every cell shows of a "
+              + "loaded study. A built-in or site protocol opens read-only, to be duplicated "
+              + "there. The verb returns once the editor is asked for; the user saves or closes "
+              + "it. To write a protocol without the interface, use 'draft', 'validate --file' "
+              + "and 'import'.")
+  @Since("5.0")
+  static class Edit extends Verb {
+    @Option(names = "--id", paramLabel = "<protocol-id>", description = "Protocol id from 'list'.")
+    String protocolId;
+
+    @Override
+    protected void run() {
+      if (protocolId != null
+          && parent.candidateSupplier.get().stream()
+              .noneMatch(c -> c.document().id().equals(protocolId))) {
+        throw CommandFailure.unknownHandle(
+            "No protocol with id " + protocolId, "hp:list"); // NON-NLS
+      }
+      parent.editorOpener.accept(protocolId);
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("editor", "opened"); // NON-NLS
+      JsonUtil.addIfPresent(json, "protocol", protocolId); // NON-NLS
+      print(json.build().toString());
     }
   }
 

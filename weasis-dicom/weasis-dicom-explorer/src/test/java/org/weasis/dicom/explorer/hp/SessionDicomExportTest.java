@@ -258,4 +258,19 @@ class SessionDicomExportTest {
         () -> SessionDicomExport.write(session(snapshot), model(), dir.resolve("none")));
     assertFalse(((Object) ct.getTagValue(TagW.PresentationModel)) instanceof String);
   }
+
+  @Test
+  void theRectanglesFollowTheMergedCellsAndTheSizesOfAGrid() {
+    HangingLayout layout = HangingLayout.builder().grid("2x2_m1.1-2x1_c60-40").build(); // NON-NLS
+    List<java.awt.geom.Rectangle2D> cells =
+        SessionDicomExport.cellRectangles(layout, new java.awt.geom.Rectangle2D.Double(0, 0, 1, 1));
+    org.junit.jupiter.api.Assertions.assertAll(
+        () -> org.junit.jupiter.api.Assertions.assertEquals(3, cells.size()),
+        () ->
+            org.junit.jupiter.api.Assertions.assertEquals(
+                new java.awt.geom.Rectangle2D.Double(0, 0, 0.6, 1), cells.get(0)),
+        () -> org.junit.jupiter.api.Assertions.assertEquals(0.6, cells.get(2).getX(), 1e-9),
+        () -> org.junit.jupiter.api.Assertions.assertEquals(0.5, cells.get(2).getY(), 1e-9),
+        () -> org.junit.jupiter.api.Assertions.assertEquals(0.4, cells.get(2).getWidth(), 1e-9));
+  }
 }

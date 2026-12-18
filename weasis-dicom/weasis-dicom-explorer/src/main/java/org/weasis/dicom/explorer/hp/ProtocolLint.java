@@ -36,6 +36,7 @@ import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.image.lut.ColorMapRegistry;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.UiProfiles;
+import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.LayoutComponents;
 import org.weasis.dicom.codec.display.WindowPresetRegistry;
 import org.weasis.dicom.codec.hp.FeatureSelector;
@@ -658,12 +659,63 @@ public final class ProtocolLint {
         && !"ADAPT_LAYOUT".equalsIgnoreCase(partial)) { // NON-NLS
       problems.add("partial data display handling " + partial + " is not a DICOM value");
     }
+    document
+        .weasis()
+        .layouts()
+        .forEach((group, grid) -> checkLayout(document, group, grid, problems));
     int cells = document.protocol().getDisplaySets().size();
     if (cells > 0 && HangingEngine.gridFor(cells) == null) {
       problems.add("no grid for " + cells + " cells"); // NON-NLS
     }
     return problems;
   }
+
+  /** The grid of a step is one a viewer builds, for a step of the protocol, with enough cells. */
+  private static void checkLayout(
+      Document document, int group, String grid, List<String> problems) {
+    long declared =
+        document.protocol().getDisplaySets().stream()
+            .filter(
+                ds ->
+                    ds.getDisplaySetPresentationGroup() != null
+                        && ds.getDisplaySetPresentationGroup() == group)
+            .count();
+    String name = "layouts." + group; // NON-NLS
+    if (declared == 0) {
+      problems.add(name + ": no display set is in the presentation group " + group);
+      return;
+    }
+    int cells;
+    java.util.regex.Matcher plain = PLAIN_GRID.matcher(grid);
+    if (plain.matches()) {
+      int rows = Integer.parseInt(plain.group(1));
+      int cols = Integer.parseInt(plain.group(2));
+      if (rows < 1 || cols < 1 || rows > 8 || cols > 8) {
+        problems.add(name + ": " + grid + " is not a grid of 1 to 8 rows and columns");
+        return;
+      }
+      cells = rows * cols;
+    } else {
+      ComponentGrid parsed = ComponentGrid.parse(grid).orElse(null);
+      if (parsed == null || !parsed.components().isEmpty()) {
+        problems.add(
+            name
+                + ": "
+                + grid
+                + " is not a grid id (<rows>x<cols>, then _m<row>.<col>-<rows>x<cols> per merged"
+                + " cell, _c<w>-<w>... and _r<w>-<w>...)");
+        return;
+      }
+      cells = parsed.cellCount();
+    }
+    if (cells < declared) {
+      problems.add(
+          name + ": " + grid + " has " + cells + " cells for the " + declared + " of the step");
+    }
+  }
+
+  private static final java.util.regex.Pattern PLAIN_GRID =
+      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /** A fused cell names a known overlay image set, which counts as shown, and its own base. */
   private static void checkFusion(

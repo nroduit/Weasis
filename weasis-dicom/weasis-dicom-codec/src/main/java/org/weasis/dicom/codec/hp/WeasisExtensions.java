@@ -41,6 +41,9 @@ import org.weasis.core.api.util.JsonUtil;
  * @param loading the loading strategy of the protocol, overridden per image set
  * @param uiProfile the UI profile of the protocol
  * @param extra members of the {@code weasis} block this version does not read
+ * @param layouts the grid of a presentation group (a reading step), by group number: a grid id such
+ *     as {@code 1x4} or {@code 2x2_m1.1-2x1_c60-40} ({@code ComponentGrid}), in place of the grid
+ *     the engine derives from the number of cells
  */
 public record WeasisExtensions(
     Map<Integer, ImageSet> imageSets,
@@ -50,7 +53,8 @@ public record WeasisExtensions(
     String maskingProfile,
     Loading loading,
     String uiProfile,
-    JsonObject extra) {
+    JsonObject extra,
+    Map<Integer, String> layouts) {
 
   public static final WeasisExtensions NONE =
       new WeasisExtensions(
@@ -64,9 +68,33 @@ public record WeasisExtensions(
           "placement", // NON-NLS
           "maskingProfile", // NON-NLS
           "loading", // NON-NLS
-          "uiProfile"); // NON-NLS
+          "uiProfile", // NON-NLS
+          "layouts"); // NON-NLS
+
+  /** Extensions without a grid of their own for any step. */
+  public WeasisExtensions(
+      Map<Integer, ImageSet> imageSets,
+      Map<Integer, DisplaySet> displaySets,
+      Map<Integer, String> steps,
+      JsonObject placement,
+      String maskingProfile,
+      Loading loading,
+      String uiProfile,
+      JsonObject extra) {
+    this(
+        imageSets,
+        displaySets,
+        steps,
+        placement,
+        maskingProfile,
+        loading,
+        uiProfile,
+        extra,
+        Map.of());
+  }
 
   public WeasisExtensions {
+    layouts = layouts == null ? Map.of() : Map.copyOf(layouts);
     imageSets = imageSets == null ? Map.of() : Map.copyOf(imageSets);
     displaySets = displaySets == null ? Map.of() : Map.copyOf(displaySets);
     steps = steps == null ? Map.of() : Map.copyOf(steps);
@@ -75,7 +103,15 @@ public record WeasisExtensions(
   /** These extensions with another UI profile for the whole protocol. */
   public WeasisExtensions withUiProfile(String profileId) {
     return new WeasisExtensions(
-        imageSets, displaySets, steps, placement, maskingProfile, loading, profileId, extra);
+        imageSets,
+        displaySets,
+        steps,
+        placement,
+        maskingProfile,
+        loading,
+        profileId,
+        extra,
+        layouts);
   }
 
   /**
@@ -575,6 +611,11 @@ public record WeasisExtensions(
       steps.forEach((n, profile) -> s.add(String.valueOf(n), profile));
       json.add("steps", s); // NON-NLS
     }
+    if (!layouts.isEmpty()) {
+      JsonObjectBuilder l = JsonUtil.createObjectBuilder();
+      new java.util.TreeMap<>(layouts).forEach((n, grid) -> l.add(String.valueOf(n), grid));
+      json.add("layouts", l); // NON-NLS
+    }
     if (placement != null) {
       json.add("placement", placement); // NON-NLS
     }
@@ -625,6 +666,15 @@ public record WeasisExtensions(
             }
           });
     }
+    Map<Integer, String> layouts = new LinkedHashMap<>();
+    if (json.get("layouts") instanceof JsonObject o) { // NON-NLS
+      o.forEach(
+          (k, v) -> {
+            if (v instanceof JsonString s) {
+              layouts.put(Integer.valueOf(k), s.getString());
+            }
+          });
+    }
     JsonObjectBuilder extra = JsonUtil.createObjectBuilder();
     json.forEach(
         (k, v) -> {
@@ -640,7 +690,8 @@ public record WeasisExtensions(
         json.getString("maskingProfile", null), // NON-NLS
         json.get("loading") instanceof JsonObject l ? loading(l) : null, // NON-NLS
         json.getString("uiProfile", null), // NON-NLS
-        extra.build());
+        extra.build(),
+        layouts);
   }
 
   private static JsonObjectBuilder imageSet(ImageSet is) {

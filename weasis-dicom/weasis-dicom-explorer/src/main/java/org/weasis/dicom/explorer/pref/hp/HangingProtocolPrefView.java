@@ -48,6 +48,7 @@ import org.weasis.dicom.codec.hp.ProtocolExchange;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.hp.HpSettings;
+import org.weasis.dicom.explorer.hp.ProtocolEditor;
 import org.weasis.dicom.explorer.hp.ProtocolEntries;
 import org.weasis.dicom.explorer.hp.ProtocolEntries.Row;
 
@@ -105,6 +106,19 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     scroll.setPreferredSize(
         new Dimension(GuiUtils.getScaleLength(520), GuiUtils.getScaleLength(170)));
     protocols.add(scroll, "span, growx, wmin 0, wrap"); // NON-NLS
+    JButton create = new JButton(Messages.getString("HangingProtocolPrefView.new"));
+    create.addActionListener(e -> edit(null));
+    JButton edit = new JButton(Messages.getString("HangingProtocolPrefView.edit"));
+    edit.addActionListener(e -> selected(view).ifPresent(this::edit));
+    view.addMouseListener(
+        new java.awt.event.MouseAdapter() {
+          @Override
+          public void mouseClicked(java.awt.event.MouseEvent e) {
+            if (e.getClickCount() == 2 && view.columnAtPoint(e.getPoint()) != 3) {
+              selected(view).ifPresent(HangingProtocolPrefView.this::edit);
+            }
+          }
+        });
     JButton duplicate = new JButton(Messages.getString("HangingProtocolPrefView.duplicate"));
     duplicate.addActionListener(e -> selected(view).ifPresent(this::duplicate));
     JButton delete = new JButton(Messages.common("delete"));
@@ -115,7 +129,19 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     export.addActionListener(e -> selected(view).ifPresent(this::export));
     protocols.add(
         GuiUtils.getFlowLayoutPanel(
-            0, 0, duplicate, gap(), delete, gap(), importButton, gap(), export),
+            0,
+            0,
+            create,
+            gap(),
+            edit,
+            gap(),
+            duplicate,
+            gap(),
+            delete,
+            gap(),
+            importButton,
+            gap(),
+            export),
         "span"); // NON-NLS
     add(protocols);
 
@@ -202,6 +228,20 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     }
     ProtocolTable model = (ProtocolTable) view.getModel();
     return java.util.Optional.of(model.rows.get(view.convertRowIndexToModel(row)));
+  }
+
+  /** Opens the visual editor on a protocol, or on a new one without a row. */
+  private void edit(Row row) {
+    try {
+      if (row == null) {
+        ProtocolEditor.create(this);
+      } else {
+        ProtocolEditor.edit(this, row.id());
+      }
+      table.reload();
+    } catch (RuntimeException e) {
+      report(e, Messages.common("read_failed"));
+    }
   }
 
   private void duplicate(Row row) {

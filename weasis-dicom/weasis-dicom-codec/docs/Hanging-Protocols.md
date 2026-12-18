@@ -123,6 +123,24 @@ An unknown member, feature, usage or value is an error of the lint; a member thi
 A member added to `WeasisExtensions` is added to `ProtocolVocabulary` in the same change: the built-in library is linted by the tests, so a member it uses and the table lacks fails the build.
 The steps an author follows are the skill [skills/weasis-hanging-protocols](../../../skills/weasis-hanging-protocols/SKILL.md), whose examples the tests lint too.
 
+## The visual editor
+
+The editor of the preferences shows a protocol as the display it produces: the reading steps are tabs, each one the grid of its cells, and the selected cell shows the rule that chooses its series and its presentation.
+It opens from the protocol list of the preferences (*New…*, *Edit…*), from the protocol bar on the protocol that hung the display, and with `hp:edit`.
+`ProtocolDraft` (codec) is the model it edits: steps, cells and rules (image sets) read from the JSON of an entry and written back to it.
+Every item keeps the members the draft does not model, so an edit never loses what was written by hand; the Image Set Numbers, Display Set Numbers and presentation groups are given again on writing, and the members that refer to them follow (`onlyWith`, `derive`, `fusion`, the scrolling groups, the navigation indicators).
+The tests read every built-in protocol into a draft and compare what it writes with what it read.
+`ProtocolEditing` (explorer) is the service behind the dialog `ProtocolEditor`: the draft of an entry or of a new protocol, the check of `ProtocolLint` on every change, the plan of the engine on a loaded study for the preview of each cell, the dry run over the loaded studies, and the save to the user layer, refused while the check finds an error.
+A built-in or site protocol opens read-only; *Duplicate to edit* turns the draft into a protocol of the user under another id, and nothing is stored before the save.
+The grid of a step is the one the engine derives from the number of cells (`HangingEngine.gridFor`) until a cell is split or merged, or a column or a row is sized: the step then names its grid in `weasis.layouts`, by presentation group.
+*Split side by side* and *Split top and bottom* cut the selected cell in two, the new half a cell with a rule of its own, while the other cells keep their size; *Merge sideways* and *Merge down* give the selected cell the place beside or below it, and the cell that was there leaves the step; the line between two columns or two rows is dragged to size them.
+*Equal sizes* and *Automatic grid* undo the sizes, and the whole grid of the step.
+The grid is a `ComponentGrid` id: `<rows>x<cols>`, then `_m<row>.<col>-<rows>x<cols>` for each merged cell (its top left cell, from 1, and the rows and columns it covers), `_c<w>-<w>…` for the relative widths of the columns and `_r<w>-<w>…` for the relative heights of the rows, so `2x2_m1.1-2x1_c3-2` is a tall cell on the left, three fifths wide, beside two cells.
+The display sets of the step take its cells in order, along the rows, a merged cell counting once.
+The engine hangs the grid of a step when it has a cell for every cell hung; a grid with merged cells or sizes is hung only when the step shows the cells it declares, so a step that drops a cell without a series (`ADAPT_LAYOUT`) or repeats a display set falls back to the derived grid.
+A viewer builds the layout from the id alone (`ImageViewerPlugin.gridOf`), so a kept session, `view2d:grid` and the DICOM export of a session, which writes the rectangle of each cell, carry it as any other grid.
+What the editor does not show (derivations, fusion, loading, placement, the UI profile of a step) is kept as written and is edited as text.
+
 ## Hanging on live viewers
 
 `HangingPlanApplier` hangs one step headlessly: the 2D cells of the step become one 2D container
@@ -143,7 +161,7 @@ replaces one shown. Hanging publishes the view context, so the tools, toolbars a
 the workspace follow it (see `weasis-core/docs/Workspace-Docking.md`).
 
 The non-image cells of a display set (`cells`: the attributes of the image, the histogram, the line profile, the ECG and the report of the study) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
-The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), so a kept session and `view2d:grid` name it as any other grid.
+The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), after the merged cells and the sizes a step may name, so a kept session and `view2d:grid` name it as any other grid.
 Each type is a kind of `LayoutComponents`: `LineProfileView` in the core, `WaveformCell` and `SRTextCell` declared by the waveform and report plugins on `StudyObjectCell`, which follows the study of the selected view; the same kinds are offered in the layouts of the user.
 The cells of the plan stay numbered by image: `Applied.cellAt` and a correction go through the rank of the viewport.
 

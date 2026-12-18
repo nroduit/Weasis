@@ -87,7 +87,7 @@ The pages describe the code as it is: purpose, main abstractions, data flow, con
 
 ### DICOM
 
-- [Hanging-Protocols.md](../weasis-dicom/weasis-dicom-codec/docs/Hanging-Protocols.md): protocol model and layers, series features, engine and plan, sessions, DICOM exchange, writing a protocol by hand; the steps an author follows are the Agent Skill [skills/weasis-hanging-protocols](../skills/weasis-hanging-protocols/SKILL.md).
+- [Hanging-Protocols.md](../weasis-dicom/weasis-dicom-codec/docs/Hanging-Protocols.md): protocol model and layers, series features, engine and plan, sessions, DICOM exchange, writing a protocol by hand, the visual editor; the steps an author follows are the Agent Skill [skills/weasis-hanging-protocols](../skills/weasis-hanging-protocols/SKILL.md).
 - [Segmentation.md](../weasis-dicom/weasis-dicom-codec/docs/Segmentation.md) and [Window-Presets.md](../weasis-dicom/weasis-dicom-codec/docs/Window-Presets.md).
 - [Retrieve-Paths.md](../weasis-dicom/weasis-dicom-explorer/docs/Retrieve-Paths.md): download transports and the shared download layer.
 

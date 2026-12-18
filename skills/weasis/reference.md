@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.56, protocol 2, application development.
+Command API 2.57, protocol 2, application development.
 
 ## color
 
@@ -920,6 +920,17 @@ Needs: file write
 | --modality | string | [] | A modality the protocol applies to (CT, MR...); repeatable. |
 | --name | string |  | The protocol name; the id is derived from it unless --id. |
 | --out | output-path |  | Writes the entry to this file, which 'import --file' reads. |
+
+### hp:edit (since 5.0)
+
+Opens the visual editor of the preferences on a protocol, or on a new one without --id: the reading steps as tabs, the cells of each step in their grid, the rule and the presentation of the selected cell, and what every cell shows of a loaded study. A built-in or site protocol opens read-only, to be duplicated there. The verb returns once the editor is asked for; the user saves or closes it. To write a protocol without the interface, use 'draft', 'validate --file' and 'import'.
+
+Usage: `hp:edit [-h] [--json] [--id=<protocol-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --id | string |  | Protocol id from 'list'. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
 
 ### hp:explain (since 5.0)
 

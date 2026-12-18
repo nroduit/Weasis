@@ -34,7 +34,7 @@ public final class ProtocolScaffold {
   /** A cell label that starts with it shows the most recent prior instead of the current study. */
   public static final String PRIOR_PREFIX = "prior:"; // NON-NLS
 
-  private static final List<String> NOT_READ =
+  static final List<String> NOT_READ =
       List.of(
           Role.LOCALIZER.name(),
           Role.DOSE_REPORT.name(),
@@ -201,7 +201,7 @@ public final class ProtocolScaffold {
   }
 
   /** An image set of the current study, or of the priors from the most recent to the oldest. */
-  private static JsonObjectBuilder imageSet(int number, boolean prior, List<String> modalities) {
+  static JsonObjectBuilder imageSet(int number, boolean prior, List<String> modalities) {
     JsonArrayBuilder selectors = JsonUtil.createArrayBuilder();
     if (modalities.size() == 1) {
       selectors.add(

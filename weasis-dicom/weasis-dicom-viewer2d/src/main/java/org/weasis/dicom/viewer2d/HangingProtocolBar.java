@@ -55,6 +55,7 @@ import org.weasis.dicom.explorer.hp.HangingPlanApplier;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Applied;
 import org.weasis.dicom.explorer.hp.HpSettings;
 import org.weasis.dicom.explorer.hp.HpStudies;
+import org.weasis.dicom.explorer.hp.ProtocolEditor;
 import org.weasis.dicom.explorer.hp.Session;
 import org.weasis.dicom.explorer.hp.SessionActions;
 import org.weasis.dicom.explorer.pref.hp.HangingProtocolPrefView;
@@ -252,6 +253,18 @@ public class HangingProtocolBar extends WtoolBar {
           }
         });
     menu.add(save);
+    JMenuItem edit = new JMenuItem(Messages.getString("HangingProtocolBar.edit"));
+    String activeId = active.map(a -> a.plan().protocolId()).orElse(null);
+    edit.setEnabled(activeId != null);
+    edit.addActionListener(
+        e -> {
+          try {
+            ProtocolEditor.edit(this, activeId);
+          } catch (RuntimeException ex) {
+            LOGGER.warn("Cannot edit the protocol {}", activeId, ex);
+          }
+        });
+    menu.add(edit);
 
     menu.addSeparator();
     JCheckBoxMenuItem onOpen =

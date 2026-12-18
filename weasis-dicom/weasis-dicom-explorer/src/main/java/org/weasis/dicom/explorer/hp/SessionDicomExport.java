@@ -28,6 +28,7 @@ import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
 import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.util.UIDUtils;
+import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
@@ -40,6 +41,7 @@ import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.Node;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.SplitNode;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.ViewDescriptor;
 import org.weasis.core.ui.docking.ws.snapshot.WorkspaceSnapshot.WindowSnapshot;
+import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.HangingLayout.Cell;
 import org.weasis.core.ui.editor.image.ViewState;
@@ -269,6 +271,33 @@ public final class SessionDicomExport {
       cells.add(part(rect, 0, 0, 1, 0.5));
       cells.add(part(rect, 0, 0.5, 0.5, 0.5));
       cells.add(part(rect, 0.5, 0.5, 0.5, 0.5));
+      return cells;
+    }
+    ComponentGrid parsed = ComponentGrid.parse(grid).orElse(null);
+    if (parsed != null) { // merged cells, sizes of columns and rows
+      double[] widths = parsed.columnShares();
+      double[] heights = parsed.rowShares();
+      for (CustomLayouts.Span cell : parsed.cells()) {
+        double x = 0;
+        double y = 0;
+        double w = 0;
+        double h = 0;
+        for (int c = 0; c < cell.col() + cell.colSpan(); c++) {
+          if (c < cell.col()) {
+            x += widths[c];
+          } else {
+            w += widths[c];
+          }
+        }
+        for (int r = 0; r < cell.row() + cell.rowSpan(); r++) {
+          if (r < cell.row()) {
+            y += heights[r];
+          } else {
+            h += heights[r];
+          }
+        }
+        cells.add(part(rect, x, y, w, h));
+      }
       return cells;
     }
     Matcher m = GRID.matcher(grid);

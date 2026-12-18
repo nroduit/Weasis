@@ -25,7 +25,7 @@ One word per concept, the same in the commands, the JSON answers and this page.
 - **Usage**: what a selector does: `MATCH` keeps the series with one of the values, `NO_MATCH` drops them, `PREFER` ranks them first and drops nothing.
 - **Display set**: one cell of a step; it shows the best series of one image set and has a number, from 1.
 - **Step**: a presentation group: the display sets hung together. The reader goes from step to step.
-- **Grid**: the layout of a step, decided by its number of cells (`grids` of `hp:vocabulary`), rows then columns.
+- **Grid**: the layout of a step, decided by its number of cells (`grids` of `hp:vocabulary`), rows then columns, unless the protocol names one for the step (`weasis.layouts`).
 - **Prior**: an earlier study of the same patient; rank 1 is the most recent.
 - **Plan**: what the engine computes for a study before any viewer opens: per step and per cell the series chosen, how it matched and why.
 - **Match**: how well the series of a cell fits its image set: `exact` (every filter and every preference holds), `preferred` (the filters and some preferences), `fallback` (the filters, no preference), `shared` (the best series was already shown by another cell), `empty` (no series).
@@ -117,6 +117,11 @@ A display set:
 
 Run `hp:apply` with `-y` when a cell opens an MPR or 3D viewer: a volume that needs a rectification otherwise asks the user in a dialog and the command waits for the answer.
 
+A step gets a grid other than the one of its number of cells with `layouts` in the `weasis` block, by presentation group: `"layouts": {"1": "2x2_m1.1-2x1_c3-2"}`.
+The id is `<rows>x<cols>` (`1x4` for four cells in a row), then `_m<row>.<col>-<rows>x<cols>` for each merged cell (its top left cell, from 1, and the rows and columns it covers), `_c<w>-<w>…` for the relative widths of the columns and `_r<w>-<w>…` for the relative heights of the rows.
+The display sets of the step take the cells in order, along the rows, a merged cell counting once: in the example the first display set is the tall cell on the left, three fifths wide, the second is on its right and the third below the second.
+The grid needs a cell for every display set of the step, and one with merged cells or sizes is hung only when every cell of the step has a series; set `PartialDataDisplayHandling` to `MAINTAIN_LAYOUT` to keep it when a series is missing, and do not use `repeat` in such a step.
+
 Ids of presets, color maps and UI profiles are read from the instance, never invented: `view2d:preset` lists the window presets of the image a pane shows, `color:maps` the color maps, `color:maps --volume` the presets of a volume rendering, and `ui:profiles` the profiles.
 
 ## From a sentence to the library
@@ -179,6 +184,10 @@ Work in a file; nothing is stored until the last step.
 5. Check with `hp:validate --file` until it answers no error, then read the plan of `hp:match --protocols` on at least one study the protocol is for and one it is not for.
 6. Store with `hp:import` only when the user asked for the protocol to be installed; otherwise hand over the file.
 7. Say what you verified: the studies matched, the match of each cell (`fallback` and `empty` cells named), and what stayed unresolved.
+
+The user can look at any protocol, and change it, in the visual editor: `hp:edit --id <protocol-id>` opens it on the protocol (`hp:edit` alone on a new one), with the steps as tabs, the cells in their grid and what each cell shows of a loaded study.
+There the user splits and merges cells and drags the line between two columns or two rows, which writes `layouts`.
+The verb returns at once and the user saves or closes the editor, so do not wait for it and do not use it to write a protocol yourself.
 
 Complete examples are beside this file: `examples/ct-chest-lung.json` (one series in two windows, a preference on the kernel, a comparison step with a prior of the same anatomy) and `examples/mr-brain.json` (four weightings in a grid, then the other series over further steps).
 The built-in library is the larger reference: `hp:list`, then `hp:show --id <id>`.

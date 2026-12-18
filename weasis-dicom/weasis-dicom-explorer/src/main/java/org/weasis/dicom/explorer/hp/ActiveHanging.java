@@ -309,7 +309,8 @@ public final class ActiveHanging {
             weasis.maskingProfile(),
             weasis.loading(),
             weasis.uiProfile(),
-            weasis.extra());
+            weasis.extra(),
+            weasis.layouts());
     try {
       protocols.put(ProtocolJson.toJson(document.id(), document.protocol(), edited));
     } catch (IOException e) {

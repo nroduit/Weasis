@@ -74,4 +74,42 @@ class ComponentGridTest {
                         .count(),
                 "an undeclared kind leaves a viewport"));
   }
+
+  @Test
+  void theIdCarriesMergedCellsAndTheSizesOfColumnsAndRows() {
+    ComponentGrid grid =
+        ComponentGrid.parse("2x2_m1.1-2x1_c60-40+histogram@3").orElseThrow(); // NON-NLS
+    MigLayoutModel model = ImageViewerPlugin.gridOf(grid.id()).orElseThrow();
+    String histogram = LayoutComponents.typeOf(LayoutComponents.HISTOGRAM);
+    assertAll(
+        () -> assertEquals("2x2_m1.1-2x1_c60-40+histogram@3", grid.id()), // NON-NLS
+        () -> assertEquals(3, grid.cellCount(), "the merged cell counts once"),
+        () -> assertEquals(2, grid.viewportCount()),
+        () -> assertEquals(1, grid.positionOfViewport(1)),
+        () -> assertEquals(-1, grid.viewportRank(2)),
+        () -> assertEquals(3, model.getCells().size()),
+        () -> assertEquals(2, model.getCells().getFirst().spanY(), "two rows"),
+        () -> assertEquals(histogram, model.getCells().get(2).type()),
+        () -> assertTrue(model.getColumnConstraints().contains("grow 60"), "60% of the width"),
+        () -> assertTrue(model.getColumnConstraints().contains("grow 40")), // NON-NLS
+        () ->
+            assertEquals(
+                "1x3_c2-1-1_r1", // NON-NLS
+                ComponentGrid.parse("1x3_c2-1-1_r1").orElseThrow().id())); // NON-NLS
+  }
+
+  @Test
+  void aMergeOrASizeThatDoesNotFitTheGridIsRefused() {
+    assertAll(
+        () -> assertTrue(ComponentGrid.parse("2x2_m1.2-1x2").isEmpty(), "outside"), // NON-NLS
+        () -> assertTrue(ComponentGrid.parse("2x2_m1.1-1x1").isEmpty(), "one cell"), // NON-NLS
+        () ->
+            assertTrue(
+                ComponentGrid.parse("2x2_m1.1-2x1_m1.1-1x2").isEmpty(), "overlap"), // NON-NLS
+        () -> assertTrue(ComponentGrid.parse("2x2_c50").isEmpty(), "one width, two columns"),
+        () -> assertTrue(ComponentGrid.parse("2x2_c0-1").isEmpty(), "no width"), // NON-NLS
+        () ->
+            assertTrue(
+                ComponentGrid.parse("2x2_m1.1-2x2+histogram@1").isEmpty(), "no viewport left"));
+  }
 }

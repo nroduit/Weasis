@@ -35,6 +35,7 @@ import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredEntries.Origin;
+import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.DefaultView2d.ZoomType;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.Justification;
@@ -1049,7 +1050,7 @@ public final class HangingEngine {
       }
     }
     layout
-        .grid(gridFor(cells.size()))
+        .grid(gridOf(document, group, cells.size()))
         .synch(synch)
         .select(cells.isEmpty() ? 0 : 1)
         .cine(!cells.isEmpty() && startsCine(document, cells.getFirst()));
@@ -1455,6 +1456,44 @@ public final class HangingEngine {
     }
     return scrolled.contains(displaySet) ? "stack" : null; // NON-NLS
   }
+
+  /**
+   * The grid of a reading step: the one the protocol names for its presentation group when it holds
+   * the cells hung, else the grid derived from their number. A grid with merged cells or sizes is
+   * meant for the cells the protocol declares, so it is left when the study drops or repeats some.
+   */
+  static String gridOf(Document document, int group, int cells) {
+    String asked = document.weasis().layouts().get(group);
+    if (asked != null) {
+      java.util.regex.Matcher plain = PLAIN_GRID.matcher(asked);
+      if (plain.matches()) {
+        int rows = Integer.parseInt(plain.group(1));
+        int cols = Integer.parseInt(plain.group(2));
+        if (rows >= 1 && cols >= 1 && rows * cols >= cells && rows <= 8 && cols <= 8) {
+          return asked;
+        }
+      } else {
+        ComponentGrid grid = ComponentGrid.parse(asked).orElse(null);
+        long declared =
+            document.protocol().getDisplaySets().stream()
+                .filter(
+                    ds ->
+                        ds.getDisplaySetPresentationGroup() != null
+                            && ds.getDisplaySetPresentationGroup() == group)
+                .count();
+        if (grid != null
+            && grid.components().isEmpty()
+            && cells == declared
+            && grid.cellCount() >= cells) {
+          return grid.id();
+        }
+      }
+    }
+    return gridFor(cells);
+  }
+
+  private static final java.util.regex.Pattern PLAIN_GRID =
+      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /** The grid id of the 2D viewer for that many cells, rows first. */
   public static String gridFor(int cells) {

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +26,8 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -98,6 +101,8 @@ class HpCommandsTest {
           "hp:vocabulary",
           "hp:vocabulary --json",
           "hp:draft --name \"CT chest\" --modality CT --cells \"Soft tissue,Lung\"",
+          "hp:edit",
+          "hp:edit --id weasis.ct --json",
           "hp:draft --name PET --id user.pet --modality PT --modality CT --cells Fused"
               + " --cells \"CT,prior:CT\" --out /tmp/draft.json --json");
 
@@ -328,6 +333,27 @@ class HpCommandsTest {
     } finally {
       HangingProtocolDocuments.protocols().configure(Optional.empty(), dir.resolve("x.json"));
     }
+  }
+
+  @Test
+  void editAsksForTheEditorOfAKnownProtocolOrOfANewOne() {
+    List<String> asked = new ArrayList<>();
+    HangingProtocolDocuments.protocols().setBuiltIn(BuiltInProtocols.entries());
+    HpCommands commands = new HpCommands().withEditorOpener(asked::add);
+    JsonObject opened =
+        json(
+            CommandModel.execute(
+                commands, "edit", new String[] {"--id", "weasis.ct", "--json"})); // NON-NLS
+    CommandModel.execute(commands, "edit", new String[] {}); // NON-NLS
+    assertAll(
+        () -> assertEquals("opened", opened.getString("editor")), // NON-NLS
+        () -> assertEquals("weasis.ct", opened.getString("protocol")), // NON-NLS
+        () -> assertEquals(Arrays.asList("weasis.ct", null), asked), // NON-NLS
+        () ->
+            assertNotEquals(
+                CommandResult.OK,
+                CommandModel.execute(commands, "edit", new String[] {"--id", "no.such"}) // NON-NLS
+                    .status()));
   }
 
   @Test

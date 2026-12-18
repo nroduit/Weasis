@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.56",
+  "apiVersion": "2.57",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -3770,6 +3770,35 @@
               "needs": [
                 "file-write"
               ]
+            }
+          ]
+        },
+        {
+          "name": "edit",
+          "description": "Opens the visual editor of the preferences on a protocol, or on a new one without --id: the reading steps as tabs, the cells of each step in their grid, the rule and the presentation of the selected cell, and what every cell shows of a loaded study. A built-in or site protocol opens read-only, to be duplicated there. The verb returns once the editor is asked for; the user saves or closes it. To write a protocol without the interface, use 'draft', 'validate --file' and 'import'.",
+          "since": "5.0",
+          "usage": "hp:edit [-h] [--json] [--id=<protocol-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--id"
+              ],
+              "label": "<protocol-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Protocol id from 'list'."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
             }
           ]
         },

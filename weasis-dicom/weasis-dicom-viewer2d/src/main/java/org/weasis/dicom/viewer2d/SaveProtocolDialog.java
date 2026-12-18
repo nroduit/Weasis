@@ -185,7 +185,8 @@ public class SaveProtocolDialog extends JDialog {
             weasis.maskingProfile(),
             weasis.loading(),
             weasis.uiProfile(),
-            weasis.extra());
+            weasis.extra(),
+            weasis.layouts());
     return new Derivation(
         new ProtocolJson.Document(id, base.document().protocol(), edited), base.rules());
   }

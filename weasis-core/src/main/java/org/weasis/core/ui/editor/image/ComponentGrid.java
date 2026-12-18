@@ -9,35 +9,80 @@
  */
 package org.weasis.core.ui.editor.image;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.weasis.core.api.gui.layout.ConstraintSpec;
 import org.weasis.core.api.gui.layout.CustomLayouts;
+import org.weasis.core.api.gui.layout.CustomLayouts.Span;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 
 /**
- * A uniform grid of viewports in which some cells hold a component instead (a histogram, the
+ * A grid of viewports that is more than {@code <rows>x<cols>}: some cells merged, columns or rows
+ * of unequal size, or some cells holding a component instead of a viewport (a histogram, the
  * attributes of the image), as a hanging protocol asks. Its id says all of it, so a command, a
- * protocol or a kept session names the grid without a registry: {@code 2x2+histogram@2} is two rows
- * of two whose second cell is the histogram, the cells counted from 1 along the rows.
+ * protocol or a kept session names the grid without a registry.
+ *
+ * <p>The id is {@code <rows>x<cols>} followed, in this order, by
+ *
+ * <ul>
+ *   <li>{@code _m<row>.<col>-<rows>x<cols>} for each merged cell: its top left cell, from 1, and
+ *       the rows and columns it covers;
+ *   <li>{@code _c<w>-<w>…}, the relative widths of the columns, one number per column;
+ *   <li>{@code _r<w>-<w>…}, the relative heights of the rows;
+ *   <li>{@code +<kind>@<cell>} for each component, the cells counted from 1 along the rows, a
+ *       merged cell counting once.
+ * </ul>
+ *
+ * <p>{@code 2x2_m1.1-2x1_c60-40+histogram@3} is a tall cell on the left taking 60% of the width
+ * beside two cells, the lower one a histogram.
  *
  * @param rows rows of the grid
  * @param cols columns of the grid
  * @param components the id of the kind of component ({@link LayoutComponents}) by cell position,
  *     from 0
+ * @param spans the merged cells
+ * @param columnWeights the relative widths of the columns, empty when they are equal
+ * @param rowWeights the relative heights of the rows, empty when they are equal
  */
-public record ComponentGrid(int rows, int cols, Map<Integer, String> components) {
+public record ComponentGrid(
+    int rows,
+    int cols,
+    Map<Integer, String> components,
+    List<Span> spans,
+    List<Integer> columnWeights,
+    List<Integer> rowWeights) {
 
+  private static final String WEIGHTS = "\\d{1,3}(?:-\\d{1,3})*"; // NON-NLS
   private static final Pattern ID =
-      Pattern.compile("(\\d{1,2})x(\\d{1,2})((?:\\+[a-z0-9][a-z0-9._-]*@\\d{1,3})+)"); // NON-NLS
+      Pattern.compile(
+          "(\\d{1,2})x(\\d{1,2})" // NON-NLS
+              + "((?:_m\\d{1,2}\\.\\d{1,2}-\\d{1,2}x\\d{1,2})*)" // NON-NLS
+              + "(?:_c(" // NON-NLS
+              + WEIGHTS
+              + "))?(?:_r(" // NON-NLS
+              + WEIGHTS
+              + "))?((?:\\+[a-z0-9][a-z0-9._-]*@\\d{1,3})*)"); // NON-NLS
+  private static final Pattern MERGE =
+      Pattern.compile("_m(\\d+)\\.(\\d+)-(\\d+)x(\\d+)"); // NON-NLS
 
   public ComponentGrid {
     components = components == null ? Map.of() : Map.copyOf(new TreeMap<>(components));
+    spans = spans == null ? List.of() : List.copyOf(spans);
+    columnWeights = columnWeights == null ? List.of() : List.copyOf(columnWeights);
+    rowWeights = rowWeights == null ? List.of() : List.copyOf(rowWeights);
   }
 
-  /** The grid of an id, when the id names components. */
+  /** A uniform grid in which some cells hold a component. */
+  public ComponentGrid(int rows, int cols, Map<Integer, String> components) {
+    this(rows, cols, components, List.of(), List.of(), List.of());
+  }
+
+  /** The grid of an id, when the id says more than {@code <rows>x<cols>}. */
   public static Optional<ComponentGrid> parse(String id) {
     Matcher m = id == null ? null : ID.matcher(id);
     if (m == null || !m.matches()) {
@@ -48,32 +93,161 @@ public record ComponentGrid(int rows, int cols, Map<Integer, String> components)
     if (rows < 1 || cols < 1 || rows > CustomLayouts.MAX_GRID || cols > CustomLayouts.MAX_GRID) {
       return Optional.empty();
     }
-    Map<Integer, String> components = new TreeMap<>();
-    for (String part : m.group(3).substring(1).split("\\+")) { // NON-NLS
-      int at = part.lastIndexOf('@');
-      int position = Integer.parseInt(part.substring(at + 1)) - 1;
-      if (position < 0 || position >= rows * cols || components.containsKey(position)) {
+    List<Span> spans = new ArrayList<>();
+    Matcher merge = MERGE.matcher(m.group(3));
+    while (merge.find()) {
+      Span span =
+          new Span(
+              Integer.parseInt(merge.group(1)) - 1,
+              Integer.parseInt(merge.group(2)) - 1,
+              Integer.parseInt(merge.group(3)),
+              Integer.parseInt(merge.group(4)));
+      if (!valid(span, rows, cols) || spans.stream().anyMatch(s -> overlap(s, span))) {
         return Optional.empty();
       }
-      components.put(position, part.substring(0, at));
+      spans.add(span);
     }
-    return components.size() < rows * cols
-        ? Optional.of(new ComponentGrid(rows, cols, components))
-        : Optional.empty(); // one viewport at least
+    List<Integer> columnWeights = weights(m.group(4));
+    List<Integer> rowWeights = weights(m.group(5));
+    if ((!columnWeights.isEmpty() && columnWeights.size() != cols)
+        || (!rowWeights.isEmpty() && rowWeights.size() != rows)
+        || columnWeights.contains(0)
+        || rowWeights.contains(0)) {
+      return Optional.empty();
+    }
+    ComponentGrid plain = new ComponentGrid(rows, cols, Map.of(), spans, List.of(), List.of());
+    int cells = plain.cellCount();
+    Map<Integer, String> components = new TreeMap<>();
+    if (!m.group(6).isEmpty()) {
+      for (String part : m.group(6).substring(1).split("\\+")) { // NON-NLS
+        int at = part.lastIndexOf('@');
+        int position = Integer.parseInt(part.substring(at + 1)) - 1;
+        if (position < 0 || position >= cells || components.containsKey(position)) {
+          return Optional.empty();
+        }
+        components.put(position, part.substring(0, at));
+      }
+    }
+    if (components.size() >= cells) {
+      return Optional.empty(); // one viewport at least
+    }
+    ComponentGrid grid =
+        new ComponentGrid(rows, cols, components, spans, columnWeights, rowWeights);
+    return grid.isPlain() ? Optional.empty() : Optional.of(grid);
   }
 
-  /** The id of this grid: the plain {@code <rows>x<cols>} when it holds no component. */
+  private static boolean valid(Span span, int rows, int cols) {
+    return span.row() >= 0
+        && span.col() >= 0
+        && span.rowSpan() >= 1
+        && span.colSpan() >= 1
+        && span.rowSpan() * span.colSpan() > 1
+        && span.row() + span.rowSpan() <= rows
+        && span.col() + span.colSpan() <= cols;
+  }
+
+  private static boolean overlap(Span a, Span b) {
+    return a.row() < b.row() + b.rowSpan()
+        && b.row() < a.row() + a.rowSpan()
+        && a.col() < b.col() + b.colSpan()
+        && b.col() < a.col() + a.colSpan();
+  }
+
+  private static List<Integer> weights(String text) {
+    List<Integer> list = new ArrayList<>();
+    if (text != null) {
+      for (String part : text.split("-")) { // NON-NLS
+        list.add(Integer.parseInt(part));
+      }
+    }
+    return list;
+  }
+
+  /** Whether the grid is uniform and holds viewports only: its id is {@code <rows>x<cols>}. */
+  public boolean isPlain() {
+    return components.isEmpty()
+        && spans.isEmpty()
+        && columnWeights.isEmpty()
+        && rowWeights.isEmpty();
+  }
+
+  /** The id of this grid: the plain {@code <rows>x<cols>} when it says nothing more. */
   public String id() {
     StringBuilder id = new StringBuilder().append(rows).append('x').append(cols);
+    spans.stream()
+        .sorted(java.util.Comparator.comparingInt((Span s) -> s.row() * cols + s.col()))
+        .forEach(
+            s ->
+                id.append("_m") // NON-NLS
+                    .append(s.row() + 1)
+                    .append('.')
+                    .append(s.col() + 1)
+                    .append('-')
+                    .append(s.rowSpan())
+                    .append('x')
+                    .append(s.colSpan()));
+    append(id, "_c", columnWeights); // NON-NLS
+    append(id, "_r", rowWeights); // NON-NLS
     new TreeMap<>(components)
         .forEach((position, kind) -> id.append('+').append(kind).append('@').append(position + 1));
     return id.toString();
   }
 
+  private static void append(StringBuilder id, String prefix, List<Integer> weights) {
+    if (!weights.isEmpty()) {
+      id.append(prefix);
+      for (int i = 0; i < weights.size(); i++) {
+        id.append(i == 0 ? "" : "-").append(weights.get(i));
+      }
+    }
+  }
+
+  /** The merged cell that covers a cell of the uniform grid, if any. */
+  public Optional<Span> spanAt(int row, int col) {
+    return spans.stream()
+        .filter(
+            s ->
+                row >= s.row()
+                    && row < s.row() + s.rowSpan()
+                    && col >= s.col()
+                    && col < s.col() + s.colSpan())
+        .findFirst();
+  }
+
+  /**
+   * The cells in order, along the rows, a merged cell at its top left corner: each one as the row,
+   * the column, the rows and the columns it covers.
+   */
+  public List<Span> cells() {
+    List<Span> cells = new ArrayList<>();
+    for (int row = 0; row < rows; row++) {
+      for (int col = 0; col < cols; col++) {
+        Span span = spanAt(row, col).orElse(null);
+        if (span == null) {
+          cells.add(new Span(row, col, 1, 1));
+        } else if (span.row() == row && span.col() == col) {
+          cells.add(span);
+        }
+      }
+    }
+    return cells;
+  }
+
+  /** The number of cells, a merged cell counting once. */
+  public int cellCount() {
+    return cells().size();
+  }
+
+  /** The number of cells that hold a viewport. */
+  public int viewportCount() {
+    return cellCount() - components.size();
+  }
+
   /** The position of the viewport of that rank, from 0, or -1 when the grid has fewer. */
   public int positionOfViewport(int rank) {
     int seen = 0;
-    for (int position = 0; position < rows * cols; position++) {
+    int count = cellCount();
+    for (int position = 0; position < count; position++) {
       if (!components.containsKey(position) && seen++ == rank) {
         return position;
       }
@@ -83,7 +257,7 @@ public record ComponentGrid(int rows, int cols, Map<Integer, String> components)
 
   /** The rank among the viewports of the cell at that position, or -1 for a component. */
   public int viewportRank(int position) {
-    if (position < 0 || position >= rows * cols || components.containsKey(position)) {
+    if (position < 0 || position >= cellCount() || components.containsKey(position)) {
       return -1;
     }
     int rank = 0;
@@ -95,6 +269,30 @@ public record ComponentGrid(int rows, int cols, Map<Integer, String> components)
     return rank;
   }
 
+  /** The share of the width each column takes, their sum 1. */
+  public double[] columnShares() {
+    return shares(columnWeights, cols);
+  }
+
+  /** The share of the height each row takes, their sum 1. */
+  public double[] rowShares() {
+    return shares(rowWeights, rows);
+  }
+
+  private static double[] shares(List<Integer> weights, int count) {
+    double[] shares = new double[count];
+    double sum = weights.isEmpty() ? count : weights.stream().mapToInt(Integer::intValue).sum();
+    for (int i = 0; i < count; i++) {
+      shares[i] = (weights.isEmpty() ? 1 : weights.get(i)) / sum;
+    }
+    return shares;
+  }
+
+  /** The same grid with other components. */
+  public ComponentGrid withComponents(Map<Integer, String> kinds) {
+    return new ComponentGrid(rows, cols, kinds, spans, columnWeights, rowWeights);
+  }
+
   /**
    * The layout a viewer applies. A component whose kind is not declared (its plugin is absent)
    * leaves its cell a viewport.
@@ -103,13 +301,33 @@ public record ComponentGrid(int rows, int cols, Map<Integer, String> components)
    */
   public MigLayoutModel toModel(String viewportClass) {
     CustomLayouts.Grid grid =
-        new CustomLayouts.Grid(id(), rows + "x" + cols, rows, cols, null); // NON-NLS
+        new CustomLayouts.Grid(id(), rows + "x" + cols, rows, cols, spans); // NON-NLS
+    List<Span> cells = cells();
     for (Map.Entry<Integer, String> entry : components.entrySet()) {
-      grid = grid.withContent(entry.getKey() / cols, entry.getKey() % cols, entry.getValue());
+      Span cell = cells.get(entry.getKey());
+      grid = grid.withContent(cell.row(), cell.col(), entry.getValue());
     }
-    return grid.toModel(
-        viewportClass,
-        LayoutComponents::typeOf,
-        kind -> LayoutComponents.find(kind).map(LayoutComponents.Kind::toString).orElse(null));
+    MigLayoutModel model =
+        grid.toModel(
+            viewportClass,
+            LayoutComponents::typeOf,
+            kind -> LayoutComponents.find(kind).map(LayoutComponents.Kind::toString).orElse(null));
+    if (!columnWeights.isEmpty()) {
+      model.setColumnConstraintSpecs(specs(columnWeights));
+    }
+    if (!rowWeights.isEmpty()) {
+      model.setRowConstraintSpecs(specs(rowWeights));
+    }
+    return model;
+  }
+
+  /** Grow weights in the scale the grids use: the percentage of the whole each one takes. */
+  private static ConstraintSpec[] specs(List<Integer> weights) {
+    double sum = weights.stream().mapToInt(Integer::intValue).sum();
+    ConstraintSpec[] specs = new ConstraintSpec[weights.size()];
+    for (int i = 0; i < specs.length; i++) {
+      specs[i] = new ConstraintSpec(Math.round(weights.get(i) * 1000.0 / sum) / 10.0);
+    }
+    return specs;
   }
 }

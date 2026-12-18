@@ -1191,9 +1191,9 @@ public final class HangingPlanApplier {
     if (asked.isEmpty() || cells.stream().noneMatch(c -> asked.containsKey(c.displaySet()))) {
       return layout;
     }
-    java.util.regex.Matcher grid = layout.grid() == null ? null : PLAIN_GRID.matcher(layout.grid());
-    if (grid == null || !grid.matches()) {
-      warnings.add("the non-image cells need a uniform grid, left out"); // NON-NLS
+    ComponentGrid base = baseGrid(layout.grid());
+    if (base == null) {
+      warnings.add("the non-image cells need a grid of viewports, left out"); // NON-NLS
       return layout;
     }
     Map<Integer, Integer> displaySetAt = new LinkedHashMap<>();
@@ -1235,17 +1235,12 @@ public final class HangingPlanApplier {
     if (kinds.isEmpty()) {
       return layout;
     }
-    int rows = Integer.parseInt(grid.group(1));
-    int cols = Integer.parseInt(grid.group(2));
-    if (rows * cols < next) {
-      java.util.regex.Matcher grown = PLAIN_GRID.matcher(HangingEngine.gridFor(next));
-      if (grown.matches()) {
-        rows = Integer.parseInt(grown.group(1));
-        cols = Integer.parseInt(grown.group(2));
-      }
+    if (base.cellCount() < next) {
+      // the grid of the protocol has no place for them: the uniform grid of that many cells
+      base = baseGrid(HangingEngine.gridFor(next));
     }
-    String id = new ComponentGrid(rows, cols, kinds).id();
-    if (rows * cols < next || ComponentGrid.parse(id).isEmpty()) {
+    String id = base == null ? null : base.withComponents(kinds).id();
+    if (base == null || base.cellCount() < next || ComponentGrid.parse(id).isEmpty()) {
       warnings.add("no grid holds the non-image cells with the " + cells.size() + " images");
       return layout;
     }
@@ -1259,6 +1254,16 @@ public final class HangingPlanApplier {
       builder.cell(new HangingLayout.Cell(moved.get(cell.position()), cell.tiling(), cell.panes()));
     }
     return builder.build();
+  }
+
+  /** A grid of viewports only, uniform or with merged cells and sizes, null for another id. */
+  private static ComponentGrid baseGrid(String id) {
+    java.util.regex.Matcher plain = id == null ? null : PLAIN_GRID.matcher(id);
+    if (plain != null && plain.matches()) {
+      return new ComponentGrid(
+          Integer.parseInt(plain.group(1)), Integer.parseInt(plain.group(2)), Map.of());
+    }
+    return ComponentGrid.parse(id).filter(grid -> grid.components().isEmpty()).orElse(null);
   }
 
   /** The step layout reduced to the given cells, renumbered from 0 in their order. */

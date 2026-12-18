@@ -218,6 +218,15 @@ public final class ProtocolVocabulary {
     m.put(
         "steps", // NON-NLS
         new Member(OBJECT, "the UI profile id of a reading step, by presentation group number"));
+    m.put(
+        "layouts", // NON-NLS
+        new Member(
+            OBJECT,
+            "the grid of a reading step, by presentation group number, in place of the grid "
+                + "derived from the number of cells: <rows>x<cols>, then _m<row>.<col>-<rows>x"
+                + "<cols> per merged cell, _c<w>-<w>... the relative widths of the columns and "
+                + "_r<w>-<w>... the relative heights of the rows (2x2_m1.1-2x1_c60-40); used when "
+                + "the grid has a cell for every cell the step hangs"));
     m.put("uiProfile", new Member(TEXT, "the UI profile id of the protocol, from 'ui:profiles'"));
     m.put("loading", new Member(OBJECT, "the loading strategy of the protocol"));
     m.put("maskingProfile", new Member(TEXT, "the masking profile applied when it hangs"));
