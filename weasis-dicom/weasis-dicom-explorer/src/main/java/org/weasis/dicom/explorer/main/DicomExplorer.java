@@ -51,6 +51,7 @@ import org.weasis.core.ui.editor.SeriesViewerListener;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.SequenceHandler;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.editor.image.ViewportPane;
 import org.weasis.core.ui.util.ArrayListComboBoxModel;
 import org.weasis.core.ui.util.DefaultAction;
 import org.weasis.core.ui.util.SearchableComboBox;
@@ -1373,8 +1374,9 @@ public class DicomExplorer extends PluginTool
   private MediaSeries<DicomImageElement> displaySeries(
       ViewCanvas<DicomImageElement> view, MediaSeriesGroup seriesGroup) {
     if (view != null && seriesGroup instanceof DicomSeries dicomSeries) {
-      view.setSeries(null);
-      view.setSeries(dicomSeries, null);
+      // A tile hands the series to its whole viewport
+      ViewportPane.assignSeries(view, null);
+      ViewportPane.assignSeries(view, dicomSeries);
       return dicomSeries;
     }
     return null;

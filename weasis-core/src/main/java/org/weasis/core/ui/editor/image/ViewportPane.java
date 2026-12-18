@@ -10,8 +10,13 @@
 package org.weasis.core.ui.editor.image;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.KeyboardFocusManager;
+import java.beans.PropertyChangeEvent;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,8 +24,10 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import net.miginfocom.swing.MigLayout;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 
@@ -62,6 +69,18 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
 
   /** Key under which every canvas of a pane stores a back-reference to its owning pane. */
   private static final String OWNER_KEY = "viewport.owner"; // NON-NLS
+
+  /**
+   * The view state that belongs to the series and not to one image: its order, its Key Object
+   * selection and the filter of that selection. It follows the series when the pane changes mode.
+   */
+  private static final List<String> SERIES_STATE =
+      List.of(
+          ActionW.SORT_STACK.cmd(),
+          ActionW.INVERSE_STACK.cmd(),
+          ActionW.KO_SELECTION.cmd(),
+          ActionW.KO_FILTER.cmd(),
+          ActionW.FILTERED_SERIES.cmd());
 
   // ── TiledLayout inner class ───────────────────────────────────────────────────
 
@@ -194,6 +213,9 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
    * {@code null} when not set (e.g. during construction before the pane is added to a plugin).
    */
   private ImageViewerEventManager<E> eventManager;
+
+  /** The last request served by {@link #scrollTilesToLocation}. */
+  private WeakReference<Object> lastLocationRequest = new WeakReference<>(null);
 
   // ── Constructors ─────────────────────────────────────────────────────────────
 
@@ -329,15 +351,25 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     if (eventManager != null) {
       unregisterTiledCanvases(eventManager);
     }
-    // Capture tile-0 series before disposal
-    MediaSeries<E> preserved = tiledLayout.firstCanvas().getSeries();
+    // Capture before disposal the series, the image of the selected tile (of the first tile
+    // showing one when that tile is empty) and the state that belongs to the series
+    ViewCanvas<E> source = selectedCanvas;
+    if (source.getImage() == null) {
+      source = firstTileWithImage();
+    }
+    MediaSeries<E> preserved = source.getSeries();
+    E image = source.getImage();
+    Map<String, Object> state = seriesState(source);
     boolean paneSelected = isAppSelected();
     tiledLayout.dispose();
     tiledLayout = null;
     selectedCanvas = stackCanvas;
     // Restore series on the stack canvas. It was parked while tiled, so it missed every mouse
     // action change the container applied meanwhile: re-apply the current bindings.
-    stackCanvas.setSeries(preserved, null);
+    stackCanvas.setSeries(preserved, image);
+    if (preserved != null) {
+      applySeriesState(stackCanvas, state);
+    }
     if (eventManager != null) {
       stackCanvas.enableMouseAndKeyListener(eventManager.getMouseActions());
     }
@@ -378,9 +410,13 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
       unregisterTiledCanvases(eventManager);
     }
 
-    // Capture the series to place on tile 0 before any disposal
-    MediaSeries<E> series =
-        (tiledLayout == null) ? stackCanvas.getSeries() : tiledLayout.firstCanvas().getSeries();
+    // Capture before any disposal the series, the state that belongs to it and the position:
+    // the image of the stack canvas goes to the first tile
+    ViewCanvas<E> source = (tiledLayout == null) ? stackCanvas : tiledLayout.firstCanvas();
+    MediaSeries<E> series = source.getSeries();
+    Map<String, Object> state = seriesState(source);
+    int position =
+        (tiledLayout == null) ? Math.max(stackCanvas.getFrameIndex(), 0) : getTileScrollIndex();
     boolean paneSelected = isAppSelected();
 
     if (tiledLayout != null) {
@@ -398,11 +434,14 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     tiledLayout = new TiledLayout(cols, rows, canvasFactory);
     selectedCanvas = tiledLayout.firstCanvas();
 
-    // Every tile shows the preserved series; each one already carries its own tile offset
+    // Every tile shows the preserved series, as the previous canvas ordered and filtered it,
+    // from the position it was at; each tile already carries its own tile offset
     if (series != null) {
       for (ViewCanvas<E> c : tiledLayout.canvases()) {
         c.setSeries(series, null);
+        applySeriesState(c, state);
       }
+      scrollTilesTo(position);
     }
 
     // Register every tile as a SYNCH listener, tile 0 included
@@ -438,6 +477,74 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
         c.setSeries(series, null);
       }
     }
+  }
+
+  /**
+   * Returns the scroll position of a TILED pane: the index of the image its first tile shows, in
+   * the series as the tiles filter and sort it. It is read from the first tile showing an image,
+   * since the tiles past the end of the series are empty.
+   *
+   * @return the position from 0; 0 in STACK mode or when no tile shows an image
+   */
+  public int getTileScrollIndex() {
+    if (tiledLayout != null) {
+      for (ViewCanvas<E> c : tiledLayout.canvases()) {
+        int index = c.getFrameIndex();
+        if (index >= 0) {
+          return Math.max(index - c.getTileOffset(), 0);
+        }
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * Returns the number of scroll positions of a TILED pane: at the last one, the last tile shows
+   * the last image of the series as the tiles filter it.
+   *
+   * @return the number of positions, at least 1
+   */
+  public int getTileScrollCount() {
+    if (tiledLayout == null) {
+      return 1;
+    }
+    ViewCanvas<E> first = tiledLayout.firstCanvas();
+    MediaSeries<E> series = first.getSeries();
+    if (series == null) {
+      return 1;
+    }
+    @SuppressWarnings("unchecked")
+    Filter<E> filter = (Filter<E>) first.getActionValue(ActionW.FILTERED_SERIES.cmd());
+    return ImageViewerEventManager.tiledScrollMax(
+        series.size(filter), tiledLayout.canvases().size());
+  }
+
+  /**
+   * Scrolls the tiles of a TILED pane together: the first tile shows the image at {@code index},
+   * every other tile the image at its own offset from it, and a tile past the end of the series is
+   * emptied. The position is kept within the scroll range of the pane, and the scroll slider
+   * follows when the pane holds the selected view. Nothing happens in STACK mode.
+   *
+   * @param index the position from 0, in the series as the tiles filter and sort it
+   * @return the position applied
+   */
+  public int scrollTilesTo(int index) {
+    if (tiledLayout == null) {
+      return 0;
+    }
+    int count = getTileScrollCount();
+    int position = Math.clamp(index, 0, count - 1);
+    for (ViewCanvas<E> c : tiledLayout.canvases()) {
+      c.propertyChange(
+          new PropertyChangeEvent(
+              c, ActionW.SYNCH.cmd(), null, new SynchCineEvent(c, null, position)));
+    }
+    if (isAppSelected()) {
+      eventManager
+          .getAction(ActionW.SCROLL_SERIES)
+          .ifPresent(a -> a.setSliderMinMaxValue(1, count, position + 1, false));
+    }
+    return position;
   }
 
   /**
@@ -487,7 +594,157 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     stackCanvas.disposeView();
   }
 
+  /**
+   * Returns the canvas that stands for this pane toward the other panes: the stack canvas, or in
+   * TILED mode the selected tile (the first tile showing an image when that tile is empty). Its
+   * image gives the slice location the pane is at, and it keeps its image when the tiles are laid
+   * out again.
+   */
+  public ViewCanvas<E> getAnchorCanvas() {
+    if (tiledLayout == null || selectedCanvas.getImage() != null) {
+      return selectedCanvas;
+    }
+    return firstTileWithImage();
+  }
+
+  /**
+   * Scrolls the tiles of a TILED pane to a slice location, as a view linked to this pane asks: the
+   * anchor tile takes the image nearest to the location, within the scroll range of the pane, and
+   * the other tiles follow at their own offsets. The pane moves as a whole: every tile of a pane
+   * receives the same request, and only the first one is served.
+   *
+   * @param request the event carrying the request, to serve it once
+   * @param location the slice location to show
+   */
+  public void scrollTilesToLocation(Object request, double location) {
+    if (tiledLayout == null || (request != null && lastLocationRequest.get() == request)) {
+      return;
+    }
+    lastLocationRequest = new WeakReference<>(request);
+    ViewCanvas<E> anchor = getAnchorCanvas();
+    MediaSeries<E> series = anchor.getSeries();
+    if (series == null) {
+      return;
+    }
+    @SuppressWarnings("unchecked")
+    Filter<E> filter = (Filter<E>) anchor.getActionValue(ActionW.FILTERED_SERIES.cmd());
+    Comparator<E> sort = anchor.getCurrentSortComparator();
+    E nearest = series.getNearestImage(location, 0, filter, sort);
+    int index = nearest == null ? -1 : indexOf(series.copyOfMedias(filter, sort), nearest);
+    if (index < 0) {
+      return;
+    }
+    int position = Math.clamp(index - anchor.getTileOffset(), 0, getTileScrollCount() - 1);
+    if (position != getTileScrollIndex() || anchor.getImage() == null) {
+      scrollTilesTo(position);
+    }
+  }
+
+  /**
+   * Assigns a series to a view. A tile never takes a series alone: the series goes to its whole
+   * pane, so that every tile keeps showing the same series at its own offset.
+   *
+   * @param view the target canvas
+   * @param series the series to display (may be {@code null} to clear)
+   */
+  @SuppressWarnings("unchecked")
+  public static <T extends ImageElement> void assignSeries(
+      ViewCanvas<T> view, MediaSeries<T> series) {
+    ViewportPane<?> pane = view == null ? null : ownerOf(view);
+    if (pane != null && pane.isTiled()) {
+      ((ViewportPane<T>) pane).setSeries(series);
+    } else if (view != null) {
+      view.setSeries(series, null);
+    }
+  }
+
+  /**
+   * Returns the pane owning the canvas, or {@code null} for a canvas hosted directly by a layout
+   * cell.
+   */
+  public static ViewportPane<?> getOwner(ViewCanvas<?> canvas) {
+    return canvas == null ? null : ownerOf(canvas);
+  }
+
+  /**
+   * Lays the tiles of a TILED pane out again after the series changed under them: another order, or
+   * images that joined it. The image of the selected tile (of the first tile showing one when that
+   * tile is empty) stays in its tile, within the scroll range of the pane, and every other tile
+   * takes the image at its own offset from it. The scroll slider follows when the pane holds the
+   * selected view. Nothing happens in STACK mode or while no tile shows an image.
+   */
+  public void realignTiles() {
+    if (tiledLayout == null) {
+      return;
+    }
+    ViewCanvas<E> anchor = getAnchorCanvas();
+    E image = anchor.getImage();
+    MediaSeries<E> series = anchor.getSeries();
+    if (image == null || series == null) {
+      return;
+    }
+    @SuppressWarnings("unchecked")
+    Filter<E> filter = (Filter<E>) anchor.getActionValue(ActionW.FILTERED_SERIES.cmd());
+    List<E> images = series.copyOfMedias(filter, anchor.getCurrentSortComparator());
+    int index = indexOf(images, image);
+    if (index < 0) {
+      return;
+    }
+    List<ViewCanvas<E>> tiles = tiledLayout.canvases();
+    int count = ImageViewerEventManager.tiledScrollMax(images.size(), tiles.size());
+    int position = Math.clamp(index - anchor.getTileOffset(), 0, count - 1);
+    boolean aligned = true;
+    for (ViewCanvas<E> c : tiles) {
+      int i = position + c.getTileOffset();
+      if (c.getImage() != (i < images.size() ? images.get(i) : null)) {
+        aligned = false;
+        break;
+      }
+    }
+    if (!aligned) {
+      scrollTilesTo(position);
+    } else if (isAppSelected()) {
+      eventManager
+          .getAction(ActionW.SCROLL_SERIES)
+          .ifPresent(a -> a.setSliderMinMaxValue(1, count, position + 1, false));
+    }
+  }
+
   // ── Private helpers ───────────────────────────────────────────────────────────
+
+  private static <T> int indexOf(List<T> images, T image) {
+    for (int i = 0; i < images.size(); i++) {
+      if (images.get(i) == image) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The first tile showing an image, the first tile when none does. */
+  private ViewCanvas<E> firstTileWithImage() {
+    for (ViewCanvas<E> c : tiledLayout.canvases()) {
+      if (c.getImage() != null) {
+        return c;
+      }
+    }
+    return tiledLayout.firstCanvas();
+  }
+
+  private static <E extends ImageElement> Map<String, Object> seriesState(ViewCanvas<E> canvas) {
+    Map<String, Object> state = new HashMap<>();
+    for (String key : SERIES_STATE) {
+      state.put(key, canvas.getActionValue(key));
+    }
+    return state;
+  }
+
+  private static <E extends ImageElement> void applySeriesState(
+      ViewCanvas<E> canvas, Map<String, Object> state) {
+    for (String key : SERIES_STATE) {
+      canvas.setActionsInView(key, state.get(key));
+    }
+  }
 
   private void showStackMode() {
     showMode(stackCanvas.getJComponent());
@@ -498,10 +755,21 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
   }
 
   private void showMode(JComponent modePanel) {
+    // The view holding the keyboard focus is about to leave the screen: Swing would pass the
+    // focus to the next view, in another pane, and a view takes the selection with the focus
+    KeyboardFocusManager focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+    Component focusOwner = focusManager.getFocusOwner();
+    boolean hadFocus = focusOwner != null && SwingUtilities.isDescendingFrom(focusOwner, this);
+    if (hadFocus) {
+      focusManager.clearFocusOwner();
+    }
     removeAll();
     add(modePanel, BorderLayout.CENTER);
     revalidate();
     repaint();
+    if (hadFocus) {
+      selectedCanvas.getJComponent().requestFocusInWindow();
+    }
   }
 
   /**
@@ -575,6 +843,12 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     }
     ViewportPane<?> pane = ownerOf(canvas1);
     return pane != null && pane == ownerOf(canvas2);
+  }
+
+  /** Returns {@code true} when the canvas is a tile of a pane in TILED mode. */
+  public static boolean isTile(ViewCanvas<?> canvas) {
+    ViewportPane<?> pane = canvas == null ? null : ownerOf(canvas);
+    return pane != null && pane.isTiled();
   }
 
   /**

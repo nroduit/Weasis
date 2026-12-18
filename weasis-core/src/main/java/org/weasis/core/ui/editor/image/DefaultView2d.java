@@ -655,6 +655,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
 
     ViewCanvas<E> pane = container.getSelectedViewCanvas();
     if (pane == null || pane.getSeries() == null) return;
+    // A tiled viewport links to the other viewports automatically only
+    if (ViewportPane.isTile(pane)) return;
 
     // Find all candidate views: same orientation, different FrameOfReferenceUID
     List<ViewCanvas<E>> candidates =
@@ -663,6 +665,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
                 view ->
                     view != null
                         && view != pane
+                        && !ViewportPane.isTile(view)
                         && view.getSeries() != null
                         && eventManager.synchManager.hasSameOrientation(
                             view.getSeries(), pane.getSeries())
@@ -741,7 +744,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
   }
 
   private void setupManualSync(ViewCanvas<?> source, ViewCanvas<?> target) {
-    if (source == target) {
+    // No manual link from or to a tile: a tiled viewport links automatically only
+    if (source == target || ViewportPane.isTile(source) || ViewportPane.isTile(target)) {
       return;
     }
     ViewSynchData synchDataSource =
@@ -1523,6 +1527,16 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     ViewSynchData selfSyncData =
         (ViewSynchData) this.getActionsInView().get(ActionW.SYNCH_LINK.cmd());
 
+    if (ViewportPane.isTile(this)) {
+      if (synch.getView() == this || ViewportPane.isSameViewportPane(synch.getView(), this)) {
+        // The pane scrolls: whatever links it to other panes, its tiles move together
+        showTileImage(synch.getSeriesIndex());
+      } else if (shouldAcceptSyncEvent(synch, issuerSyncData, selfSyncData)) {
+        followLinkedView(synch, issuerSyncData, selfSyncData);
+      }
+      return;
+    }
+
     if (synch.getView() != this && !shouldAcceptSyncEvent(synch, issuerSyncData, selfSyncData)) {
       return;
     }
@@ -1533,6 +1547,56 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       return;
     }
     applyImagePreservingZoom(imgElement);
+  }
+
+  /**
+   * Answers, as a tile, the scroll of a view of another pane linked to this one. A view of another
+   * orientation draws its crosslines on every tile. A view of the same orientation moves the pane
+   * as a whole to its slice location: a tile never follows alone.
+   */
+  @SuppressWarnings("unchecked")
+  private void followLinkedView(SynchCineEvent synch, ViewSynchData issuer, ViewSynchData self) {
+    if (synch.getLocation() == null || series == null) {
+      return;
+    }
+    Boolean cutlines = (Boolean) actionsInView.get(ActionW.SYNCH_CROSSLINE.cmd());
+    boolean sameOrientation =
+        synch.getMedia() instanceof ImageElement
+            && eventManager.synchManager.hasSameOrientation(
+                series, (MediaSeries<E>) synch.getView().getSeries());
+    if (Boolean.TRUE.equals(cutlines) && !sameOrientation) {
+      if (LangUtil.nullToTrue((Boolean) actionsInView.get(LayerType.CROSSLINES.name()))) {
+        computeCrosslines(synch.getLocation().doubleValue());
+      }
+      return;
+    }
+    ViewportPane<?> pane = ViewportPane.getOwner(this);
+    if (pane != null && sameOrientation) {
+      pane.scrollTilesToLocation(
+          synch, applyManualSyncOffset(synch.getLocation().doubleValue(), issuer, self));
+    }
+  }
+
+  /**
+   * Shows the image of a tile for a scroll position of its pane: the image at the offset of the
+   * tile from that position, in the series as the tile filters and sorts it. A tile past the end of
+   * the series is emptied, so that it never keeps an image the position no longer covers.
+   */
+  @SuppressWarnings("unchecked")
+  private void showTileImage(int scrollIndex) {
+    if (series == null) {
+      return;
+    }
+    E img =
+        series.getMedia(
+            scrollIndex + tileOffset,
+            (Filter<E>) actionsInView.get(ActionW.FILTERED_SERIES.cmd()),
+            getCurrentSortComparator());
+    if (img != null) {
+      applyImagePreservingZoom(img);
+    } else if (getImage() != null) {
+      setImage(null);
+    }
   }
 
   /**

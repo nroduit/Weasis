@@ -12,6 +12,7 @@ package org.weasis.dicom.viewer2d;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import javax.swing.JOptionPane;
@@ -28,7 +29,9 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.SeriesEvent;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.editor.image.ViewportPane;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DcmMediaReader;
@@ -270,6 +273,9 @@ public final class KOManager {
     // Capture the displayed image first: the KO selection change below may trigger actions
     // (scroll reset in tiled mode) that alter which image the view displays
     DicomImageElement currentImage = view2d.getImage();
+    if (currentImage == null) {
+      return false; // nothing to reference, as in a tile past the end of the series
+    }
 
     KOSpecialElement validKOSelection = getValidKOSelection(view2d);
 
@@ -369,23 +375,17 @@ public final class KOManager {
 
   // /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+  /**
+   * Applies a KO selection and its filter to a view showing a stack. The tiles of a viewport are
+   * updated as a whole by {@link #updateKOFilter(ViewportPane, Object, Boolean)}.
+   *
+   * @param newSelectedKO the KO to select, {@code null} to keep the selection of the view
+   * @param enableFilter whether to show only the images of the KO, {@code null} to keep the state
+   */
   public static void updateKOFilter(
-      ViewCanvas<DicomImageElement> view2D,
-      Object newSelectedKO,
-      Boolean enableFilter,
-      int imgSelectionIndex) {
-    updateKOFilter(view2D, newSelectedKO, enableFilter, imgSelectionIndex, true);
-  }
-
-  public static void updateKOFilter(
-      ViewCanvas<DicomImageElement> view2D,
-      Object newSelectedKO,
-      Boolean enableFilter,
-      int imgSelectionIndex,
-      boolean updateImage) {
+      ViewCanvas<DicomImageElement> view2D, Object newSelectedKO, Boolean enableFilter) {
 
     if (view2D instanceof View2d view2d) {
-      boolean tiledMode = imgSelectionIndex >= 0;
       boolean koFilter;
       KOSpecialElement selectedKO = null;
       if (newSelectedKO == null) {
@@ -416,21 +416,12 @@ public final class KOManager {
               enableFilter,
               () -> LangUtil.nullToFalse((Boolean) view2D.getActionValue(ActionW.KO_FILTER.cmd())));
 
-      if (tiledMode && selectedKO == null) {
-        // Unselect the filter with the None KO selection
-        koFilter = false;
-      }
-
       view2D.setActionsInView(ActionW.KO_FILTER.cmd(), koFilter);
       view2D.setActionsInView(ActionW.FILTERED_SERIES.cmd(), null);
 
-      if (selectedKO == null
-          || view2D.getSeries() == null
-          || (view2D.getImage() == null && !tiledMode)) {
+      if (selectedKO == null || view2D.getSeries() == null || view2D.getImage() == null) {
         if (newSelectedKO != null) {
-          if (updateImage) {
-            updateImage(view2D, null, view2D.getFrameIndex());
-          }
+          updateImage(view2D, null, view2D.getFrameIndex());
           // Update the None KO selection
           view2d.updateKOButtonVisibleState();
         }
@@ -446,45 +437,158 @@ public final class KOManager {
       }
       view2D.setActionsInView(ActionW.FILTERED_SERIES.cmd(), sopInstanceUIDFilter);
 
-      if (updateImage) {
+      /*
+       * The getFrameIndex() returns a valid index for the current image displayed according to the current
+       * FILTERED_SERIES and the current SortComparator
+       */
+      int newImageIndex = view2D.getFrameIndex();
 
-        /*
-         * The getFrameIndex() returns a valid index for the current image displayed according to the current
-         * FILTERED_SERIES and the current SortComparator
-         */
-        int newImageIndex = view2D.getFrameIndex();
-        if (tiledMode) {
-          newImageIndex = view2D.getTileOffset() + imgSelectionIndex;
-        }
-
-        if (koFilter && newImageIndex < 0) {
-          if (dicomSeries.size(sopInstanceUIDFilter) > 0 && view2D.getImage() != null) {
-
-            Double location = (Double) view2D.getImage().getTagValue(TagW.SlicePosition);
-            if (location != null) {
-              // Double offset = (Double) view2D.getActionValue(ActionW.STACK_OFFSET.cmd());
-              // if (offset != null) {
-              // location += offset;
-              // }
-              newImageIndex =
-                  dicomSeries.getNearestImageIndex(
-                      location,
-                      view2D.getTileOffset(),
-                      sopInstanceUIDFilter,
-                      view2D.getCurrentSortComparator());
-            }
-          } else {
-            // If there is no more image in KO series filtered then disable the KO_FILTER
-            sopInstanceUIDFilter = null;
-            view2D.setActionsInView(ActionW.KO_FILTER.cmd(), false);
-            view2D.setActionsInView(ActionW.FILTERED_SERIES.cmd(), null);
-            newImageIndex = view2D.getFrameIndex();
+      if (koFilter && newImageIndex < 0) {
+        if (dicomSeries.size(sopInstanceUIDFilter) > 0) {
+          Double location = (Double) view2D.getImage().getTagValue(TagW.SlicePosition);
+          if (location != null) {
+            newImageIndex =
+                dicomSeries.getNearestImageIndex(
+                    location, 0, sopInstanceUIDFilter, view2D.getCurrentSortComparator());
           }
+        } else {
+          // If there is no more image in KO series filtered then disable the KO_FILTER
+          sopInstanceUIDFilter = null;
+          view2D.setActionsInView(ActionW.KO_FILTER.cmd(), false);
+          view2D.setActionsInView(ActionW.FILTERED_SERIES.cmd(), null);
+          newImageIndex = view2D.getFrameIndex();
         }
-
-        updateImage(view2D, sopInstanceUIDFilter, newImageIndex);
       }
+
+      updateImage(view2D, sopInstanceUIDFilter, newImageIndex);
       view2d.updateKOButtonVisibleState();
+    }
+  }
+
+  /**
+   * Applies a KO selection and its filter to a tiled viewport. The tiles of a viewport show one
+   * series at successive positions: they share the selection and the filter, and they are laid out
+   * again as a whole.
+   *
+   * <p>The image of the selected tile stays in its tile when the filter keeps it. When the filter
+   * being turned on hides it, the nearest image of the KO takes its place. When it leaves the KO
+   * the filter shows, the images that follow move up. A tile past the last image is empty.
+   *
+   * @param pane the viewport; nothing happens when it is not tiled
+   * @param newSelectedKO the KO to select, {@code null} to keep the selection of the viewport
+   * @param enableFilter whether to show only the images of the KO, {@code null} to keep the state
+   */
+  public static void updateKOFilter(
+      ViewportPane<DicomImageElement> pane, Object newSelectedKO, Boolean enableFilter) {
+    if (pane == null || !pane.isTiled()) {
+      return;
+    }
+    List<ViewCanvas<DicomImageElement>> tiles = pane.getAllViewCanvases();
+    // The tile giving the position: the selected one, unless it is empty past the series end
+    ViewCanvas<DicomImageElement> anchor = pane.getSelectedCanvas();
+    if (anchor.getImage() == null) {
+      anchor = tiles.stream().filter(t -> t.getImage() != null).findFirst().orElse(anchor);
+    }
+    if (!(anchor.getSeries() instanceof DicomSeries dicomSeries)) {
+      return;
+    }
+
+    // A KO removed from the model is no longer selected
+    Object selection =
+        newSelectedKO == null ? anchor.getActionValue(ActionW.KO_SELECTION.cmd()) : newSelectedKO;
+    KOSpecialElement selectedKO =
+        selection instanceof KOSpecialElement ko
+                && DicomModel.getKoSpecialElements(dicomSeries).contains(ko)
+            ? ko
+            : null;
+    // Without a KO there is nothing to filter
+    boolean koFilter =
+        selectedKO != null
+            && (enableFilter == null
+                ? LangUtil.nullToFalse((Boolean) anchor.getActionValue(ActionW.KO_FILTER.cmd()))
+                : enableFilter);
+
+    Filter<DicomImageElement> sopInstanceUIDFilter = null;
+    if (koFilter) {
+      String seriesInstanceUID = TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class);
+      if (selectedKO.containsSeriesInstanceUIDReference(seriesInstanceUID)) {
+        sopInstanceUIDFilter = selectedKO.getSOPInstanceUIDFilter();
+        if (dicomSeries.size(sopInstanceUIDFilter) == 0) {
+          // If there is no more image in KO series filtered then disable the KO_FILTER
+          sopInstanceUIDFilter = null;
+          koFilter = false;
+        }
+      }
+    }
+
+    DicomImageElement anchorImage = anchor.getImage();
+    boolean wasFiltered = anchor.getActionValue(ActionW.FILTERED_SERIES.cmd()) != null;
+    int position = pane.getTileScrollIndex();
+
+    for (ViewCanvas<DicomImageElement> tile : tiles) {
+      tile.setActionsInView(
+          ActionW.KO_SELECTION.cmd(), selectedKO == null ? ActionState.NoneLabel.NONE : selectedKO);
+      tile.setActionsInView(ActionW.KO_FILTER.cmd(), koFilter);
+      tile.setActionsInView(ActionW.FILTERED_SERIES.cmd(), sopInstanceUIDFilter);
+    }
+
+    if (anchorImage != null) {
+      Comparator<DicomImageElement> sort = anchor.getCurrentSortComparator();
+      int index = dicomSeries.getImageIndex(anchorImage, sopInstanceUIDFilter, sort);
+      if (index >= 0) {
+        position = index - anchor.getTileOffset();
+      } else if (!wasFiltered) {
+        // The filter turned on hides the image: the nearest image of the KO takes its place
+        Double location = (Double) anchorImage.getTagValue(TagW.SlicePosition);
+        index =
+            location == null
+                ? -1
+                : dicomSeries.getNearestImageIndex(location, 0, sopInstanceUIDFilter, sort);
+        position = Math.max(index, 0) - anchor.getTileOffset();
+      }
+      // Otherwise the image left the KO the filter shows: the images that follow move up
+    }
+    pane.scrollTilesTo(position);
+
+    for (ViewCanvas<DicomImageElement> tile : tiles) {
+      if (tile instanceof View2d view2d) {
+        view2d.updateKOButtonVisibleState();
+      }
+    }
+    selectTileAfterLayout(pane, anchorImage);
+  }
+
+  /**
+   * Keeps the selection of a tiled viewport on an image once its tiles are laid out again: it
+   * follows the image that gave the position when another tile shows it now, and it leaves a tile
+   * that became empty for the last one showing an image.
+   */
+  private static void selectTileAfterLayout(
+      ViewportPane<DicomImageElement> pane, DicomImageElement anchorImage) {
+    ViewCanvas<DicomImageElement> selected = pane.getSelectedCanvas();
+    ViewCanvas<DicomImageElement> target = null;
+    for (ViewCanvas<DicomImageElement> tile : pane.getAllViewCanvases()) {
+      DicomImageElement image = tile.getImage();
+      if (image != null && image == anchorImage) {
+        target = tile;
+        break;
+      }
+      if (image != null && selected.getImage() == null) {
+        target = tile;
+      }
+    }
+
+    ImageViewerEventManager<DicomImageElement> manager = selected.getEventManager();
+    boolean paneSelected = selected == manager.getSelectedViewPane();
+    if (target != null && target != selected) {
+      if (paneSelected && manager.getSelectedView2dContainer() != null) {
+        // Also brings the actions in line with the new selected tile
+        manager.getSelectedView2dContainer().setSelectedImagePane(target);
+        return;
+      }
+      pane.setSelectedCanvas(target);
+    } else if (paneSelected && manager instanceof EventManager eventManager) {
+      eventManager.updateKeyObjectComponentsListener(selected);
     }
   }
 
