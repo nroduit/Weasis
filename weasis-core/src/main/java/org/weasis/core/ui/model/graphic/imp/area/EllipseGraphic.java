@@ -61,6 +61,9 @@ public class EllipseGraphic extends ObliqueRectangleGraphic {
   protected static final List<Measurement> MEASUREMENT_LIST = new ArrayList<>();
 
   // The dashed axis between the handles A and B, a guide for editing
+  /** Control point distance of the cubic curve that follows a quarter of a unit circle. */
+  private static final double QUARTER_ARC = 4.0 * (Math.sqrt(2.0) - 1.0) / 3.0;
+
   private BasicShape axisGuide;
 
   static {
@@ -128,32 +131,47 @@ public class EllipseGraphic extends ObliqueRectangleGraphic {
         double b = GeomUtil.getSignedDistanceToLine(ptA, ptB, ptD) / 2.0;
 
         Point2D ptx = GeomUtil.getPerpendicularPointFromLine(ptA, ptB, ptC, b);
-        double widthTwoThirds = a * 4 / 3;
         double rotationAngle = Math.atan2(ptA.getY() - ptB.getY(), ptA.getX() - ptB.getX());
-        double dx1 = Math.sin(rotationAngle) * b;
-        double dy1 = Math.cos(rotationAngle) * b;
-        double dx2 = Math.cos(rotationAngle) * widthTwoThirds;
-        double dy2 = Math.sin(rotationAngle) * widthTwoThirds;
+        // Half axes as vectors: (ax, ay) along AB, (bx, by) across it
+        double ax = Math.cos(rotationAngle) * a;
+        double ay = Math.sin(rotationAngle) * a;
+        double bx = Math.sin(rotationAngle) * b;
+        double by = -Math.cos(rotationAngle) * b;
+        double cx = ptx.getX();
+        double cy = ptx.getY();
+        double k = QUARTER_ARC;
 
-        double topCenterX = ptx.getX() - dx1;
-        double topCenterY = ptx.getY() + dy1;
-        double topRightX = topCenterX + dx2;
-        double topRightY = topCenterY + dy2;
-        double topLeftX = topCenterX - dx2;
-        double topLeftY = topCenterY - dy2;
-
-        double bottomCenterX = ptx.getX() + dx1;
-        double bottomCenterY = ptx.getY() - dy1;
-        double bottomRightX = bottomCenterX + dx2;
-        double bottomRightY = bottomCenterY + dy2;
-        double bottomLeftX = bottomCenterX - dx2;
-        double bottomLeftY = bottomCenterY - dy2;
-
-        polygonPath.moveTo(bottomCenterX, bottomCenterY);
+        // One cubic curve per quarter: two curves for the whole outline would cover 0.8 x width
+        // x height, about 1.9% more than the ellipse whose area is reported
+        polygonPath.moveTo(cx + bx, cy + by);
         polygonPath.curveTo(
-            bottomRightX, bottomRightY, topRightX, topRightY, topCenterX, topCenterY);
+            cx + bx + k * ax,
+            cy + by + k * ay,
+            cx + ax + k * bx,
+            cy + ay + k * by,
+            cx + ax,
+            cy + ay);
         polygonPath.curveTo(
-            topLeftX, topLeftY, bottomLeftX, bottomLeftY, bottomCenterX, bottomCenterY);
+            cx + ax - k * bx,
+            cy + ay - k * by,
+            cx - bx + k * ax,
+            cy - by + k * ay,
+            cx - bx,
+            cy - by);
+        polygonPath.curveTo(
+            cx - bx - k * ax,
+            cy - by - k * ay,
+            cx - ax - k * bx,
+            cy - ay - k * by,
+            cx - ax,
+            cy - ay);
+        polygonPath.curveTo(
+            cx - ax + k * bx,
+            cy - ay + k * by,
+            cx + bx - k * ax,
+            cy + by - k * ay,
+            cx + bx,
+            cy + by);
       } else {
         polygonPath.lineTo(ptB.getX(), ptB.getY());
       }
