@@ -29,6 +29,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.LayeredEntries.Origin;
@@ -121,5 +122,62 @@ class ActiveHangingTest {
                 String.valueOf(log.getFirst().proposal())),
         () -> assertFalse(corrected.userProtocol(), "a built-in protocol takes no rule"),
         () -> assertEquals(1, Corrections.of("weasis.ct").size())); // NON-NLS
+  }
+
+  @Test
+  void aProtocolSavedAfterTheStudyWasHungIsListedAndCanBeHung(@TempDir Path dir)
+      throws java.io.IOException {
+    HangingProtocolDocuments.protocols().setBuiltIn(BuiltInProtocols.entries());
+    HangingProtocolDocuments.protocols()
+        .configure(Optional.empty(), dir.resolve(HangingProtocolDocuments.PROTOCOLS));
+    try {
+      DicomSeries soft = ExplorerFixtures.ctSeries("1.1", "B30f"); // NON-NLS
+      DicomSeries lung = ExplorerFixtures.ctSeries("1.2", "B70f"); // NON-NLS
+      MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+      DicomModel model = mock(DicomModel.class);
+      when(model.findSeries(any())).thenReturn(Optional.empty());
+      when(model.getChildren(study)).thenReturn(new ArrayList<>(List.of(soft, lung)));
+      List<StudySeries> series = HpCommands.studySeries(model, study);
+      // a protocol no layer holds, as one read from a file
+      ProtocolJson.Document ct = ProtocolJson.fromJson(BuiltInProtocols.entries().getFirst());
+      Candidate fromFile =
+          new Candidate(
+              new ProtocolJson.Document("file.ct", ct.protocol(), ct.weasis()), // NON-NLS
+              Origin.USER,
+              true);
+      List<Candidate> matched = new ArrayList<>(library());
+      matched.add(fromFile);
+      List<ProtocolScore> ranking = HangingEngine.select(matched, series);
+      HangingPlan plan = HangingEngine.plan(ranking.getFirst(), series);
+      ViewerPlugin<MediaElement> viewer = viewer2d();
+      SeriesViewerFactory factory = mock(SeriesViewerFactory.class);
+      when(factory.getViewerTypeId()).thenReturn("2d"); // NON-NLS
+      doReturn(viewer).when(factory).createSeriesViewer(any(), any());
+      HangingPlanApplier applier =
+          new HangingPlanApplier(() -> List.of(factory), () -> List.of(viewer), (p, o) -> {});
+      Context context = new Context(model, mock(MediaSeriesGroup.class), study, matched, ranking);
+      Applied applied = applier.apply(plan, 0, context, ViewerPlacement.newTab(), null);
+      List<String> before = ids(ActiveHanging.candidates(applied));
+
+      String saved = ProtocolEntries.duplicate("weasis.ct"); // NON-NLS
+
+      List<String> after = ids(ActiveHanging.candidates(applied));
+      assertAll(
+          () -> assertFalse(before.contains(saved)),
+          () -> assertTrue(after.contains(saved), String.valueOf(after)),
+          () -> assertTrue(after.contains("file.ct"), "what no layer holds is kept"), // NON-NLS
+          () -> assertEquals(before.size() + 1, after.size()),
+          () ->
+              assertTrue(
+                  ActiveHanging.protocols(context).stream()
+                      .anyMatch(c -> c.document().id().equals(saved)),
+                  "hanging another protocol chooses from the same protocols"));
+    } finally {
+      HangingProtocolDocuments.protocols().configure(Optional.empty(), dir.resolve("x.json"));
+    }
+  }
+
+  private static List<String> ids(List<ProtocolScore> scores) {
+    return scores.stream().map(s -> s.document().id()).toList();
   }
 }

@@ -44,6 +44,8 @@ import org.weasis.core.api.util.JsonUtil;
  * @param layouts the grid of a presentation group (a reading step), by group number: a grid id such
  *     as {@code 1x4} or {@code 2x2_m1.1-2x1_c60-40} ({@code ComponentGrid}), in place of the grid
  *     the engine derives from the number of cells
+ * @param automatic false when the protocol waits to be asked for: it stays a candidate, ranked and
+ *     offered for the studies it fits, and is not the protocol hung when a study opens
  */
 public record WeasisExtensions(
     Map<Integer, ImageSet> imageSets,
@@ -54,7 +56,11 @@ public record WeasisExtensions(
     Loading loading,
     String uiProfile,
     JsonObject extra,
-    Map<Integer, String> layouts) {
+    Map<Integer, String> layouts,
+    boolean automatic) {
+
+  /** The member of the {@code weasis} block that is false for {@link #automatic}. */
+  public static final String AUTOMATIC = "automatic"; // NON-NLS
 
   public static final WeasisExtensions NONE =
       new WeasisExtensions(
@@ -69,7 +75,32 @@ public record WeasisExtensions(
           "maskingProfile", // NON-NLS
           "loading", // NON-NLS
           "uiProfile", // NON-NLS
-          "layouts"); // NON-NLS
+          "layouts", // NON-NLS
+          AUTOMATIC);
+
+  /** Extensions of a protocol that applies automatically. */
+  public WeasisExtensions(
+      Map<Integer, ImageSet> imageSets,
+      Map<Integer, DisplaySet> displaySets,
+      Map<Integer, String> steps,
+      JsonObject placement,
+      String maskingProfile,
+      Loading loading,
+      String uiProfile,
+      JsonObject extra,
+      Map<Integer, String> layouts) {
+    this(
+        imageSets,
+        displaySets,
+        steps,
+        placement,
+        maskingProfile,
+        loading,
+        uiProfile,
+        extra,
+        layouts,
+        true);
+  }
 
   /** Extensions without a grid of their own for any step. */
   public WeasisExtensions(
@@ -111,7 +142,40 @@ public record WeasisExtensions(
         loading,
         profileId,
         extra,
-        layouts);
+        layouts,
+        automatic);
+  }
+
+  /** These extensions for a protocol that applies automatically, or waits to be asked for. */
+  public WeasisExtensions withAutomatic(boolean applied) {
+    return applied == automatic
+        ? this
+        : new WeasisExtensions(
+            imageSets,
+            displaySets,
+            steps,
+            placement,
+            maskingProfile,
+            loading,
+            uiProfile,
+            extra,
+            layouts,
+            applied);
+  }
+
+  /** These extensions with other image sets, the rest kept as it is. */
+  public WeasisExtensions withImageSets(Map<Integer, ImageSet> sets) {
+    return new WeasisExtensions(
+        sets,
+        displaySets,
+        steps,
+        placement,
+        maskingProfile,
+        loading,
+        uiProfile,
+        extra,
+        layouts,
+        automatic);
   }
 
   /**
@@ -624,6 +688,9 @@ public record WeasisExtensions(
       json.add("loading", loading(loading)); // NON-NLS
     }
     JsonUtil.addIfPresent(json, "uiProfile", uiProfile); // NON-NLS
+    if (!automatic) {
+      json.add(AUTOMATIC, false);
+    }
     if (extra != null) {
       extra.forEach(
           (k, v) -> {
@@ -691,7 +758,8 @@ public record WeasisExtensions(
         json.get("loading") instanceof JsonObject l ? loading(l) : null, // NON-NLS
         json.getString("uiProfile", null), // NON-NLS
         extra.build(),
-        layouts);
+        layouts,
+        !JsonValue.FALSE.equals(json.get(AUTOMATIC)));
   }
 
   private static JsonObjectBuilder imageSet(ImageSet is) {

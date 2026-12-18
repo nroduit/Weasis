@@ -191,6 +191,9 @@ Work in a file; nothing is stored until the last step.
 7. Say what you verified: the studies matched, the match of each cell (`fallback` and `empty` cells named), and what stayed unresolved.
 
 The user can look at any protocol, and change it, in the visual editor: `hp:edit --id <protocol-id>` opens it on the protocol (`hp:edit` alone on a new one), with the steps as tabs, the cells in their grid and what each cell shows of a loaded study.
+The header sets what the protocol is defined for: modalities, body region (*Anatomy*) and side (*Laterality*).
+*Apply automatically*, unchecked, writes `"automatic": false` in the `weasis` block: the protocol is still ranked and offered in the protocol bar, but it does not hang a study by itself when it opens (`hp:list` and `hp:match` report `automatic`).
+The same flag is the *Automatic* column of the protocol list of the preferences and a check box of *Save as protocol*.
 When the cells of a step go to several screens, the editor frames the cells of each screen under the name of its role.
 The list *Screen* of the selected cell sets its role, so the user can move a cell to another screen there.
 The cells that scroll together carry the letter and the color of their link group, and the list *Scrolls with* of a cell changes its group.

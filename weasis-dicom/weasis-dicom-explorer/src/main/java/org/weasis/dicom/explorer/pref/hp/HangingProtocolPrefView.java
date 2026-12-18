@@ -346,13 +346,14 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     Settings.set(HpSettings.SESSIONS_MAX_DAYS, (Integer) sessionsDays.getValue());
   }
 
-  /** The protocols of the layers; the enabled column writes through to the user layer. */
+  /** The protocols of the layers; the two flag columns write through to the user layer. */
   static final class ProtocolTable extends AbstractTableModel {
     private final String[] columns = {
       Messages.getString("HangingProtocolPrefView.col_id"),
       Messages.common("name"),
       Messages.getString("HangingProtocolPrefView.col_layer"),
-      Messages.getString("HangingProtocolPrefView.col_enabled")
+      Messages.getString("HangingProtocolPrefView.col_enabled"),
+      Messages.getString("HangingProtocolPrefView.col_automatic")
     };
     private List<Row> rows = List.of();
 
@@ -378,12 +379,12 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
 
     @Override
     public Class<?> getColumnClass(int column) {
-      return column == 3 ? Boolean.class : String.class;
+      return column >= 3 ? Boolean.class : String.class;
     }
 
     @Override
     public boolean isCellEditable(int row, int column) {
-      return column == 3 && !rows.get(row).locked();
+      return column >= 3 && !rows.get(row).locked();
     }
 
     @Override
@@ -393,15 +394,20 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
         case 0 -> r.id();
         case 1 -> r.name();
         case 2 -> r.origin().displayName();
-        default -> r.enabled();
+        case 3 -> r.enabled();
+        default -> r.automatic();
       };
     }
 
     @Override
     public void setValueAt(Object value, int row, int column) {
-      if (column == 3 && value instanceof Boolean enabled) {
+      if (column >= 3 && value instanceof Boolean flag) {
         try {
-          ProtocolEntries.setEnabled(rows.get(row).id(), enabled);
+          if (column == 3) {
+            ProtocolEntries.setEnabled(rows.get(row).id(), flag);
+          } else {
+            ProtocolEntries.setAutomatic(rows.get(row).id(), flag);
+          }
         } catch (IOException e) {
           LOGGER.warn("Cannot store the protocol flag", e);
         }

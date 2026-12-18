@@ -966,7 +966,7 @@ public final class ProtocolDraft {
     put(dicom, "HangingProtocolLevel", level); // NON-NLS
   }
 
-  /** Whether the protocol is a candidate when a study opens. */
+  /** Whether the protocol is a candidate for the studies it fits. */
   public boolean enabled() {
     return !JsonValue.FALSE.equals(entry.get(HangingEngine.ENABLED));
   }
@@ -976,6 +976,19 @@ public final class ProtocolDraft {
       entry.remove(HangingEngine.ENABLED);
     } else {
       entry.put(HangingEngine.ENABLED, JsonValue.FALSE);
+    }
+  }
+
+  /** Whether the protocol hangs by itself the studies it fits best, or waits to be asked for. */
+  public boolean automatic() {
+    return !JsonValue.FALSE.equals(weasis.get(WeasisExtensions.AUTOMATIC));
+  }
+
+  public void setAutomatic(boolean automatic) {
+    if (automatic) {
+      weasis.remove(WeasisExtensions.AUTOMATIC);
+    } else {
+      weasis.put(WeasisExtensions.AUTOMATIC, JsonValue.FALSE);
     }
   }
 
@@ -1013,6 +1026,117 @@ public final class ProtocolDraft {
     }
     dicom.put(DEFINITIONS, definitions.build());
     rules.forEach(rule -> rule.modalities(upper));
+  }
+
+  /**
+   * A coded body region of the definitions of a protocol.
+   *
+   * @param scheme the coding scheme designator ({@code SCT})
+   * @param code the code value
+   * @param meaning the code meaning, null when the protocol gives none
+   */
+  public record Region(String scheme, String code, String meaning) {}
+
+  /** The sides a definition names: right, left, both, unpaired. */
+  public static final List<String> LATERALITIES = List.of("R", "L", "B", "U"); // NON-NLS
+
+  private static final String REGIONS = "AnatomicRegionSequence"; // NON-NLS
+  private static final String LATERALITY = "Laterality"; // NON-NLS
+
+  /**
+   * The body region the protocol is defined for: the first region its definitions name, null when
+   * they name none and the protocol applies whatever the region.
+   */
+  public Region anatomy() {
+    for (JsonObject definition : objects(dicom.get(DEFINITIONS))) {
+      for (JsonObject code : objects(definition.get(REGIONS))) {
+        String value = text(code.get("CodeValue")); // NON-NLS
+        if (value != null) {
+          return new Region(
+              text(code.get("CodingSchemeDesignator")), // NON-NLS
+              value,
+              text(code.get("CodeMeaning"))); // NON-NLS
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Defines the protocol for a body region, or for any with null: every definition names that
+   * region alone. A protocol without definition gets one, which then applies to that region
+   * whatever the modality.
+   */
+  public void setAnatomy(Region region) {
+    JsonValue regions = null;
+    if (region != null && region.code() != null && !region.code().isBlank()) {
+      JsonObjectBuilder code =
+          JsonUtil.createObjectBuilder()
+              .add("CodeValue", region.code().trim()) // NON-NLS
+              .add(
+                  "CodingSchemeDesignator", // NON-NLS
+                  region.scheme() == null || region.scheme().isBlank() ? "SCT" : region.scheme());
+      if (region.meaning() != null && !region.meaning().isBlank()) {
+        code.add("CodeMeaning", region.meaning()); // NON-NLS
+      }
+      regions = JsonUtil.createArrayBuilder().add(code).build();
+    }
+    define(REGIONS, regions);
+  }
+
+  /** The side the protocol is defined for, one of {@link #LATERALITIES}, null for any. */
+  public String laterality() {
+    for (JsonObject definition : objects(dicom.get(DEFINITIONS))) {
+      String side = text(definition.get(LATERALITY));
+      if (side != null) {
+        return side.toUpperCase(Locale.ROOT);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Defines the protocol for the images of a side, or of any with null.
+   *
+   * @throws IllegalArgumentException when the text is none of {@link #LATERALITIES}
+   */
+  public void setLaterality(String side) {
+    String value = side == null || side.isBlank() ? null : side.trim().toUpperCase(Locale.ROOT);
+    if (value != null && !LATERALITIES.contains(value)) {
+      throw new IllegalArgumentException("not a laterality: " + side); // NON-NLS
+    }
+    define(LATERALITY, value == null ? null : JsonUtil.createValue(value));
+  }
+
+  /** Sets a member of every definition of the protocol, or removes it with null. */
+  private void define(String member, JsonValue value) {
+    List<JsonObject> current = objects(dicom.get(DEFINITIONS));
+    if (current.isEmpty()) {
+      if (value == null) {
+        return;
+      }
+      current = List.of(JsonValue.EMPTY_JSON_OBJECT);
+    }
+    JsonArrayBuilder definitions = JsonUtil.createArrayBuilder();
+    boolean kept = false;
+    for (JsonObject definition : current) {
+      JsonObjectBuilder changed = JsonUtil.createObjectBuilder(definition);
+      if (value == null) {
+        changed.remove(member);
+      } else {
+        changed.add(member, value);
+      }
+      JsonObject built = changed.build();
+      if (!built.isEmpty()) {
+        definitions.add(built);
+        kept = true;
+      }
+    }
+    if (kept) {
+      dicom.put(DEFINITIONS, definitions.build());
+    } else {
+      dicom.remove(DEFINITIONS); // the definition said nothing else: a protocol of last resort
+    }
   }
 
   /** The UI profile of the protocol, null for none. */

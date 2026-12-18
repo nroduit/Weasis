@@ -259,6 +259,7 @@ public class HpCommands implements CommandExtension {
             .append(" [") // NON-NLS
             .append(json.getString("layer")) // NON-NLS
             .append(c.enabled() ? "" : ", disabled") // NON-NLS
+            .append(c.automatic() ? "" : ", on request") // NON-NLS
             .append("] ") // NON-NLS
             .append(json.getInt("imageSets")) // NON-NLS
             .append(" image sets, ") // NON-NLS
@@ -281,6 +282,7 @@ public class HpCommands implements CommandExtension {
       }
       return json.add("layer", layer(c.origin())) // NON-NLS
           .add("enabled", c.enabled()) // NON-NLS
+          .add("automatic", c.automatic()) // NON-NLS
           .add("imageSets", c.document().protocol().getImageSets().size()) // NON-NLS
           .add("displaySets", c.document().protocol().getDisplaySets().size()); // NON-NLS
     }
@@ -377,7 +379,8 @@ public class HpCommands implements CommandExtension {
             JsonUtil.createObjectBuilder()
                 .add("protocol", score.document().id()) // NON-NLS
                 .add("layer", layer(score.candidate().origin())) // NON-NLS
-                .add("score", Math.round(score.score() * 1000) / 1000.0); // NON-NLS
+                .add("score", Math.round(score.score() * 1000) / 1000.0) // NON-NLS
+                .add("automatic", score.candidate().automatic()); // NON-NLS
         String name = score.document().protocol().getHangingProtocolName();
         if (name != null) {
           s.add("name", name); // NON-NLS
@@ -525,9 +528,10 @@ public class HpCommands implements CommandExtension {
       List<PriorStudy> priors,
       String protocolId) {
     if (protocolId == null) {
-      return scores.isEmpty()
-          ? Optional.empty()
-          : Optional.of(HangingEngine.plan(scores.getFirst(), series, priors));
+      // what opening the study hangs; when every protocol waits to be asked for, the best one
+      return HangingEngine.automatic(scores)
+          .or(() -> scores.stream().findFirst())
+          .map(s -> HangingEngine.plan(s, series, priors));
     }
     Candidate wanted =
         candidates.stream()

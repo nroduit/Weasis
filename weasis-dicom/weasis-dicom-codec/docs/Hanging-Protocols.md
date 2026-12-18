@@ -167,6 +167,16 @@ The stack synchronization of the 2D viewer then keeps, around the selected pane,
 A step whose 2D cells are all in one group, or all in none, names no id and follows the synchronization of the viewer as before; MPR and 3D cells take no id.
 The priors of another frame of reference are synchronized manually with the first pane of the current study in their own group (`HangingPlanApplier.manualSynchPairs`).
 A session keeps the ids with the state of its panes, and *Save as protocol* writes them back (`ProtocolDeriver`): a scrolling group per link group of the display with two cells at least, the panes without an id forming a group of their own; when every pane scrolls on its own, no group can say it and the display sets name the synchronization `none`.
+The header of the editor holds what the protocol is defined for: beside the modalities, the body region and the side of the Hanging Protocol Definition Sequence (0072,000C).
+*Anatomy* lists the region groups (`RegionGroup`, their SNOMED CT codes), *Any region* removing the Anatomic Region Sequence; a region of the protocol that is no group stays in the list as it is written.
+*Laterality* is right, left, both sides or unpaired, *Any side* removing it; both are written to every definition, one per modality (`ProtocolDraft.setAnatomy`, `setLaterality`).
+A definition applies when a series of the study has its modality, lies in its region and has an image of its side, and a region and a side add to the specificity that ranks the protocols (`HangingEngine.specificity`).
+*Enabled* and *Apply automatically* set how the protocol is used.
+A disabled protocol (`enabled: false` on its entry) is no candidate at all.
+A protocol that does not apply automatically (`automatic: false` in its `weasis` block, `WeasisExtensions.automatic`) stays a candidate: it is ranked, listed by `hp:match` and offered in the protocol bar, and applied when asked, but the protocol hung when a study opens is the best one that is automatic (`HangingEngine.automatic`).
+`hp:apply` without `--protocol` hangs that same protocol, or the best one when none is automatic.
+The protocol bar of a hung study matches the study again on the protocols as they are now each time it lists them (`ActiveHanging.candidates`, `protocols`), so a protocol saved, edited or enabled after the study was hung is offered without hanging the study again; a protocol the hanging was matched against that no layer holds, one read from a file, stays offered.
+The list of the preferences has a column for each flag (`ProtocolEntries.setEnabled`, `setAutomatic`: a built-in or site protocol gets a user copy carrying the flag), and *Save as protocol* has the same *Apply automatically* check box.
 What the editor does not show (derivations, fusion, loading, placement, the UI profile of a step) is kept as written and is edited as text.
 
 ## Hanging on live viewers

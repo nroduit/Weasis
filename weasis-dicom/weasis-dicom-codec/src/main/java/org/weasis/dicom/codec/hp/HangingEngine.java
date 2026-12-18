@@ -104,10 +104,22 @@ public final class HangingEngine {
   /** The reason of a prior image set when the patient has no prior study the set accepts. */
   static final String NO_PRIOR = "no prior study of the patient fits"; // NON-NLS
 
-  /** A protocol the engine may apply, with the layer it comes from. */
+  /**
+   * A protocol the engine may apply, with the layer it comes from.
+   *
+   * @param enabled false leaves the protocol out of the selection
+   */
   public record Candidate(Document document, Origin origin, boolean enabled) {
     public Candidate {
       Objects.requireNonNull(document, "document");
+    }
+
+    /**
+     * Whether the protocol hangs a study by itself; a protocol that does not stays a candidate: it
+     * is ranked and offered, and applied when asked ({@link WeasisExtensions#automatic}).
+     */
+    public boolean automatic() {
+      return document.weasis() == null || document.weasis().automatic();
     }
 
     public static Candidate of(Document document) {
@@ -197,6 +209,14 @@ public final class HangingEngine {
     }
     scores.sort(Comparator.comparingDouble(ProtocolScore::score).reversed());
     return scores;
+  }
+
+  /**
+   * The protocol that hangs a study by itself: the best of a ranking that applies automatically,
+   * empty when every protocol of the ranking waits to be asked for.
+   */
+  public static Optional<ProtocolScore> automatic(List<ProtocolScore> ranking) {
+    return ranking.stream().filter(s -> s.candidate().automatic()).findFirst();
   }
 
   static Optional<ProtocolScore> score(
@@ -722,20 +742,15 @@ public final class HangingEngine {
 
   // ---- step 3: display set filling -----------------------------------------------------------
 
-  /** Matches the best protocol and plans it, empty when no protocol applies. */
+  /** Matches the best automatic protocol and plans it, empty when none applies by itself. */
   public static Optional<HangingPlan> match(List<Candidate> protocols, List<StudySeries> study) {
     return match(protocols, study, List.of());
   }
 
-  /** Matches the best protocol with the priors of the patient and plans it. */
+  /** Matches the best automatic protocol with the priors of the patient and plans it. */
   public static Optional<HangingPlan> match(
       List<Candidate> protocols, List<StudySeries> study, List<PriorStudy> priors) {
-    List<ProtocolScore> scores = select(protocols, study, priors);
-    if (scores.isEmpty()) {
-      return Optional.empty();
-    }
-    ProtocolScore best = scores.getFirst();
-    return Optional.of(plan(best, study, priors));
+    return automatic(select(protocols, study, priors)).map(best -> plan(best, study, priors));
   }
 
   /** The plan of a scored protocol. */

@@ -344,10 +344,9 @@ public final class HangingOpener {
       List<PriorStudy> priors = HpCommands.priorsOf(p.model, study, series);
       List<Candidate> protocols = candidates.get();
       List<ProtocolScore> ranking = HangingEngine.select(protocols, series, priors);
+      // a protocol that waits to be asked for stays in the ranking, for the protocol bar
       Optional<HangingPlan> plan =
-          ranking.isEmpty()
-              ? Optional.empty()
-              : Optional.of(HangingEngine.plan(ranking.getFirst(), series, priors));
+          HangingEngine.automatic(ranking).map(s -> HangingEngine.plan(s, series, priors));
       Context context = new Context(p.model, p.patient, study, protocols, ranking);
       Set<String> wanted = plan.map(HangingOpener::firstStepSeries).orElse(Set.of());
       if (p.shown == null) {

@@ -10,6 +10,8 @@
 package org.weasis.dicom.explorer.hp;
 
 import jakarta.json.JsonObject;
+import jakarta.json.JsonObjectBuilder;
+import jakarta.json.JsonValue;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,16 +24,24 @@ import org.weasis.core.api.util.ListDocument;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.ProtocolNames;
+import org.weasis.dicom.codec.hp.WeasisExtensions;
 
 /**
  * The protocols as the preferences page lists and edits them: one row per entry of the layers with
- * its name, layer and enabled flag; enabling, disabling and duplicating write to the user layer (a
- * built-in or site protocol is never modified, its user copy of the same id takes its place).
+ * its name, layer, enabled flag and automatic flag; changing a flag and duplicating write to the
+ * user layer (a built-in or site protocol is never modified, its user copy of the same id takes its
+ * place).
  */
 public final class ProtocolEntries {
 
-  /** One protocol of the layers. */
-  public record Row(String id, String name, Origin origin, boolean locked, boolean enabled) {}
+  /**
+   * One protocol of the layers.
+   *
+   * @param automatic whether the protocol hangs by itself the studies it fits best ({@link
+   *     WeasisExtensions#automatic}); true for an entry that cannot be read
+   */
+  public record Row(
+      String id, String name, Origin origin, boolean locked, boolean enabled, boolean automatic) {}
 
   private ProtocolEntries() {}
 
@@ -44,10 +54,11 @@ public final class ProtocolEntries {
     for (Entry entry : document().entries()) {
       JsonObject json = entry.json();
       String name = null;
+      boolean automatic = true;
       try {
-        name =
-            ProtocolNames.name(
-                entry.id(), ProtocolJson.fromJson(json).protocol().getHangingProtocolName());
+        ProtocolJson.Document document = ProtocolJson.fromJson(json);
+        name = ProtocolNames.name(entry.id(), document.protocol().getHangingProtocolName());
+        automatic = document.weasis().automatic();
       } catch (RuntimeException e) {
         // an invalid entry is listed by its id
       }
@@ -57,9 +68,39 @@ public final class ProtocolEntries {
               name == null ? entry.id() : name,
               entry.origin(),
               entry.locked(),
-              json.getBoolean(HangingEngine.ENABLED, true)));
+              json.getBoolean(HangingEngine.ENABLED, true),
+              automatic));
     }
     return rows;
+  }
+
+  /**
+   * Makes a protocol apply automatically, or wait to be asked for: the user entry gets the flag in
+   * its {@code weasis} block, a built-in or site protocol gets a user copy carrying it (the same
+   * protocol, under the same id).
+   *
+   * @return false when the id is unknown or the entry is locked by the site
+   */
+  public static boolean setAutomatic(String id, boolean automatic) throws IOException {
+    Entry entry = document().find(id).orElse(null);
+    if (entry == null || entry.locked()) {
+      return false;
+    }
+    JsonObject block = entry.json().get(ProtocolJson.WEASIS) instanceof JsonObject o ? o : null;
+    boolean now = block == null || !JsonValue.FALSE.equals(block.get(WeasisExtensions.AUTOMATIC));
+    if (now == automatic) {
+      return true;
+    }
+    JsonObjectBuilder weasis =
+        block == null ? JsonUtil.createObjectBuilder() : JsonUtil.createObjectBuilder(block);
+    if (automatic) {
+      weasis.remove(WeasisExtensions.AUTOMATIC);
+    } else {
+      weasis.add(WeasisExtensions.AUTOMATIC, false);
+    }
+    document()
+        .put(JsonUtil.createObjectBuilder(entry.json()).add(ProtocolJson.WEASIS, weasis).build());
+    return true;
   }
 
   /**

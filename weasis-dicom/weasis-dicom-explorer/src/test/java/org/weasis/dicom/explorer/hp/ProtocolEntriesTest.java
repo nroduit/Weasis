@@ -43,6 +43,36 @@ class ProtocolEntriesTest {
   }
 
   @Test
+  void aProtocolWaitsToBeAskedForThroughItsUserEntry() throws IOException {
+    assertTrue(row("weasis.ct").automatic());
+
+    assertTrue(ProtocolEntries.setAutomatic("weasis.ct", false));
+    Row waiting = row("weasis.ct");
+    assertAll(
+        () -> assertFalse(waiting.automatic()),
+        () -> assertTrue(waiting.enabled(), "it stays a candidate"),
+        () -> assertEquals(Origin.USER, waiting.origin(), "a user copy carries the flag"),
+        () ->
+            assertTrue(
+                HangingEngine.candidates().stream()
+                    .filter(c -> c.document().id().equals("weasis.ct"))
+                    .noneMatch(HangingEngine.Candidate::automatic),
+                "the engine sees it"));
+
+    assertTrue(ProtocolEntries.setEnabled("weasis.ct", false));
+    assertFalse(row("weasis.ct").automatic(), "the other flag leaves it");
+    assertTrue(ProtocolEntries.setAutomatic("weasis.ct", true));
+    assertAll(
+        () -> assertTrue(row("weasis.ct").automatic()),
+        () -> assertFalse(row("weasis.ct").enabled()),
+        () -> assertFalse(ProtocolEntries.setAutomatic("nope", false)));
+  }
+
+  private static Row row(String id) {
+    return ProtocolEntries.rows().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
+  }
+
+  @Test
   void aBuiltInIsDisabledThroughAUserCopyAndDuplicatedUnderANewId() throws IOException {
     List<Row> rows = ProtocolEntries.rows();
     Row ct = rows.stream().filter(r -> r.id().equals("weasis.ct")).findFirst().orElseThrow();

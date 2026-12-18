@@ -11,8 +11,10 @@ package org.weasis.dicom.codec.hp;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.json.JsonObject;
@@ -320,6 +322,45 @@ class HangingEngineTest {
         () -> assertEquals("B", oneSeries.cells().get(1).series()), // NON-NLS
         () -> assertEquals(Match.SHARED, oneSeries.cells().get(1).match()),
         () -> assertTrue(oneSeries.cells().get(1).alternatives().isEmpty()));
+  }
+
+  @Test
+  void aProtocolThatWaitsToBeAskedForIsRankedButDoesNotHangByItself() {
+    Document ct = chestCt("MAINTAIN_LAYOUT"); // NON-NLS
+    HangingProtocol any = new HangingProtocol();
+    any.setHangingProtocolName("Anything"); // NON-NLS
+    Document waiting =
+        ProtocolJson.fromJson(
+            jakarta.json.Json.createObjectBuilder(ProtocolJson.toJson(ct))
+                .add(
+                    ProtocolJson.WEASIS,
+                    jakarta.json.Json.createObjectBuilder(ct.weasis().toJson())
+                        .add(WeasisExtensions.AUTOMATIC, false))
+                .build());
+    Candidate onRequest = new Candidate(waiting, Origin.USER, true);
+    Candidate fallback =
+        new Candidate(
+            new Document("any", any, WeasisExtensions.NONE), Origin.SITE, true); // NON-NLS
+
+    List<ProtocolScore> scores = HangingEngine.select(List.of(onRequest, fallback), STUDY);
+    HangingPlan hung = HangingEngine.match(List.of(onRequest, fallback), STUDY).orElseThrow();
+    assertAll(
+        () -> assertEquals(2, scores.size(), "still a candidate"),
+        () -> assertSame(onRequest, scores.getFirst().candidate(), "and still ranked first"),
+        () -> assertSame(fallback, HangingEngine.automatic(scores).orElseThrow().candidate()),
+        () -> assertEquals("any", hung.protocolId(), "the next automatic one hangs"), // NON-NLS
+        () -> assertTrue(HangingEngine.match(List.of(onRequest), STUDY).isEmpty()),
+        () -> assertTrue(fallback.automatic(), "automatic unless said otherwise"),
+        () ->
+            assertFalse(
+                ProtocolJson.fromJson(
+                        ProtocolJson.toJson(
+                            waiting.id(),
+                            waiting.protocol(),
+                            waiting.weasis().withImageSets(waiting.weasis().imageSets())))
+                    .weasis()
+                    .automatic(),
+                "kept when the protocol is written back, as a correction does"));
   }
 
   @Test

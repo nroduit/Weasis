@@ -231,6 +231,12 @@ public final class ProtocolVocabulary {
     m.put("loading", new Member(OBJECT, "the loading strategy of the protocol"));
     m.put("maskingProfile", new Member(TEXT, "the masking profile applied when it hangs"));
     m.put("placement", new Member(OBJECT, "the workspace tree the viewers open in"));
+    m.put(
+        WeasisExtensions.AUTOMATIC,
+        new Member(
+            BOOLEAN,
+            "false for a protocol that waits to be asked for: it stays ranked and offered for "
+                + "the studies it fits, and is not the one hung when a study opens"));
     return m;
   }
 

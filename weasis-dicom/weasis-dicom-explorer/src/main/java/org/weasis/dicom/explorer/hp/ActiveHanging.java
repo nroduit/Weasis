@@ -12,11 +12,13 @@ package org.weasis.dicom.explorer.hp;
 import jakarta.json.JsonValue;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -300,17 +302,7 @@ public final class ActiveHanging {
         correction.imageSet(),
         new WeasisExtensions.ImageSet(old == null ? null : old.label(), correction.proposal()));
     WeasisExtensions weasis = document.weasis();
-    WeasisExtensions edited =
-        new WeasisExtensions(
-            sets,
-            weasis.displaySets(),
-            weasis.steps(),
-            weasis.placement(),
-            weasis.maskingProfile(),
-            weasis.loading(),
-            weasis.uiProfile(),
-            weasis.extra(),
-            weasis.layouts());
+    WeasisExtensions edited = weasis.withImageSets(sets);
     try {
       protocols.put(ProtocolJson.toJson(document.id(), document.protocol(), edited));
     } catch (IOException e) {
@@ -427,9 +419,35 @@ public final class ActiveHanging {
         derivation.rules());
   }
 
-  /** The candidates of the study, best first, empty when the hanging kept none. */
+  /**
+   * The protocols that apply to the study of a hanging, best first: matched again on the protocols
+   * as they are now, so that a protocol saved, edited or enabled since the study was hung is
+   * listed. The ranking kept with the hanging answers when it keeps no study to match.
+   */
   public static List<ProtocolScore> candidates(Applied current) {
-    return current.context().ranking();
+    Context context = current.context();
+    if (!(context.model() instanceof DicomModel model) || context.study() == null) {
+      return context.ranking();
+    }
+    List<StudySeries> series = HpCommands.studySeries(model, context.study());
+    List<PriorStudy> priors = HpCommands.priorsOf(model, context.study(), series);
+    return HangingEngine.select(protocols(context), series, priors);
+  }
+
+  /**
+   * The protocols a hung study chooses from: those of the layers as they are now, then the ones the
+   * hanging was matched against that no layer holds (a protocol read from a file).
+   */
+  static List<HangingEngine.Candidate> protocols(Context context) {
+    List<HangingEngine.Candidate> protocols = new ArrayList<>(HangingEngine.candidates());
+    Set<String> ids = new HashSet<>();
+    protocols.forEach(c -> ids.add(c.document().id()));
+    for (HangingEngine.Candidate kept : context.candidates()) {
+      if (ids.add(kept.document().id())) {
+        protocols.add(kept);
+      }
+    }
+    return protocols;
   }
 
   /**
@@ -445,16 +463,16 @@ public final class ActiveHanging {
     }
     List<StudySeries> series = HpCommands.studySeries(model, context.study());
     List<PriorStudy> priors = HpCommands.priorsOf(model, context.study(), series);
-    List<ProtocolScore> ranking = HangingEngine.select(context.candidates(), series, priors);
+    List<HangingEngine.Candidate> protocols = protocols(context);
+    List<ProtocolScore> ranking = HangingEngine.select(protocols, series, priors);
     HangingPlan plan =
-        HpCommands.planOf(context.candidates(), ranking, series, priors, protocolId)
+        HpCommands.planOf(protocols, ranking, series, priors, protocolId)
             .orElseThrow(() -> new IllegalArgumentException("Unknown protocol " + protocolId));
     if (plan.steps().isEmpty()) {
       throw new IllegalArgumentException(
           "The protocol " + protocolId + " shows none of the series of this study");
     }
-    Context next =
-        new Context(model, context.patient(), context.study(), context.candidates(), ranking);
+    Context next = new Context(model, context.patient(), context.study(), protocols, ranking);
     return new Ready(
         HangingPlanApplier.prepare(plan, 0), 0, next, current.container().orElse(null));
   }

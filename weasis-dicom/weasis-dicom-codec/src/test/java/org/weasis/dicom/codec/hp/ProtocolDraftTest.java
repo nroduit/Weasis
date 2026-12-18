@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.json.JsonObject;
@@ -311,5 +312,68 @@ class ProtocolDraftTest {
             assertEquals(
                 again.cells().get(0).link(), again.cells().get(2).link(), "the first group"),
         () -> assertNull(again.cells().get(4).link()));
+  }
+
+  @Test
+  void aProtocolIsAutomaticUnlessItsEntrySaysOtherwise() {
+    ProtocolDraft draft = ProtocolDraft.blank("user.knee", "knee", List.of("MR"), "a"); // NON-NLS
+    boolean atFirst = draft.automatic();
+    draft.setAutomatic(false);
+    JsonObject written = draft.toJson();
+    draft.setAutomatic(true);
+    assertAll(
+        () -> assertTrue(atFirst),
+        () ->
+            assertFalse(
+                written.getJsonObject(ProtocolJson.WEASIS).getBoolean(WeasisExtensions.AUTOMATIC)),
+        () -> assertFalse(ProtocolJson.fromJson(written).weasis().automatic()),
+        () -> assertFalse(ProtocolDraft.of(written).automatic()),
+        () -> assertTrue(ProtocolDraft.of(written).enabled(), "it stays a candidate"),
+        () ->
+            assertFalse(
+                draft
+                    .toJson()
+                    .getJsonObject(ProtocolJson.WEASIS)
+                    .containsKey(WeasisExtensions.AUTOMATIC)));
+  }
+
+  @Test
+  void theDefinitionsNameTheAnatomyAndTheSide() {
+    ProtocolDraft draft =
+        ProtocolDraft.blank("user.knee", "knee", List.of("MR", "CT"), "a"); // NON-NLS
+    draft.setAnatomy(new ProtocolDraft.Region("SCT", "61685007", "Lower limb")); // NON-NLS
+    draft.setLaterality("l"); // NON-NLS
+    JsonObject written = draft.toJson();
+    ProtocolDraft read = ProtocolDraft.of(written);
+    List<org.weasis.dicom.hp.HPDefinition> definitions =
+        ProtocolJson.fromJson(written).protocol().getHangingProtocolDefinitions();
+    read.setAnatomy(null);
+    read.setLaterality(null);
+    ProtocolDraft lastResort = ProtocolDraft.of(chest());
+    lastResort.setModalities(List.of("CT")); // NON-NLS
+    assertAll(
+        () -> assertNull(ProtocolDraft.of(chest()).laterality()),
+        () -> assertEquals(2, definitions.size(), "one per modality"),
+        () ->
+            assertTrue(
+                definitions.stream()
+                    .allMatch(
+                        d ->
+                            "L".equals(d.getLaterality())
+                                && d.getAnatomicRegionCode().size() == 1
+                                && "61685007"
+                                    .equals(
+                                        d.getAnatomicRegionCode()
+                                            .iterator()
+                                            .next()
+                                            .getExistingCodeValue()))),
+        () -> assertEquals("Lower limb", ProtocolDraft.of(written).anatomy().meaning()),
+        () -> assertEquals("L", ProtocolDraft.of(written).laterality()),
+        () -> assertNull(read.anatomy()),
+        () -> assertNull(read.laterality()),
+        () -> assertEquals(List.of("MR", "CT"), read.modalities(), "the modalities stay"),
+        () ->
+            assertThrows(
+                IllegalArgumentException.class, () -> draft.setLaterality("left"))); // NON-NLS
   }
 }

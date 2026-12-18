@@ -64,6 +64,8 @@ public class SaveProtocolDialog extends JDialog {
   private final HangingLayout layout;
   private final List<StudySeries> study;
   private final JTextField name = new JTextField(24);
+  private final JCheckBox automatic =
+      new JCheckBox(Messages.getString("SaveProtocolDialog.automatic"), true);
   private final JLabel status = new JLabel(" ");
   private final JPanel rulesPanel = new JPanel();
   private final List<List<JCheckBox>> selectorBoxes = new ArrayList<>();
@@ -85,6 +87,9 @@ public class SaveProtocolDialog extends JDialog {
     JPanel top = new JPanel(new FlowLayout(FlowLayout.LEADING));
     top.add(new JLabel(Messages.getString("SaveProtocolDialog.name")));
     top.add(name);
+    automatic.setToolTipText(Messages.getString("SaveProtocolDialog.automatic.tip"));
+    top.add(Box.createHorizontalStrut(10));
+    top.add(automatic);
     add(top, BorderLayout.NORTH);
 
     rulesPanel.setLayout(new BoxLayout(rulesPanel, BoxLayout.PAGE_AXIS));
@@ -176,17 +181,7 @@ public class SaveProtocolDialog extends JDialog {
       }
     }
     WeasisExtensions weasis = base.document().weasis();
-    WeasisExtensions edited =
-        new WeasisExtensions(
-            sets,
-            weasis.displaySets(),
-            weasis.steps(),
-            weasis.placement(),
-            weasis.maskingProfile(),
-            weasis.loading(),
-            weasis.uiProfile(),
-            weasis.extra(),
-            weasis.layouts());
+    WeasisExtensions edited = weasis.withImageSets(sets).withAutomatic(automatic.isSelected());
     return new Derivation(
         new ProtocolJson.Document(id, base.document().protocol(), edited), base.rules());
   }

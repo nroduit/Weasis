@@ -75,6 +75,7 @@ import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Match;
 import org.weasis.dicom.codec.hp.ProtocolDraft;
 import org.weasis.dicom.codec.hp.ProtocolDraft.Cell;
+import org.weasis.dicom.codec.hp.ProtocolDraft.Region;
 import org.weasis.dicom.codec.hp.ProtocolDraft.Rule;
 import org.weasis.dicom.codec.hp.ProtocolDraft.ScreenView;
 import org.weasis.dicom.codec.hp.ProtocolDraft.Step;
@@ -84,6 +85,7 @@ import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.hp.ProtocolEditing.Problems;
 import org.weasis.dicom.explorer.hp.ProtocolEditing.Sample;
+import org.weasis.dicom.ref.RegionGroup;
 
 /**
  * The visual editor of a hanging protocol: the protocol drawn as the display it produces. The
@@ -120,6 +122,9 @@ public final class ProtocolEditor extends JDialog {
   private final JTextField modalities = new JTextField(8);
   private final JComboBox<Choice> level = new JComboBox<>();
   private final JCheckBox enabled = new JCheckBox(Messages.getString("ProtocolEditor.enabled"));
+  private final JCheckBox automatic = new JCheckBox(Messages.getString("ProtocolEditor.automatic"));
+  private final JComboBox<Choice> anatomy = new JComboBox<>();
+  private final JComboBox<Choice> laterality = new JComboBox<>();
   private final JTabbedPane tabs = new JTabbedPane();
   private final JTextField stepName = new JTextField(14);
   private final JPanel bars = new JPanel(new MigLayout("ins 0, wrap 1")); // NON-NLS
@@ -223,9 +228,15 @@ public final class ProtocolEditor extends JDialog {
     header.add(modalities);
     header.add(label("ProtocolEditor.level"), "gapbefore 12"); // NON-NLS
     header.add(level);
-    header.add(enabled, "gapbefore 12"); // NON-NLS
+    header.add(enabled, "gapbefore 12, wrap"); // NON-NLS
+    header.add(label("ProtocolEditor.anatomy")); // NON-NLS
+    header.add(anatomy, "growx"); // NON-NLS
+    header.add(label("ProtocolEditor.laterality"), "gapbefore 12"); // NON-NLS
+    header.add(laterality, "span 3, growx 0"); // NON-NLS
+    header.add(automatic, "gapbefore 12"); // NON-NLS
     modalities.setToolTipText(Messages.getString("ProtocolEditor.modalities.tip"));
     enabled.setToolTipText(Messages.getString("ProtocolEditor.enabled.tip"));
+    automatic.setToolTipText(Messages.getString("ProtocolEditor.automatic.tip"));
     content.add(header, BorderLayout.NORTH);
 
     name.setText(draft.name() == null ? "" : draft.name());
@@ -239,6 +250,31 @@ public final class ProtocolEditor extends JDialog {
     }
     select(level, draft.level());
     enabled.setSelected(draft.enabled());
+    automatic.setSelected(draft.automatic());
+    anatomy.addItem(new Choice(null, Messages.getString("ProtocolEditor.anatomy.any")));
+    for (RegionGroup group : RegionGroup.values()) {
+      anatomy.addItem(new Choice(regionId(SNOMED, group.getSnomedCode()), group.getLabel()));
+    }
+    Region region = draft.anatomy();
+    String regionId = region == null ? null : regionId(region.scheme(), region.code());
+    if (regionId != null && !select(anatomy, regionId)) {
+      // a region of the protocol that is no region group: kept, and shown as it is written
+      anatomy.addItem(new Choice(regionId, region.meaning() == null ? regionId : region.meaning()));
+      select(anatomy, regionId);
+    }
+    anatomy.setToolTipText(Messages.getString("ProtocolEditor.anatomy.tip"));
+    anatomy.addActionListener(e -> apply(() -> draft.setAnatomy(regionOf(idOf(anatomy))), false));
+    laterality.addItem(new Choice(null, Messages.getString("ProtocolEditor.laterality.any")));
+    for (String side : ProtocolDraft.LATERALITIES) {
+      laterality.addItem(
+          new Choice(
+              side,
+              Messages.getString(
+                  "ProtocolEditor.laterality." + side.toLowerCase(Locale.ROOT)))); // NON-NLS
+    }
+    select(laterality, draft.laterality());
+    laterality.setToolTipText(Messages.getString("ProtocolEditor.laterality.tip"));
+    laterality.addActionListener(e -> apply(() -> draft.setLaterality(idOf(laterality)), false));
     onText(
         name,
         text -> {
@@ -255,7 +291,13 @@ public final class ProtocolEditor extends JDialog {
           }
         });
     level.addActionListener(e -> apply(() -> draft.setLevel(idOf(level)), false));
-    enabled.addActionListener(e -> apply(() -> draft.setEnabled(enabled.isSelected()), false));
+    enabled.addActionListener(
+        e -> {
+          apply(() -> draft.setEnabled(enabled.isSelected()), false);
+          automatic.setEnabled(enabled.isSelected());
+        });
+    automatic.addActionListener(
+        e -> apply(() -> draft.setAutomatic(automatic.isSelected()), false));
 
     JButton addStep = button("ProtocolEditor.step.add", () -> addStep()); // NON-NLS
     JButton removeStep = button("ProtocolEditor.step.remove", () -> removeStep()); // NON-NLS
@@ -380,6 +422,8 @@ public final class ProtocolEditor extends JDialog {
     save.setText(
         readOnly ? Messages.getString("ProtocolEditor.duplicate") : Messages.common("save"));
     setTreeEnabled(header, !readOnly);
+    // a disabled protocol is no candidate: how it applies is then of no use
+    automatic.setEnabled(!readOnly && enabled.isSelected());
     setTreeEnabled(bars, !readOnly);
     setTreeEnabled(inspector, !readOnly);
     showGridActions();
@@ -561,6 +605,31 @@ public final class ProtocolEditor extends JDialog {
   }
 
   private static final String NEW_LINK = "new"; // NON-NLS
+  private static final String SNOMED = "SCT"; // NON-NLS
+
+  /** The id of a coded region in the list of the header: {@code <scheme>:<code>}. */
+  private static String regionId(String scheme, String code) {
+    return (scheme == null ? SNOMED : scheme) + ":" + code;
+  }
+
+  /**
+   * The region of an id of the list: a region group with its English meaning, as the bundled
+   * protocols write it, else the region the protocol already names.
+   */
+  private Region regionOf(String id) {
+    if (id == null) {
+      return null;
+    }
+    for (RegionGroup group : RegionGroup.values()) {
+      if (id.equals(regionId(SNOMED, group.getSnomedCode()))) {
+        return new Region(SNOMED, group.getSnomedCode(), group.getLabel(Locale.ENGLISH));
+      }
+    }
+    Region current = draft.anatomy();
+    return current != null && id.equals(regionId(current.scheme(), current.code()))
+        ? current
+        : null;
+  }
 
   /** The colors of the link groups of a step, taken in turn; the letter of a group says it too. */
   private static final Color[] LINK_COLORS = {
@@ -1718,13 +1787,15 @@ public final class ProtocolEditor extends JDialog {
     return combo.getSelectedItem() instanceof Choice choice ? choice.id() : null;
   }
 
-  private static void select(JComboBox<Choice> combo, String id) {
+  /** Selects the item of an id; false when the list has none. */
+  private static boolean select(JComboBox<Choice> combo, String id) {
     for (int i = 0; i < combo.getItemCount(); i++) {
       if (java.util.Objects.equals(combo.getItemAt(i).id(), id)) {
         combo.setSelectedIndex(i);
-        return;
+        return true;
       }
     }
+    return false;
   }
 
   /** A list of ids with the absence first; an id the instance does not know stays in the list. */

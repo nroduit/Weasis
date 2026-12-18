@@ -15,6 +15,7 @@ import javax.swing.SwingWorker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.HangingEngine.ProtocolScore;
 import org.weasis.dicom.codec.hp.ProtocolNames;
 import org.weasis.dicom.explorer.DicomModel;
@@ -60,11 +61,14 @@ public final class StudyHints {
     }.execute();
   }
 
-  /** The hint text: the best protocol's name, then the session; null when there is neither. */
+  /**
+   * The hint text: the name of the protocol that hangs the study when it opens, then the session;
+   * null when there is neither.
+   */
   static String hint(List<ProtocolScore> candidates, Optional<Session> session) {
     StringBuilder hint = new StringBuilder();
-    if (!candidates.isEmpty()) {
-      ProtocolScore best = candidates.getFirst();
+    ProtocolScore best = HangingEngine.automatic(candidates).orElse(null);
+    if (best != null) {
       String name =
           ProtocolNames.name(
               best.document().id(), best.document().protocol().getHangingProtocolName());
