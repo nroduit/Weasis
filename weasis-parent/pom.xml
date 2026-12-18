@@ -56,7 +56,7 @@
       MigLayout shares the class path of FlatLaf, which then gives it the visual padding of the
       components (4.x loads MigLayout as a bundle and is not affected) -->
     <miglayout.version>11.4.3</miglayout.version>
-    <xz.version>1.12</xz.version>
+    <xz.version>1.13</xz.version>
 
     <pf4j.version>3.15.0</pf4j.version>
     <picocli.version>4.7.7</picocli.version>
@@ -70,12 +70,12 @@
     <weasis.opencv.native.version>5.1.0-dcm</weasis.opencv.native.version>
     <weasis.opencv.pkg.version>5.1.0-dcm</weasis.opencv.pkg.version>
     <jaxb.osgi.version>4.0.9</jaxb.osgi.version>
-    <xml.bind-api.version>4.0.5</xml.bind-api.version>
+    <xml.bind-api.version>4.0.6</xml.bind-api.version>
     <joml.version>1.10.9</joml.version>
     <jakarta.json.version>2.1.3</jakarta.json.version>
     <parsson.version>1.1.9</parsson.version>
     <zip4j.version>2.12.0</zip4j.version>
-    <oshi.version>7.8.1</oshi.version>
+    <oshi.version>7.9.0</oshi.version>
 
     <junit-bom.version>6.1.3</junit-bom.version>
     <mockito.version>5.25.0</mockito.version>
@@ -202,7 +202,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <argLine>@{argLine} -Xshare:off -XX:+EnableDynamicAgentLoading</argLine>
             <!--
