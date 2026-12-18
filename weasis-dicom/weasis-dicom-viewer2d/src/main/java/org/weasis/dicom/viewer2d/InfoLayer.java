@@ -363,13 +363,22 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     sb.append(
         Bundles.labeled(
             ActionW.WINLEVEL.getTitle(),
-            DecFormatter.allNumber(window) + "/" + DecFormatter.allNumber(level)));
+            formatWindowLevel(window) + "/" + formatWindowLevel(level)));
 
     if (outside) {
       sb.append(" - ");
       sb.append(Messages.getString("InfoLayer.msg_outside_levels"));
     }
     return sb.toString();
+  }
+
+  /** A value too small for the usual format would read as 0 (activity maps, ratios). */
+  private static String formatWindowLevel(Number value) {
+    double abs = Math.abs(value.doubleValue());
+    if (abs > 0.0 && abs < 0.05) {
+      return DecFormatter.scientificFormat(value);
+    }
+    return DecFormatter.allNumber(value);
   }
 
   private float paintZoom(Graphics2D g2, float drawY, int fontHeight) {
