@@ -125,6 +125,7 @@ import org.weasis.dicom.viewer2d.mpr.MprContainer;
 import org.weasis.dicom.viewer2d.mpr.MprController;
 import org.weasis.dicom.viewer2d.mpr.MprView;
 import org.weasis.dicom.viewer2d.mpr.Volume;
+import org.weasis.opencv.data.PlanarImage;
 import org.weasis.opencv.op.ImageConversion;
 import org.weasis.opencv.op.lut.ByteLut;
 import org.weasis.opencv.op.lut.ColorLut;
@@ -1535,7 +1536,12 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     Optional<ImageOpNode> node = view2d.getDisplayOpManager().getNode(WindowOp.OP_NAME);
     if (node.isPresent()) {
       ImageOpNode n = node.get();
-      int imageDataType = ImageConversion.convertToDataType(image.getImage().type());
+      PlanarImage pixels = image.getImage();
+      if (pixels == null) {
+        // The pixel data cannot be read: there is no value range to set up
+        return;
+      }
+      int imageDataType = ImageConversion.convertToDataType(pixels.type());
       PresetWindowLevel preset = (PresetWindowLevel) n.getParam(ActionW.PRESET.cmd());
       boolean defaultPreset =
           LangUtil.nullToTrue((Boolean) n.getParam(ActionW.DEFAULT_PRESET.cmd()));
