@@ -321,16 +321,33 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
   /**
    * Opens an object shown over other images (RT object, segmentation, presentation state, key
    * object selection) the way the explorer does: the series it applies to opens and the tool of the
-   * object shows it.
+   * object shows it. When none of its references leads to a loaded series (an RT Dose without its
+   * plan or structure set), the image series that shares its Frame of Reference opens.
    */
   private void openHiddenObject(
       DicomModel model, String key, HiddenSpecialElement element, Series<?> hiddenSeries) {
     MediaSeriesGroup study = model.getParent(hiddenSeries, DicomModel.study);
     ObjectItem item = new ObjectItem(element, ObjectDescriptor.describe(element), study);
-    if (ItemActions.open(item, model) == null) {
+    if (ItemActions.open(item, model) != null) {
+      return;
+    }
+    DicomSeries target = findSeriesSharingFrameOfReference(model, study, element);
+    if (target == null) {
       LOGGER.info("SR reference {}: no loaded series for {}", key, element);
       showNotFound("SRView.msg_ref_images");
+      return;
     }
+    ViewerPluginBuilder.openInDefaultViewer(target, model, ViewerOpenOptions.defaults());
+  }
+
+  /** The image series in the Frame of Reference of the object, its own study first. */
+  static DicomSeries findSeriesSharingFrameOfReference(
+      DicomModel model, MediaSeriesGroup study, HiddenSpecialElement element) {
+    Attributes dcm =
+        element.getMediaReader() == null ? null : element.getMediaReader().getDicomObject();
+    String forUID = dcm == null ? null : dcm.getString(Tag.FrameOfReferenceUID);
+    MediaSeriesGroup patient = study == null ? null : model.getParent(study, DicomModel.patient);
+    return findSeriesByFrameOfReference(model, patient, study, forUID);
   }
 
   /** Opens the slice closest to an SCOORD3D item that references a Frame of Reference only. */
