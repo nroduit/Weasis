@@ -362,14 +362,20 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
 
         // A tiled viewport stands toward the other viewports at the slice of its selected tile
         DicomImageElement located = image;
+        // The image the selected view is going to show, null for a tile past the end of the series
+        DicomImageElement viewImage = image;
         if (image != null && series != null && ViewportPane.isTile(view2d)) {
           DicomImageElement anchor =
               series.getMedia(
                   model.getValue() - 1 + view2d.getTileOffset(),
                   (Filter<DicomImageElement>) view2d.getActionValue(ActionW.FILTERED_SERIES.cmd()),
                   view2d.getCurrentSortComparator());
+          viewImage = anchor;
           if (anchor != null) {
             located = anchor;
+            if (!anchor.isImageAvailable()) {
+              anchor.getImage();
+            }
           }
         }
 
@@ -404,8 +410,8 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         Optional<SliderChangeListener> windowAction = getAction(ActionW.WINDOW);
         Optional<SliderChangeListener> levelAction = getAction(ActionW.LEVEL);
         if (view2d != null
-            && image != view2d.getImage()
-            && image != null
+            && viewImage != view2d.getImage()
+            && viewImage != null
             && windowAction.isPresent()
             && levelAction.isPresent()) {
           Optional<? extends ComboItemListener<?>> presetAction = getAction(ActionW.PRESET);
@@ -424,7 +430,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
                   .filter(PRSpecialElement.class::isInstance)
                   .map(PRSpecialElement.class::cast)
                   .orElse(null);
-          if (pr != null && !PresentationStateReader.isImageApplicable(pr, image)) {
+          if (pr != null && !PresentationStateReader.isImageApplicable(pr, viewImage)) {
             // Remove the calibration included in the PR
             view2d.getImage().initPixelConfiguration();
             pr = null;
@@ -432,14 +438,14 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
           DefaultWlPresentation wlp =
               new DefaultWlPresentation(pr == null ? null : pr.getPrDicomObject(), pixelPadding);
 
-          List<PresetWindowLevel> newPresetList = image.getPresetList(wlp);
+          List<PresetWindowLevel> newPresetList = viewImage.getPresetList(wlp);
 
           // Assume the image cannot display when win =1 and level = 0
           if (oldPreset != null
               || (windowAction.get().getSliderValue() <= 1
                   && levelAction.get().getSliderValue() == 0)) {
             if (isDefaultPresetSelected) {
-              newPreset = image.getDefaultPreset(wlp);
+              newPreset = viewImage.getDefaultPreset(wlp);
             } else {
               if (oldPreset != null) {
                 for (PresetWindowLevel preset : newPresetList) {
@@ -451,7 +457,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
               }
               // set default preset when the old preset is not available anymore
               if (newPreset == null) {
-                newPreset = image.getDefaultPreset(wlp);
+                newPreset = viewImage.getDefaultPreset(wlp);
                 isDefaultPresetSelected = true;
               }
             }
@@ -479,11 +485,11 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
                   .orElse(null);
 
           if (levelMin == null || levelMax == null) {
-            levelMin = Math.min(levelValue - windowValue / 2.0, image.getMinValue(wlp));
-            levelMax = Math.max(levelValue + windowValue / 2.0, image.getMaxValue(wlp));
+            levelMin = Math.min(levelValue - windowValue / 2.0, viewImage.getMinValue(wlp));
+            levelMax = Math.max(levelValue + windowValue / 2.0, viewImage.getMaxValue(wlp));
           } else {
-            levelMin = Math.min(levelMin, image.getMinValue(wlp));
-            levelMax = Math.max(levelMax, image.getMaxValue(wlp));
+            levelMin = Math.min(levelMin, viewImage.getMinValue(wlp));
+            levelMax = Math.max(levelMax, viewImage.getMaxValue(wlp));
           }
 
           // FIX : setting actionInView here without firing a propertyChange avoid another call to
@@ -501,7 +507,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
             n.setParam(ActionW.LEVEL_MAX.cmd(), levelMax);
             n.setParam(ActionW.LUT_SHAPE.cmd(), lutShapeItem);
           }
-          updateWindowLevelComponentsListener(image, view2d);
+          updateWindowLevelComponentsListener(viewImage, view2d);
         }
 
         // SynchData synchData = (SynchData)
@@ -1323,6 +1329,14 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         LangUtil.nullToFalse((Boolean) selectedView.getActionValue(ActionW.FLIP.cmd())));
     getAction(ActionW.WINDOW).ifPresent(a -> event.put(ActionW.WINDOW.cmd(), a.getRealValue()));
     getAction(ActionW.LEVEL).ifPresent(a -> event.put(ActionW.LEVEL.cmd(), a.getRealValue()));
+    // The linked views are back on the default preset too, not on values set by hand
+    getAction(ActionW.PRESET)
+        .map(ComboItemListener::getSelectedItem)
+        .ifPresent(
+            preset -> {
+              event.put(ActionW.PRESET.cmd(), preset);
+              event.put(ActionW.DEFAULT_PRESET.cmd(), true);
+            });
     firePropertyChange(ActionW.SYNCH.cmd(), null, event);
   }
 

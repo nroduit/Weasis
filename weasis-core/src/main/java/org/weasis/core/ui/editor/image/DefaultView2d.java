@@ -1771,33 +1771,58 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     }
   }
 
-  private void propertyChange(final SynchEvent synch) {
-    // Retrieve synchronization data from both originating and current view
-    // synch.getView() may be null for broadcast events (e.g., zoom toolbar actions)
-    SynchData issuerSyncData =
-        synch.getView() != null
-            ? (SynchData) synch.getView().getActionsInView().get(ActionW.SYNCH_LINK.cmd())
-            : null;
-    SynchData synchData = (SynchData) this.getActionsInView().get(ActionW.SYNCH_LINK.cmd());
+  /** The synchronization data of the issuing view, null for a broadcast event without view. */
+  private static SynchData getIssuerSynchData(SynchEvent synch) {
+    return synch.getView() == null
+        ? null
+        : (SynchData) synch.getView().getActionsInView().get(ActionW.SYNCH_LINK.cmd());
+  }
 
+  /** Whether the view issuing the event is this view or is linked to it, whatever the action. */
+  private boolean isLinkedToIssuer(SynchEvent synch) {
+    if (synch.getView() == this) {
+      return true;
+    }
+    SynchData issuerSyncData = getIssuerSynchData(synch);
+    SynchData synchData = (SynchData) actionsInView.get(ActionW.SYNCH_LINK.cmd());
     // Block synchronization if either view has sync disabled
-    if (synch.getView() != this) {
-      if (synchData != null && !synchData.isSynchActivated()) {
-        return;
-      }
-      if (issuerSyncData != null && !issuerSyncData.isSynchActivated()) {
-        return;
-      }
-      // TILE synchronization is scoped to a single viewport: block events crossing pane
-      // boundaries when either side is in TILE mode (broadcast events with no view still apply)
-      boolean tileInvolved =
-          (issuerSyncData != null && issuerSyncData.getMode() == SynchData.Mode.TILE)
-              || (synchData != null && synchData.getMode() == SynchData.Mode.TILE);
-      if (tileInvolved
-          && synch.getView() != null
-          && !ViewportPane.isSameViewportPane(synch.getView(), this)) {
-        return;
-      }
+    if ((synchData != null && !synchData.isSynchActivated())
+        || (issuerSyncData != null && !issuerSyncData.isSynchActivated())) {
+      return false;
+    }
+    // TILE synchronization is scoped to a single viewport: block events crossing pane
+    // boundaries when either side is in TILE mode (broadcast events with no view still apply)
+    boolean tileInvolved =
+        (issuerSyncData != null && issuerSyncData.getMode() == SynchData.Mode.TILE)
+            || (synchData != null && synchData.getMode() == SynchData.Mode.TILE);
+    return !tileInvolved
+        || synch.getView() == null
+        || ViewportPane.isSameViewportPane(synch.getView(), this);
+  }
+
+  /**
+   * Whether this view applies an action of a synchronization event. The issuing view always does.
+   * Another view does when it is linked to the issuing view and both have the action enabled in
+   * their sync options.
+   *
+   * @param synch the event
+   * @param command the command of the action
+   * @return true when the action applies to this view
+   */
+  protected boolean acceptsSynchAction(SynchEvent synch, String command) {
+    if (synch.getView() == this) {
+      return true;
+    }
+    SynchData issuerSyncData = getIssuerSynchData(synch);
+    SynchData synchData = (SynchData) actionsInView.get(ActionW.SYNCH_LINK.cmd());
+    return isLinkedToIssuer(synch)
+        && (synchData == null || synchData.isActionEnable(command))
+        && (issuerSyncData == null || issuerSyncData.isActionEnable(command));
+  }
+
+  private void propertyChange(final SynchEvent synch) {
+    if (!isLinkedToIssuer(synch)) {
+      return;
     }
 
     OpManager manager = imageLayer.getDisplayOpManager();
@@ -1811,9 +1836,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       // keeps each action's sync group restricted to the views that opted into that action
       // (directly or through the "apply to all views" menu), instead of leaking to every view
       // sharing the same FrameOfReferenceUID.
-      if (this != synch.getView()
-          && ((synchData != null && !synchData.isActionEnable(command))
-              || (issuerSyncData != null && !issuerSyncData.isActionEnable(command)))) {
+      if (!acceptsSynchAction(synch, command)) {
         continue;
       }
       // Apply the synchronized action based on its type
