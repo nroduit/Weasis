@@ -696,7 +696,7 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     if (index < 0) {
       return;
     }
-    int position = Math.clamp(index - anchor.getTileOffset(), 0, getTileScrollCount() - 1);
+    int position = Math.clamp((long) index - anchor.getTileOffset(), 0, getTileScrollCount() - 1);
     if (position != getTileScrollIndex() || anchor.getImage() == null) {
       scrollTilesTo(position);
     }
@@ -754,7 +754,7 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     }
     List<ViewCanvas<E>> tiles = tiledLayout.canvases();
     int count = ImageViewerEventManager.tiledScrollMax(images.size(), tiles.size());
-    int position = Math.clamp(index - anchor.getTileOffset(), 0, count - 1);
+    int position = Math.clamp((long) index - anchor.getTileOffset(), 0, count - 1);
     boolean aligned = true;
     for (ViewCanvas<E> c : tiles) {
       int i = position + c.getTileOffset();
