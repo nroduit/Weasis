@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import javax.swing.Action;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -383,7 +384,11 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       for (Entry<String, Object> entry : synch.getEvents().entrySet()) {
         final String command = entry.getKey();
         final Object val = entry.getValue();
-        if (this != synch.getView()
+        if (isWindowLevelAction(command)) {
+          if (!acceptsWindowLevelAction(synch, command)) {
+            continue;
+          }
+        } else if (this != synch.getView()
             && synchData != null
             && !synchData.isActionEnable(command)
             && !(command.equals(ActionW.CROSSHAIR.cmd())
@@ -423,6 +428,10 @@ public class View2d extends DefaultView2d<DicomImageElement> {
           }
         } else if (command.equals(ActionW.DEFAULT_PRESET.cmd())) {
           disOp.setParamValue(WindowOp.OP_NAME, ActionW.DEFAULT_PRESET.cmd(), val);
+          if (Boolean.FALSE.equals(val) && !synch.getEvents().containsKey(ActionW.PRESET.cmd())) {
+            // The values are set by hand: a preset left here would come back at the next image
+            disOp.setParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd(), null);
+          }
         } else if (command.equals(ActionW.LUT_SHAPE.cmd())) {
           Optional<ImageOpNode> node = disOp.getNode(WindowOp.OP_NAME);
           node.ifPresent(imageOpNode -> imageOpNode.setParam(ActionW.LUT_SHAPE.cmd(), val));
@@ -474,6 +483,26 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       lens.setCommandFromParentView(name, evt.getNewValue());
       lens.updateZoom();
     }
+  }
+
+  private static boolean isWindowLevelAction(String command) {
+    return command.equals(ActionW.DEFAULT_PRESET.cmd())
+        || command.equals(ActionW.PRESET.cmd())
+        || command.equals(ActionW.LUT_SHAPE.cmd());
+  }
+
+  /**
+   * Whether this view applies a window/level action of the event. The default preset state is not an
+   * action the user can synchronize: it goes with the values it describes, otherwise a linked view
+   * takes the values and still returns to its default preset at the next image.
+   */
+  private boolean acceptsWindowLevelAction(SynchEvent synch, String command) {
+    if (this != synch.getView() && command.equals(ActionW.DEFAULT_PRESET.cmd())) {
+      return Stream.of(ActionW.WINDOW, ActionW.LEVEL, ActionW.PRESET, ActionW.LUT_SHAPE)
+          .map(Feature::cmd)
+          .anyMatch(c -> synch.getEvents().containsKey(c) && acceptsSynchAction(synch, c));
+    }
+    return acceptsSynchAction(synch, command);
   }
 
   public static void crosshairAction(

@@ -374,14 +374,20 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
 
         // A tiled viewport stands toward the other viewports at the slice of its selected tile
         DicomImageElement located = image;
+        // The image the selected view is going to show, null for a tile past the end of the series
+        DicomImageElement viewImage = image;
         if (image != null && series != null && ViewportPane.isTile(view2d)) {
           DicomImageElement anchor =
               series.getMedia(
                   model.getValue() - 1 + view2d.getTileOffset(),
                   (Filter<DicomImageElement>) view2d.getActionValue(ActionW.FILTERED_SERIES.cmd()),
                   view2d.getCurrentSortComparator());
+          viewImage = anchor;
           if (anchor != null) {
             located = anchor;
+            if (!anchor.isImageAvailable()) {
+              anchor.getImage();
+            }
           }
         }
 
@@ -414,7 +420,10 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         }
 
         // A view showing a derived image of the slice (a subtraction preview) keeps its window
-        DicomImageElement windowed = view2d instanceof View2d v ? v.windowedImage(image) : image;
+        DicomImageElement windowed =
+            viewImage != null && view2d instanceof View2d v
+                ? v.windowedImage(viewImage)
+                : viewImage;
         Optional<SliderChangeListener> windowAction = getAction(ActionW.WINDOW);
         Optional<SliderChangeListener> levelAction = getAction(ActionW.LEVEL);
         if (view2d != null
@@ -1542,6 +1551,14 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         LangUtil.nullToFalse((Boolean) selectedView.getActionValue(ActionW.FLIP.cmd())));
     getAction(ActionW.WINDOW).ifPresent(a -> event.put(ActionW.WINDOW.cmd(), a.getRealValue()));
     getAction(ActionW.LEVEL).ifPresent(a -> event.put(ActionW.LEVEL.cmd(), a.getRealValue()));
+    // The linked views are back on the default preset too, not on values set by hand
+    getAction(ActionW.PRESET)
+        .map(ComboItemListener::getSelectedItem)
+        .ifPresent(
+            preset -> {
+              event.put(ActionW.PRESET.cmd(), preset);
+              event.put(ActionW.DEFAULT_PRESET.cmd(), true);
+            });
     firePropertyChange(ActionW.SYNCH.cmd(), null, event);
   }
 
