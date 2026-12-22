@@ -370,7 +370,7 @@ public class ObliqueRectangleGraphic extends AbstractDragGraphicArea {
     if (lineABvalid && lineCDvalid) {
       Point2D a = new Point2D.Double(ptA.getX(), ptA.getY());
       Point2D b = new Point2D.Double(ptB.getX(), ptB.getY());
-      Line2D cd = GeomUtil.getParallelLine(a, b, ptC.distance(ptD));
+      Line2D cd = GeomUtil.getParallelLine(a, b, GeomUtil.getSignedDistanceToLine(a, b, ptD));
       if (a.getX() > b.getX()) {
         pts.add(cd.getP2());
         pts.add(cd.getP1());
