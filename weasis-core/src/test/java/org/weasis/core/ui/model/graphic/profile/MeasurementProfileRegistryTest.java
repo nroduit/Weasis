@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.weasis.core.api.service.WProperties;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 class MeasurementProfileRegistryTest {
@@ -131,6 +132,73 @@ class MeasurementProfileRegistryTest {
     registry.select("unknown");
     assertAll(
         () -> assertTrue(registry.isAutomatic()), () -> assertEquals("ct", registry.active().id()));
+  }
+
+  private static MeasurementProfileRegistry stored(WProperties selection, WProperties preferences) {
+    return new MeasurementProfileRegistry(
+        List.of(
+            profile("default", "Default"),
+            profile("ct", "CT", "CT"),
+            profile("us", "US", "US")), // NON-NLS
+        null,
+        null,
+        selection,
+        null,
+        preferences);
+  }
+
+  @Test
+  void the_default_of_the_preferences_applies_until_a_choice_is_made() {
+    WProperties selection = new WProperties();
+    WProperties preferences = new WProperties();
+    preferences.setProperty(MeasurementProfileRegistry.DEFAULT_KEY, "us"); // NON-NLS
+    MeasurementProfileRegistry registry = stored(selection, preferences);
+    registry.setModality("CT"); // NON-NLS
+    assertAll(
+        () -> assertEquals("us", registry.active().id()),
+        () -> assertEquals("us", registry.selectedId()),
+        () -> assertFalse(registry.isAutomatic()));
+
+    registry.select("default"); // NON-NLS
+    assertEquals("default", registry.active().id());
+
+    registry.select(null);
+    MeasurementProfileRegistry restarted = stored(selection, preferences);
+    restarted.setModality("CT"); // NON-NLS
+    assertAll(
+        () -> assertTrue(registry.isAutomatic()),
+        () -> assertEquals("ct", registry.active().id()),
+        () -> assertTrue(restarted.isAutomatic(), "automatic stays chosen after a restart"),
+        () -> assertEquals("ct", restarted.active().id()));
+  }
+
+  @Test
+  void changing_the_default_drops_the_choice_and_notifies() {
+    WProperties selection = new WProperties();
+    WProperties preferences = new WProperties();
+    MeasurementProfileRegistry registry = stored(selection, preferences);
+    registry.select("ct"); // NON-NLS
+    AtomicInteger changes = new AtomicInteger();
+    registry.addListener(changes::incrementAndGet);
+    registry.setDefault("us"); // NON-NLS
+    assertAll(
+        () -> assertEquals("us", registry.active().id()),
+        () -> assertEquals(1, changes.get()),
+        () -> assertEquals("us", stored(selection, preferences).active().id()));
+    registry.resetDefault();
+    assertTrue(registry.isAutomatic());
+  }
+
+  @Test
+  void an_unknown_or_empty_default_is_automatic() {
+    for (String id : new String[] {null, "", "deleted"}) { // NON-NLS
+      MeasurementProfileRegistry registry = stored(new WProperties(), new WProperties());
+      registry.setDefault(id);
+      registry.setModality("US"); // NON-NLS
+      assertAll(
+          () -> assertTrue(registry.isAutomatic()),
+          () -> assertEquals("us", registry.active().id()));
+    }
   }
 
   @Test

@@ -43,7 +43,8 @@ import org.weasis.core.util.StringUtil;
  * resources package when there is one, then the user's own, merged by id by the rules of {@link
  * LayeredEntries}: later documents override, unless the site locked the id. The user document is
  * mirrored to the remote preference store when saved. Holds which profile is active: an explicit
- * choice, or the automatic one for the modality of the selected series.
+ * choice, else the default of the preferences, or the automatic one for the modality of the
+ * selected series.
  */
 public final class MeasurementProfileRegistry {
   private static final Logger LOGGER = LoggerFactory.getLogger(MeasurementProfileRegistry.class);
@@ -54,8 +55,17 @@ public final class MeasurementProfileRegistry {
   /** File name of the site document in the {@code config} folder of the resources package. */
   public static final String SITE_FILE = "measurementProfiles.json"; // NON-NLS
 
-  /** Local persistence key of the explicit choice; absent or empty means automatic. */
+  /** Local persistence key of the explicit choice; absent or empty means the default applies. */
   public static final String SELECTION_KEY = "weasis.measure.profile"; // NON-NLS
+
+  /**
+   * Preference key of the profile in use until another one is chosen in the measure panel; absent
+   * or empty lets the modality choose.
+   */
+  public static final String DEFAULT_KEY = "weasis.measure.profile.default"; // NON-NLS
+
+  /** The explicit choice of the automatic mode, which no profile id made from a name can equal. */
+  static final String AUTOMATIC = "@automatic"; // NON-NLS
 
   private static volatile MeasurementProfileRegistry instance; // NOSONAR double-checked locking
 
@@ -64,13 +74,14 @@ public final class MeasurementProfileRegistry {
   private final Path userFile;
   private final WProperties selectionStore;
   private final Consumer<Path> remoteStore;
+  private final WProperties preferences;
   private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
   // site, merged and siteIds are copy-on-write: unmodifiable snapshots replaced as a whole
   private volatile List<MeasurementProfile> site = List.of(); // NOSONAR immutable snapshot
   private volatile Merged<MeasurementProfile> merged = Merged.empty(); // NOSONAR immutable snapshot
   private final Map<String, MeasurementProfile> user = new LinkedHashMap<>();
-  private String selectedId;
+  private String choice; // a profile id, AUTOMATIC, or null when the default applies
   private String modality;
 
   /**
@@ -79,27 +90,30 @@ public final class MeasurementProfileRegistry {
    */
   public MeasurementProfileRegistry(
       List<MeasurementProfile> builtIn, Path siteFile, Path userFile) {
-    this(builtIn, siteFile, userFile, null, null);
+    this(builtIn, siteFile, userFile, null, null, new WProperties());
   }
 
   /**
    * @param selectionStore where the explicit choice is kept, or null
    * @param remoteStore called with the user file after it is written, to mirror it remotely
+   * @param preferences where the default profile is kept
    */
   MeasurementProfileRegistry(
       List<MeasurementProfile> builtIn,
       Path siteFile,
       Path userFile,
       WProperties selectionStore,
-      Consumer<Path> remoteStore) {
+      Consumer<Path> remoteStore,
+      WProperties preferences) {
     this.builtIn = builtIn.stream().map(p -> p.withBuiltIn(true)).toList();
     this.siteFile = siteFile;
     this.userFile = userFile;
     this.selectionStore = selectionStore;
     this.remoteStore = remoteStore;
+    this.preferences = preferences;
     if (selectionStore != null) {
       String stored = selectionStore.getProperty(SELECTION_KEY);
-      selectedId = StringUtil.hasText(stored) ? stored : null;
+      choice = StringUtil.hasText(stored) ? stored : null;
     }
     reload();
   }
@@ -137,13 +151,14 @@ public final class MeasurementProfileRegistry {
               SiteDocuments.find(SITE_FILE).orElse(null),
               file,
               core.getLocalPersistence(),
-              path -> core.storeRemotePref(path, JsonUtil.CONTENT_TYPE));
+              path -> core.storeRemotePref(path, JsonUtil.CONTENT_TYPE),
+              preferences);
       SiteDocuments.onReload(
           SITE_FILE, () -> registry.reloadFrom(SiteDocuments.find(SITE_FILE).orElse(null)));
       return registry;
     } catch (RuntimeException | LinkageError e) {
       LOGGER.debug("No UI core, profiles kept in memory", e);
-      return new MeasurementProfileRegistry(loadBuiltIn(), null, null, null, null);
+      return new MeasurementProfileRegistry(loadBuiltIn(), null, null);
     }
   }
 
@@ -364,24 +379,56 @@ public final class MeasurementProfileRegistry {
 
   // ── active profile ──
 
-  /** Explicit choice, or {@code null} for automatic. */
+  /** Explicit choice, or {@code null} for automatic; it wins over the default. */
   public void select(String id) {
-    String value = id == null || profile(id).isEmpty() ? null : id;
-    if (!Objects.equals(selectedId, value)) {
-      selectedId = value;
-      if (selectionStore != null) {
-        selectionStore.setProperty(SELECTION_KEY, value == null ? "" : value);
-      }
+    String value = id == null || profile(id).isEmpty() ? AUTOMATIC : id;
+    if (!Objects.equals(choice, value)) {
+      storeChoice(value);
       fireChanged();
     }
   }
 
+  private void storeChoice(String value) {
+    choice = value;
+    if (selectionStore != null) {
+      selectionStore.setProperty(SELECTION_KEY, value == null ? "" : value);
+    }
+  }
+
+  /** The explicit choice, else the default; {@code null} when automatic. */
   public String selectedId() {
-    return selectedId;
+    String current = choice;
+    if (current == null) {
+      return defaultId();
+    }
+    return AUTOMATIC.equals(current) ? null : current;
+  }
+
+  /** The profile used without explicit choice; {@code null} when automatic or unknown. */
+  public String defaultId() {
+    String id = preferences.getProperty(DEFAULT_KEY);
+    return StringUtil.hasText(id) && profile(id).isPresent() ? id : null;
+  }
+
+  /**
+   * Stores the default, {@code null} for automatic, and drops the explicit choice so that it
+   * applies.
+   */
+  public void setDefault(String id) {
+    preferences.setProperty(DEFAULT_KEY, id == null ? "" : id);
+    storeChoice(null);
+    fireChanged();
+  }
+
+  /** Returns to the default of the launch configuration, else to the automatic mode. */
+  public void resetDefault() {
+    preferences.resetProperty(DEFAULT_KEY, "");
+    storeChoice(null);
+    fireChanged();
   }
 
   public boolean isAutomatic() {
-    return selectedId == null;
+    return selectedId() == null;
   }
 
   /** Modality of the selected series, used by the automatic choice. */
@@ -399,10 +446,11 @@ public final class MeasurementProfileRegistry {
     return modality;
   }
 
-  /** The explicit profile, else the first matching the modality, else the default one. */
+  /** The selected profile, else the first matching the modality, else the one of all tools. */
   public MeasurementProfile active() {
-    if (selectedId != null) {
-      Optional<MeasurementProfile> p = profile(selectedId);
+    String selected = selectedId();
+    if (selected != null) {
+      Optional<MeasurementProfile> p = profile(selected);
       if (p.isPresent()) {
         return p.get();
       }

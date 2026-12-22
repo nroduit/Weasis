@@ -169,6 +169,27 @@ class ProfilePrefViewTest {
   }
 
   @Test
+  void the_default_profile_is_saved_when_the_page_is_applied(@TempDir Path dir) {
+    MeasurementProfileRegistry registry = registry(dir, "default"); // NON-NLS
+    registry.saveUser(FULL);
+    ProfilePrefView page = new ProfilePrefView(registry, new GraphicRegistry(property -> false));
+    String automatic = Messages.getString("MeasureTool.profile_auto");
+    JComboBox<?> combo = find(page, JComboBox.class, c -> automatic.equals(c.getItemAt(0)));
+    assertAll(
+        () -> assertEquals(automatic, combo.getSelectedItem()),
+        () -> assertEquals(3, combo.getItemCount()));
+
+    combo.setSelectedItem(FULL);
+    page.closeAdditionalWindow();
+    assertEquals(FULL.id(), registry.defaultId());
+
+    page.resetToDefaultValues();
+    assertAll(
+        () -> assertNull(registry.defaultId()),
+        () -> assertEquals(automatic, combo.getSelectedItem()));
+  }
+
+  @Test
   void modalities_are_typed_with_any_separator() {
     assertEquals(
         List.of("CT", "MR", "PT"), ProfilePrefView.parseModalities(" ct; mr ,CT  pt,")); // NON-NLS

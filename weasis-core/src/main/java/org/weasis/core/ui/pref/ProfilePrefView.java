@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -80,6 +81,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
   private final transient MeasurementProfileRegistry registry;
   private final transient GraphicRegistry graphics;
 
+  private final JComboBox<Object> defaultCombo = new JComboBox<>();
   private final JComboBox<MeasurementProfile> profileCombo = new JComboBox<>();
   private final JMenuItem deleteItem = new JMenuItem(Messages.getString("ProfilePrefView.delete"));
   private final JTextField nameField = new JTextField(16);
@@ -110,6 +112,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
 
   private Color color = ViewSetting.DEFAULT_LINE_COLOR;
   private final Map<String, List<String>> labels = new LinkedHashMap<>();
+  private String shownDefault;
   private MeasurementProfile edited;
   private boolean editable;
   private boolean updating;
@@ -127,6 +130,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     this.graphics = graphics;
     jbInit();
     fillProfiles(registry.selectedId());
+    showDefault();
     getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
     getProperties()
         .setProperty(PreferenceDialog.KEY_HELP, "draw-measure/#tool-profiles"); // NON-NLS
@@ -134,7 +138,9 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
 
   private void jbInit() {
     setLayout(
-        new MigLayout("ins 0, fill, wrap 1, hidemode 3", "[0:pref,grow,fill]", "[][][grow,fill]"));
+        new MigLayout(
+            "ins 0, fill, wrap 1, hidemode 3", "[0:pref,grow,fill]", "[][][][grow,fill]"));
+    add(buildDefaultBar(), SHRINKABLE);
     add(buildProfileBar(), SHRINKABLE);
     add(buildIdentity(), SHRINKABLE);
     JTabbedPane tabs = new JTabbedPane();
@@ -142,6 +148,49 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     tabs.addTab(Messages.getString("ProfilePrefView.defaults"), buildDefaultsTab());
     tabs.addTab(Messages.getString("ProfilePrefView.values"), buildValuesTab());
     add(tabs, SHRINKABLE);
+  }
+
+  // ---- Default profile ---------------------------------------------------------------------
+
+  private JPanel buildDefaultBar() {
+    String tip = Messages.getString("ProfilePrefView.default_tip");
+    JLabel label = new JLabel(Bundles.field(Messages.getString("ProfilePrefView.default")));
+    label.setToolTipText(tip);
+    defaultCombo.setToolTipText(tip);
+    JPanel bar = new JPanel(new MigLayout("ins 0 0 5lp 0, fillx", "[][grow,fill]")); // NON-NLS
+    bar.add(label);
+    bar.add(defaultCombo, "wmin 80lp"); // NON-NLS
+    return bar;
+  }
+
+  /** Lists the automatic mode and the profiles; an id not listed shows the automatic mode. */
+  private void fillDefaults(String selectId) {
+    defaultCombo.removeAllItems();
+    defaultCombo.addItem(Messages.getString("MeasureTool.profile_auto"));
+    for (MeasurementProfile profile : registry.profiles()) {
+      defaultCombo.addItem(profile);
+      if (profile.id().equals(selectId)) {
+        defaultCombo.setSelectedItem(profile);
+      }
+    }
+  }
+
+  private void showDefault() {
+    fillDefaults(registry.defaultId());
+    shownDefault = chosenDefault();
+  }
+
+  /** The id chosen in the list, null for the automatic mode. */
+  private String chosenDefault() {
+    return defaultCombo.getSelectedItem() instanceof MeasurementProfile p ? p.id() : null;
+  }
+
+  private void saveDefault() {
+    String chosen = chosenDefault();
+    if (!Objects.equals(chosen, shownDefault)) {
+      registry.setDefault(chosen);
+      shownDefault = chosen;
+    }
   }
 
   // ---- Profile bar -------------------------------------------------------------------------
@@ -349,6 +398,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
   // ---- Showing a profile -------------------------------------------------------------------
 
   private void fillProfiles(String selectId) {
+    fillDefaults(chosenDefault());
     updating = true;
     try {
       profileCombo.removeAllItems();
@@ -736,6 +786,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     commitEditor();
     pending.values().forEach(registry::saveUser);
     pending.clear();
+    saveDefault();
   }
 
   @Override
@@ -743,6 +794,8 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     pending.clear();
     MeasurementProfile selected = (MeasurementProfile) profileCombo.getSelectedItem();
     fillProfiles(selected == null ? null : selected.id());
+    registry.resetDefault();
+    showDefault();
   }
 
   // ---- Scrolling -------------------------------------------------------------------------
