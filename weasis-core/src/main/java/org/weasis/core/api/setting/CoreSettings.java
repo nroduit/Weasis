@@ -168,5 +168,15 @@ public final class CoreSettings {
           .since("5.0.0")
           .declare();
 
+  /**
+   * Id of the measurement profile in use until another one is chosen in the measure panel; empty
+   * lets the modality choose.
+   */
+  public static final Setting<String> MEASURE_PROFILE_DEFAULT =
+      Setting.builder(SettingType.STRING, GROUP, "weasis.measure.profile.default", "") // NON-NLS
+          .description("Measurement profile used by default (empty: chosen by the modality)")
+          .since("5.0.0")
+          .declare();
+
   private CoreSettings() {}
 }

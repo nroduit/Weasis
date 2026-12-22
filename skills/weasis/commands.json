@@ -5483,7 +5483,7 @@
               {
                 "name": "selected",
                 "type": "string",
-                "description": "the profile chosen by hand, absent when automatic"
+                "description": "the profile chosen by hand or by default, absent when automatic"
               },
               {
                 "name": "automatic",
@@ -5526,7 +5526,7 @@
               {
                 "name": "selected",
                 "type": "string",
-                "description": "the profile chosen by hand, absent when automatic"
+                "description": "the profile chosen by hand or by default, absent when automatic"
               },
               {
                 "name": "automatic",

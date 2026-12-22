@@ -209,7 +209,7 @@ public class MeasureCommands implements CommandExtension {
           .field(
               "selected",
               String.class,
-              "the profile chosen by hand, absent when automatic") // NON-NLS
+              "the profile chosen by hand or by default, absent when automatic") // NON-NLS
           .field(
               "automatic", boolean.class, "true when the modality chooses the profile") // NON-NLS
           .field("profiles", "array", "the profiles") // NON-NLS
@@ -306,7 +306,7 @@ public class MeasureCommands implements CommandExtension {
           .field(
               "selected",
               String.class,
-              "the profile chosen by hand, absent when automatic") // NON-NLS
+              "the profile chosen by hand or by default, absent when automatic") // NON-NLS
           .field(
               "automatic", boolean.class, "true when the modality chooses the profile") // NON-NLS
           .field("file", String.class, "the file written or read") // NON-NLS

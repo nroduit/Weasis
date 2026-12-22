@@ -1366,7 +1366,7 @@ Needs: file read, file write
 
 | Result | Type | Description |
 |---|---|---|
-| selected | string | the profile chosen by hand, absent when automatic |
+| selected | string | the profile chosen by hand or by default, absent when automatic |
 | automatic | boolean | true when the modality chooses the profile |
 | file | string | the file written or read |
 | profiles | array | the ids written or read |
@@ -1383,7 +1383,7 @@ Usage: `measure:profiles [-h] [--json]`
 
 | Result | Type | Description |
 |---|---|---|
-| selected | string | the profile chosen by hand, absent when automatic |
+| selected | string | the profile chosen by hand or by default, absent when automatic |
 | automatic | boolean | true when the modality chooses the profile |
 | profiles | array | the profiles |
 | profiles[].id | string | the profile id |

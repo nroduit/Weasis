@@ -20,10 +20,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.weasis.core.api.service.WProperties;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 class MeasurementProfileRegistryTest {
@@ -131,6 +133,72 @@ class MeasurementProfileRegistryTest {
     registry.select("unknown");
     assertAll(
         () -> assertTrue(registry.isAutomatic()), () -> assertEquals("ct", registry.active().id()));
+  }
+
+  private static MeasurementProfileRegistry withDefault(
+      WProperties store, AtomicReference<String> defaultId) {
+    return new MeasurementProfileRegistry(
+        List.of(
+            profile("default", "Default"),
+            profile("ct", "CT", "CT"),
+            profile("us", "US", "US")), // NON-NLS
+        null,
+        null,
+        store,
+        null,
+        defaultId::get);
+  }
+
+  @Test
+  void the_default_of_the_preferences_applies_until_a_choice_is_made() {
+    WProperties store = new WProperties();
+    AtomicReference<String> defaultId = new AtomicReference<>("us"); // NON-NLS
+    MeasurementProfileRegistry registry = withDefault(store, defaultId);
+    registry.setModality("CT"); // NON-NLS
+    assertAll(
+        () -> assertEquals("us", registry.active().id()),
+        () -> assertEquals("us", registry.selectedId()),
+        () -> assertFalse(registry.isAutomatic()));
+
+    registry.select("default"); // NON-NLS
+    assertEquals("default", registry.active().id());
+
+    registry.select(null);
+    MeasurementProfileRegistry restarted = withDefault(store, defaultId);
+    restarted.setModality("CT"); // NON-NLS
+    assertAll(
+        () -> assertTrue(registry.isAutomatic()),
+        () -> assertEquals("ct", registry.active().id()),
+        () -> assertTrue(restarted.isAutomatic(), "automatic stays chosen after a restart"),
+        () -> assertEquals("ct", restarted.active().id()));
+  }
+
+  @Test
+  void changing_the_default_drops_the_choice_and_notifies() {
+    WProperties store = new WProperties();
+    AtomicReference<String> defaultId = new AtomicReference<>("");
+    MeasurementProfileRegistry registry = withDefault(store, defaultId);
+    registry.select("ct"); // NON-NLS
+    AtomicInteger changes = new AtomicInteger();
+    registry.addListener(changes::incrementAndGet);
+    defaultId.set("us"); // NON-NLS
+    registry.clearSelection();
+    assertAll(
+        () -> assertEquals("us", registry.active().id()),
+        () -> assertEquals(1, changes.get()),
+        () -> assertEquals("us", withDefault(store, defaultId).active().id()));
+  }
+
+  @Test
+  void an_unknown_or_empty_default_is_automatic() {
+    for (String id : new String[] {null, "", "deleted"}) { // NON-NLS
+      MeasurementProfileRegistry registry =
+          withDefault(new WProperties(), new AtomicReference<>(id));
+      registry.setModality("US"); // NON-NLS
+      assertAll(
+          () -> assertTrue(registry.isAutomatic()),
+          () -> assertEquals("us", registry.active().id()));
+    }
   }
 
   @Test

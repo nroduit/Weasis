@@ -24,13 +24,16 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.setting.CoreSettings;
 import org.weasis.core.api.setting.Scope;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.DocumentStore;
 import org.weasis.core.api.util.JsonUtil;
@@ -46,7 +49,8 @@ import org.weasis.core.util.StringUtil;
  * resources package when there is one, then the user's own, merged by id by the rules of {@link
  * LayeredEntries}: later documents override, unless the site locked the id. The user document is
  * mirrored to the remote preference store when saved. Holds which profile is active: an explicit
- * choice, or the automatic one for the modality of the selected series.
+ * choice, else the default of the preferences, or the automatic one for the modality of the
+ * selected series.
  */
 public final class MeasurementProfileRegistry {
   private static final Logger LOGGER = LoggerFactory.getLogger(MeasurementProfileRegistry.class);
@@ -57,8 +61,11 @@ public final class MeasurementProfileRegistry {
   /** File name of the site document in the {@code config} folder of the resources package. */
   public static final String SITE_FILE = "measurementProfiles.json"; // NON-NLS
 
-  /** Local persistence key of the explicit choice; absent or empty means automatic. */
+  /** Local persistence key of the explicit choice; absent or empty means the default applies. */
   public static final String SELECTION_KEY = "weasis.measure.profile"; // NON-NLS
+
+  /** The explicit choice of the automatic mode, which no profile id made from a name can equal. */
+  static final String AUTOMATIC = "@automatic"; // NON-NLS
 
   private static volatile MeasurementProfileRegistry instance; // NOSONAR double-checked locking
 
@@ -67,13 +74,14 @@ public final class MeasurementProfileRegistry {
   private final Path userFile;
   private final WProperties selectionStore;
   private final Consumer<Path> remoteStore;
+  private final Supplier<String> defaultSource;
   private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
   // site, merged and siteIds are copy-on-write: unmodifiable snapshots replaced as a whole
   private volatile List<MeasurementProfile> site = List.of(); // NOSONAR immutable snapshot
   private volatile Merged<MeasurementProfile> merged = Merged.empty(); // NOSONAR immutable snapshot
   private final Map<String, MeasurementProfile> user = new LinkedHashMap<>();
-  private String selectedId;
+  private String choice; // a profile id, AUTOMATIC, or null when the default applies
   private String modality;
   private volatile String overrideId; // NOSONAR laid over the selection by a UI profile
 
@@ -83,27 +91,30 @@ public final class MeasurementProfileRegistry {
    */
   public MeasurementProfileRegistry(
       List<MeasurementProfile> builtIn, Path siteFile, Path userFile) {
-    this(builtIn, siteFile, userFile, null, null);
+    this(builtIn, siteFile, userFile, null, null, () -> null);
   }
 
   /**
    * @param selectionStore where the explicit choice is kept, or null
    * @param remoteStore called with the user file after it is written, to mirror it remotely
+   * @param defaultSource the id of the profile used without explicit choice, empty for automatic
    */
   MeasurementProfileRegistry(
       List<MeasurementProfile> builtIn,
       Path siteFile,
       Path userFile,
       WProperties selectionStore,
-      Consumer<Path> remoteStore) {
+      Consumer<Path> remoteStore,
+      Supplier<String> defaultSource) {
     this.builtIn = builtIn.stream().map(p -> p.withBuiltIn(true)).toList();
     this.siteFile = siteFile;
     this.userFile = userFile;
     this.selectionStore = selectionStore;
     this.remoteStore = remoteStore;
+    this.defaultSource = defaultSource;
     if (selectionStore != null) {
       String stored = selectionStore.getProperty(SELECTION_KEY);
-      selectedId = StringUtil.hasText(stored) ? stored : null;
+      choice = StringUtil.hasText(stored) ? stored : null;
     }
     reload();
   }
@@ -145,7 +156,9 @@ public final class MeasurementProfileRegistry {
               SiteDocuments.find(SITE_FILE).orElse(null),
               file,
               core.getLocalPersistence(),
-              path -> core.storeRemotePref(path, JsonUtil.CONTENT_TYPE));
+              path -> core.storeRemotePref(path, JsonUtil.CONTENT_TYPE),
+              () -> Settings.get(CoreSettings.MEASURE_PROFILE_DEFAULT));
+      Settings.addListener(CoreSettings.MEASURE_PROFILE_DEFAULT, _ -> registry.clearSelection());
       SiteDocuments.onReload(
           SITE_FILE, () -> registry.reloadFrom(SiteDocuments.find(SITE_FILE).orElse(null)));
       DocumentStore.registerIds(
@@ -154,7 +167,7 @@ public final class MeasurementProfileRegistry {
       return registry;
     } catch (RuntimeException | LinkageError e) {
       LOGGER.debug("No UI core, profiles kept in memory", e);
-      return new MeasurementProfileRegistry(loadBuiltIn(), null, null, null, null);
+      return new MeasurementProfileRegistry(loadBuiltIn(), null, null);
     }
   }
 
@@ -375,24 +388,48 @@ public final class MeasurementProfileRegistry {
 
   // ── active profile ──
 
-  /** Explicit choice, or {@code null} for automatic. */
+  /** Explicit choice, or {@code null} for automatic; it wins over the default. */
   public void select(String id) {
-    String value = id == null || profile(id).isEmpty() ? null : id;
-    if (!Objects.equals(selectedId, value)) {
-      selectedId = value;
-      if (selectionStore != null) {
-        selectionStore.setProperty(SELECTION_KEY, value == null ? "" : value);
-      }
+    choose(id == null || profile(id).isEmpty() ? AUTOMATIC : id);
+  }
+
+  /** Forgets the explicit choice, so that the default applies, and notifies in any case. */
+  void clearSelection() {
+    storeChoice(null);
+    fireChanged();
+  }
+
+  private void choose(String value) {
+    if (!Objects.equals(choice, value)) {
+      storeChoice(value);
       fireChanged();
     }
   }
 
+  private void storeChoice(String value) {
+    choice = value;
+    if (selectionStore != null) {
+      selectionStore.setProperty(SELECTION_KEY, value == null ? "" : value);
+    }
+  }
+
+  /** The explicit choice, else the default; {@code null} when automatic. */
   public String selectedId() {
-    return selectedId;
+    String current = choice;
+    if (current == null) {
+      return defaultId();
+    }
+    return AUTOMATIC.equals(current) ? null : current;
+  }
+
+  /** The profile used without explicit choice; {@code null} when automatic or unknown. */
+  public String defaultId() {
+    String id = defaultSource.get();
+    return StringUtil.hasText(id) && profile(id).isPresent() ? id : null;
   }
 
   public boolean isAutomatic() {
-    return selectedId == null;
+    return selectedId() == null;
   }
 
   /** Modality of the selected series, used by the automatic choice. */
@@ -410,7 +447,6 @@ public final class MeasurementProfileRegistry {
     return modality;
   }
 
-  /** The explicit profile, else the first matching the modality, else the default one. */
   /**
    * Lays a profile over the user's selection, as a UI profile does, until called with null; the
    * selection itself is untouched and comes back then.
@@ -428,6 +464,10 @@ public final class MeasurementProfileRegistry {
     return overrideId;
   }
 
+  /**
+   * The profile laid over the selection, else the selected one, else the first matching the
+   * modality, else the one of all tools.
+   */
   public MeasurementProfile active() {
     String over = overrideId;
     if (over != null) {
@@ -436,8 +476,9 @@ public final class MeasurementProfileRegistry {
         return p.get();
       }
     }
-    if (selectedId != null) {
-      Optional<MeasurementProfile> p = profile(selectedId);
+    String selected = selectedId();
+    if (selected != null) {
+      Optional<MeasurementProfile> p = profile(selected);
       if (p.isPresent()) {
         return p.get();
       }

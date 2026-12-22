@@ -169,6 +169,17 @@ class ProfilePrefViewTest {
   }
 
   @Test
+  void the_default_profile_is_automatic_or_one_of_the_profiles(@TempDir Path dir) {
+    String automatic = Messages.getString("MeasureTool.profile_auto");
+    JComboBox<?> combo =
+        find(page(dir, FULL), JComboBox.class, c -> automatic.equals(c.getItemAt(0)));
+    assertAll(
+        () -> assertEquals(automatic, combo.getSelectedItem()),
+        () -> assertEquals(3, combo.getItemCount()),
+        () -> assertEquals(FULL, combo.getItemAt(2)));
+  }
+
+  @Test
   void modalities_are_typed_with_any_separator() {
     assertEquals(
         List.of("CT", "MR", "PT"), ProfilePrefView.parseModalities(" ct; mr ,CT  pt,")); // NON-NLS
