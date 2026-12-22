@@ -12,6 +12,7 @@ package org.weasis.core.ui.pref;
 import java.awt.Frame;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.util.List;
 import javax.swing.JFrame;
@@ -86,6 +87,24 @@ public class Monitor {
       }
     }
     return null;
+  }
+
+  /** The saved index when it names a present screen, else the index of the main system screen. */
+  static int indexOrMain(int saved) {
+    List<GraphicsDevice> screens =
+        MeasureTool.viewSetting.getMonitors().stream().map(Monitor::getGraphicsDevice).toList();
+    if (screens.isEmpty()) {
+      return 0;
+    }
+    return indexOrMain(
+        saved,
+        screens,
+        GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice());
+  }
+
+  /** The toolkit lists the screens in any order: the first one is not always the main one. */
+  static <T> int indexOrMain(int saved, List<T> screens, T main) {
+    return saved >= 0 && saved < screens.size() ? saved : Math.max(0, screens.indexOf(main));
   }
 
   public static Monitor getDefaultMonitor() {
