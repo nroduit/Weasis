@@ -111,7 +111,7 @@ public class ImagePrint implements Printable {
           // so they'll know there may be a problem.
           int response =
               JOptionPane.showConfirmDialog(
-                  GuiUtils.getUICore().getApplicationWindow(),
+                  GuiUtils.getUICore().getActiveWindow(),
                   Messages.getString("ImagePrint.issue_desc"),
                   Messages.getString("ImagePrint.status"),
                   JOptionPane.YES_NO_OPTION,

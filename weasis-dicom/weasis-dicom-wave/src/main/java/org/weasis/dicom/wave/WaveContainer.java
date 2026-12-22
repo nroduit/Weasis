@@ -471,7 +471,7 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
             // so they'll know there may be a problem.
             int response =
                 JOptionPane.showConfirmDialog(
-                    GuiUtils.getUICore().getApplicationWindow(),
+                    GuiUtils.getUICore().getActiveWindow(),
                     org.weasis.core.Messages.getString("ImagePrint.issue_desc"),
                     org.weasis.core.Messages.getString("ImagePrint.status"),
                     JOptionPane.YES_NO_OPTION,

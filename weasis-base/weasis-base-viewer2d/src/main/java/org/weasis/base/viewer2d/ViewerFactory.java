@@ -161,7 +161,7 @@ public class ViewerFactory implements SeriesViewerFactory {
 
     setImageDecodeFilters(fileChooser);
     File[] selectedFiles;
-    if (fileChooser.showOpenDialog(GuiUtils.getUICore().getApplicationWindow())
+    if (fileChooser.showOpenDialog(GuiUtils.getUICore().getActiveWindow())
             != SystemFileChooser.APPROVE_OPTION
         || (selectedFiles = fileChooser.getSelectedFiles()) == null) {
       return;
@@ -206,7 +206,7 @@ public class ViewerFactory implements SeriesViewerFactory {
                 .build());
       } else {
         JOptionPane.showMessageDialog(
-            GuiUtils.getUICore().getApplicationWindow(),
+            GuiUtils.getUICore().getActiveWindow(),
             Messages.getString("OpenImageAction.error_open_msg"),
             Messages.getString("OpenImageAction.open_img"),
             JOptionPane.WARNING_MESSAGE);

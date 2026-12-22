@@ -30,6 +30,7 @@ import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.SliderChangeListener;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -110,7 +111,7 @@ public final class WindowPresetActions {
 
     int result =
         JOptionPane.showConfirmDialog(
-            parent,
+            WinUtil.getValidComponent(parent),
             panel,
             Messages.getString("WindowPresetActions.save"),
             JOptionPane.OK_CANCEL_OPTION,
@@ -136,7 +137,7 @@ public final class WindowPresetActions {
     WindowPresetRegistry registry = WindowPresetRegistry.getInstance();
     if (registry.find(preset.id()).isPresent()
         && JOptionPane.showConfirmDialog(
-                parent,
+                WinUtil.getValidComponent(parent),
                 Messages.getString("WindowPresetActions.exists"),
                 Messages.getString("WindowPresetActions.save"),
                 JOptionPane.YES_NO_OPTION)
@@ -148,7 +149,7 @@ public final class WindowPresetActions {
     } catch (IOException e) {
       LOGGER.error("Cannot save the window preset {}", preset.id(), e);
       JOptionPane.showMessageDialog(
-          parent,
+          WinUtil.getValidComponent(parent),
           Messages.getString("WindowPresetActions.error"),
           Messages.getString("WindowPresetActions.save"),
           JOptionPane.ERROR_MESSAGE);

@@ -572,7 +572,7 @@ public class Launcher implements LayeredEntries.Entry {
 
                       if (val != 0) {
                         JOptionPane.showMessageDialog(
-                            GuiUtils.getUICore().getBaseArea(),
+                            GuiUtils.getUICore().getActiveWindow(),
                             Bundles.format(Messages.getString("error.launching.app"), binaryPath),
                             Messages.getString("launcher.error"),
                             JOptionPane.ERROR_MESSAGE);

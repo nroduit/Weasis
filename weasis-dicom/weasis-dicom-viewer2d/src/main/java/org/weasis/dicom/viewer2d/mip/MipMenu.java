@@ -37,6 +37,7 @@ import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.Feature.BasicActionStateValue;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.DefaultView2d;
@@ -293,7 +294,7 @@ public final class MipMenu {
 
     int result =
         JOptionPane.showConfirmDialog(
-            null,
+            WinUtil.getValidComponent(v == null ? null : v.getJComponent()),
             panel,
             Messages.getString("custom.thickness"),
             JOptionPane.OK_CANCEL_OPTION,

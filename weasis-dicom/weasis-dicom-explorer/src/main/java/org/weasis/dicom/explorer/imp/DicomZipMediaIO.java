@@ -33,7 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.util.AppProperties;
-import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.Codec;
 import org.weasis.core.api.media.data.FileCache;
 import org.weasis.core.api.media.data.MediaElement;
@@ -106,7 +106,7 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
           zipFile,
           dicomModel,
           OpeningViewer.ALL_PATIENTS,
-          GuiUtils.getUICore().getApplicationWindow());
+          null);
       return true;
     }
     return false;
@@ -215,7 +215,7 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
           timer.start();
           int response =
               JOptionPane.showOptionDialog(
-                  parent,
+                  WinUtil.getValidComponent(parent),
                   panel,
                   Messages.getString("DicomZipImport.title"),
                   JOptionPane.OK_CANCEL_OPTION,
@@ -290,7 +290,7 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
         LOGGER.error("Loading DICOM Zip", e);
       }
       OpeningViewer openingViewer = OpeningViewer.ALL_PATIENTS;
-      loadDicomZip(zipFile, dicomModel, openingViewer, GuiUtils.getUICore().getApplicationWindow());
+      loadDicomZip(zipFile, dicomModel, openingViewer, null);
     }
   }
 }

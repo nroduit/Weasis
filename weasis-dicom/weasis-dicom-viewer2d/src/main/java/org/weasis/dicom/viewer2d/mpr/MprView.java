@@ -62,6 +62,7 @@ import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.ShortcutManager;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -1044,7 +1045,7 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
 
               int result =
                   JOptionPane.showConfirmDialog(
-                      null,
+                      WinUtil.getValidComponent(this),
                       panel,
                       Messages.getString("custom.thickness"),
                       JOptionPane.OK_CANCEL_OPTION,

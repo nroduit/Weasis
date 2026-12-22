@@ -515,7 +515,7 @@ public class LoadLocalDicom extends LoadDicom {
     if (isMultiPhaseSeries(series) && series instanceof DicomSeries dicomSeries) {
       int result =
           JOptionPane.showConfirmDialog(
-              GuiUtils.getUICore().getApplicationWindow(),
+              GuiUtils.getUICore().getActiveWindow(),
               Messages.getString("msg.multi.phase"),
               Messages.getString("multi.phase.title"),
               JOptionPane.OK_CANCEL_OPTION,

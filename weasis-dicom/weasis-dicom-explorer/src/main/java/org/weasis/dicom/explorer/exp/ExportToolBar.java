@@ -12,6 +12,7 @@ package org.weasis.dicom.explorer.exp;
 import java.awt.*;
 import javax.swing.*;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.util.ColorLayerUI;
@@ -82,7 +83,8 @@ public class ExportToolBar extends WtoolBar {
                 parent, model, Messages.getString("LocalExport.local_dev"), true);
           } else {
             JOptionPane.showMessageDialog(
-                (Component) event.getSource(), Messages.getString("DicomExplorer.export_perm"));
+                WinUtil.getValidComponent((Component) event.getSource()),
+                Messages.getString("DicomExplorer.export_perm"));
           }
         });
   }
