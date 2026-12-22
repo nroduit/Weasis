@@ -283,6 +283,6 @@ final class SessionLoader {
   }
 
   static Window owner() {
-    return GuiUtils.getUICore().getApplicationWindow();
+    return GuiUtils.getUICore().getActiveWindow();
   }
 }

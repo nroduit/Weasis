@@ -177,7 +177,7 @@ public class View2dFactory implements SeriesViewerFactory {
     fileChooser.setFileFilter(filter);
 
     File[] selectedFiles;
-    if (fileChooser.showOpenDialog(GuiUtils.getUICore().getApplicationWindow())
+    if (fileChooser.showOpenDialog(GuiUtils.getUICore().getActiveWindow())
             != SystemFileChooser.APPROVE_OPTION
         || (selectedFiles = fileChooser.getSelectedFiles()) == null) {
       return;
@@ -212,7 +212,7 @@ public class View2dFactory implements SeriesViewerFactory {
               list, ViewerPluginBuilder.DefaultDataModel, ViewerOpenOptions.defaults());
         } else {
           JOptionPane.showMessageDialog(
-              GuiUtils.getUICore().getApplicationWindow(),
+              GuiUtils.getUICore().getActiveWindow(),
               Messages.getString("OpenDicomAction.open_err_msg"),
               Messages.getString("OpenDicomAction.desc"),
               JOptionPane.WARNING_MESSAGE);

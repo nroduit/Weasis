@@ -128,7 +128,7 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
         () -> {
           int confirm =
               JOptionPane.showConfirmDialog(
-                  GuiUtils.getUICore().getApplicationWindow(),
+                  GuiUtils.getUICore().getActiveWindow(),
                   getErrorMessage(e),
                   Messages.getString("LoadRemoteDicomManifest.net_err_msg"),
                   JOptionPane.YES_NO_OPTION);

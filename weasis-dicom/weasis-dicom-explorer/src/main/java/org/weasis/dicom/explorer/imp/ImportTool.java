@@ -101,7 +101,8 @@ public class ImportTool extends TransferTool {
             open(null);
           } else {
             JOptionPane.showMessageDialog(
-                (Component) event.getSource(), Messages.getString("DicomExplorer.export_perm"));
+                WinUtil.getValidComponent((Component) event.getSource()),
+                Messages.getString("DicomExplorer.export_perm"));
           }
         });
   }

@@ -14,6 +14,7 @@ import java.util.List;
 import javax.swing.JOptionPane;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.EmbeddedWizardPanel;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.util.DefaultAction;
@@ -63,7 +64,8 @@ public class ExportTool extends ExportHostTool {
             open(Messages.getString("LocalExport.local_dev"));
           } else {
             JOptionPane.showMessageDialog(
-                (Component) event.getSource(), Messages.getString("DicomExplorer.export_perm"));
+                WinUtil.getValidComponent((Component) event.getSource()),
+                Messages.getString("DicomExplorer.export_perm"));
           }
         });
   }

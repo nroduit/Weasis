@@ -211,7 +211,7 @@ public final class ProtocolEditor extends JDialog {
       return window;
     }
     return parent == null
-        ? GuiUtils.getUICore().getApplicationWindow()
+        ? GuiUtils.getUICore().getActiveWindow()
         : SwingUtilities.getWindowAncestor(parent);
   }
 

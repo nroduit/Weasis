@@ -37,6 +37,7 @@ import org.weasis.core.api.event.EventFilter;
 import org.weasis.core.api.event.Subscription;
 import org.weasis.core.api.event.WeasisEvents;
 import org.weasis.core.api.gui.util.GuiExecutor;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.dicom.explorer.Messages;
@@ -191,7 +192,7 @@ public final class RemoteChangeNotice extends JPanel {
                       if (error != null) {
                         LOGGER.warn("Cannot restore the display", error);
                         JOptionPane.showMessageDialog(
-                            SwingUtilities.getWindowAncestor(this),
+                            WinUtil.getValidComponent(this),
                             error.getCause() == null
                                 ? error.getMessage()
                                 : error.getCause().getMessage(),
@@ -208,7 +209,7 @@ public final class RemoteChangeNotice extends JPanel {
     StringBuilder message = new StringBuilder(Messages.getString("RemoteChangeNotice.partial"));
     notRestored.forEach(line -> message.append("\n- ").append(line));
     JOptionPane.showMessageDialog(
-        parent == null ? null : SwingUtilities.getWindowAncestor(parent),
+        WinUtil.getValidComponent(parent),
         message.toString(),
         Messages.getString("RemoteChangeNotice.restore"),
         JOptionPane.INFORMATION_MESSAGE);

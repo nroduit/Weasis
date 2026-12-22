@@ -90,7 +90,7 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
       int nbErrors = errors.get();
       if (nbErrors > 0) {
         JOptionPane.showMessageDialog(
-            GuiUtils.getUICore().getApplicationWindow(),
+            GuiUtils.getUICore().getActiveWindow(),
             getErrorPanel(nbErrors),
             Messages.getString("DicomImport.imp_dicom"),
             JOptionPane.ERROR_MESSAGE);
@@ -105,7 +105,7 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
         JPanel panel =
             GuiUtils.getVerticalBoxLayoutPanel(getUnsupportedPanel(nbUnsupported), dontShowAgain);
         JOptionPane.showMessageDialog(
-            GuiUtils.getUICore().getApplicationWindow(),
+            GuiUtils.getUICore().getActiveWindow(),
             panel,
             Messages.getString("DicomImport.imp_dicom"),
             JOptionPane.INFORMATION_MESSAGE);

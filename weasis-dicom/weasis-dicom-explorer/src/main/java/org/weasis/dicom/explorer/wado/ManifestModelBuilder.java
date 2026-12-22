@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.AttributeSource;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
@@ -164,9 +165,12 @@ final class ManifestModelBuilder {
       GuiExecutor.execute(
           () -> {
             ColorLayerUI layer =
-                ColorLayerUI.createTransparentLayerUI(GuiUtils.getUICore().getCenterWorkspace());
+                ColorLayerUI.createTransparentLayerUI(GuiUtils.getUICore().getActiveWindow());
             JOptionPane.showMessageDialog(
-                ColorLayerUI.getContentPane(layer), message, title, messageType);
+                WinUtil.getValidComponent(ColorLayerUI.getContentPane(layer)),
+                message,
+                title,
+                messageType);
             if (layer != null) {
               layer.hideUI();
             }

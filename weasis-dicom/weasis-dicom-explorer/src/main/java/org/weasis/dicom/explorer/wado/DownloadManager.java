@@ -279,7 +279,7 @@ public class DownloadManager {
       GuiExecutor.execute(
           () -> {
             ColorLayerUI layer =
-                ColorLayerUI.createTransparentLayerUI(GuiUtils.getUICore().getCenterWorkspace());
+                ColorLayerUI.createTransparentLayerUI(GuiUtils.getUICore().getActiveWindow());
             JOptionPane.showOptionDialog(
                 WinUtil.getValidComponent(ColorLayerUI.getContentPane(layer)),
                 StringUtil.getTruncatedString(message, 130, Suffix.THREE_PTS),
