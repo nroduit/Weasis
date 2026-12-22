@@ -265,7 +265,8 @@ public class EllipseGraphic extends ObliqueRectangleGraphic {
       double cdDistance = ptC.distance(ptD);
       Point2D n = new Point2D.Double(ptC.getX(), ptC.getY());
       Point2D s = new Point2D.Double(ptD.getX(), ptD.getY());
-      Line2D we = GeomUtil.getParallelLine(ptA, ptB, cdDistance / 2.0);
+      Line2D we =
+          GeomUtil.getParallelLine(ptA, ptB, GeomUtil.getSignedDistanceToLine(ptA, ptB, ptD) / 2.0);
       // Write the major axis first to match with DICOM PR
       if (abDistance < cdDistance) {
         pts.add(n);
