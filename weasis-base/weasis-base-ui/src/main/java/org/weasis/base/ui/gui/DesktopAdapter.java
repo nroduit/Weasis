@@ -10,6 +10,8 @@
 package org.weasis.base.ui.gui;
 
 import java.awt.Desktop;
+import java.awt.Frame;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.ui.util.ColorLayerUI;
 
@@ -36,8 +38,9 @@ public class DesktopAdapter {
     if (app.isSupported(Desktop.Action.APP_PREFERENCES)) {
       app.setPreferencesHandler(
           e -> {
-            ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(win.getRootPaneContainer());
-            PreferenceDialog dialog = new PreferenceDialog(win.getFrame());
+            Frame owner = owner(win);
+            ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(owner);
+            PreferenceDialog dialog = new PreferenceDialog(owner);
             ColorLayerUI.showCenterScreen(dialog, layer);
           });
     }
@@ -45,10 +48,16 @@ public class DesktopAdapter {
     if (app.isSupported(Desktop.Action.APP_ABOUT)) {
       app.setAboutHandler(
           e -> {
-            ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(win.getRootPaneContainer());
-            WeasisAboutBox about = new WeasisAboutBox(win.getFrame());
+            Frame owner = owner(win);
+            ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(owner);
+            WeasisAboutBox about = new WeasisAboutBox(owner);
             ColorLayerUI.showCenterScreen(about, layer);
           });
     }
+  }
+
+  /** The window the user works in: the application menu is also the one of the viewer windows. */
+  private static Frame owner(WeasisWin win) {
+    return GuiUtils.getUICore().getActiveWindow() instanceof Frame active ? active : win.getFrame();
   }
 }

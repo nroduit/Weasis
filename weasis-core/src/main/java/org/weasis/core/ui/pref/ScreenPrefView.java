@@ -302,8 +302,10 @@ public class ScreenPrefView extends AbstractItemDialogPage {
     return combo;
   }
 
+  /** The index of the screen the user chose, else of the main screen of the system. */
   public static int getDefaultMonitor() {
-    return GuiUtils.getUICore().getLocalPersistence().getIntProperty("default.monitor", 0);
+    return Monitor.indexOrMain(
+        GuiUtils.getUICore().getLocalPersistence().getIntProperty("default.monitor", -1));
   }
 
   private static String buildMonitorLabel(String title, Monitor monitor) {

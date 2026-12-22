@@ -1038,7 +1038,9 @@ public class WeasisWin {
                   SettingsFileStore.machine().flushAll();
                 }
               });
-          dialog.setVisible(true);
+          // not left where the option pane puts it: on the screen Swing holds for the frame, still
+          // the main one when the frame has just opened on another
+          GuiUtils.showCenterScreen(dialog, frame);
         });
   }
 

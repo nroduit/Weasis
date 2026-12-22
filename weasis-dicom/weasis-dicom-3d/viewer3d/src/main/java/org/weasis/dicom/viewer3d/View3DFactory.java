@@ -146,7 +146,7 @@ public class View3DFactory implements SeriesViewerFactory {
       // a command answers the refusal; a modal dialog would hold it on a screen nobody watches
       throw new IllegalStateException(OPENGL_UNAVAILABLE);
     }
-    showOpenglErrorMessage(GuiUtils.getUICore().getCenterWorkspace());
+    showOpenglErrorMessage(GuiUtils.getUICore().getActiveWindow());
     return null;
   }
 
