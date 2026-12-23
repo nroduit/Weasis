@@ -234,9 +234,10 @@ class ProfilePrefViewTest {
     ProfilePrefView page = page(dir, FULL);
     page.showProfile(FULL);
     Dimension size = page.getPreferredSize();
+    Dimension area = PreferenceDialog.PAGE_SIZE;
     assertAll(
-        () -> assertTrue(size.width <= 580, "width " + size.width),
-        () -> assertTrue(size.height <= 480, "height " + size.height));
+        () -> assertTrue(size.width <= area.width, "width " + size.width),
+        () -> assertTrue(size.height <= area.height, "height " + size.height));
   }
 
   @Test

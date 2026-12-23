@@ -86,7 +86,7 @@ public class PreferenceDialog extends JDialog {
   public static final String KEY_SHOW_RESTORE = "show.restore";
   public static final String KEY_HELP = "help.item";
 
-  private static final Dimension PAGE_SIZE = new Dimension(720, 570);
+  static final Dimension PAGE_SIZE = new Dimension(720, 570);
   private static final int TREE_WIDTH = 210;
   private static final String BREADCRUMB = "  ›  ";
 
