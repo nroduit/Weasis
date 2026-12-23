@@ -152,6 +152,13 @@ public class DicomModel implements TreeModel, DataExplorerModel {
   private PropertyChangeSupport propertyChange = null;
   private final SplittingRules splittingRules;
 
+  /**
+   * Held while an object finds its series or the part of a split series, or creates it, and is
+   * added: the images of a series are downloaded in parallel, and a part must not be seen before
+   * its first image, since an empty part takes any image. Never wait for the event thread with it.
+   */
+  private final Object splitLock = new Object();
+
   public DicomModel() {
     model = new Tree<>(MediaSeriesGroupNode.rootNode);
     splittingRules = new SplittingRules();
@@ -766,21 +773,23 @@ public class DicomModel implements TreeModel, DataExplorerModel {
 
   private DicomSeries createSplitOrReplaceSeries(
       DicomMediaIO dicomReader, DicomSeries original, boolean isSplit) {
-    MediaSeriesGroup study = getParent(original, DicomModel.study);
-    String uid = TagD.getTagValue(original, Tag.SeriesInstanceUID, String.class);
-    int idx = nextIndex(study, uid);
-    String newUid = "#" + idx + "." + uid;
-    DicomSeries s = dicomReader.buildSeries(newUid);
-    dicomReader.writeMetaData(s);
-    if (original.getTagValue(TagW.SplitSeriesNumber) == null) {
-      original.setTag(TagW.SplitSeriesNumber, isSplit ? 1 : -1);
+    synchronized (splitLock) {
+      MediaSeriesGroup study = getParent(original, DicomModel.study);
+      String uid = TagD.getTagValue(original, Tag.SeriesInstanceUID, String.class);
+      int idx = nextIndex(study, uid);
+      String newUid = "#" + idx + "." + uid;
+      DicomSeries s = dicomReader.buildSeries(newUid);
+      dicomReader.writeMetaData(s);
+      if (original.getTagValue(TagW.SplitSeriesNumber) == null) {
+        original.setTag(TagW.SplitSeriesNumber, isSplit ? 1 : -1);
+      }
+      s.setTag(TagW.SplitSeriesNumber, isSplit ? idx + 1 : idx);
+      s.setTag(TagW.ExplorerModel, this);
+      s.setTag(TagW.WadoParameters, original.getTagValue(TagW.WadoParameters));
+      addHierarchyNode(study, s);
+      LOGGER.info("{} of the series: {}", isSplit ? "Splitting" : "Replacement", s);
+      return s;
     }
-    s.setTag(TagW.SplitSeriesNumber, isSplit ? idx + 1 : idx);
-    s.setTag(TagW.ExplorerModel, this);
-    s.setTag(TagW.WadoParameters, original.getTagValue(TagW.WadoParameters));
-    addHierarchyNode(study, s);
-    LOGGER.info("{} of the series: {}", isSplit ? "Splitting" : "Replacement", s);
-    return s;
   }
 
   private int nextIndex(MediaSeriesGroup study, String uid) {
@@ -792,6 +801,16 @@ public class DicomModel implements TreeModel, DataExplorerModel {
   }
 
   private void rebuildSeries(DicomMediaIO dicomReader, DicomImageElement media) {
+    DicomSeries dicomSeries;
+    synchronized (splitLock) {
+      dicomSeries = findOrCreateSeries(dicomReader);
+      dicomSeries.addMedia(media);
+    }
+    // Waits for the event thread: outside the lock
+    buildThumbnail(dicomSeries);
+  }
+
+  private DicomSeries findOrCreateSeries(DicomMediaIO dicomReader) {
     String studyUID = TagD.getTagValue(dicomReader, Tag.StudyInstanceUID, String.class);
     // The reader comes from an instanceof pattern, so it cannot be null
     String patientPseudoUID = (String) dicomReader.getTagValue(TagW.PatientPseudoUID); // NOSONAR
@@ -831,9 +850,7 @@ public class DicomModel implements TreeModel, DataExplorerModel {
       addHierarchyNode(st, dicomSeries);
       LOGGER.info("Series rebuilding: {}", dicomSeries);
     }
-    dicomSeries.addMedia(media);
-
-    buildThumbnail(dicomSeries);
+    return dicomSeries;
   }
 
   /**
@@ -903,10 +920,12 @@ public class DicomModel implements TreeModel, DataExplorerModel {
         return;
       }
 
-      if (original instanceof FilesExtractor) {
-        handleFilesExtractorSeries(original, media, dicomReader);
-      } else {
-        handleRegularSeries(original, media, dicomReader, seriesUID);
+      synchronized (splitLock) {
+        if (original instanceof FilesExtractor) {
+          handleFilesExtractorSeries(original, media, dicomReader);
+        } else {
+          handleRegularSeries(original, media, dicomReader, seriesUID);
+        }
       }
     }
   }
@@ -1010,7 +1029,9 @@ public class DicomModel implements TreeModel, DataExplorerModel {
     if (specialElement instanceof HiddenSpecialElement hiddenElement) {
       handleHiddenSpecialElement(hiddenElement, seriesUID, originalSeries);
     } else {
-      handleRegularSpecialElement(specialElement, originalSeries, rMime, dicomReader);
+      synchronized (splitLock) {
+        handleRegularSpecialElement(specialElement, originalSeries, rMime, dicomReader);
+      }
     }
   }
 
