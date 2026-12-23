@@ -239,7 +239,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   private String title() {
     if (series != null) {
       String description = ItemTexts.formatted(series.series(), Tag.SeriesDescription);
-      return description.isEmpty() ? ItemTexts.number(series) : description;
+      return description.isEmpty() ? ItemTexts.number(series) : description; // NOSONAR never null
     }
     return StringUtil.getEmptyStringIfNull(object.label());
   }

@@ -1211,7 +1211,7 @@ public class View2dCommands implements CommandExtension {
     ViewCapture.Scope scope = ViewCapture.Scope.VIEW;
 
     /** What the EDT rendered, plus the geometry needed to map pixels. */
-    record Rendered(
+    record Rendered( // NOSONAR a carrier from the EDT, never compared
         BufferedImage image,
         JsonObject target,
         Rectangle2D modelArea,
@@ -2139,8 +2139,7 @@ public class View2dCommands implements CommandExtension {
       if (item instanceof PresetWindowLevel preset) {
         return DicomViewStateAdapter.idOf(preset);
       }
-      String slug = item.toString().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-      return slug.replaceAll("^-+|-+$", "");
+      return DicomViewStateAdapter.slugOf(item.toString());
     }
 
     private static List<String> presetIds(ComboItemListener<Object> presets) {

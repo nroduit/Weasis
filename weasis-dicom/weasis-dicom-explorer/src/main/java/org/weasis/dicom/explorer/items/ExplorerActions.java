@@ -34,12 +34,12 @@ public final class ExplorerActions {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(ExplorerActions.class);
 
-  private static volatile Supplier<List<ExplorerActionProvider>> source =
+  private static volatile Supplier<List<ExplorerActionProvider>> source = // NOSONAR replaced whole
       ExplorerActions::extensions;
 
   // The thumbnails ask for the badges at every paint: looking the extensions up each time scans
   // every plugin and creates new providers. Kept until a plugin starts or stops.
-  private static volatile List<ExplorerActionProvider> cached;
+  private static volatile List<ExplorerActionProvider> cached; // NOSONAR immutable copy
   private static final AtomicBoolean LISTENING = new AtomicBoolean();
 
   private ExplorerActions() {}

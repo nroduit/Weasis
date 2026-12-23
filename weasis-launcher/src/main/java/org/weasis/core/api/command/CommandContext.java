@@ -38,7 +38,7 @@ public final class CommandContext {
   private final CommandPolicy policy;
   private final CommandOrigin onBehalfOf;
   private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
-  private volatile CommandError error;
+  private volatile CommandError error; // NOSONAR immutable record, replaced as a whole
   private final List<String> notices = Collections.synchronizedList(new ArrayList<>());
 
   public CommandContext(CommandOrigin origin) {

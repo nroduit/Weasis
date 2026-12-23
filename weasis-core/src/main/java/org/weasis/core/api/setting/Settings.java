@@ -68,7 +68,8 @@ public final class Settings {
   /** A resolved value, the layer it comes from, and whether the site locks it. */
   public record Resolution<T>(T value, Origin origin, boolean locked) {}
 
-  private static volatile SettingEnvironment environment = SettingEnvironment.inMemory(Map.of());
+  private static volatile SettingEnvironment environment = // NOSONAR replaced as a whole
+      SettingEnvironment.inMemory(Map.of());
 
   private static final List<Context> CONTEXTS = new CopyOnWriteArrayList<>();
   private static final Map<String, List<Consumer<Object>>> LISTENERS = new ConcurrentHashMap<>();

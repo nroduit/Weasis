@@ -37,14 +37,14 @@ import picocli.CommandLine.Model.PositionalParamSpec;
  */
 public final class CommandVocabulary {
 
-  private static final Pattern LONG_OPTION = Pattern.compile("--[a-z0-9]+(-[a-z0-9]+)*");
+  private static final Pattern LONG_OPTION = Pattern.compile("--[a-z0-9]++(?:-[a-z0-9]++)*+");
 
   /**
    * A result key, or the path of a nested key: {@code patients[].studies[].studyInstanceUID}; the
    * {@code []} says the key holds an array of objects, and the path goes on inside one of them.
    */
   private static final Pattern RESULT_KEY =
-      Pattern.compile("[a-z][a-zA-Z0-9]*(\\[])?(\\.[a-z][a-zA-Z0-9]*(\\[])?)*");
+      Pattern.compile("[a-z][a-zA-Z0-9]*+(?:\\[])?+(?:\\.[a-z][a-zA-Z0-9]*+(?:\\[])?+)*+");
 
   /** A result type: a word of the vocabulary, with {@code []} for an array of that type. */
   private static final Pattern RESULT_TYPE = Pattern.compile("[a-z][a-z0-9-]*(\\[])?");

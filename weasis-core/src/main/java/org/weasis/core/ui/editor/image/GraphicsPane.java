@@ -285,7 +285,7 @@ public abstract class GraphicsPane extends JComponent implements Canvas {
    * The point kept by an anchored zoom, valid while the next zoom has the same anchor and finds the
    * offset, the scale and the orientation it left.
    */
-  private record ZoomGesture(
+  private record ZoomGesture( // NOSONAR private, never compared or printed
       Point2D anchor, Point2D point, Point2D offset, double scale, double[] orientation) {
     boolean continues(Point2D anchor, Point2D offset, double scale, AffineTransform transform) {
       return this.anchor.equals(anchor)

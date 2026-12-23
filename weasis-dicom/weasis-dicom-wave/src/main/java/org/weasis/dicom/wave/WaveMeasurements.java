@@ -176,10 +176,18 @@ public final class WaveMeasurements {
 
   private static String number(double value) {
     String text = String.format(Locale.ROOT, "%.4f", value); // NON-NLS
-    if (text.contains(".")) {
-      text = text.replaceAll("0+$", "").replaceAll("\\.$", ""); // NON-NLS
+    if (text.indexOf('.') < 0) {
+      return text;
     }
-    return text;
+    // Drop the trailing zeros, then the point when nothing follows it
+    int end = text.length();
+    while (text.charAt(end - 1) == '0') {
+      end--;
+    }
+    if (text.charAt(end - 1) == '.') {
+      end--;
+    }
+    return text.substring(0, end);
   }
 
   private static String quote(String text) {

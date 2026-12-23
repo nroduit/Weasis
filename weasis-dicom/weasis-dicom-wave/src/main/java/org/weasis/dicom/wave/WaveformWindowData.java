@@ -65,7 +65,7 @@ public final class WaveformWindowData implements WaveDataReadable {
   private final MinMaxSummary summary;
   static final double UNSIGNED_32_OFFSET = 2147483648.0;
 
-  private volatile Runnable summaryListener;
+  private volatile Runnable summaryListener; // NOSONAR replaced as a whole
   private volatile boolean closed;
 
   public WaveformWindowData(WaveformReader reader) {

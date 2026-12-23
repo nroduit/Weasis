@@ -110,8 +110,9 @@ public final class SyslogSender implements Closeable {
                   ? (SSLSocketFactory) SSLSocketFactory.getDefault()
                   : sslContext.getSocketFactory();
           SSLSocket socket = (SSLSocket) factory.createSocket(host, port);
-          socket.startHandshake();
+          // Owned by the sender first, so close() releases it when the handshake fails
           tcp = socket;
+          socket.startHandshake();
         }
         OutputStream out = tcp.getOutputStream();
         // RFC 5425 octet counting: the length of the message, a space, the message

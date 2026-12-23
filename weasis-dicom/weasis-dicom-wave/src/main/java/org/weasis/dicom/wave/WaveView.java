@@ -2826,7 +2826,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       }
       boolean wasBuffered = ExportImage.disableDoubleBuffering(pane);
       // The page is white where no lead is drawn, not the color of the theme
-      boolean opaque = pane.isOpaque();
+      boolean opaque = pane.isOpaque(); // NOSONAR pane checked non-null above, on the EDT
       pane.setOpaque(false);
       try {
         pane.paint(g2d);

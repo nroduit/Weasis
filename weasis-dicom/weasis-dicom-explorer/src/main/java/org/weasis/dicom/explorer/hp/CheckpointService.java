@@ -314,8 +314,8 @@ public final class CheckpointService implements StateBoundary {
     for (WorkspaceView view : manager.getViews()) {
       if (view instanceof ImageViewerPlugin<?> plugin) {
         for (ViewCanvas<?> pane : plugin.getImagePanels()) {
-          if (pane instanceof DefaultView2d<?> view2d && view2d.getImage() != null) {
-            ImageElement image = view2d.getImage();
+          if (pane instanceof DefaultView2d<?> view2d
+              && view2d.getImage() instanceof ImageElement image) {
             images.putIfAbsent(keyOf(image), image);
           }
         }

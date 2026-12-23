@@ -58,12 +58,12 @@ public final class UiProfiles {
   public static final String MENU_PREFIX = "weasis.contextmenu."; // NON-NLS
 
   private static final LayeredDocument PROFILES = new LayeredDocument(DOCUMENT, ENTRIES);
-  private static volatile Supplier<Shell> shell = Shell::current;
-  private static volatile Supplier<MeasurementProfileRegistry> measurement =
+  private static volatile Supplier<Shell> shell = Shell::current; // NOSONAR replaced as a whole
+  private static volatile Supplier<MeasurementProfileRegistry> measurement = // NOSONAR replaced
       MeasurementProfileRegistry::getInstance;
 
   private static UiProfile active;
-  private static volatile UiProfile pinned;
+  private static volatile UiProfile pinned; // NOSONAR immutable record
   private static volatile java.time.Instant pinnedAt;
 
   /** The bindings each event manager had before a profile changed them, by button key. */

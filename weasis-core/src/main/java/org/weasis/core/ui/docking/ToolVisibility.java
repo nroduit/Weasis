@@ -44,7 +44,8 @@ public final class ToolVisibility {
   private static final String GROUP = AppProperties.CORE_PLUGIN_ID;
   private static final Map<String, Setting<Boolean>> SETTINGS = new ConcurrentHashMap<>();
   private static final Set<String> WATCHED = ConcurrentHashMap.newKeySet();
-  private static volatile Supplier<Optional<? extends SeriesViewer<?>>> selectedViewer =
+  // Replaced as a whole, never mutated
+  private static volatile Supplier<Optional<? extends SeriesViewer<?>>> selectedViewer = // NOSONAR
       () -> GuiUtils.getUICore().getSelectedPlugin();
 
   private ToolVisibility() {}

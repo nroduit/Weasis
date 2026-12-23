@@ -164,6 +164,8 @@ public class DicomNodeDialog extends JDialog {
                 Messages.getString("DicomNodeDialog.test_failed"),
                 JOptionPane.ERROR_MESSAGE);
           }
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
         } catch (Exception e) {
           Throwable cause = e.getCause() == null ? e : e.getCause();
           WinUtil.showError(

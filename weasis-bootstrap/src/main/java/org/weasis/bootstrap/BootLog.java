@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +28,7 @@ import java.util.List;
  */
 final class BootLog {
 
-  private static final long MAX_SIZE = 1024 * 1024;
+  private static final long MAX_SIZE = 1024L * 1024;
   private static final List<String> NOTES = new ArrayList<>();
   private static volatile boolean trace = Boolean.getBoolean(Contract.P_TRACE);
 
@@ -51,7 +52,10 @@ final class BootLog {
 
   /** Writes the decision line of this launch; never throws. */
   static synchronized void write(Path stateDir, String line) {
-    String text = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) + " " + line;
+    String text =
+        LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+            + " "
+            + line;
     if (!NOTES.isEmpty()) {
       text += " notes=" + String.join(" | ", NOTES).replace('\n', ' '); // NON-NLS
     }

@@ -484,7 +484,7 @@ public class DocumentPrintDialog extends JDialog {
 
   private void turnPage(int by) {
     if (pages != null) {
-      pageIndex = Math.clamp(pageIndex + by, 0, Math.max(0, pages.getNumberOfPages() - 1));
+      pageIndex = Math.clamp((long) pageIndex + by, 0, Math.max(0, pages.getNumberOfPages() - 1));
       updatePreview();
     }
   }

@@ -60,7 +60,7 @@ public final class StartupActivation {
 
   private static final AtomicInteger SEQUENCE = new AtomicInteger();
 
-  private static volatile X11 x11;
+  private static volatile X11 x11; // NOSONAR immutable holder of final method handles
   private static volatile boolean unavailable;
 
   private StartupActivation() {}
@@ -113,7 +113,7 @@ public final class StartupActivation {
           try {
             if (GraphicsEnvironment.isHeadless()
                 || System.getenv("DISPLAY") == null // NON-NLS
-                || !"sun.awt.X11.XToolkit" // NON-NLS
+                || !"sun.awt.X11.XToolkit" // NON-NLS NOSONAR class not exported
                     .equals(Toolkit.getDefaultToolkit().getClass().getName())) {
               unavailable = true;
               return null;

@@ -573,7 +573,7 @@ public class StateCommands implements CommandExtension {
                 .add("dryRun", true) // NON-NLS
                 .add("diff", service.diffFromNow(checkpoint).toJson()) // NON-NLS
                 .build();
-        print(isJson() ? json.toString() : json.toString());
+        print(json.toString());
         return;
       }
       CheckpointService.Rollback result = service.rollback(checkpoint, closeNew);

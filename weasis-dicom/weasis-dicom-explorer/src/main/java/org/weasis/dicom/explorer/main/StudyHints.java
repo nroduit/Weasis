@@ -54,6 +54,8 @@ public final class StudyHints {
       protected void done() {
         try {
           pane.setHint(get());
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
         } catch (Exception e) {
           LOGGER.debug("No hint for {}", study, e);
         }

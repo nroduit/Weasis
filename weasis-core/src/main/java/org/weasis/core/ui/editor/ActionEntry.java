@@ -94,7 +94,7 @@ public record ActionEntry(
     return english(text)
         .toLowerCase(Locale.ROOT)
         .replaceAll("[^\\p{L}\\p{N}]+", "-")
-        .replaceAll("^-+|-+$", "");
+        .replaceAll("(?:^-++)|(?:-++$)", "");
   }
 
   /** The label in English, each part of a menu path apart: what a command answers. */

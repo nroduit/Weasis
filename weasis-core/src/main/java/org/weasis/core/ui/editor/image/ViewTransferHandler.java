@@ -146,7 +146,8 @@ public class ViewTransferHandler extends TransferHandler implements Transferable
    *
    * @param corners the image corners (0,0), (w,0), (w,h), (0,h) in output pixels
    */
-  public record ImageFrame(BufferedImage image, Point[] corners, Rectangle modelArea) {}
+  public record ImageFrame( // NOSONAR carrier, never compared
+      BufferedImage image, Point[] corners, Rectangle modelArea) {}
 
   /**
    * Renders the image of {@code canvas} at zoom 1 on a canvas of its own size, through the display

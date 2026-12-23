@@ -110,7 +110,7 @@ public class MipView extends View2d {
 
   private final Path viewCacheDir = createViewCacheDir();
 
-  private volatile Thread process;
+  private volatile Thread process; // NOSONAR replaced as a whole
 
   private volatile DicomImageElement centerImage; // NOSONAR volatile only guarantees visibility
   private volatile int currentIndex = 0;
@@ -148,7 +148,7 @@ public class MipView extends View2d {
     e.consume();
     Integer extend = (Integer) getActionValue(MIP_THICKNESS.cmd());
     int max = series == null ? 1 : Math.max(series.size(null) / 2, 1);
-    int next = Math.clamp((extend == null ? 1 : extend) + e.getWheelRotation(), 1, max);
+    int next = Math.clamp((long) (extend == null ? 1 : extend) + e.getWheelRotation(), 1, max);
     if (extend != null && extend == next) {
       return;
     }

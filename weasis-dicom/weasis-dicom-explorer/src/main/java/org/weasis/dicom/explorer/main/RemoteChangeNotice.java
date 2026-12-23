@@ -65,7 +65,7 @@ public final class RemoteChangeNotice extends JPanel {
   private final JButton dismiss = new JButton(Messages.getString("RemoteChangeNotice.dismiss"));
   private final Timer settle = new Timer(SETTLE_MS, _ -> evaluate());
   private final AWTEventListener dismisser = this::userActed;
-  private volatile Checkpoint pending;
+  private volatile Checkpoint pending; // NOSONAR a record, replaced whole
   private boolean listening;
 
   public RemoteChangeNotice() {

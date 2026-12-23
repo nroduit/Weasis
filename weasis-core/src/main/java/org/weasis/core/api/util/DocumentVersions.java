@@ -15,9 +15,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import org.slf4j.Logger;
@@ -45,7 +47,26 @@ public final class DocumentVersions {
    * @param previous the bytes before the write, null when the document did not exist
    * @param at when the write happened
    */
-  public record Version(Path file, byte[] previous, Instant at) {}
+  public record Version(Path file, byte[] previous, Instant at) {
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof Version(Path f, byte[] p, Instant a)
+          && Objects.equals(file, f)
+          && Arrays.equals(previous, p)
+          && Objects.equals(at, a);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(file, Arrays.hashCode(previous), at);
+    }
+
+    @Override
+    public String toString() {
+      String size = previous == null ? "none" : previous.length + " bytes"; // NON-NLS
+      return "Version[file=" + file + ", previous=" + size + ", at=" + at + "]"; // NON-NLS
+    }
+  }
 
   /** What a restore did: the documents written back and what went wrong. */
   public record Restored(List<String> documents, List<String> problems) {}

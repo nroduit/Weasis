@@ -112,7 +112,7 @@ public class WeasisLauncher {
   protected final ConfigData configData;
 
   private final List<String> pendingCommands = new ArrayList<>();
-  private volatile CommandManager commandManager;
+  private volatile CommandManager commandManager; // NOSONAR only the reference is published
   // Completed on the event dispatch thread once the look and feel and the main frame are set
   private final CompletableFuture<Void> lookAndFeelSet = new CompletableFuture<>();
 

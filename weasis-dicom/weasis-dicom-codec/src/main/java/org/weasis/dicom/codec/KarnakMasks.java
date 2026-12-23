@@ -17,9 +17,11 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import org.weasis.core.api.media.data.AnonymizationAction;
 import org.weasis.core.api.media.data.MaskRegion;
 import org.weasis.core.api.media.data.MaskingProfile;
@@ -53,6 +55,25 @@ public final class KarnakMasks {
     /** The remark in the language of the interface, for a dialog. */
     public String localized() {
       return Messages.format(key, args);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof Loss(String id, String k, Object[] a)
+          && Objects.equals(maskId, id)
+          && Objects.equals(key, k)
+          && Arrays.equals(args, a);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(maskId, key, Arrays.hashCode(args));
+    }
+
+    @Override
+    public String toString() {
+      String text = "Loss[maskId=%s, key=%s, args=%s]"; // NON-NLS
+      return text.formatted(maskId, key, Arrays.toString(args));
     }
   }
 

@@ -200,7 +200,7 @@ public class WeasisWin {
   private static final Logger LOGGER = LoggerFactory.getLogger(WeasisWin.class);
 
   /** The main window, for a close asked by a command. */
-  private static volatile WeasisWin current;
+  private static volatile WeasisWin current; // NOSONAR only the reference is shared
 
   public static final List<String> functions = List.of("info", "ui"); // NON-NLS
 
@@ -255,7 +255,7 @@ public class WeasisWin {
   private final ToolbarRowHost toolbarHost =
       new ToolbarRowHost(() -> workspace().activate(workspace().mainWorkspace()));
 
-  private JComponent toolbarRow;
+  private final JComponent toolbarRow;
   private Window toolbarWindow;
   private boolean explorerCollapsedBefore;
   private boolean toolsCollapsedBefore;

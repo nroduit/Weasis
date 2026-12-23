@@ -61,7 +61,8 @@ public final class SubtractionCompatibility {
   }
 
   /** Why two operands cannot be subtracted: a key of the bundle and its arguments. */
-  public record Refusal(String key, Object... args) implements Result {
+  public record Refusal(String key, Object... args) // NOSONAR a carrier, never compared
+      implements Result {
 
     /** The reason in English, for the commands and the log. */
     public String reason() {

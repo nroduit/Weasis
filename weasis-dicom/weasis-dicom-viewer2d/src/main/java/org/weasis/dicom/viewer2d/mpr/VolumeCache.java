@@ -102,7 +102,7 @@ public final class VolumeCache<V> {
     final AtomicLong lastUse = new AtomicLong(System.nanoTime());
     volatile long bytes;
     volatile boolean doomed;
-    volatile Object hint;
+    volatile Object hint; // NOSONAR replaced as a whole
 
     Entry(Object key, Object hint) {
       this.key = key;

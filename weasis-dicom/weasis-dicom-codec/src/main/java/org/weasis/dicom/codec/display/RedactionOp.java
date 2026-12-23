@@ -57,6 +57,8 @@ public class RedactionOp extends AbstractOp {
 
   public RedactionOp(RedactionOp op) {
     super(op);
+    // Run state is not copied: the copy resolves its regions at its first pass
+    this.runMask = null;
   }
 
   @Override

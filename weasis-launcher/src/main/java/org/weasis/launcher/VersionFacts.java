@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -74,6 +75,18 @@ public final class VersionFacts {
         sb.append(sb.isEmpty() ? "" : ".").append(n);
       }
       return sb.toString();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof Version v
+          && Arrays.equals(numeric, v.numeric)
+          && Objects.equals(qualifier, v.qualifier);
+    }
+
+    @Override
+    public int hashCode() {
+      return 31 * Arrays.hashCode(numeric) + Objects.hashCode(qualifier);
     }
 
     @Override

@@ -47,7 +47,8 @@ public final class SourceTexts {
   private static final String AMBIGUOUS = "\u0000"; // NON-NLS
 
   /** A message with arguments: the shown pattern as an expression, and the English one. */
-  private record Filled(Pattern shown, int[] arguments, int literals, String english) {}
+  private record Filled( // NOSONAR carrier only, never compared
+      Pattern shown, int[] arguments, int literals, String english) {}
 
   private static Map<String, String> index = Map.of();
   private static List<Filled> patterns = List.of();
@@ -85,11 +86,11 @@ public final class SourceTexts {
     String source = known.get(text);
     if (source == null) {
       // a label is often the text of a key followed by an ellipsis or a colon
-      Matcher tail = TAIL.matcher(text);
-      if (tail.matches()) {
-        String head = known.get(tail.group(1));
+      int tail = tailStart(text);
+      if (tail > 0) {
+        String head = known.get(text.substring(0, tail));
         if (head != null && !AMBIGUOUS.equals(head)) {
-          return head + tail.group(2);
+          return head + text.substring(tail);
         }
       }
       return filled(text, 0);
@@ -207,11 +208,33 @@ public final class SourceTexts {
 
   /** A label without the ellipsis or the colon that ends it. */
   public static String name(String label) {
-    Matcher tail = TAIL.matcher(label);
-    return (tail.matches() ? tail.group(1) : label).strip();
+    int tail = tailStart(label);
+    return (tail > 0 ? label.substring(0, tail) : label).strip();
   }
 
-  private static final Pattern TAIL = Pattern.compile("(?s)(.+?)(\\s*(?:\\.{3}|…|:))");
+  /**
+   * Where the tail of a label starts: the spaces and the ellipsis or the colon that end it, after
+   * at least one character; -1 without such a tail. A scan, not a regular expression, to stay
+   * linear on long texts.
+   */
+  private static int tailStart(String label) {
+    int mark;
+    if (label.endsWith("...")) { // NON-NLS
+      mark = 3;
+    } else if (label.endsWith("…") || label.endsWith(":")) { // NON-NLS
+      mark = 1;
+    } else {
+      return -1;
+    }
+    int start = label.length() - mark;
+    if (start < 1) {
+      return -1;
+    }
+    while (start > 1 && " \t\n\u000B\f\r".indexOf(label.charAt(start - 1)) >= 0) { // NON-NLS
+      start--;
+    }
+    return start;
+  }
 
   private static synchronized Map<String, String> index() {
     int size = BUNDLES.size();

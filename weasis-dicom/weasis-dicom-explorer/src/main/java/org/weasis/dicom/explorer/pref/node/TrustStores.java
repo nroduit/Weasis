@@ -42,8 +42,8 @@ public final class TrustStores {
   /** The password of the files written here, random for each run. */
   private static final String PASSWORD = randomPassword();
 
-  private static volatile Path platformStore;
-  private static volatile Path emptyStore;
+  private static volatile Path platformStore; // NOSONAR Path is immutable
+  private static volatile Path emptyStore; // NOSONAR Path is immutable
 
   private TrustStores() {}
 

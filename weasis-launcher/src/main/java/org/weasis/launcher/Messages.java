@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 public class Messages {
   static final String BUNDLE_NAME = "org.weasis.launcher.messages"; // NON-NLS
 
-  private static volatile ResourceBundle bundle;
+  private static volatile ResourceBundle bundle; // NOSONAR replaced as a whole, only read
 
   /** The broken patterns already reported, so that a view repainted often logs them once. */
   private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();

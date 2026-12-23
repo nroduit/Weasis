@@ -240,7 +240,8 @@ public final class ProtocolExchange {
       String slug =
           name.toLowerCase(Locale.ROOT)
               .replaceAll("[^\\p{L}\\p{N}]+", "-")
-              .replaceAll("^-+|-+$", "");
+              // The runs are collapsed to one dash above
+              .replaceAll("(?:^-)|(?:-$)", "");
       if (!slug.isEmpty()) {
         return slug;
       }

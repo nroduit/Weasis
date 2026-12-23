@@ -608,7 +608,8 @@ public class GuideCommands implements CommandExtension {
         throw new CommandFailure(
             CommandError.of(CommandError.NOT_APPLICABLE, "No window to show a lesson in"));
       }
-      if (!"none".equals(GuideService.get().state().state())) { // NON-NLS
+      String barState = GuiExecutor.invokeAndRethrow(() -> GuideService.get().state().state());
+      if (!"none".equals(barState)) { // NON-NLS
         throw new CommandFailure(
             CommandError.of(
                 CommandError.NOT_APPLICABLE, "A guided run is on screen; close it first"));

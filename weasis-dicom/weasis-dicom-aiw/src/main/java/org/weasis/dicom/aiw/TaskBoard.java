@@ -133,8 +133,8 @@ public final class TaskBoard {
   private final Set<String> reading = ConcurrentHashMap.newKeySet();
   private final Map<String, Long> nextPoll = new ConcurrentHashMap<>();
   private final ExecutorService worker = Executors.newVirtualThreadPerTaskExecutor();
-  private volatile ScheduledExecutorService poller;
-  private volatile Consumer<String> listener = _ -> {};
+  private volatile ScheduledExecutorService poller; // NOSONAR executor is thread-safe
+  private volatile Consumer<String> listener = _ -> {}; // NOSONAR replaced as a whole
 
   TaskBoard() {}
 

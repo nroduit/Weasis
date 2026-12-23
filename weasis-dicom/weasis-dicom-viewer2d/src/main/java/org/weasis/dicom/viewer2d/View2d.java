@@ -1117,7 +1117,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     int arc = GuiUtils.getScaleLength(10);
     g2d.fillRoundRect(x, y, w, h, arc, arc);
     g2d.setColor(old);
-    FontTools.paintFontOutline(g2d, text, x + pad, y + pad / 2f + fm.getAscent());
+    FontTools.paintFontOutline(g2d, text, (float) x + pad, y + pad / 2f + fm.getAscent());
   }
 
   /** Paints the pending background builds, stacked at the bottom of the view. */

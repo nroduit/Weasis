@@ -77,8 +77,9 @@ public final class EventBus {
   private final List<Subscriber> subscribers = new CopyOnWriteArrayList<>();
   private final EventCatalog catalog = new EventCatalog();
   private final Thread dispatcher;
-  private volatile Executor edt = SwingUtilities::invokeLater;
-  private volatile UnaryOperator<Event> remoteMasker = EventBus::withoutIdentity;
+  private volatile Executor edt = SwingUtilities::invokeLater; // NOSONAR replaced as a whole
+  // the function is replaced as a whole
+  private volatile UnaryOperator<Event> remoteMasker = EventBus::withoutIdentity; // NOSONAR
   private volatile boolean closed;
 
   /** The bus of the application. */
@@ -301,8 +302,8 @@ public final class EventBus {
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition available = lock.newCondition();
     private volatile boolean active = true;
-    private volatile Component ownerComponent;
-    private volatile Subscription viewWatch;
+    private volatile Component ownerComponent; // NOSONAR only the reference is shared
+    private volatile Subscription viewWatch; // NOSONAR closing is thread-safe
     private HierarchyListener displayability;
     private long dropped;
     private long droppedSinceDrain;

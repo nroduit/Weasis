@@ -143,7 +143,7 @@ public class WsiView2d extends View2d {
   private final Consumer<Integer> stepListener = _ -> applyZoomSettings();
   private final Consumer<Boolean> overlayListener = _ -> repaint();
   private OverviewMap overview;
-  private volatile List<AnnSpecialElement> annotationElements; // null when stale
+  private volatile List<AnnSpecialElement> annotationElements; // NOSONAR immutable; null when stale
   private int focalPlane;
   private int opticalPath;
   private double paintMs;
@@ -177,7 +177,7 @@ public class WsiView2d extends View2d {
 
   // The 2D view removes every mouse listener when it binds the mouse actions
   @Override
-  public void enableMouseAndKeyListener(MouseActions actions) {
+  public synchronized void enableMouseAndKeyListener(MouseActions actions) {
     super.enableMouseAndKeyListener(actions);
     addSlideListeners();
   }

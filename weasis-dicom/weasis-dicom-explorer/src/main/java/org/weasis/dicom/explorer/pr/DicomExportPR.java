@@ -52,6 +52,7 @@ import org.weasis.dicom.explorer.main.DicomExplorer;
 public class DicomExportPR extends AbstractWizardDialog {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DicomExportPR.class);
+  private static final String SEND_FACTORY = "org.weasis.dicom.send.SendDicomFactory"; // NON-NLS
 
   private boolean containsPR;
 
@@ -172,7 +173,7 @@ public class DicomExportPR extends AbstractWizardDialog {
       for (DicomExportFactory factory : factories) {
         // Filter to only include SendDicomFactory (by class name to avoid direct dependency)
         if (factory != null
-            && "org.weasis.dicom.send.SendDicomFactory".equals(factory.getClass().getName())) {
+            && SEND_FACTORY.equals(factory.getClass().getName())) { // NOSONAR no send dependency
           ExportDicom page = factory.createDicomExportPage(properties);
           if (page instanceof AbstractItemDialogPage dialogPage) {
             list.add(dialogPage);

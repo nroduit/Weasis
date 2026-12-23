@@ -53,8 +53,10 @@ final class ConvergenceReport {
     float[] colour;
     float[] moment;
     try (Arena arena = Arena.ofConfined()) {
-      MemorySegment colourData = arena.allocate(ValueLayout.JAVA_FLOAT, pixels * 4L);
-      MemorySegment momentData = arena.allocate(ValueLayout.JAVA_FLOAT, pixels * 2L);
+      MemorySegment colourData =
+          arena.allocate(ValueLayout.JAVA_FLOAT, pixels * 4L); // NOSONAR long product already
+      MemorySegment momentData =
+          arena.allocate(ValueLayout.JAVA_FLOAT, pixels * 2L); // NOSONAR long product already
       gl.glActiveTexture(Gl.GL_TEXTURE0);
       gl.glBindTexture(Gl.GL_TEXTURE_2D, historyId);
       gl.glGetTexImage(Gl.GL_TEXTURE_2D, 0, Gl.GL_RGBA, Gl.GL_FLOAT, colourData);

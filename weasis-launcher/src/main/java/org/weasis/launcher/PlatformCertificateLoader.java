@@ -114,7 +114,7 @@ public class PlatformCertificateLoader {
     return mergedTrustStore;
   }
 
-  private static volatile KeyStore merged;
+  private static volatile KeyStore merged; // NOSONAR set once when built, only read afterwards
 
   /**
    * The trust store the default SSL context was built from (the platform certificates merged with

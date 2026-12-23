@@ -148,7 +148,7 @@ public final class UICore {
 
   // Not a holder class: a failed initializer, e.g. asked for before the main window publishes its
   // configuration, would leave the class unusable for the life of the JVM
-  private static volatile UICore instance;
+  private static volatile UICore instance; // NOSONAR singleton reference, published once
   private static boolean creating;
 
   /** Do not instantiate UICore, get the singleton service from GuiUtils.getUICore() */

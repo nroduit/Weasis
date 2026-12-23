@@ -64,7 +64,7 @@ import org.weasis.dicom.explorer.pr.DicomPrSerializer;
  */
 public final class SessionDicomExport {
 
-  private static final Pattern GRID = Pattern.compile("(\\d+)x(\\d+)"); // NON-NLS
+  private static final Pattern GRID = Pattern.compile("(\\d++)x(\\d++)"); // NON-NLS
   private static final String DISPLAY_FILE = "structured-display.dcm"; // NON-NLS
   private static final String PR_FILE = "presentation-%d.dcm"; // NON-NLS
   private static final String CONTENT_LABEL = "WEASIS_SESSION"; // NON-NLS
@@ -212,10 +212,12 @@ public final class SessionDicomExport {
       int cols = cell.tiling() == null ? 1 : Math.max(1, cell.tiling().cols());
       int rows = cell.tiling() == null ? 1 : Math.max(1, cell.tiling().rows());
       for (int i = 0; i < panes.size(); i++) {
+        int col = i % cols;
+        int row = i / cols;
         Rectangle2D paneRect =
             new Rectangle2D.Double(
-                cellRect.getX() + (i % cols) * cellRect.getWidth() / cols,
-                cellRect.getY() + (i / cols) * cellRect.getHeight() / rows,
+                cellRect.getX() + col * cellRect.getWidth() / cols,
+                cellRect.getY() + row * cellRect.getHeight() / rows,
                 cellRect.getWidth() / cols,
                 cellRect.getHeight() / rows);
         box(view, panes.get(i), paneRect, layout.synch(), boxes);

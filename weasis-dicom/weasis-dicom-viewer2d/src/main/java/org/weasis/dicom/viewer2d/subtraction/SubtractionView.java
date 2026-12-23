@@ -73,7 +73,7 @@ public class SubtractionView extends View2d {
   private MediaSeries<DicomImageElement> pairedSeries;
   private Percentiles window;
 
-  private volatile DicomImageElement sourceImage;
+  private volatile DicomImageElement sourceImage; // NOSONAR volatile only guarantees visibility
   private volatile boolean showingDifference;
   private volatile int currentIndex;
   private Thread process;

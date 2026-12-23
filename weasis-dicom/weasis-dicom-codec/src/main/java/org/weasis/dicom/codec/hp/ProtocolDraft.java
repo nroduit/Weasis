@@ -1243,7 +1243,8 @@ public final class ProtocolDraft {
    *     the grid of the step, which the area of the screen only outlines
    * @param cells the cells of the screen, in their order
    */
-  public record ScreenView(String role, double[] area, ComponentGrid grid, List<Cell> cells) {
+  public record ScreenView( // NOSONAR a carrier, never compared
+      String role, double[] area, ComponentGrid grid, List<Cell> cells) {
     public ScreenView {
       cells = List.copyOf(cells);
     }

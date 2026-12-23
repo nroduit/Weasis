@@ -605,6 +605,11 @@ public class Singleton {
           return;
         }
         EventStream.serve(s, in, ps, request, grant);
+      } finally {
+        // the stream closes the grant; this one covers a failure before the stream starts
+        if (grant != null) {
+          grant.close();
+        }
       }
     }
 

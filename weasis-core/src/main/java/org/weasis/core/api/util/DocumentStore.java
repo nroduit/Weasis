@@ -71,8 +71,8 @@ public final class DocumentStore {
   public record Declared(String name, Scope scope, Path file, List<Path> earlier) {}
 
   private static final Map<String, Declared> DECLARED = new ConcurrentSkipListMap<>();
-  private static volatile Path userFolder;
-  private static volatile Path machineFolder;
+  private static volatile Path userFolder; // NOSONAR immutable Path, replaced as a whole
+  private static volatile Path machineFolder; // NOSONAR immutable Path, replaced as a whole
   private static final List<Runnable> USER_WRITTEN = new CopyOnWriteArrayList<>();
   private static final List<Consumer<Path>> RESTORED = new CopyOnWriteArrayList<>();
 

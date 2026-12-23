@@ -50,7 +50,7 @@ import org.weasis.dicom.web.InvokeImageDisplay;
 
 public class RsQueryParams extends ExplorerTask<Boolean, String> {
   private LocationGate gate = LocationGate.OPEN;
-  private volatile CommandPolicy.Refusal refusal;
+  private volatile CommandPolicy.Refusal refusal; // NOSONAR a record, replaced whole
 
   private static final Logger LOGGER = LoggerFactory.getLogger(RsQueryParams.class);
 

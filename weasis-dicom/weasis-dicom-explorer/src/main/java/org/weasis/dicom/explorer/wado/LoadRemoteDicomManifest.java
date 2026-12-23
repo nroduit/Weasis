@@ -62,7 +62,7 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
       };
 
   private final LocationGate gate;
-  private volatile org.weasis.core.api.command.CommandPolicy.Refusal refusal;
+  private volatile org.weasis.core.api.command.CommandPolicy.Refusal refusal; // NOSONAR a record
 
   public LoadRemoteDicomManifest(List<String> xmlFiles, DataExplorerModel explorerModel) {
     this(xmlFiles, explorerModel, null);

@@ -51,16 +51,16 @@ public final class ElectrodeLayout {
       {"O1", "O2"} // NON-NLS
     };
     for (int i = 0; i < ring.length; i++) {
-      put(ring[i][0], RING, -18 * (i + 1));
-      put(ring[i][1], RING, 18 * (i + 1));
+      put(ring[i][0], RING, -18.0 * (i + 1));
+      put(ring[i][1], RING, 18.0 * (i + 1));
     }
     // Below the ring, on the equator
     String[][] low = {
       {"F9", "F10"}, {"FT9", "FT10"}, {"T9", "T10"}, {"TP9", "TP10"}, {"P9", "P10"} // NON-NLS
     };
     for (int i = 0; i < low.length; i++) {
-      put(low[i][0], 90, -18 * (i + 3));
-      put(low[i][1], 90, 18 * (i + 3));
+      put(low[i][0], 90, -18.0 * (i + 3));
+      put(low[i][1], 90, 18.0 * (i + 3));
     }
     // Mastoids (the earlobes A1 and A2 are matched to them), below the equator
     put("M1", 108, -108); // NON-NLS

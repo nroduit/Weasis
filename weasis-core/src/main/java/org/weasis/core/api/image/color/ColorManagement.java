@@ -47,8 +47,8 @@ public final class ColorManagement {
   public static final String SCREEN_SUFFIX = ".profile"; // NON-NLS
 
   private static final AtomicLong GENERATION = new AtomicLong();
-  private static volatile State state;
-  private static volatile Supplier<WProperties> screenStore = () -> null;
+  private static volatile State state; // NOSONAR immutable record, replaced as a whole
+  private static volatile Supplier<WProperties> screenStore = () -> null; // NOSONAR swapped whole
 
   /** The profiles read for the monitors, by file; an unreadable file maps to sRGB. */
   private static final Map<String, IccProfile> SCREEN_PROFILES = new ConcurrentHashMap<>();

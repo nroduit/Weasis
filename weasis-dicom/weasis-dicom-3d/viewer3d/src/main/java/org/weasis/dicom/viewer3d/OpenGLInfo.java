@@ -23,7 +23,7 @@ public record OpenGLInfo(
    * OpenGL ES prefixes it with {@code "OpenGL ES "}. The release number is optional, so the raw
    * string is not valid semver: macOS reports {@code "4.1 Metal - 90.5"}.
    */
-  private static final Pattern GL_VERSION = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+  private static final Pattern GL_VERSION = Pattern.compile("(\\d++)\\.(\\d++)(?:\\.(\\d++))?");
 
   public Semver getVersion() {
     Matcher matcher = GL_VERSION.matcher(shortVersion());

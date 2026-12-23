@@ -448,7 +448,8 @@ public final class SubtractionService {
   }
 
   private static String contrastAgent(MediaSeries<DicomImageElement> series) {
-    DicomImageElement first = series.getMedia(MediaSeries.MEDIA_POSITION.FIRST, null, null);
+    DicomImageElement first =
+        series.getMedia(MediaSeries.MEDIA_POSITION.FIRST, null, null); // NOSONAR never null
     return first == null ? null : TagD.getTagValue(first, Tag.ContrastBolusAgent, String.class);
   }
 

@@ -94,11 +94,11 @@ public final class Relevance {
 
   private static final Map<String, Predicate<ViewContext>> ACTIONS = new ConcurrentHashMap<>();
   private static final Set<String> REVEALED = ConcurrentHashMap.newKeySet();
-  private static volatile Supplier<ToolBarContainer> toolbars =
+  private static volatile Supplier<ToolBarContainer> toolbars = // NOSONAR replaced as a whole
       () -> GuiUtils.getUICore().getToolbarContainer();
   private static volatile boolean following;
-  private static volatile ViewContext applied = ViewContext.empty();
-  private static volatile ViewContext pending = ViewContext.empty();
+  private static volatile ViewContext applied = ViewContext.empty(); // NOSONAR immutable record
+  private static volatile ViewContext pending = ViewContext.empty(); // NOSONAR immutable record
   private static final Timer DEBOUNCE = new Timer(DEBOUNCE_MS, e -> apply(pending));
 
   static {

@@ -435,7 +435,7 @@ public final class ProtocolDeriver {
   /** The id of a user protocol from its name: {@code user.<name>} in kebab case. */
   public static String idOf(String name) {
     String slug =
-        name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(?:^-)|(?:-$)", "");
     return "user." + (slug.isEmpty() ? "protocol" : slug); // NON-NLS
   }
 

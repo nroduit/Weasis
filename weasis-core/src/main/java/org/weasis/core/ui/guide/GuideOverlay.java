@@ -273,7 +273,7 @@ final class GuideOverlay extends JComponent {
       Point offset = anchorOffset();
       from = center(target);
       to = new Point(offset.x + end.x, offset.y + end.y);
-      long cycle = DRAG_MS + DRAG_REST_MS;
+      long cycle = (long) DRAG_MS + DRAG_REST_MS;
       boolean over = elapsed >= DRAG_LOOPS * cycle;
       progress = over ? 1f : Math.min(1f, (elapsed % cycle) / (float) DRAG_MS);
     } else {
@@ -523,7 +523,7 @@ final class GuideOverlay extends JComponent {
       // an entry of an open menu: beside the menus, at the height of the entry, else under them
       int beside =
           Math.clamp(
-              target.y + (target.height - size.height) / 2,
+              (long) target.y + (target.height - size.height) / 2,
               edge,
               Math.max(edge, floor - size.height));
       if (covered.x + covered.width + gap + size.width <= getWidth() - edge) {
@@ -543,7 +543,7 @@ final class GuideOverlay extends JComponent {
       // cover the buttons above and under it
       int level =
           Math.clamp(
-              target.y + (target.height - size.height) / 2,
+              (long) target.y + (target.height - size.height) / 2,
               edge,
               Math.max(edge, floor - size.height));
       if (target.x + target.width + gap + size.width <= getWidth() - edge) {
@@ -598,8 +598,8 @@ final class GuideOverlay extends JComponent {
         spot != null
             ? new Ellipse2D.Float(target.x, target.y, target.width - 1f, target.height - 1f)
             : new RoundRectangle2D.Float(
-                target.x - grow,
-                target.y - grow,
+                target.x - (float) grow,
+                target.y - (float) grow,
                 target.width + 2f * grow - 1,
                 target.height + 2f * grow - 1,
                 arc,
@@ -641,9 +641,11 @@ final class GuideOverlay extends JComponent {
   private void paintTail(Graphics2D g2, Rectangle box) {
     int half = GuiUtils.getScaleLength(7);
     int cx =
-        Math.clamp(target.x + target.width / 2, box.x + 2 * half, box.x + box.width - 2 * half);
+        Math.clamp(
+            (long) target.x + target.width / 2, box.x + 2 * half, box.x + box.width - 2 * half);
     int cy =
-        Math.clamp(target.y + target.height / 2, box.y + 2 * half, box.y + box.height - 2 * half);
+        Math.clamp(
+            (long) target.y + target.height / 2, box.y + 2 * half, box.y + box.height - 2 * half);
     Polygon tail = new Polygon();
     if (box.y >= target.y + target.height) {
       tail.addPoint(cx - half, box.y + 1);

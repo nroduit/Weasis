@@ -64,7 +64,9 @@ public class ReformatSeriesMenu implements SeriesMenuContributor {
   static void build(MediaSeries<DicomImageElement> series, Plane plane) {
     String uid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
     DataExplorerModel model =
-        series.getTagValue(TagW.ExplorerModel) instanceof DataExplorerModel m ? m : null;
+        series.getTagValue(TagW.ExplorerModel) instanceof DataExplorerModel m // NOSONAR never null
+            ? m
+            : null;
     ExplorerTask<ReformatService.Derived, Void> task =
         new ExplorerTask<>(Messages.getString("ReformatMenu.build"), false) {
           @Override

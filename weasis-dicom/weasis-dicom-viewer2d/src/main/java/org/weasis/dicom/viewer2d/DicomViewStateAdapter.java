@@ -225,7 +225,14 @@ final class DicomViewStateAdapter implements ViewStateAdapter<DicomImageElement>
     if (StringUtil.hasText(preset.getId())) {
       return preset.getId();
     }
-    String slug = preset.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-    return slug.replaceAll("^-+|-+$", "");
+    return slugOf(preset.getName());
+  }
+
+  /** Lower case letters and digits, each other run as one dash, without a dash at either end. */
+  static String slugOf(String name) {
+    String slug = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
+    int start = slug.startsWith("-") ? 1 : 0;
+    int end = slug.length() > start && slug.endsWith("-") ? slug.length() - 1 : slug.length();
+    return slug.substring(start, end);
   }
 }

@@ -252,7 +252,7 @@ public final class CommandProtocol {
       }
       read += n;
     }
-    in.readLine(); // the line separator that follows the text block
+    in.readLine(); // NOSONAR skips the line separator that follows the text block
     return new String(buffer);
   }
 

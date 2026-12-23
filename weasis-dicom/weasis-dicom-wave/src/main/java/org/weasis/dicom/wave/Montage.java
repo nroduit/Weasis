@@ -184,7 +184,8 @@ public record Montage(String name, List<Row> rows) {
    * @param weights the weight of each channel
    * @param bad whether the row uses a channel marked bad
    */
-  public record Resolved(Row row, List<ChannelDefinition> channels, double[] weights, boolean bad) {
+  public record Resolved( // NOSONAR a carrier, never compared
+      Row row, List<ChannelDefinition> channels, double[] weights, boolean bad) {
 
     /** Whether the row is one channel as recorded. */
     public boolean isRecorded() {

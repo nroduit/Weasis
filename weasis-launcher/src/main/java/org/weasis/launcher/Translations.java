@@ -48,7 +48,7 @@ public final class Translations {
   private static final String PACKAGE_EXTENSION = ".jar.xz"; // NON-NLS
 
   /** The folder of the cached translation packages, known once a package has been fetched. */
-  private static volatile Path translationDir;
+  private static volatile Path translationDir; // NOSONAR Path is immutable
 
   private Translations() {}
 

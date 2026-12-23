@@ -580,8 +580,8 @@ public class UpsCommands implements CommandExtension {
       try {
         if (timeout <= 0) {
           first.await();
-        } else {
-          first.await(timeout, TimeUnit.SECONDS);
+        } else if (!first.await(timeout, TimeUnit.SECONDS)) {
+          LOGGER.debug("No UPS report on {} within {} s", study, timeout); // NON-NLS
         }
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();

@@ -40,7 +40,7 @@ public final class RenderTarget {
 
   private BufferedImage back;
   private int[] backPixels;
-  private volatile BufferedImage front;
+  private volatile BufferedImage front; // NOSONAR swapped as a whole while Swing waits
 
   /** Sizes the target to the surface, reallocating only when it actually changed. */
   public void ensureSize(Gl gl, int surfaceWidth, int surfaceHeight) {

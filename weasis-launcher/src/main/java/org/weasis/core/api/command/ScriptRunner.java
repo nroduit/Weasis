@@ -136,7 +136,7 @@ public final class ScriptRunner {
   private int restarts;
 
   /** The guided run under way, for the pause of a script to be cut short by the person. */
-  private static volatile ScriptRunner guidedRun;
+  private static volatile ScriptRunner guidedRun; // NOSONAR only the reference is shared
 
   /** Runs that wait for nobody and are under way: a caption has no reader then. */
   private static final java.util.concurrent.atomic.AtomicInteger PLAIN_RUNS =

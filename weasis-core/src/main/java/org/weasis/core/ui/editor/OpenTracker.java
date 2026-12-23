@@ -26,7 +26,8 @@ public final class OpenTracker {
 
   private volatile PromptPolicy promptPolicy = PromptPolicy.ASK;
   private final List<String> warnings = Collections.synchronizedList(new ArrayList<>());
-  private volatile CompletableFuture<Void> ready = CompletableFuture.completedFuture(null);
+  private volatile CompletableFuture<Void> ready = // NOSONAR thread-safe future
+      CompletableFuture.completedFuture(null);
 
   public void setPromptPolicy(PromptPolicy policy) {
     this.promptPolicy = policy == null ? PromptPolicy.ASK : policy;

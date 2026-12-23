@@ -41,7 +41,9 @@ public final class LoadedPlugins {
   /** The id and digest of a locked or loaded line. */
   public record Line(String id, String version, String sha256) {}
 
-  private static volatile LoadedPlugins current = new LoadedPlugins(List.of(), null, false, null);
+  private static final LoadedPlugins NONE = new LoadedPlugins(List.of(), null, false, null);
+
+  private static volatile LoadedPlugins current = NONE; // NOSONAR filled once, replaced as a whole
 
   private final Map<String, LoadedPlugin> plugins = new LinkedHashMap<>();
   private final PluginPolicy.Policy policy;

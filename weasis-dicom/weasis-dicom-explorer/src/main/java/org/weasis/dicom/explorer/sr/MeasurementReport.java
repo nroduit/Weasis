@@ -88,7 +88,7 @@ public final class MeasurementReport {
    * @param graphicType the SCOORD graphic type: POINT, POLYLINE, CIRCLE or ELLIPSE
    * @param pixels the Graphic Data, column and row in DICOM PIXEL units (PS3.3 C.18.6.1.1)
    */
-  public record Region(
+  public record Region( // NOSONAR a carrier for the writer, never compared
       String trackingId, String label, String graphicType, double[] pixels, List<Value> values) {}
 
   /**
@@ -98,7 +98,7 @@ public final class MeasurementReport {
    * @param volumeOrigin whether the coordinates are those of the Total Pixel Matrix of a tiled
    *     image (Pixel Origin Interpretation VOLUME)
    */
-  public record ImageRef(
+  public record ImageRef( // NOSONAR a carrier for the writer, never compared
       String studyInstanceUID,
       String seriesInstanceUID,
       String sopClassUID,

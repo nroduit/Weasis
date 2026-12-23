@@ -1845,8 +1845,8 @@ public class SidePanel extends JPanel {
         int w = GuiUtils.getScaleLength(10);
         int h = GuiUtils.getScaleLength(8);
         int m = GuiUtils.getScaleLength(2);
-        int x = getComponentOrientation().isLeftToRight() ? getWidth() - w - m : m;
-        int y = getHeight() - h - m;
+        double x = getComponentOrientation().isLeftToRight() ? (double) getWidth() - w - m : m;
+        double y = (double) getHeight() - h - m;
         // a tab: a raised tab on the left of its top edge over a box
         int tabW = w / 2;
         int tabH = Math.max(2, h / 3);
@@ -2216,7 +2216,7 @@ public class SidePanel extends JPanel {
                       0,
                       0,
                       getWidth(),
-                      header.getY() + header.getHeight(),
+                      (double) header.getY() + header.getHeight(),
                       RoundedTopBorder.arc()));
             } finally {
               g2.dispose();

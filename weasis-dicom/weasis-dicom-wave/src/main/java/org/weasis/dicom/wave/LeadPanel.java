@@ -420,7 +420,7 @@ public class LeadPanel extends JPanel {
       return;
     }
     updateScale();
-    int x = (int) Math.round(xOf(position - sampleOffset));
+    int x = (int) Math.round(xOf((double) position - sampleOffset));
     repaint(x - LINE_MARGIN, 0, 2 * LINE_MARGIN + 1, getHeight());
   }
 
@@ -791,8 +791,8 @@ public class LeadPanel extends JPanel {
     for (int i = calipers.size() - 1; i >= 0; i--) {
       Caliper c = calipers.get(i);
       if (c.isTime()) {
-        double x0 = xOf(c.getPoint(0) - sampleOffset);
-        double x1 = xOf(c.getPoint(1) - sampleOffset);
+        double x0 = xOf((double) c.getPoint(0) - sampleOffset);
+        double x1 = xOf((double) c.getPoint(1) - sampleOffset);
         if (Math.abs(p.getX() - x0) <= HANDLE_RADIUS) {
           handle[0] = 0;
           return c;
@@ -945,9 +945,9 @@ public class LeadPanel extends JPanel {
     Path2D thin = new Path2D.Float();
     Path2D thick = new Path2D.Float();
     double x0 = clip.x;
-    double x1 = clip.x + clip.width;
+    double x1 = (double) clip.x + clip.width;
     double y0 = clip.y;
-    double y1 = clip.y + clip.height;
+    double y1 = (double) clip.y + clip.height;
 
     int lastRow = (int) Math.min(dim.height / pixelPerMm, Math.ceil(y1 / pixelPerMm));
     for (int i = (int) Math.floor(y0 / pixelPerMm); i <= lastRow; i++) {
@@ -982,7 +982,7 @@ public class LeadPanel extends JPanel {
     if (!channels.isEnumerated()) {
       g2.setColor(view.palette().traceZero());
       double y = dim.height / 2.0;
-      g2.draw(new Line2D.Double(clip.x, y, clip.x + clip.width, y));
+      g2.draw(new Line2D.Double(clip.x, y, (double) clip.x + clip.width, y));
     }
     double pps = view.getPixelsPerSecond();
     if (pps <= 0) {
@@ -1056,8 +1056,8 @@ public class LeadPanel extends JPanel {
         continue;
       }
       int value = raw[runStart];
-      double x0 = xOf(first + runStart);
-      double x1 = xOf(first + i);
+      double x0 = xOf((double) first + runStart);
+      double x1 = xOf((double) first + i);
       if (channels.getValueLabel(value) == null) {
         open = false;
       } else {
@@ -1136,8 +1136,9 @@ public class LeadPanel extends JPanel {
     if (clipEnd <= clipX) {
       return;
     }
-    int first = Math.max(0, (int) Math.floor(sampleAt(clipX - LINE_MARGIN)));
-    int last = Math.min(sampleNumber - 1, (int) Math.ceil(sampleAt(clipEnd + LINE_MARGIN)));
+    int first = Math.max(0, (int) Math.floor(sampleAt((double) clipX - LINE_MARGIN)));
+    int last =
+        Math.min(sampleNumber - 1, (int) Math.ceil(sampleAt((double) clipEnd + LINE_MARGIN)));
     if (last < first) {
       return;
     }
@@ -1152,7 +1153,7 @@ public class LeadPanel extends JPanel {
       Path2D path = new Path2D.Float(Path2D.WIND_NON_ZERO, visible + 2);
       path.moveTo(xOf(first), base - values[0] * pixelsPerUnit);
       for (int i = 1; i < visible; i++) {
-        path.lineTo(xOf(first + i), base - values[i] * pixelsPerUnit);
+        path.lineTo(xOf((double) first + i), base - values[i] * pixelsPerUnit);
       }
       g2.setStroke(SIGNAL_STROKE);
       g2.draw(path);
@@ -1201,7 +1202,7 @@ public class LeadPanel extends JPanel {
     double half = ((BasicStroke) SIGNAL_STROKE).getLineWidth() / 2;
     for (int px = startColumn; px < endColumn; px++) {
       int s0 = Math.max(first, (int) Math.floor(sampleAt(px)));
-      int s1 = Math.min(last, (int) Math.floor(sampleAt(px + 1)) - 1);
+      int s1 = Math.min(last, (int) Math.floor(sampleAt(px + 1.0)) - 1);
       if (s1 < s0) {
         continue;
       }
@@ -1272,8 +1273,8 @@ public class LeadPanel extends JPanel {
       if (!c.isTime() || c.isEmpty()) {
         continue;
       }
-      double startX = xOf(c.getStart() - sampleOffset);
-      double stopX = xOf(c.getStop() - sampleOffset);
+      double startX = xOf((double) c.getStart() - sampleOffset);
+      double stopX = xOf((double) c.getStop() - sampleOffset);
       // On dark paper the band stays translucent, so that the light trace reads over it
       boolean dark = view.palette().dark();
       g2.setColor(
@@ -1366,8 +1367,8 @@ public class LeadPanel extends JPanel {
         drawMarker(g2, c.getPoint(0) - sampleOffset, dim);
         drawMarker(g2, c.getPoint(1) - sampleOffset, dim);
         if (!c.isEmpty()) {
-          double x0 = xOf(c.getStart() - sampleOffset);
-          double x1 = xOf(c.getStop() - sampleOffset);
+          double x0 = xOf((double) c.getStart() - sampleOffset);
+          double x1 = xOf((double) c.getStop() - sampleOffset);
           // Free space: above the signal of the band when there is more room there, below else
           double signalTop = c.getMaxValue() == null ? dim.height / 2.0 : yOf(c.getMaxValue());
           double signalBottom = c.getMinValue() == null ? dim.height / 2.0 : yOf(c.getMinValue());
@@ -1402,7 +1403,7 @@ public class LeadPanel extends JPanel {
     double y1 = yOf(c.getLevel(1));
     double top = Math.min(y0, y1);
     double bottom = Math.max(y0, y1);
-    double anchor = xOf(c.getAnchor() - sampleOffset);
+    double anchor = xOf((double) c.getAnchor() - sampleOffset);
     double left = Math.max(gutter, anchor - AMPLITUDE_HALF_WIDTH);
     double right = Math.min(dim.width, anchor + AMPLITUDE_HALF_WIDTH);
     if (!c.isEmpty() && !isPaper()) {
@@ -1441,8 +1442,8 @@ public class LeadPanel extends JPanel {
    * does not touch the point.
    */
   private void drawLeader(Graphics2D g2, Color color, double x, double y, Rectangle box) {
-    double targetX = Math.max(box.x, Math.min(x, box.x + box.width));
-    double targetY = Math.max(box.y, Math.min(y, box.y + box.height));
+    double targetX = Math.max(box.x, Math.min(x, (double) box.x + box.width));
+    double targetY = Math.max(box.y, Math.min(y, (double) box.y + box.height));
     if (Math.abs(targetX - x) < 4 && Math.abs(targetY - y) < 4) {
       return;
     }
@@ -1520,7 +1521,7 @@ public class LeadPanel extends JPanel {
     double roomAbove = signalTop - titleZone;
     int top;
     if (roomBelow >= height + 4 || roomBelow >= roomAbove) {
-      top = (int) Math.min(signalBottom + 3, dim.height - height - 1);
+      top = (int) Math.min(signalBottom + 3, (double) dim.height - height - 1);
     } else {
       top = (int) Math.max(titleZone, signalTop - height - 3);
     }

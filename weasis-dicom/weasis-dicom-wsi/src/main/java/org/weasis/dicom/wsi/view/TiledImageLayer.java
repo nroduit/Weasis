@@ -121,9 +121,9 @@ public final class TiledImageLayer implements AutoCloseable {
   private long lastMotion;
   private final Timer settleTimer;
   private boolean thumbnailRequested;
-  private volatile BufferedImage thumbnail;
+  private volatile BufferedImage thumbnail; // NOSONAR replaced as a whole, never changed once set
   private Supplier<ColorTransform> color = () -> ColorTransform.IDENTITY;
-  private volatile ColorTransform transform = ColorTransform.IDENTITY;
+  private volatile ColorTransform transform = ColorTransform.IDENTITY; // NOSONAR immutable
 
   /**
    * @param scheduler the tile loading of the view, closed with this layer; its listener should call

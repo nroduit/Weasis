@@ -65,7 +65,7 @@ public final class UiOrientation {
   static final String RTL_HTML_RULE =
       "body, p, div, td, li, dd, dt { text-align: right }"; // NON-NLS
 
-  private static volatile ComponentOrientation current;
+  private static volatile ComponentOrientation current; // NOSONAR immutable constant
   private static AWTEventListener listener;
 
   private UiOrientation() {}

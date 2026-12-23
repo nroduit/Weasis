@@ -449,7 +449,8 @@ public final class Bootstrap {
 
   /** The fetched remote configuration: its bytes on disk, the URI, and the keys read from it. */
   /** A remote configuration, with its exact bytes and its signature (null when none is served). */
-  record Fetched(PackageConfig config, URI uri, Path file, byte[] json, byte[] signature) {}
+  record Fetched( // NOSONAR carrier only, never compared or printed
+      PackageConfig config, URI uri, Path file, byte[] json, byte[] signature) {}
 
   private Fetched fetchRemote(ConfigSource source, Http http, String installedVersion) {
     if (!source.isRemote()) {

@@ -45,7 +45,7 @@ public final class FfmGl implements Gl {
    * below are resolved once against it, which is sound because the application owns exactly one
    * context.
    */
-  private static volatile SymbolLookup lookup;
+  private static volatile SymbolLookup lookup; // NOSONAR set once, never changed
 
   private static final int GL_EXTENSIONS = 0x1F03;
   private static final int GL_NUM_EXTENSIONS = 0x821D;
@@ -720,7 +720,7 @@ public final class FfmGl implements Gl {
     try {
       MemorySegment mapped =
           (MemorySegment) Handles.MAP_BUFFER_RANGE.invokeExact(target, offset, length, access);
-      return MemorySegment.NULL.equals(mapped) ? MemorySegment.NULL : mapped.reinterpret(length);
+      return mapped.address() == 0L ? MemorySegment.NULL : mapped.reinterpret(length);
     } catch (Throwable t) {
       throw failed("glMapBufferRange", t);
     }

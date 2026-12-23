@@ -239,7 +239,8 @@ public final class ReformatService {
     if (derived.isPresent()) {
       return derived.get().plane();
     }
-    DicomImageElement middle = series.getMedia(MEDIA_POSITION.MIDDLE, null, null);
+    DicomImageElement middle =
+        series.getMedia(MEDIA_POSITION.MIDDLE, null, null); // NOSONAR never null
     return middle == null ? Plane.AXIAL : Plane.getAcquisitionPlane(middle);
   }
 

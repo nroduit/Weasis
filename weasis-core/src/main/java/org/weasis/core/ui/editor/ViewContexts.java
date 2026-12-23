@@ -35,8 +35,8 @@ public final class ViewContexts {
   private static final Logger LOGGER = LoggerFactory.getLogger(ViewContexts.class);
 
   private static final List<Consumer<ViewContext>> LISTENERS = new CopyOnWriteArrayList<>();
-  private static volatile ViewContext current = ViewContext.empty();
-  private static volatile Supplier<List<ViewContextContributor>> contributors =
+  private static volatile ViewContext current = ViewContext.empty(); // NOSONAR immutable record
+  private static volatile Supplier<List<ViewContextContributor>> contributors = // NOSONAR replaced
       () -> GuiUtils.getUICore().getPluginManager().getExtensions(ViewContextContributor.class);
 
   private ViewContexts() {}

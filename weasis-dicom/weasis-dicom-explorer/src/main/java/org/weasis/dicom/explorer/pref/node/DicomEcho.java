@@ -65,7 +65,7 @@ public final class DicomEcho {
       // no UI core in a headless test
     }
     if (StringUtil.hasText(aet)) {
-      return aet.trim();
+      return aet.trim(); // NOSONAR hasText checks null
     }
     try {
       for (AbstractDicomNode node :

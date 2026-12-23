@@ -88,7 +88,7 @@ public class CommandManager {
   /** The help leaf listing the value types and their producers: {@code help types [type]}. */
   public static final String TYPES = "types"; // NON-NLS
 
-  private static volatile Supplier<String> viewerType = () -> null;
+  private static volatile Supplier<String> viewerType = () -> null; // NOSONAR replaced as a whole
 
   private final PluginManager pluginManager;
   private final ConcurrentMap<String, CommandExtension> commands;
@@ -102,22 +102,22 @@ public class CommandManager {
   private final CommandPolicy basePolicy;
 
   /** The policy in force; the preference page may open or close what the site did not lock. */
-  private volatile CommandPolicy policy;
+  private volatile CommandPolicy policy; // NOSONAR immutable record, replaced as a whole
 
   private volatile String policySource;
   private final EventBus bus;
 
-  private static volatile CommandManager current;
+  private static volatile CommandManager current; // NOSONAR only the reference is published
 
   /** What runs once the manager of the instance exists; the core registers its policy layer. */
   private static final List<java.util.function.Consumer<CommandManager>> ON_CURRENT =
       new java.util.concurrent.CopyOnWriteArrayList<>();
 
   /** The terms of the platform and of the registered namespaces. */
-  private volatile Glossary glossary = Glossary.core();
+  private volatile Glossary glossary = Glossary.core(); // NOSONAR copied on write
 
   /** The semantic types of the registered namespaces with their producers; built after loading. */
-  private volatile TypeCatalog types = TypeCatalog.of(Map.of());
+  private volatile TypeCatalog types = TypeCatalog.of(Map.of()); // NOSONAR built then never changed
 
   private final java.util.concurrent.atomic.AtomicInteger remoteStreams =
       new java.util.concurrent.atomic.AtomicInteger();
@@ -267,7 +267,7 @@ public class CommandManager {
   }
 
   /** Adds the terms of a namespace to the glossary; a term redefined is refused, not the verbs. */
-  private void declareTerms(String namespace, CommandExtension extension) {
+  private synchronized void declareTerms(String namespace, CommandExtension extension) {
     List<Term> terms;
     try {
       terms = extension.getTerms();
@@ -278,11 +278,14 @@ public class CommandManager {
     if (terms.isEmpty()) {
       return;
     }
+    // copy on write: a reader never sees the glossary while it changes
+    Glossary updated = glossary.copy();
     try {
-      glossary.add(terms, namespace);
+      updated.add(terms, namespace);
     } catch (IllegalArgumentException e) {
       LOGGER.warn("Glossary of {} refused: {}", namespace, e.getMessage());
     }
+    glossary = updated;
   }
 
   /** The glossary of the command surface: the terms of the platform and of every namespace. */
@@ -842,14 +845,14 @@ public class CommandManager {
    * The display's transaction boundary, registered by the viewer; {@link StateBoundary#NONE} until
    * then.
    */
-  private static volatile StateBoundary stateBoundary = StateBoundary.NONE;
+  private static volatile StateBoundary stateBoundary = StateBoundary.NONE; // NOSONAR replaced
 
   /** A remote batch is one transaction while its calls are closer than this to each other. */
   static final Duration REMOTE_BATCH_GAP = Duration.ofSeconds(30);
 
   private volatile long lastRemoteCallNanos = Long.MIN_VALUE;
 
-  private static volatile ScriptGuide scriptGuide;
+  private static volatile ScriptGuide scriptGuide; // NOSONAR replaced as a whole
 
   /** Registers what shows a guided script to the person at the screen, or {@code null}. */
   public static void setScriptGuide(ScriptGuide guide) {
@@ -1314,7 +1317,7 @@ public class CommandManager {
   }
 
   /** A parsed command target: namespace, verb (may be empty) and the remaining arguments. */
-  record Target(String namespace, String verb, String[] args) {
+  record Target(String namespace, String verb, String[] args) { // NOSONAR never compared
 
     static Target parse(List<String> argv) {
       String first = argv.getFirst();

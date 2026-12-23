@@ -82,7 +82,8 @@ public final class LessonTexts {
     }
   }
 
-  private static final String QUOTED = "\"((?:[^\"\\\\]|\\\\.)*)\""; // NON-NLS
+  // Unrolled: no stack overflow on a long text
+  private static final String QUOTED = "\"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\""; // NON-NLS
   private static final Pattern DIRECTIVE =
       Pattern.compile("^\\s*@(section|hint)\\s+" + QUOTED); // NON-NLS
   private static final Pattern OPTION =

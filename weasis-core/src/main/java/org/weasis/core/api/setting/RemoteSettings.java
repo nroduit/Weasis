@@ -103,7 +103,7 @@ public final class RemoteSettings {
   private final Object lock = new Object();
   private final Set<String> modules = new ConcurrentSkipListSet<>();
   private final Map<String, String> pushed = new TreeMap<>();
-  private volatile Transport transport;
+  private volatile Transport transport; // NOSONAR replaced as a whole, never mutated
   private SettingsFileStore store;
   private Path documents;
   private Path stateFile;

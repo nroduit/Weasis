@@ -1479,7 +1479,13 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     reset(ResetTools.ALL);
   }
 
-  public void reset(ResetTools action) {
+  /** The same tool of the core enumeration, which callers of the base manager pass. */
+  @Override
+  public void reset(org.weasis.core.ui.editor.image.ResetTools action) {
+    reset(ResetTools.valueOf(action.name()));
+  }
+
+  public void reset(ResetTools action) { // NOSONAR the DICOM enumeration; the core one is above
     AuditLog.LOGGER.info("reset action:{}", action.name());
     if (ResetTools.ALL.equals(action)) {
       resetAll();

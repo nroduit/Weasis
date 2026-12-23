@@ -47,7 +47,7 @@ public final class GlibcFloor {
   /** The glibc the bundled native libraries need, {@code major.minor}; empty disables the check. */
   public static final String P_GLIBC_MIN = "weasis.native.glibc.min"; // NON-NLS
 
-  private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)");
+  private static final Pattern VERSION = Pattern.compile("(\\d++)\\.(\\d++)");
 
   /** The outcome of the check: the floor, what the system has (null without glibc). */
   public record Check(String floor, String found) {

@@ -100,7 +100,7 @@ public final class GuideService implements ScriptGuide {
     }
   }
 
-  private volatile Run run;
+  private volatile Run run; // NOSONAR reference handoff, swapped whole
 
   /** The caption shown outside a run, with the overlay that carries it. */
   private GuideOverlay loneOverlay;
@@ -111,7 +111,7 @@ public final class GuideService implements ScriptGuide {
   private GuideService() {}
 
   /** The result of the last quiz that ended in this instance, kept after its bar is closed. */
-  private static volatile QuizResult lastResult;
+  private static volatile QuizResult lastResult; // NOSONAR immutable record
 
   /** The result of the last quiz that ended in this instance, or null. */
   public static QuizResult lastResult() {
@@ -340,7 +340,7 @@ public final class GuideService implements ScriptGuide {
         ShortcutManager.getInstance().getKeyStroke(ShortcutManager.ID_GUIDE_STOP);
 
     /** What the run asked to do once the person closes the bar. */
-    private volatile Runnable whenClosed;
+    private volatile Runnable whenClosed; // NOSONAR replaced as a whole
 
     private Mode mode = Mode.WORKING;
     private int section;
@@ -351,7 +351,7 @@ public final class GuideService implements ScriptGuide {
     private volatile boolean captionHolds;
 
     private volatile long captionMs;
-    private volatile CompletableFuture<Choice> hold;
+    private volatile CompletableFuture<Choice> hold; // NOSONAR thread-safe future
     private volatile Choice turnChoice;
     private volatile boolean finished;
 
@@ -525,7 +525,7 @@ public final class GuideService implements ScriptGuide {
     private final java.time.Instant started = java.time.Instant.now();
 
     /** The result of the run once it told it, for the button that saves it; null before. */
-    private volatile QuizResult result;
+    private volatile QuizResult result; // NOSONAR immutable record
 
     @Override
     public void results(List<ScriptGuide.SectionResult> sections, boolean assessment) {
@@ -617,7 +617,7 @@ public final class GuideService implements ScriptGuide {
     /** How the checked sections went, shown when the run ends; null with none. */
     private volatile String scoreText;
 
-    private volatile CompletableFuture<Integer> asking;
+    private volatile CompletableFuture<Integer> asking; // NOSONAR thread-safe future
     private List<String> askChoices = List.of();
 
     @Override

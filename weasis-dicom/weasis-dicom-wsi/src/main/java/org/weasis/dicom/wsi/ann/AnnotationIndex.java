@@ -126,7 +126,7 @@ public final class AnnotationIndex {
   }
 
   private static int cell(double value) {
-    return (int) Math.clamp(Math.floor(value), 0, CELLS - 1);
+    return (int) Math.clamp(Math.floor(value), 0, CELLS - 1.0);
   }
 
   /**

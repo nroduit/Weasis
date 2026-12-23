@@ -114,7 +114,7 @@ public final class ScreenRoles {
     }
   }
 
-  private static volatile Supplier<WProperties> store = () -> null;
+  private static volatile Supplier<WProperties> store = () -> null; // NOSONAR replaced as a whole
 
   private ScreenRoles() {}
 

@@ -90,6 +90,9 @@ public class SimpleOpManager implements OpManager {
    */
   public SimpleOpManager(SimpleOpManager other) {
     this(other.name);
+    // A copy starts with nothing to reuse
+    this.lastPassReused = false;
+    this.lastSource = null;
     other.operations.forEach(
         node -> {
           var copiedNode = node.copy();
@@ -272,7 +275,7 @@ public class SimpleOpManager implements OpManager {
   }
 
   /** The inputs and outputs of the nodes before a pass. */
-  private record Pass(PlanarImage[] inputs, PlanarImage[] outputs) {}
+  private record Pass(PlanarImage[] inputs, PlanarImage[] outputs) {} // NOSONAR never compared
 
   private Pass snapshot() {
     int n = operations.size();

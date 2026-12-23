@@ -54,15 +54,15 @@ public record ScriptExpectation(String actual, String operator, String expected,
   /** Why the expectation does not hold, or {@code null} when it does. */
   public String failure() {
     return switch (operator) {
-      case "==" -> equal() ? null : "expected " + expected + ", got " + actual;
-      case "!=" -> equal() ? "expected anything but " + expected : null;
+      case "==" -> sameValue() ? null : "expected " + expected + ", got " + actual;
+      case "!=" -> sameValue() ? "expected anything but " + expected : null;
       case "matches" -> matches() ? null : actual + " does not match " + expected;
       case "~" -> close() ? null : "expected " + expected + " +-" + tolerance + ", got " + actual;
       default -> compared();
     };
   }
 
-  private boolean equal() {
+  private boolean sameValue() {
     if (isNumber(actual) && isNumber(expected)) {
       return Double.compare(number(actual), number(expected)) == 0;
     }

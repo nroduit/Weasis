@@ -202,6 +202,9 @@ public class FusionOp extends AbstractOp {
 
   public FusionOp(FusionOp op) {
     super(op);
+    // The lease stays with the op that took it; the copy runs again on its first pass
+    this.volumeLease = null;
+    this.provisional = false;
   }
 
   @Override

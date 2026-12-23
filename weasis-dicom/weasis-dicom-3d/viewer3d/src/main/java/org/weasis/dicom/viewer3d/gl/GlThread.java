@@ -42,7 +42,7 @@ public final class GlThread implements AutoCloseable {
 
   private final LinkedBlockingDeque<FutureTask<?>> queue = new LinkedBlockingDeque<>();
   private final Thread thread;
-  private volatile GlContext context;
+  private volatile GlContext context; // NOSONAR used on the GL thread only
   private volatile boolean running = true;
 
   /**

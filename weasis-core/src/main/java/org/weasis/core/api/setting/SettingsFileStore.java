@@ -11,6 +11,7 @@ package org.weasis.core.api.setting;
 
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import jakarta.json.JsonReader;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import jakarta.json.stream.JsonParsingException;
@@ -95,8 +96,8 @@ public final class SettingsFileStore {
   private final Map<String, Group> groups = new ConcurrentHashMap<>();
   private final long saveDelayMs;
   private final ScheduledExecutorService saver;
-  private volatile Path folder;
-  private volatile List<LegacySettings.Source> legacy = List.of();
+  private volatile Path folder; // NOSONAR immutable Path, replaced as a whole
+  private volatile List<LegacySettings.Source> legacy = List.of(); // NOSONAR immutable copy
   private final List<Runnable> savedListeners = new CopyOnWriteArrayList<>();
 
   SettingsFileStore(long saveDelayMs) {
@@ -322,7 +323,7 @@ public final class SettingsFileStore {
   }
 
   void clear(Group group) {
-    synchronized (group) {
+    synchronized (group) { // NOSONAR the canonical group is its own lock
       group.data.values.clear();
       group.data.children.clear();
       group.markDirty();
@@ -340,7 +341,7 @@ public final class SettingsFileStore {
     Path dir = folder;
     synchronized (group.io) {
       JsonObject json;
-      synchronized (group) {
+      synchronized (group) { // NOSONAR the canonical group is its own lock
         group.scheduled.set(false);
         if (dir == null || !group.dirty || group.readOnly) {
           return;
@@ -357,7 +358,7 @@ public final class SettingsFileStore {
         savedListeners.forEach(Runnable::run);
       } catch (IOException e) {
         LOGGER.error("Cannot save the settings of {} into {}", group.name, file, e);
-        synchronized (group) {
+        synchronized (group) { // NOSONAR the canonical group is its own lock
           group.dirty = true;
         }
       }
@@ -369,7 +370,7 @@ public final class SettingsFileStore {
     if (dir == null) {
       return;
     }
-    synchronized (group) {
+    synchronized (group) { // NOSONAR the canonical group is its own lock
       if (group.loaded) {
         return;
       }
@@ -384,8 +385,9 @@ public final class SettingsFileStore {
   }
 
   private void readFile(Group group, Path file) {
-    try (InputStream in = Files.newInputStream(file)) {
-      JsonObject json = JsonUtil.createReader(in).readObject();
+    try (InputStream in = Files.newInputStream(file);
+        JsonReader reader = JsonUtil.createReader(in)) {
+      JsonObject json = reader.readObject();
       int schema = json.getInt(K_SCHEMA, 0);
       if (schema > SCHEMA) {
         group.readOnly = true;
@@ -504,7 +506,7 @@ public final class SettingsFileStore {
     private boolean dirty;
     private boolean loaded;
     private boolean readOnly;
-    private volatile SettingsNode root;
+    private volatile SettingsNode root; // NOSONAR set once, guarded by the group lock
 
     Group(String name) {
       this.name = name;

@@ -149,8 +149,8 @@ public class DicomExplorer extends PluginTool
       new javax.swing.Timer(200, _ -> refreshDownloadHeaders());
   // Reverse highlighting: the series the focused object references, the objects referencing the
   // selected series (Series Instance UIDs and SOP Instance UIDs)
-  private volatile Set<String> relatedSeries = Set.of();
-  private volatile Set<String> relatedObjects = Set.of();
+  private volatile Set<String> relatedSeries = Set.of(); // NOSONAR immutable, replaced whole
+  private volatile Set<String> relatedObjects = Set.of(); // NOSONAR immutable, replaced whole
   private JPanel panelMain;
 
   private final ArrayListComboBoxModel<Object> modelPatient;
@@ -676,7 +676,7 @@ public class DicomExplorer extends PluginTool
       }
     }
     relatedSeries = Set.of();
-    relatedObjects = objects;
+    relatedObjects = Set.copyOf(objects);
     applyRelated();
   }
 

@@ -50,7 +50,7 @@ final class ConfigTrust {
   static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
 
   private static final Pattern PREVIEW =
-      Pattern.compile("^[0-9]+(?:\\.[0-9]+)*-([A-Za-z]+)(?:[.-]?([0-9]+))?.*$");
+      Pattern.compile("[0-9]++(?:\\.[0-9]++)*+-([A-Za-z]++)(?:[.-]?+([0-9]++))?+.*");
 
   /**
    * The keys a signed configuration vouches for, which the unsigned extended configuration may not

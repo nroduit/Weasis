@@ -68,7 +68,7 @@ public final class ScriptParser {
   public static final String END = "@end"; // NON-NLS
 
   private static final Pattern ASSIGNMENT =
-      Pattern.compile("^\\$([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(.+)$");
+      Pattern.compile("\\$([A-Za-z_][A-Za-z0-9_]*+)\\s*+=\\s*+(.+)");
 
   private ScriptParser() {}
 

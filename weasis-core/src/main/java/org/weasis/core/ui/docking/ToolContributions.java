@@ -34,7 +34,7 @@ public final class ToolContributions {
 
   private static final Set<ToolContribution> SHOWN =
       Collections.newSetFromMap(new IdentityHashMap<>());
-  private static volatile Supplier<List<ToolContribution>> extensions =
+  private static volatile Supplier<List<ToolContribution>> extensions = // NOSONAR swapped whole
       () -> GuiUtils.getUICore().getPluginManager().getExtensions(ToolContribution.class);
   private static volatile boolean following;
 

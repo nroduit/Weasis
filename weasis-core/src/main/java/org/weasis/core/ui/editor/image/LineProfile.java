@@ -10,6 +10,8 @@
 package org.weasis.core.ui.editor.image;
 
 import java.awt.geom.Point2D;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.function.DoubleUnaryOperator;
 import org.weasis.opencv.data.PlanarImage;
 
@@ -21,6 +23,25 @@ import org.weasis.opencv.data.PlanarImage;
  * @param max the largest value
  */
 public record LineProfile(double[] values, double min, double max) {
+
+  @Override
+  public boolean equals(Object o) {
+    return o instanceof LineProfile(double[] v, double lo, double hi)
+        && Arrays.equals(values, v)
+        && Double.compare(min, lo) == 0
+        && Double.compare(max, hi) == 0;
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(Arrays.hashCode(values), min, max);
+  }
+
+  @Override
+  public String toString() {
+    int n = values == null ? 0 : values.length;
+    return "LineProfile[samples=" + n + ", min=" + min + ", max=" + max + "]"; // NON-NLS
+  }
 
   /** The most samples taken along a line, whatever its length. */
   public static final int MAX_SAMPLES = 4096;

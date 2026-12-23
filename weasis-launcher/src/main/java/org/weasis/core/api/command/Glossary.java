@@ -38,8 +38,8 @@ import java.util.regex.Pattern;
 public final class Glossary {
   private static final String TERMS_RESOURCE = "command-glossary.txt"; // NON-NLS
   private static final String WORDS_RESOURCE = "command-words.txt"; // NON-NLS
-  private static final Pattern SEPARATOR = Pattern.compile("\\s*\\|\\s*");
-  private static final Pattern COMMA = Pattern.compile("\\s*,\\s*");
+  private static final Pattern SEPARATOR = Pattern.compile("\\s*+\\|\\s*+");
+  private static final Pattern COMMA = Pattern.compile("\\s*+,\\s*+");
 
   private final Map<String, Term> terms = new TreeMap<>();
   private final Set<String> words = new TreeSet<>();
@@ -128,10 +128,16 @@ public final class Glossary {
 
   /** A copy of this glossary with the terms of {@code extension}. */
   public Glossary with(CommandExtension extension) {
+    Glossary copy = copy();
+    copy.add(extension.getTerms(), extension.getNamespace());
+    return copy;
+  }
+
+  /** A copy of this glossary, to change without touching the one in use. */
+  Glossary copy() {
     Glossary copy = new Glossary();
     copy.terms.putAll(terms);
     copy.words.addAll(words);
-    copy.add(extension.getTerms(), extension.getNamespace());
     return copy;
   }
 

@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 public record Prerelease(String version, String stage, int number) {
 
   private static final Pattern SUFFIX =
-      Pattern.compile("^[0-9]+(?:\\.[0-9]+)*-([A-Za-z]+)(?:[.-]?([0-9]+))?.*$");
+      Pattern.compile("[0-9]++(?:\\.[0-9]++)*+-([A-Za-z]++)(?:[.-]?+([0-9]++))?+.*");
 
   public static Prerelease of(String version) {
     if (version == null || version.isBlank()) {

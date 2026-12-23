@@ -50,7 +50,7 @@ public final class TabGroup extends JTabbedPane {
   private boolean active = true;
 
   /** False while the super constructor runs updateUI, before the fields are set. */
-  private boolean styleReady;
+  private final boolean styleReady;
 
   TabGroup(WorkspaceManager manager, Workspace workspace) {
     this.manager = manager;

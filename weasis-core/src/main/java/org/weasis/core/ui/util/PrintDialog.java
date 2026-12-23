@@ -647,7 +647,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     if (pages == null) {
       return;
     }
-    pageIndex = Math.clamp(pageIndex + by, 0, pages.pageCount() - 1);
+    pageIndex = Math.clamp((long) pageIndex + by, 0, pages.pageCount() - 1);
     updatePreview();
   }
 

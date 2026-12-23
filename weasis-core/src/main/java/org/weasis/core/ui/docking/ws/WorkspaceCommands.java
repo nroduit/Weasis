@@ -756,7 +756,8 @@ public class WorkspaceCommands implements CommandExtension {
     protected void run() {
       ViewContext context = GuiExecutor.invokeAndRethrow(ViewContexts::current);
       JsonObject json = IdentityMask.callForCommand(context::toJson);
-      print(isJson() ? json.toString() : json.toString());
+      // JSON in both modes: the context has no text form
+      print(json.toString());
     }
   }
 

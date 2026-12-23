@@ -58,7 +58,7 @@ public record ComponentGrid(
     List<Integer> columnWeights,
     List<Integer> rowWeights) {
 
-  private static final String WEIGHTS = "\\d{1,3}(?:-\\d{1,3})*"; // NON-NLS
+  private static final String WEIGHTS = "\\d{1,3}(?:-\\d{1,3})*+"; // NON-NLS
   private static final Pattern ID =
       Pattern.compile(
           "(\\d{1,2})x(\\d{1,2})" // NON-NLS

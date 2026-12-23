@@ -66,12 +66,12 @@ public final class DerivationTables {
   static final String FAMILIES = "families"; // NON-NLS
   static final String RULES = "rules"; // NON-NLS
 
-  private static volatile DerivationTables instance;
+  private static volatile DerivationTables instance; // NOSONAR state of the tables is volatile
 
   private final LayeredDocument kernels = new LayeredDocument(KERNELS, FAMILIES);
   private final LayeredDocument weighting = new LayeredDocument(MR_WEIGHTING, RULES);
-  private volatile List<Family> families = List.of();
-  private volatile List<Rule> rules = List.of();
+  private volatile List<Family> families = List.of(); // NOSONAR immutable copy, replaced whole
+  private volatile List<Rule> rules = List.of(); // NOSONAR immutable copy, replaced whole
 
   /** The MR attributes a weighting rule looks at; a null number means the attribute is absent. */
   public record MrSample(

@@ -180,7 +180,7 @@ public class VoltageMap extends JComponent {
     g2.draw(head);
     Path2D nose = new Path2D.Double();
     nose.moveTo(x0 + size / 2.0 - 7, y0 + 1.5);
-    nose.lineTo(x0 + size / 2.0, y0 - 9);
+    nose.lineTo(x0 + size / 2.0, y0 - 9.0);
     nose.lineTo(x0 + size / 2.0 + 7, y0 + 1.5);
     g2.draw(nose);
     for (double[] p : map) {

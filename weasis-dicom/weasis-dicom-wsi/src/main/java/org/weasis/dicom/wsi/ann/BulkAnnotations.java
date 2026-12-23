@@ -111,7 +111,7 @@ public final class BulkAnnotations {
    * @param starts the first point of each item, with one more entry for the end
    * @param scaleX base level pixels per pixel of the referenced level
    */
-  public record Group(
+  public record Group( // NOSONAR a carrier, never compared
       int number,
       String uid,
       String label,

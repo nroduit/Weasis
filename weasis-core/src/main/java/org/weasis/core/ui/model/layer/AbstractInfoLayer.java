@@ -451,7 +451,7 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
       Shape oldClip = g2.getClip();
       g2.clip(
           new Rectangle2D.Float(
-              x + span[0], y - fm.getAscent(), span[1], fm.getAscent() + fm.getDescent()));
+              x + span[0], y - fm.getAscent(), span[1], (float) fm.getAscent() + fm.getDescent()));
       FontTools.paintColorFontOutline(g2, text, x, y, EDITABLE_TINT);
       g2.setClip(oldClip);
       return;

@@ -136,7 +136,7 @@ public final class SeriesFeatureExtractor {
 
   /** The features of the series, from the cache when no image was added since. */
   public SeriesFeatures of(MediaSeries<DicomImageElement> series) {
-    synchronized (series) {
+    synchronized (series) { // NOSONAR the series is the shared lock of its feature cache
       int size = series.size(null);
       if (series.getTagValue(FEATURES) instanceof Cached cached && cached.size() == size) {
         return cached.features();
@@ -157,7 +157,7 @@ public final class SeriesFeatureExtractor {
    * holds until an image is added to the series.
    */
   public static void override(MediaSeries<?> series, SeriesFeatures features) {
-    synchronized (series) {
+    synchronized (series) { // NOSONAR the series is the shared lock of its feature cache
       series.setTag(FEATURES, new Cached(series.size(null), features));
     }
   }
@@ -236,6 +236,7 @@ public final class SeriesFeatureExtractor {
 
   /** Derives the features from the headers and the tables alone. */
   SeriesFeatures derive(MediaSeries<DicomImageElement> series) {
+    Objects.requireNonNull(series);
     if (StudySeries.viewerOf(series) != null
         && StudySeries.firstOf(series) instanceof MediaElement object) {
       return deriveHeader(series, object);

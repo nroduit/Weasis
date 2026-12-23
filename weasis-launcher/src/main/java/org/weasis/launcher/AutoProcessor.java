@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.StringTokenizer;
@@ -88,7 +89,9 @@ public class AutoProcessor {
 
     LOGGER.info("Processing plugin configuration for PF4J");
 
-    Path pluginsDir = pluginManager.getPluginCachePath();
+    // PF4J always has a plugin root here: from pf4j.pluginsDir or its default
+    Path pluginsDir =
+        Objects.requireNonNull(pluginManager.getPluginCachePath(), "plugin folder"); // NON-NLS
     Path cacheDir = pluginsDir.getParent();
 
     boolean warmup = Boolean.getBoolean(PLUGIN_CACHE_WARMUP);

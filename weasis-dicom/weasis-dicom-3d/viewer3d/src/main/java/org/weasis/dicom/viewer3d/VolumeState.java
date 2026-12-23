@@ -14,7 +14,9 @@ import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -43,7 +45,28 @@ public record VolumeState(
 
   /** Position, rotation ({@code x, y, z, w}), zoom and projection of the camera. */
   public record CameraState(
-      double[] position, double[] rotation, double zoom, boolean orthographic) {}
+      double[] position, double[] rotation, double zoom, boolean orthographic) {
+
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof CameraState(double[] p, double[] r, double z, boolean ortho)
+          && Arrays.equals(position, p)
+          && Arrays.equals(rotation, r)
+          && Double.compare(zoom, z) == 0
+          && orthographic == ortho;
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(Arrays.hashCode(position), Arrays.hashCode(rotation), zoom, orthographic);
+    }
+
+    @Override
+    public String toString() {
+      return "CameraState[position=%s, rotation=%s, zoom=%s, orthographic=%s]" // NON-NLS
+          .formatted(Arrays.toString(position), Arrays.toString(rotation), zoom, orthographic);
+    }
+  }
 
   /** Rendering type, shading, quality, opacity, window and inversion of the rendering layer. */
   public record Rendering(

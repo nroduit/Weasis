@@ -14,9 +14,11 @@ import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -58,6 +60,31 @@ public record MprState(
 
   public MprState {
     planes = planes == null ? Map.of() : Map.copyOf(planes);
+  }
+
+  @Override
+  public boolean equals(Object o) {
+    return o instanceof MprState other
+        && Objects.equals(series, other.series)
+        && Objects.equals(grid, other.grid)
+        && Arrays.equals(crosshair, other.crosshair)
+        && Arrays.equals(rotation, other.rotation)
+        && Objects.equals(mip, other.mip)
+        && Objects.equals(slab, other.slab)
+        && planes.equals(other.planes);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(
+        series, grid, Arrays.hashCode(crosshair), Arrays.hashCode(rotation), mip, slab, planes);
+  }
+
+  @Override
+  public String toString() {
+    return "MprState[series=%s, grid=%s, crosshair=%s, rotation=%s, mip=%s, slab=%s, planes=%s]" // NON-NLS
+        .formatted(
+            series, grid, Arrays.toString(crosshair), Arrays.toString(rotation), mip, slab, planes);
   }
 
   /** The id of the series the volume of the container was built from. */

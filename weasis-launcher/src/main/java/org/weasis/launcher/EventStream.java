@@ -126,7 +126,7 @@ final class EventStream {
   /** Blocks until the client closes its side, which is how a stream normally ends. */
   private void watchClient(BufferedReader in) {
     try {
-      while (in.readLine() != null) {
+      while (in.readLine() != null) { // NOSONAR lines are read only to see the end of the stream
         // a client has nothing more to say; any line is ignored
       }
     } catch (IOException e) {

@@ -60,7 +60,8 @@ public final class SessionActions {
   private static final DateTimeFormatter WHEN =
       DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT);
 
-  private static volatile Supplier<SessionStore> store = SessionStore::new;
+  private static volatile Supplier<SessionStore> store = // NOSONAR replaced as a whole
+      SessionStore::new;
 
   private SessionActions() {}
 
