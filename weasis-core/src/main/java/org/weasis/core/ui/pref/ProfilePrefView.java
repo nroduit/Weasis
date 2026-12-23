@@ -163,7 +163,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     label.setToolTipText(tip);
     defaultCombo.setToolTipText(tip);
     defaultCombo.setEnabled(!Settings.isLocked(CoreSettings.MEASURE_PROFILE_DEFAULT));
-    JPanel bar = new JPanel(new MigLayout("ins 0 0 5lp 0, fillx", "[][grow,fill]")); // NON-NLS
+    JPanel bar = new JPanel(new MigLayout("ins 0, fillx", "[][grow,fill]")); // NON-NLS
     bar.add(label);
     bar.add(defaultCombo, "wmin 80lp"); // NON-NLS
     return bar;
@@ -278,7 +278,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     modalitiesField.setToolTipText(tip);
     JPanel identity =
         new JPanel(
-            new MigLayout("ins 5lp 0 5lp 0, fillx", "[][grow 60,fill][][grow 40,fill]")); // NON-NLS
+            new MigLayout("ins 5lp 0 0 0, fillx", "[][grow 60,fill][][grow 40,fill]")); // NON-NLS
     identity.add(new JLabel(Bundles.field(Messages.common("name"))));
     identity.add(nameField, "wmin 60lp"); // NON-NLS
     identity.add(modalitiesLabel, "gapbefore 10lp"); // NON-NLS
