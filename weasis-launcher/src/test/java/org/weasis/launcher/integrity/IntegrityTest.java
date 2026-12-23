@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -280,7 +281,10 @@ class IntegrityTest {
     int afterFirst = Integrity.report().verified();
     boolean second = Integrity.verifyCached(cache, jar, "weasis-core-5.0.0.jar");
     int afterSecond = Integrity.report().verified();
+    FileTime written = Files.getLastModifiedTime(jar);
     Files.writeString(jar, "core byteX"); // NON-NLS same size, other content
+    // The file system clock is coarse: a rewrite a few ms later can keep the same time
+    Files.setLastModifiedTime(jar, FileTime.fromMillis(written.toMillis() + 2000));
     boolean changed = Integrity.verifyCached(cache, jar, "weasis-core-5.0.0.jar");
     assertAll(
         () -> assertTrue(first),
