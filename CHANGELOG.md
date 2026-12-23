@@ -1,5 +1,49 @@
 # Changelog
 
+## [v4.8.2](https://github.com/nroduit/Weasis/tree/v4.8.2) (2026-12-23)
+
+[Full Changelog](https://github.com/nroduit/Weasis/compare/v4.8.1...v4.8.2)
+
+**Implemented enhancements:**
+
+- Customize the annotations size when dicom printing [\#304](https://github.com/nroduit/Weasis/issues/304)
+- Tiled viewport does not behave as one view \(key objects, sorting, synchronization, series keys\) [\#1030](https://github.com/nroduit/Weasis/issues/1030)
+- 2D viewer: the pan is lost after a scroll, and Reset \> Pan does not center the image [\#1019](https://github.com/nroduit/Weasis/issues/1019)
+- Windows installer: build the MSI with WiX 4 or later [\#1008](https://github.com/nroduit/Weasis/issues/1008)
+- DICOM Query/Retrieve: filter by patient sex and birth date [\#1004](https://github.com/nroduit/Weasis/issues/1004)
+- Polyline editing: wrong cursor on midpoint handles, and a finished polyline can't be closed into a polygon [\#1003](https://github.com/nroduit/Weasis/issues/1003)
+- \[i18n\] Expose remaining hardcoded UI strings for translation \(Preferences, Menus, LUTs, Toolbars\) [\#988](https://github.com/nroduit/Weasis/issues/988)
+- Layout and Viewport sizing. [\#978](https://github.com/nroduit/Weasis/issues/978)
+
+**Fixed bugs:**
+
+- Key Object selection and filter misbehave in a tiled viewport [\#1029](https://github.com/nroduit/Weasis/issues/1029)
+- CSV export: quotes, line breaks and formulas break the cells [\#1027](https://github.com/nroduit/Weasis/issues/1027)
+- DICOMweb launch: the modality filter opens studies of other modalities [\#1026](https://github.com/nroduit/Weasis/issues/1026)
+- Date and time pickers: Close shuts the whole dialog [\#1025](https://github.com/nroduit/Weasis/issues/1025)
+- Multiple screens: Weasis opens on the wrong screen, and a restored window can hang off its screen [\#1024](https://github.com/nroduit/Weasis/issues/1024)
+- Linux: an unreachable network share blocks DICOM imports [\#1023](https://github.com/nroduit/Weasis/issues/1023)
+- Graphics loaded from XML disappear when the view leaves their image [\#1022](https://github.com/nroduit/Weasis/issues/1022)
+- SR viewer: clicking an RT Dose reference in an SR does nothing [\#1016](https://github.com/nroduit/Weasis/issues/1016)
+- \[Windows\] DICOM images silently decoded as all-zero pixels when file path reaches 260 characters [\#1012](https://github.com/nroduit/Weasis/issues/1012)
+- MPR/3D: building a very large volume runs out of memory [\#1009](https://github.com/nroduit/Weasis/issues/1009)
+- DICOM SR "Show the segment" opens the series but never locates the segment \("No segmentation tool to show the segment"\) [\#1007](https://github.com/nroduit/Weasis/issues/1007)
+- DICOM attributes panel: text copied from the limited view pastes as blank lines [\#1005](https://github.com/nroduit/Weasis/issues/1005)
+
+**Security fixes:**
+
+- Security: restrict what a weasis:// link can run and load [\#990](https://github.com/nroduit/Weasis/issues/990)
+
+**Merged pull requests:**
+
+- Write a rectangle or ellipse to a presentation state on its drawn side [\#1032](https://github.com/nroduit/Weasis/pull/1032) ([dylanpulver](https://github.com/dylanpulver))
+- build: bump the maven group with 2 updates [\#1031](https://github.com/nroduit/Weasis/pull/1031) ([dependabot[bot]](https://github.com/apps/dependabot))
+- build: bump the maven group with 6 updates [\#1021](https://github.com/nroduit/Weasis/pull/1021) ([dependabot[bot]](https://github.com/apps/dependabot))
+- ci: bump stefanzweifel/git-auto-commit-action from 7.2.1 to 7.3.1 in the actions group [\#1020](https://github.com/nroduit/Weasis/pull/1020) ([dependabot[bot]](https://github.com/apps/dependabot))
+- build: bump the maven group across 1 directory with 10 updates [\#989](https://github.com/nroduit/Weasis/pull/989) ([dependabot[bot]](https://github.com/apps/dependabot))
+- ci: bump actions/setup-java from 6.2.0 to 6.3.0 in the actions group [\#986](https://github.com/nroduit/Weasis/pull/986) ([dependabot[bot]](https://github.com/apps/dependabot))
+- feat: add patient sex and birth date filters to DICOM Query/Retrieve [\#985](https://github.com/nroduit/Weasis/pull/985) ([SgAkErRu](https://github.com/SgAkErRu))
+
 ## [v4.8.1](https://github.com/nroduit/Weasis/tree/v4.8.1) (2026-11-20)
 
 [Full Changelog](https://github.com/nroduit/Weasis/compare/v4.8.0...v4.8.1)
@@ -692,7 +736,7 @@
 
 ## [v4.0.1](https://github.com/nroduit/Weasis/tree/v4.0.1) (2022-06-17)
 
-[Full Changelog](https://github.com/nroduit/Weasis/compare/v4.0.0-rc...v4.0.1)
+[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.8.1...v4.0.1)
 
 **Implemented enhancements:**
 
@@ -706,6 +750,15 @@
 - Allow import of password protected zip dicom file  [\#273](https://github.com/nroduit/Weasis/issues/273)
 - DICOM files in DICOMDIR file-set may have a filename extension. [\#272](https://github.com/nroduit/Weasis/issues/272)
 - Additional CD-ROM mount point for Linux. [\#271](https://github.com/nroduit/Weasis/issues/271)
+- Settings for opening new tab when importing images from local devices [\#259](https://github.com/nroduit/Weasis/issues/259)
+- Exporting data: Improve exporting image rendering  [\#255](https://github.com/nroduit/Weasis/issues/255)
+- Exporting data: Improve DICOM export \(generate new UIDs, transcoding\) [\#254](https://github.com/nroduit/Weasis/issues/254)
+- Replace Substance Look and Feel by FlatLaf [\#253](https://github.com/nroduit/Weasis/issues/253)
+- Move to Java 17 \(runtime and language specifications\) [\#252](https://github.com/nroduit/Weasis/issues/252)
+- New API for image rendering directly based on OpenCV  [\#250](https://github.com/nroduit/Weasis/issues/250)
+- Save the search criteria in DICOM Q/R [\#237](https://github.com/nroduit/Weasis/issues/237)
+- Bad render of specific instances with encapsulated transfer syntax [\#226](https://github.com/nroduit/Weasis/issues/226)
+- Apple silicon support - M1 \(arm\) processor for weasis-opencv on macOS [\#212](https://github.com/nroduit/Weasis/issues/212)
 
 **Fixed bugs:**
 
@@ -726,27 +779,8 @@
 
 - Deploy Weasis into Snapcraft [\#292](https://github.com/nroduit/Weasis/issues/292)
 - Use the API v3 for Transifex \(v2 is outdated\) [\#291](https://github.com/nroduit/Weasis/issues/291)
-- \[Packaging\] Make this program available as flatpak in FlatHub [\#130](https://github.com/nroduit/Weasis/issues/130)
-
-## [v4.0.0-rc](https://github.com/nroduit/Weasis/tree/v4.0.0-rc) (2022-04-29)
-
-[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.8.1...v4.0.0-rc)
-
-**Implemented enhancements:**
-
-- Settings for opening new tab when importing images from local devices [\#259](https://github.com/nroduit/Weasis/issues/259)
-- Exporting data: Improve exporting image rendering  [\#255](https://github.com/nroduit/Weasis/issues/255)
-- Exporting data: Improve DICOM export \(generate new UIDs, transcoding\) [\#254](https://github.com/nroduit/Weasis/issues/254)
-- Replace Substance Look and Feel by FlatLaf [\#253](https://github.com/nroduit/Weasis/issues/253)
-- Move to Java 17 \(runtime and language specifications\) [\#252](https://github.com/nroduit/Weasis/issues/252)
-- New API for image rendering directly based on OpenCV  [\#250](https://github.com/nroduit/Weasis/issues/250)
-- Save the search criteria in DICOM Q/R [\#237](https://github.com/nroduit/Weasis/issues/237)
-- Bad render of specific instances with encapsulated transfer syntax [\#226](https://github.com/nroduit/Weasis/issues/226)
-- Apple silicon support - M1 \(arm\) processor for weasis-opencv on macOS [\#212](https://github.com/nroduit/Weasis/issues/212)
-
-**Closed issues:**
-
 - Removal of Java WebStart  [\#251](https://github.com/nroduit/Weasis/issues/251)
+- \[Packaging\] Make this program available as flatpak in FlatHub [\#130](https://github.com/nroduit/Weasis/issues/130)
 
 ## [v3.8.1](https://github.com/nroduit/Weasis/tree/v3.8.1) (2022-02-03)
 
@@ -869,26 +903,16 @@
 
 ## [v3.6.0](https://github.com/nroduit/Weasis/tree/v3.6.0) (2020-02-21)
 
-[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.6.0-rc1...v3.6.0)
+[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.5.4...v3.6.0)
 
 **Implemented enhancements:**
 
 - Define a minimal local version for loading the remote plug-ins [\#113](https://github.com/nroduit/Weasis/issues/113)
-
-**Fixed bugs:**
-
-- Remove pack200 compression in Java 14 \(replace by xz for plug-in files\) [\#117](https://github.com/nroduit/Weasis/issues/117)
-
-## [v3.6.0-rc1](https://github.com/nroduit/Weasis/tree/v3.6.0-rc1) (2020-02-03)
-
-[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.5.4...v3.6.0-rc1)
-
-**Implemented enhancements:**
-
 - Always set the Dose Report series at the end when sorting series [\#110](https://github.com/nroduit/Weasis/issues/110)
 
 **Fixed bugs:**
 
+- Remove pack200 compression in Java 14 \(replace by xz for plug-in files\) [\#117](https://github.com/nroduit/Weasis/issues/117)
 - Cannot display 16-bit image with DICOM PALETTE\_COLOR [\#112](https://github.com/nroduit/Weasis/issues/112)
 - Mouse cursor is moving on the Weasis window \(when already open\) [\#108](https://github.com/nroduit/Weasis/issues/108)
 - NPE when loading a manifest [\#107](https://github.com/nroduit/Weasis/issues/107)
@@ -896,7 +920,7 @@
 
 ## [v3.5.4](https://github.com/nroduit/Weasis/tree/v3.5.4) (2019-11-01)
 
-[Full Changelog](https://github.com/nroduit/Weasis/compare/3.5.4-rc...v3.5.4)
+[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.5.3...v3.5.4)
 
 **Implemented enhancements:**
 
@@ -910,10 +934,6 @@
 - Fix covariant return types in ByteBuffer introduced in Java 9 [\#99](https://github.com/nroduit/Weasis/issues/99)
 - HTTPS download error: handshake\_failure  [\#98](https://github.com/nroduit/Weasis/issues/98)
 - Images blanking out randomly [\#43](https://github.com/nroduit/Weasis/issues/43)
-
-## [3.5.4-rc](https://github.com/nroduit/Weasis/tree/3.5.4-rc) (2019-09-27)
-
-[Full Changelog](https://github.com/nroduit/Weasis/compare/v3.5.3...3.5.4-rc)
 
 ## [v3.5.3](https://github.com/nroduit/weasis/tree/v3.5.3) (2019-08-09)
 

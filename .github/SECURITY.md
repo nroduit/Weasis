@@ -5,13 +5,16 @@ Because it opens and processes medical-imaging data that may contain sensitive h
 
 ## Supported Versions
 
-Security fixes are provided for the latest released version.
+Security fixes are provided for the latest release of each supported line.
 We recommend always running the most recent release.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 4.7.x   | :white_check_mark: |
-| < 4.7   | :x:                |
+| Version                        | Supported                                      |
+| ------------------------------ | ---------------------------------------------- |
+| 5.0 previews (beta, rc)        | fixed in the next preview, not for production  |
+| 4.8.x                          | :white_check_mark:                             |
+| < 4.8                          | :x:                                            |
+
+The 5 line is developed on `master`; the 4.8.x line is maintained on the `4.8.x` branch.
 
 ## Reporting a Vulnerability
 

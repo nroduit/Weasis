@@ -24,7 +24,8 @@ body:
    id: version
    attributes:
     label: What version of Weasis are you running?
-    placeholder: ex. *4.1.2* (from the main window title) or commit *1e3190a*...
+    description: Shown in *Help › About*. A 5.0 preview has a suffix (*5.0.0-beta.1*).
+    placeholder: ex. *4.8.2*, *5.0.0-beta.1* or commit *1e3190a*...
    validations:
     required: true
  - type: dropdown

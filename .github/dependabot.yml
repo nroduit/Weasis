@@ -24,3 +24,37 @@ updates:
       maven:
         patterns:
           - "*"
+
+  # Maintenance line 4.8.x. Dependabot reads this file from the default branch only, so the
+  # 4.x branch is configured here. Patch releases only; the libraries of the Weasis 5 line stay
+  # off it: OpenCV and weasis-core-img keep 5.0.x (OpenCV 5.1 also renames the Linux
+  # classifiers), jaxb-osgi stays on 4.0.3 and weasis-dicom-tools on the 5.35.x branch.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: "4.8.x"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions-4.8.x:
+        patterns:
+          - "*"
+
+  - package-ecosystem: maven
+    directory: /
+    target-branch: "4.8.x"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+    groups:
+      maven-4.8.x:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "org.weasis.thirdparty:jaxb-osgi"
+      - dependency-name: "org.weasis:weasis-dicom-tools"
