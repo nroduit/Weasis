@@ -55,7 +55,7 @@
       laid out too short, which clips its combo boxes, check boxes and spinners. It shows since
       MigLayout shares the class path of FlatLaf, which then gives it the visual padding of the
       components (4.x loads MigLayout as a bundle and is not affected) -->
-    <miglayout.version>11.4.3</miglayout.version>
+    <miglayout.version>11.5.2</miglayout.version>
     <xz.version>1.13</xz.version>
 
     <pf4j.version>3.16.1</pf4j.version>
@@ -231,7 +231,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-source-plugin</artifactId>
-          <version>3.4.0</version>
+          <version>3.5.0</version>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
