@@ -1,7 +1,7 @@
 name: weasis
 title: Weasis
 base: core24
-version: '4.8.1'
+version: '4.8.2'
 summary: A free/libre/open medical DICOM viewer
 description: |
   Weasis is a multipurpose standalone and web-based DICOM viewer with 
@@ -63,10 +63,10 @@ parts:
     plugin: dump
     source:
       - on amd64: https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_x64_linux_hotspot_27.0.1.1_4.tar.gz
-      - on arm64: https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.0.2%2B1/OpenJDK27U-jdk_aarch64_linux_hotspot_27.0.1.0.2_1.tar.gz
+      - on arm64: https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_aarch64_linux_hotspot_27.0.1.1_4.tar.gz
     source-checksum:
       - on amd64: sha256/005e57ee860978acfeeff1be2b30f770664fe2b941e9b803c61c76992086d107
-      - on arm64: sha256/5ddacf925244a00b60cac828b61ff2f67a68cd32b8dfe5cee1405e333b4589e5
+      - on arm64: sha256/fc6986815165fc9506eb6a01ace00942f5c91c993102355ab01cea3e2de9736d
     organize:
       '*': java-runtime/
     override-stage: 'true'
@@ -82,8 +82,8 @@ parts:
       - libstdc++6
       - libgcc-s1
     #source: weasis-distributions/target/native-dist/weasis-native.zip
-    source: https://github.com/nroduit/Weasis/releases/download/v4.8.1/weasis-native.zip
-    source-checksum: sha256/e4e2573b284ffb1e6d6cee89c8ce61beb2a14ade8b34306eb7e32e0016ff36c1
+    source: https://github.com/nroduit/Weasis/releases/download/v4.8.2/weasis-native.zip
+    source-checksum: sha256/688c292a4b5c41b16d1a7ff534d509f8053d63b4ece42a8720285b8da4a2d7bc
     organize:
       '*': weasis-native/
     override-stage: 'true'
