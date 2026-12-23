@@ -18,6 +18,9 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -130,10 +133,18 @@ public final class GlibcFloor {
     }
   }
 
+  /** Where glibc installs getconf; a fixed path, so that no PATH entry can stand in for it. */
+  private static final List<Path> GETCONF =
+      List.of(Path.of("/usr/bin/getconf"), Path.of("/bin/getconf")); // NON-NLS
+
   static Optional<String> glibcVersionGetconf() {
+    Optional<Path> getconf = GETCONF.stream().filter(Files::isExecutable).findFirst();
+    if (getconf.isEmpty()) {
+      return Optional.empty();
+    }
     try {
       Process process =
-          new ProcessBuilder("getconf", "GNU_LIBC_VERSION") // NON-NLS
+          new ProcessBuilder(getconf.get().toString(), "GNU_LIBC_VERSION") // NON-NLS
               .redirectErrorStream(true)
               .start();
       String line;

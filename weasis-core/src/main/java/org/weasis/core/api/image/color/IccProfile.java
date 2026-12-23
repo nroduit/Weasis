@@ -149,8 +149,9 @@ public record IccProfile(String id, byte[] data) {
 
   private static String fingerprint(byte[] bytes) {
     try {
-      // NOSONAR not a security use: a content key, as the ICC profile id is
-      return HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(bytes));
+      // Not a security use: a content key, as the ICC profile id (MD5 by ICC.1) is
+      MessageDigest md5 = MessageDigest.getInstance("MD5"); // NOSONAR content key, not security
+      return HexFormat.of().formatHex(md5.digest(bytes));
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("MD5 is required to identify an ICC profile", e);
     }

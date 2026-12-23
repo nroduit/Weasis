@@ -184,7 +184,7 @@ public record NodeTls(boolean enabled, Trust trust, String trustStore, boolean l
     } else {
       store = TrustStores.platformTrustStore();
       type = TrustStores.PKCS12;
-      secret = TrustStores.PASSWORD;
+      secret = TrustStores.password();
     }
     // dcm4che builds a key manager even when no client certificate is needed: an empty store
     Path keyStore = TrustStores.emptyKeyStore();
@@ -194,8 +194,8 @@ public record NodeTls(boolean enabled, Trust trust, String trustStore, boolean l
         false,
         keyStore.toUri().toString(),
         TrustStores.PKCS12,
-        TrustStores.PASSWORD,
-        TrustStores.PASSWORD,
+        TrustStores.password(),
+        TrustStores.password(),
         store.toUri().toString(),
         type,
         secret);

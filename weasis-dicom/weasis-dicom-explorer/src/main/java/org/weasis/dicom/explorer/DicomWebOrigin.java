@@ -46,10 +46,10 @@ public record DicomWebOrigin(String baseUrl, String authMethodUid, String nodeId
     if (!StringUtil.hasText(baseUrl)) {
       throw new IllegalArgumentException("The DICOMweb base URL cannot be empty");
     }
-    authMethodUid =
-        StringUtil.hasText(authMethodUid) && !OAuth2ServiceFactory.NO_AUTH_ID.equals(authMethodUid)
-            ? authMethodUid
-            : null;
+    boolean open =
+        !StringUtil.hasText(authMethodUid)
+            || OAuth2ServiceFactory.NO_AUTH_ID.equals(authMethodUid); // NOSONAR !secret
+    authMethodUid = open ? null : authMethodUid;
     nodeId = StringUtil.hasText(nodeId) ? nodeId : null;
   }
 

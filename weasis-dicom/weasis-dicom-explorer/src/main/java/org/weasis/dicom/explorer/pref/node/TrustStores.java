@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -26,7 +28,9 @@ import org.weasis.launcher.PlatformCertificateLoader;
  * The key store files dcm4che reads for a TLS association: the platform trust store (the OS
  * certificates merged with the JDK ones, the same the HTTPS client trusts) written once per run as
  * a PKCS12 file, and an empty key store, since dcm4che builds a key manager even for a client that
- * presents no certificate. Both hold no secret: the password is a constant.
+ * presents no certificate. Both hold public certificates only; they live in the temporary folder of
+ * this instance and are written again in each run, so their password is drawn at random for the
+ * run.
  */
 public final class TrustStores {
 
@@ -35,13 +39,24 @@ public final class TrustStores {
   public static final String PKCS12 = "PKCS12"; // NON-NLS
   public static final String JKS = "JKS"; // NON-NLS
 
-  /** The password of the files written here; they hold public certificates only. */
-  public static final String PASSWORD = "changeit"; // NON-NLS
+  /** The password of the files written here, random for each run. */
+  private static final String PASSWORD = randomPassword();
 
   private static volatile Path platformStore;
   private static volatile Path emptyStore;
 
   private TrustStores() {}
+
+  /** The password of the key store files this class writes, the same for the whole run. */
+  public static String password() {
+    return PASSWORD;
+  }
+
+  private static String randomPassword() {
+    byte[] bytes = new byte[24];
+    new SecureRandom().nextBytes(bytes);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+  }
 
   /** The directory of the files, under the cache of this profile. */
   static Path directory() throws IOException {
