@@ -54,7 +54,7 @@ public final class TrustStores {
 
   private static String randomPassword() {
     byte[] bytes = new byte[24];
-    new SecureRandom().nextBytes(bytes);
+    new SecureRandom().nextBytes(bytes); // NOSONAR called once per run
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 

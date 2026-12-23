@@ -48,7 +48,7 @@ final class Origins {
     REFUSE
   }
 
-  private static volatile Origins current;
+  private static volatile Origins current; // NOSONAR state guarded by synchronized check
 
   private final Path installDir;
   private final Set<String> admin;

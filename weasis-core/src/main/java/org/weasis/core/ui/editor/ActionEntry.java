@@ -91,10 +91,11 @@ public record ActionEntry(
    * the same in every language of the interface.
    */
   public static String slug(String text) {
-    return english(text)
-        .toLowerCase(Locale.ROOT)
-        .replaceAll("[^\\p{L}\\p{N}]+", "-")
-        .replaceAll("(?:^-++)|(?:-++$)", "");
+    String slug = english(text).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "-");
+    // each run is one dash now: at most one to drop at either end
+    int start = slug.startsWith("-") ? 1 : 0;
+    int end = slug.length() > start && slug.endsWith("-") ? slug.length() - 1 : slug.length();
+    return slug.substring(start, end);
   }
 
   /** The label in English, each part of a menu path apart: what a command answers. */

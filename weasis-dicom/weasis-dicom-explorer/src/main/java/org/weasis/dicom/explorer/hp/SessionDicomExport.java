@@ -64,7 +64,7 @@ import org.weasis.dicom.explorer.pr.DicomPrSerializer;
  */
 public final class SessionDicomExport {
 
-  private static final Pattern GRID = Pattern.compile("(\\d++)x(\\d++)"); // NON-NLS
+  private static final Pattern GRID = Pattern.compile("(?<!\\d)(\\d{1,4})x(\\d{1,4})"); // NON-NLS
   private static final String DISPLAY_FILE = "structured-display.dcm"; // NON-NLS
   private static final String PR_FILE = "presentation-%d.dcm"; // NON-NLS
   private static final String CONTENT_LABEL = "WEASIS_SESSION"; // NON-NLS

@@ -325,6 +325,7 @@ public final class CheckpointService implements StateBoundary {
   }
 
   static String keyOf(ImageElement image) {
+    Objects.requireNonNull(image);
     String sop = TagD.getTagValue(image, Tag.SOPInstanceUID, String.class);
     return Checkpoint.imageKey(
         sop == null ? String.valueOf(image.getMediaURI()) : sop, image.getKey());

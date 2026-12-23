@@ -38,8 +38,6 @@ import java.util.regex.Pattern;
 public final class Glossary {
   private static final String TERMS_RESOURCE = "command-glossary.txt"; // NON-NLS
   private static final String WORDS_RESOURCE = "command-words.txt"; // NON-NLS
-  private static final Pattern SEPARATOR = Pattern.compile("\\s*+\\|\\s*+");
-  private static final Pattern COMMA = Pattern.compile("\\s*+,\\s*+");
 
   private final Map<String, Term> terms = new TreeMap<>();
   private final Set<String> words = new TreeSet<>();
@@ -59,17 +57,31 @@ public final class Glossary {
     return new Glossary();
   }
 
+  /**
+   * The parts of {@code text} between each {@code separator}, stripped; {@code limit} as in {@link
+   * String#split(String, int)}.
+   */
+  private static String[] fields(String text, char separator, int limit) {
+    String[] parts = text.strip().split(Pattern.quote(String.valueOf(separator)), limit);
+    for (int i = 0; i < parts.length; i++) {
+      parts[i] = parts[i].strip();
+    }
+    return parts;
+  }
+
   /** The terms of a resource next to {@code owner}, in the format described above. */
   public static List<Term> read(Class<?> owner, String resource) {
     List<Term> terms = new ArrayList<>();
     for (String line : lines(owner, resource)) {
-      String[] fields = SEPARATOR.split(line, -1);
+      String[] fields = fields(line, '|', -1);
       if (fields.length < 2) {
         throw new IllegalArgumentException(
             resource + ": a term line is 'term | definition | synonyms': " + line);
       }
       List<String> avoid =
-          fields.length > 2 && !fields[2].isBlank() ? List.of(COMMA.split(fields[2])) : List.of();
+          fields.length > 2 && !fields[2].isBlank()
+              ? List.of(fields(fields[2], ',', 0))
+              : List.of();
       terms.add(new Term(fields[0], fields[1], avoid, List.of()));
     }
     return terms;
