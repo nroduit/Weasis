@@ -131,6 +131,25 @@ public class WinUtil {
     return gc;
   }
 
+  /**
+   * The bounds of a window restored from its last session on the usable bounds of a screen: kept
+   * when at least a quarter of it lies on that screen, then shrunk to the screen and moved whole
+   * onto it. Returns null when too little of the window is on the screen.
+   */
+  public static Rectangle restoredBounds(Rectangle last, Rectangle screen) {
+    Rectangle intersection = last.intersection(screen);
+    long area = (long) last.width * last.height;
+    long visible = intersection.isEmpty() ? 0L : (long) intersection.width * intersection.height;
+    if (area <= 0 || visible < 0.25 * area) {
+      return null;
+    }
+    int w = Math.min(last.width, screen.width);
+    int h = Math.min(last.height, screen.height);
+    int x = Math.max(screen.x, Math.min(last.x, screen.x + screen.width - w));
+    int y = Math.max(screen.y, Math.min(last.y, screen.y + screen.height - h));
+    return new Rectangle(x, y, w, h);
+  }
+
   public static Rectangle getClosedScreenBound(Rectangle bound) {
     Toolkit toolkit = Toolkit.getDefaultToolkit();
     GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();

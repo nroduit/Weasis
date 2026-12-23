@@ -103,11 +103,7 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
   public boolean delegate(DataExplorerModel explorerModel) {
     File zipFile = URIUtils.toFile(uri);
     if (zipFile.canRead() && explorerModel instanceof DicomModel dicomModel) {
-      loadDicomZip(
-          zipFile,
-          dicomModel,
-          OpeningViewer.ALL_PATIENTS,
-          null);
+      loadDicomZip(zipFile, dicomModel, OpeningViewer.ALL_PATIENTS, null);
       return true;
     }
     return false;
@@ -310,11 +306,7 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
       LOGGER.error("Loading DICOM Zip", e);
     }
     if (zipFile != null && zipFile.canRead()) {
-      extractAndLoad(
-          zipFile,
-          dicomModel,
-          OpeningViewer.ALL_PATIENTS,
-          null);
+      extractAndLoad(zipFile, dicomModel, OpeningViewer.ALL_PATIENTS, null);
     }
   }
 }

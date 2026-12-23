@@ -2215,8 +2215,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
           // Standard zoom value, around the pointer when the mouse zooms and cursor zoom is on
           SynchData synchData = (SynchData) actionsInView.get(ActionW.SYNCH_LINK.cmd());
           zoom(
-              val,
-              ZoomChangeListener.getAnchor(synch, this, getIssuerSynchData(synch), synchData));
+              val, ZoomChangeListener.getAnchor(synch, this, getIssuerSynchData(synch), synchData));
         } else {
           // Apply special zoom type
           Object zoomType = actionsInView.get(ViewCanvas.ZOOM_TYPE_CMD);
