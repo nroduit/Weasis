@@ -381,6 +381,7 @@ public class DicomMediaIO implements DcmMediaReader {
 
   private Reading setMimeType() {
     try {
+      boolean fromFile = dcmMetadata == null;
       DicomMetaData md = readMetaData();
       Attributes header = md.getDicomObject();
       // Exclude DICOMDIR
@@ -388,6 +389,15 @@ public class DicomMediaIO implements DcmMediaReader {
         mimeType = UNREADABLE;
         close();
         return Reading.EXCLUDED;
+      }
+      if (fromFile
+          && !hasPixel
+          && DicomMediaUtils.isPixelDataMissing(
+              header, md.getMediaStorageSOPClassUID().orElse(null))) {
+        LOGGER.error("Cannot read DICOM: an image without pixel data, the file may be cut");
+        mimeType = UNREADABLE;
+        close();
+        return Reading.ERROR;
       }
       if (hasPixel) {
         if (md.isVideoTransferSyntaxUID()) {
