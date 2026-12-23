@@ -295,6 +295,10 @@ public class DicomMediaIO implements DcmMediaReader {
   private final Map<TagW, Object> tags;
   private DicomImageElement[] image = null;
   private String mimeType;
+
+  /** Why the object was refused, kept for each time it is asked. */
+  private Reading refusal = Reading.EXCLUDED;
+
   private boolean hasPixel = false;
   private VR pixelDataVR = null;
 
@@ -358,7 +362,7 @@ public class DicomMediaIO implements DcmMediaReader {
 
   public synchronized Reading getReadingStatus() {
     if (UNREADABLE.equals(mimeType)) {
-      return Reading.EXCLUDED;
+      return refusal;
     }
     if ("data".equals(uri.getScheme()) && dcmMetadata == null) { // NON-NLS
       // Not readable, in memory DICOM object
@@ -366,7 +370,11 @@ public class DicomMediaIO implements DcmMediaReader {
     }
 
     if (tags.isEmpty()) {
-      return setMimeType();
+      Reading status = setMimeType();
+      if (status != Reading.READABLE) {
+        refusal = status;
+      }
+      return status;
     }
     return Reading.READABLE;
   }
