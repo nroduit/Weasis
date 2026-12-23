@@ -278,8 +278,8 @@ Needs: file write, export dicom
 | dicomdir | boolean | whether a DICOMDIR was written |
 | syntax | string | the transfer syntax asked for, by UID |
 | syntaxes | array | the transfer syntaxes of the files written, by UID: the writer keeps a file it cannot transcode as it is |
-| other_syntaxes | object | with --syntax, the files written in another transfer syntax, by UID: already compressed without --force, or a structure the codec cannot write |
-| marked_lossy | integer | the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels changed while converted to RGB |
+| otherSyntaxes | object | with --syntax, the files written in another transfer syntax, by UID: already compressed without --force, or a structure the codec cannot write |
+| markedLossy | integer | the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels changed while converted to RGB |
 
 ### dicom:info (since 5.0)
 

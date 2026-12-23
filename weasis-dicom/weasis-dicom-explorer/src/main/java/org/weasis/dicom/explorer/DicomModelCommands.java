@@ -819,9 +819,9 @@ final class DicomModelCommands {
             written.filesBySyntax().entrySet().stream()
                 .filter(e -> !e.getKey().equals(asked))
                 .forEach(e -> other.add(e.getKey(), e.getValue()));
-            json.add("other_syntaxes", other); // NON-NLS
+            json.add("otherSyntaxes", other); // NON-NLS
           }
-          json.add("marked_lossy", written.markedLossy()); // NON-NLS
+          json.add("markedLossy", written.markedLossy()); // NON-NLS
         }
       }
       JsonObject body = json.build();
@@ -847,12 +847,12 @@ final class DicomModelCommands {
               "the transfer syntaxes of the files written, by UID: the writer keeps a file it"
                   + " cannot transcode as it is") // NON-NLS
           .field(
-              "other_syntaxes",
+              "otherSyntaxes",
               "object",
               "with --syntax, the files written in another transfer syntax, by UID: already"
                   + " compressed without --force, or a structure the codec cannot write") // NON-NLS
           .field(
-              "marked_lossy",
+              "markedLossy",
               long.class,
               "the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels"
                   + " changed while converted to RGB") // NON-NLS

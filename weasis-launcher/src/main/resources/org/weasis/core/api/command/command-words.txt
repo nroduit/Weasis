@@ -26,7 +26,7 @@ explorer collapsed main birth date sex instance time description accession numbe
 profile
 root preferences data added replaced item
 category length export import details
-skipped
+skipped other marked lossy
 rate pointer duration ms sweep samples ping pong
 below bottom shown
 distance external exclude
