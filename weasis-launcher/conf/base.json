@@ -403,7 +403,6 @@
       "value": "",
       "description": "Id of the measurement profile used by default: empty for automatic (by modality), default for all tools, or another profile id",
       "type": "F",
-      "javaType": "STRING",
       "category": "UI"
     },
     {
