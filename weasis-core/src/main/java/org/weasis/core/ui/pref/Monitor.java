@@ -97,9 +97,7 @@ public class Monitor {
       return 0;
     }
     return indexOrMain(
-        saved,
-        screens,
-        GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice());
+        saved, screens, GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice());
   }
 
   /** The toolkit lists the screens in any order: the first one is not always the main one. */

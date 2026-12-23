@@ -10,6 +10,7 @@
 package org.weasis.core.api.gui.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Dimension;
@@ -22,6 +23,7 @@ import org.weasis.core.api.gui.util.GuiUtils.WindowPosition;
 class WindowPlacementTest {
 
   private static final Rectangle SECOND_SCREEN = new Rectangle(1920, 0, 1280, 1024);
+  private static final Rectangle ORIGIN = new Rectangle(0, 0, 1920, 1080);
   private static final Dimension DIALOG = new Dimension(400, 300);
 
   @Test
@@ -55,6 +57,36 @@ class WindowPlacementTest {
         GuiUtils.placeOver(
             viewerWindow, new Dimension(1600, 1200), WindowPosition.CENTER, SECOND_SCREEN);
     assertEquals(SECOND_SCREEN.getLocation(), p);
+  }
+
+  @Test
+  void restoredWindowPastTheTrailingEdgesComesBackWhole() {
+    // a third of the window was on the screen: it is kept, but moved whole onto the screen
+    Rectangle screen = new Rectangle(1280, 0, 960, 600);
+    Rectangle restored = WinUtil.restoredBounds(new Rectangle(1900, 300, 700, 500), screen);
+    assertEquals(new Rectangle(1540, 100, 700, 500), restored);
+  }
+
+  @Test
+  void restoredWindowOnAScreenWithNegativeCoordinates() {
+    // a screen on the left of the main one, as on Windows and macOS
+    Rectangle screen = new Rectangle(-1920, -200, 1920, 1080);
+    Rectangle restored = WinUtil.restoredBounds(new Rectangle(-2200, -300, 1200, 800), screen);
+    assertEquals(new Rectangle(-1920, -200, 1200, 800), restored);
+  }
+
+  @Test
+  void restoredWindowLargerThanTheScreenIsShrunk() {
+    Rectangle restored = WinUtil.restoredBounds(new Rectangle(-10, -10, 2400, 1300), ORIGIN);
+    assertEquals(ORIGIN, restored);
+  }
+
+  @Test
+  void restoredWindowMostlyOffTheScreenIsNotKept() {
+    assertNull(WinUtil.restoredBounds(new Rectangle(1800, 100, 800, 600), ORIGIN));
+    // no size saved: the default MAX_VALUE size must not overflow into a kept window
+    assertNull(
+        WinUtil.restoredBounds(new Rectangle(0, 0, Integer.MAX_VALUE, Integer.MAX_VALUE), ORIGIN));
   }
 
   @Test

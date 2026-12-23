@@ -451,9 +451,9 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   }
 
   /**
-   * Whether this view applies a window/level action of the event. The default preset state is not an
-   * action the user can synchronize: it goes with the values it describes, otherwise a linked view
-   * takes the values and still returns to its default preset at the next image.
+   * Whether this view applies a window/level action of the event. The default preset state is not
+   * an action the user can synchronize: it goes with the values it describes, otherwise a linked
+   * view takes the values and still returns to its default preset at the next image.
    */
   private boolean acceptsWindowLevelAction(SynchEvent synch, String command) {
     if (this != synch.getView() && command.equals(ActionW.DEFAULT_PRESET.cmd())) {
