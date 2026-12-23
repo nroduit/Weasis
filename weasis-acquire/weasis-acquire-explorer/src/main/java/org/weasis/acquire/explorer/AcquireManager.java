@@ -65,6 +65,7 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.Taggable;
 import org.weasis.core.api.net.ClosableURLConnection;
+import org.weasis.core.api.net.FileServerPolicy;
 import org.weasis.core.api.net.NetworkUtil;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.service.WProperties;
@@ -571,6 +572,7 @@ public class AcquireManager {
       "  -i --inbound     Open Patient Context from an XML data containing all DICOM Tags, decoding syntax is [Base64/GZip]", // NON-NLS
       "  -s --iurlsafe    Open Patient Context from an XML data containing all DICOM Tags, decoding syntax is [Base64_URL_SAFE/GZip]", // NON-NLS
       "  -u --url         Open Patient Context from an URL (XML file containing all DICOM TAGs)", // NON-NLS
+      "  --link           the command comes from a weasis:// link (set by the launcher)", // NON-NLS
       "  -? --help        show help" // NON-NLS
     };
 
@@ -579,6 +581,11 @@ public class AcquireManager {
 
     if (opt.isSet("help") || args.isEmpty()) { // NON-NLS
       opt.usage();
+      return;
+    }
+    if (opt.isSet("link") // NON-NLS
+        && opt.isSet("url") // NON-NLS
+        && !FileServerPolicy.get().allows(args.getFirst())) {
       return;
     }
 

@@ -169,7 +169,9 @@ class ConfigDataTest {
     assertAll(
         () ->
             assertEquals(
-                List.of("dicom:get -w \"https://pacs.org/manifest?patientID=1&studyUID=1.2\""),
+                List.of(
+                    "dicom:get --link -w"
+                        + " \"https://pacs.org/manifest?patientID=1&studyUID=1.2\""),
                 configData.getArguments()),
         // The configuration files of the link go through the origin check, which refuses them
         () -> assertEquals(List.of("http://attacker.lab"), asked),
@@ -222,7 +224,7 @@ class ConfigDataTest {
           () -> assertEquals("17181", configData.getProperty("gosh.port")), // NON-NLS
           () ->
               assertEquals(
-                  List.of("acquire:patient -c \"<patient/>\""), configData.getArguments()));
+                  List.of("acquire:patient --link -c \"<patient/>\""), configData.getArguments()));
     } finally {
       OriginPolicy.testPrompt = null;
       OriginPolicy.set(null);
@@ -339,5 +341,18 @@ class ConfigDataTest {
       OriginPolicy.testPrompt = null;
       OriginPolicy.set(null);
     }
+  }
+
+  /** A URL on the command line is downloaded, and a bad URI does not stop the launch. */
+  @Test
+  void aLaunchArgumentIsLoadedByItsKind() {
+    assertEquals(
+        List.of(
+            "dicom:get -r 'https://pacs.org/a.dcm'", // NON-NLS
+            "dicom:get -l '/tmp/b.dcm'"), // NON-NLS
+        new ConfigData(
+                new String[] {"https://pacs.org/a.dcm", "ftp://pacs.org/a.dcm", "/tmp/b.dcm"})
+            .getArguments());
+    assertTrue(new ConfigData(new String[] {"file:///tmp/a%00.dcm"}).getArguments().isEmpty());
   }
 }

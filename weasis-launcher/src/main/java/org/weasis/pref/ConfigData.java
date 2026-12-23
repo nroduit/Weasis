@@ -11,7 +11,6 @@ package org.weasis.pref;
 
 import static java.util.stream.Collectors.*;
 
-import com.formdev.flatlaf.util.SystemInfo;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -87,6 +86,7 @@ public class ConfigData {
           P_WEASIS_CONFIG_HASH,
           LinkCommands.P_SCOPES,
           OriginPolicy.P_TRUSTED_ORIGINS,
+          LinkCommands.P_FILE_SERVERS,
           // The log file and its line pattern: they would let a launch write any file
           "org.apache.sling.commons.log.file", // NON-NLS
           "org.apache.sling.commons.log.file.pattern", // NON-NLS
@@ -474,7 +474,10 @@ public class ConfigData {
     return list;
   }
 
-  /** Removes the commands a link or a configuration service is not allowed to run. */
+  /**
+   * Removes the commands a link or a configuration service is not allowed to run, and marks the
+   * others as coming from a link.
+   */
   private static void removeRefusedCommands(List<String> commands) {
     Set<String> scopes = LinkCommands.allowedScopes();
     commands.removeIf(
@@ -484,6 +487,7 @@ public class ConfigData {
               why -> LOGGER.warn("Reject the command from a link ({}): {}", why, cmd));
           return refusal.isPresent();
         });
+    commands.replaceAll(LinkCommands::markAsLink);
   }
 
   public Properties getProperties() {
@@ -671,21 +675,7 @@ public class ConfigData {
 
     if (files) {
       for (String arg : args) {
-        String val = arg;
-        // DICOM files
-        if (val.startsWith("file:")) { // NON-NLS
-          try {
-            URI u = new URI(arg);
-            if (u.getAuthority() != null && SystemInfo.isWindows) {
-              val = "\\\\" + u.getAuthority() + u.getPath();
-            } else {
-              val = Paths.get(u).toFile().getPath();
-            }
-          } catch (URISyntaxException e) {
-            LOGGER.error("Convert URI to file", e);
-          }
-        }
-        arguments.add("dicom:get -l \"" + val + "\""); // NON-NLS
+        Utils.toLoadCommand(arg).ifPresent(arguments::add);
       }
     }
   }

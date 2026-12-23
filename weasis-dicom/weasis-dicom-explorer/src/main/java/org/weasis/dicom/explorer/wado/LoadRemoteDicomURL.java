@@ -12,6 +12,7 @@ package org.weasis.dicom.explorer.wado;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.util.Arrays;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.util.UIDUtils;
 import org.slf4j.Logger;
@@ -21,6 +22,7 @@ import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.net.URIUtils;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
@@ -46,11 +48,7 @@ public class LoadRemoteDicomURL extends ExplorerTask<Boolean, String> {
     URL[] urlRef = new URL[urls.length];
     for (int i = 0; i < urls.length; i++) {
       if (urls[i] != null) {
-        try {
-          urlRef[i] = URI.create(urls[i]).toURL();
-        } catch (MalformedURLException | IllegalArgumentException e) {
-          LOGGER.error("Not a valid URL", e);
-        }
+        urlRef[i] = toLoadableUrl(urls[i]);
       }
     }
     this.urls = urlRef;
@@ -62,8 +60,33 @@ public class LoadRemoteDicomURL extends ExplorerTask<Boolean, String> {
     if (urls == null || !(explorerModel instanceof DicomModel)) {
       throw new IllegalArgumentException("invalid parameters");
     }
-    this.urls = urls;
+    this.urls =
+        Arrays.stream(urls)
+            .map(url -> url == null ? null : toLoadableUrl(url.toString()))
+            .toArray(URL[]::new);
     this.dicomModel = (DicomModel) explorerModel;
+  }
+
+  /**
+   * The URL when the download can read it: http(s), or a file this system can open. Checked before
+   * anything is added to the model, so that a refused URL leaves no empty patient behind.
+   *
+   * @return the URL, or null (the reason is logged)
+   */
+  static URL toLoadableUrl(String url) {
+    try {
+      URI uri = URI.create(url);
+      if (URIUtils.isProtocol(uri, "file")) { // NON-NLS
+        URIUtils.toPath(uri); // throws when it names no file, such as file://dir/a.dcm on Linux
+      } else if (!URIUtils.isHttpURI(uri)) {
+        LOGGER.error("Not a URL that can be loaded (http, https or file): {}", url);
+        return null;
+      }
+      return uri.toURL();
+    } catch (MalformedURLException | IllegalArgumentException e) {
+      LOGGER.error("Not a valid URL: {}", url, e);
+      return null;
+    }
   }
 
   @Override

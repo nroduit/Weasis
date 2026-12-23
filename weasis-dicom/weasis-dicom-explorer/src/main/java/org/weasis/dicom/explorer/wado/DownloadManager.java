@@ -26,6 +26,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.zip.GZIPInputStream;
 import javax.swing.JOptionPane;
 import javax.swing.SwingWorker.StateValue;
@@ -245,15 +246,28 @@ public class DownloadManager {
 
   public static Collection<LoadSeries> buildDicomSeries(URI uri, final DicomModel model)
       throws DownloadException {
+    return buildDicomSeries(uri, model, location -> true);
+  }
+
+  /**
+   * @param gate whether a location the manifest names may be opened; when one is refused, nothing
+   *     of the manifest is loaded
+   */
+  static Collection<LoadSeries> buildDicomSeries(
+      URI uri, final DicomModel model, Predicate<String> gate) throws DownloadException {
     Map<String, LoadSeries> seriesMap = new HashMap<>();
     try {
       Path manifestFile = downloadManifest(uri);
       ReaderParams params = new ReaderParams(model, seriesMap);
+      params.gate = gate;
       if (isJsonManifest(manifestFile)) {
         JsonManifestParser.parse(manifestFile, params);
       } else {
         XmlManifestParser.parse(manifestFile, params);
       }
+    } catch (ManifestRefusedException e) {
+      LOGGER.warn("Manifest {} not loaded: {}", uri, e.getMessage()); // the user has answered
+      return List.of();
     } catch (StreamIOException e) {
       throw new DownloadException(getErrorMessage(uri), e); // rethrow network issue
     } catch (Exception e) {

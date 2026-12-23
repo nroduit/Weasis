@@ -33,6 +33,8 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
 import org.apache.felix.service.command.CommandProcessor;
 import org.dcm4che3.data.Tag;
@@ -61,6 +63,7 @@ import org.weasis.core.api.media.data.SeriesEvent;
 import org.weasis.core.api.media.data.SeriesThumbnail;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.net.FileServerPolicy;
 import org.weasis.core.api.util.GzipManager;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
@@ -1255,6 +1258,7 @@ public class DicomModel implements TreeModel, DataExplorerModel {
       "  -z --zip=URI      open DICOM ZIP from an URI", // NON-NLS
       "  -p --portable     open DICOMs from configured directories at the same level of the executable", // NON-NLS
       "  -i --iwado=DATA   open DICOMs from an XML manifest (GZIP-Base64)", // NON-NLS
+      "  --link            the command comes from a weasis:// link (set by the launcher)", // NON-NLS
       "  -? --help         show help" // NON-NLS
     };
 
@@ -1276,12 +1280,17 @@ public class DicomModel implements TreeModel, DataExplorerModel {
       return;
     }
 
+    Predicate<String> gate = fileServerGate(opt);
+    if (!Stream.of(largs, rargs, wargs, zargs).flatMap(List::stream).allMatch(gate)) {
+      return;
+    }
+
     GuiExecutor.execute(
         () -> {
           firePropertyChange(
               new ObservableEvent(
                   ObservableEvent.BasicAction.SELECT, DicomModel.this, null, DicomModel.this));
-          getCommand(opt, largs, rargs, iargs, wargs, zargs);
+          getCommand(opt, largs, rargs, iargs, wargs, zargs, gate);
         });
   }
 
@@ -1291,7 +1300,8 @@ public class DicomModel implements TreeModel, DataExplorerModel {
       List<String> rargs,
       List<String> iargs,
       List<String> wargs,
-      List<String> zargs) {
+      List<String> zargs,
+      Predicate<String> gate) {
     // start importing local dicom series list
     if (opt.isSet("local")) { // NON-NLS
       File[] files = new File[largs.size()];
@@ -1309,7 +1319,7 @@ public class DicomModel implements TreeModel, DataExplorerModel {
 
     // build WADO series list to download
     if (opt.isSet("wado")) { // NON-NLS
-      LOADING_EXECUTOR.execute(new LoadRemoteDicomManifest(wargs, DicomModel.this));
+      LOADING_EXECUTOR.execute(new LoadRemoteDicomManifest(wargs, DicomModel.this, gate));
     }
 
     if (opt.isSet("zip")) {
@@ -1333,7 +1343,7 @@ public class DicomModel implements TreeModel, DataExplorerModel {
           LOGGER.info("ungzip manifest", e);
         }
       }
-      LOADING_EXECUTOR.execute(new LoadRemoteDicomManifest(xmlFiles, DicomModel.this));
+      LOADING_EXECUTOR.execute(new LoadRemoteDicomManifest(xmlFiles, DicomModel.this, gate));
     }
 
     // Get DICOM folder (by default DICOM, dicom, IHE_PDI, ihe_pdi) at the same level at the Weasis
@@ -1383,6 +1393,11 @@ public class DicomModel implements TreeModel, DataExplorerModel {
     }
   }
 
+  /** For a command of a link, what tells whether it may open a location of a file server. */
+  private static Predicate<String> fileServerGate(Option opt) {
+    return opt.isSet("link") ? FileServerPolicy.get()::allows : location -> true; // NON-NLS
+  }
+
   public void rs(String[] argv) throws IOException {
     final String[] usage = {
       "Load DICOM files from DICOMweb API (QIDO/WADO-RS)", // NON-NLS
@@ -1399,6 +1414,7 @@ public class DicomModel implements TreeModel, DataExplorerModel {
       "  --oidc-iss=UID             Issuer Identifier for OpenID Connect Authentication Request", // NON-NLS
       "  --oidc-login=UID           Identifier the End-User might use to log in (OpenID Connect)", // NON-NLS
       "  --show-whole-study         when downloading a series, show all the other series (ready for download) from the same study", // NON-NLS
+      "  --link                     the command comes from a weasis:// link (set by the launcher)", // NON-NLS
       "  -? --help                  show help" // NON-NLS
     };
 
@@ -1463,6 +1479,7 @@ public class DicomModel implements TreeModel, DataExplorerModel {
                     RsQueryParams.getQueryMap(query),
                     RsQueryParams.getHeaders(q),
                     RsQueryParams.getHeaders(r));
+            rsquery.setGate(fileServerGate(opt));
             LOADING_EXECUTOR.execute(rsquery);
           }
         });

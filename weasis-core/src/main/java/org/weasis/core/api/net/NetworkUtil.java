@@ -12,7 +12,9 @@ package org.weasis.core.api.net;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -209,13 +211,14 @@ public final class NetworkUtil {
 
   private static URLConnection followRedirect(
       URLConnection current, String redirectUrl, Map<String, String> headers) throws IOException {
+    var target = resolveRedirect(current.getURL(), redirectUrl);
     var cookies = current.getHeaderField(HEADER_SET_COOKIE);
 
     if (current instanceof HttpURLConnection httpConn) {
       httpConn.disconnect();
     }
 
-    var newConnection = URI.create(redirectUrl).toURL().openConnection();
+    var newConnection = target.openConnection();
     if (cookies != null) {
       newConnection.setRequestProperty(HEADER_COOKIE, cookies);
     }
@@ -223,6 +226,26 @@ public final class NetworkUtil {
       headers.forEach(newConnection::addRequestProperty);
     }
     return newConnection;
+  }
+
+  /**
+   * The target of a redirect, which the server chooses: only http(s), so that it cannot point to a
+   * local file, and never from https down to http. A relative location is resolved.
+   */
+  static URL resolveRedirect(URL current, String location) throws StreamIOException {
+    try {
+      URI from = current.toURI();
+      URI target = from.resolve(new URI(location));
+      if (!URIUtils.isHttpURI(target)) {
+        throw new StreamIOException("Redirect refused, not an http(s) location: " + target);
+      }
+      if (URIUtils.isProtocol(from, "https") && !URIUtils.isProtocol(target, "https")) {
+        throw new StreamIOException("Redirect refused, from https to http: " + target);
+      }
+      return target.toURL();
+    } catch (URISyntaxException | MalformedURLException | IllegalArgumentException e) {
+      throw new StreamIOException("Invalid redirect location: " + location, e);
+    }
   }
 
   public static boolean isValidUrlLikeUri(String uri) {

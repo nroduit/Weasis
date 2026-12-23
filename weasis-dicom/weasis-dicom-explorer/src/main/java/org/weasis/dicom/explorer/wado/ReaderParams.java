@@ -10,6 +10,7 @@
 package org.weasis.dicom.explorer.wado;
 
 import java.util.Map;
+import java.util.function.Predicate;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.pref.node.DicomWebNode;
 
@@ -19,6 +20,9 @@ class ReaderParams {
   private final Map<String, LoadSeries> seriesMap;
   DicomWebNode wadoUri;
   boolean bulkSeriesRetrieve;
+
+  /** Whether a location the manifest names may be opened; for a link, see FileServerPolicy. */
+  Predicate<String> gate = location -> true;
 
   ReaderParams(DicomModel model, Map<String, LoadSeries> seriesMap) {
     this.model = model;

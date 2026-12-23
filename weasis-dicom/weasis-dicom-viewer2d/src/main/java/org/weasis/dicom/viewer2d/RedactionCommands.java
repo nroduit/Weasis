@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.weasis.core.api.command.Option;
 import org.weasis.core.api.command.Options;
 import org.weasis.core.api.gui.util.GuiExecutor;
@@ -30,6 +31,7 @@ import org.weasis.core.api.media.data.MaskRegion;
 import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.PixelMask;
+import org.weasis.core.api.net.FileServerPolicy;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.util.StringUtil;
@@ -163,12 +165,20 @@ public class RedactionCommands {
       "  -p --profile=ID       masking profile of an export (default: the session one)", // NON-NLS
       "  -k --karnak           read or write the masks block of a Karnak profile", // NON-NLS
       "  -c --complete         export a whole Karnak profile, not only its masks block", // NON-NLS
+      "  --link                the command comes from a weasis:// link (set by the launcher)", // NON-NLS
       "  -? --help             show help" // NON-NLS
     };
     Option opt = Options.compile(usage).parse(argv);
     List<String> args = opt.args();
     if (opt.isSet("help") || args.isEmpty()) { // NON-NLS
       opt.usage();
+      return;
+    }
+    if (opt.isSet("link") // NON-NLS
+        && !Stream.of("file", "out") // NON-NLS
+            .filter(opt::isSet)
+            .map(opt::get)
+            .allMatch(FileServerPolicy.get()::allows)) {
       return;
     }
     switch (args.getFirst()) {

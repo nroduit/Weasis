@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.swing.JOptionPane;
 import org.slf4j.Logger;
@@ -61,13 +62,24 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
         }
       };
 
+  private final Predicate<String> gate;
+
   public LoadRemoteDicomManifest(List<String> xmlFiles, DataExplorerModel explorerModel) {
+    this(xmlFiles, explorerModel, location -> true);
+  }
+
+  /**
+   * @param gate whether a location a manifest names may be opened
+   */
+  public LoadRemoteDicomManifest(
+      List<String> xmlFiles, DataExplorerModel explorerModel, Predicate<String> gate) {
     super(Messages.getString("DicomExplorer.loading"), true);
     if (xmlFiles == null || !(explorerModel instanceof DicomModel)) {
       throw new IllegalArgumentException("invalid parameters");
     }
     this.xmlFiles = xmlFiles.stream().filter(Objects::nonNull).collect(Collectors.toList());
     this.dicomModel = (DicomModel) explorerModel;
+    this.gate = gate;
   }
 
   private void checkDownloadIssues(LoadSeries loadSeries) {
@@ -156,7 +168,7 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
       LOGGER.error("Download failed", e);
       if (tryDownloadingAgain(e)) {
         LOGGER.info("Try downloading again: {}", xmlFiles);
-        LoadRemoteDicomManifest mf = new LoadRemoteDicomManifest(xmlFiles, dicomModel);
+        LoadRemoteDicomManifest mf = new LoadRemoteDicomManifest(xmlFiles, dicomModel, gate);
         mf.retryNb.set(retryNb.get());
         mf.execute();
       }
@@ -171,7 +183,7 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
   private void downloadManifest(String path) throws DownloadException {
     try {
       URI uri = URIUtils.getURI(path);
-      Collection<LoadSeries> wadoTasks = DownloadManager.buildDicomSeries(uri, dicomModel);
+      Collection<LoadSeries> wadoTasks = DownloadManager.buildDicomSeries(uri, dicomModel, gate);
 
       loadSeriesList.addAll(wadoTasks);
       boolean downloadImmediately =

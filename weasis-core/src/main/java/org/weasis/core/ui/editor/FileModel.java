@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.Option;
@@ -23,6 +24,7 @@ import org.weasis.core.api.explorer.model.AbstractFileModel;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.net.ClosableURLConnection;
+import org.weasis.core.api.net.FileServerPolicy;
 import org.weasis.core.api.net.NetworkUtil;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.util.FileUtil;
@@ -58,6 +60,7 @@ public class FileModel extends AbstractFileModel {
       "Usage: image:get ([-f file]... [-u url]...)", // NON-NLS
       "  -f --file=FILE     open an image from a file", // NON-NLS
       "  -u --url=URL       open an image from an URL", // NON-NLS
+      "  --link             the command comes from a weasis:// link (set by the launcher)", // NON-NLS
       "  -? --help          show help" // NON-NLS
     };
 
@@ -67,6 +70,11 @@ public class FileModel extends AbstractFileModel {
 
     if (opt.isSet("help") || (fargs.isEmpty() && uargs.isEmpty())) { // NON-NLS
       opt.usage();
+      return;
+    }
+    if (opt.isSet("link") // NON-NLS
+        && !Stream.concat(fargs.stream(), uargs.stream())
+            .allMatch(FileServerPolicy.get()::allows)) {
       return;
     }
     GuiExecutor.execute(

@@ -17,11 +17,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.function.Predicate;
 import javax.swing.JOptionPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.net.auth.AuthProvider;
 import org.weasis.core.api.net.auth.AuthRegistration;
@@ -30,6 +32,7 @@ import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
+import org.weasis.dicom.codec.utils.SeriesInstanceList;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.PluginOpeningStrategy;
@@ -38,11 +41,14 @@ import org.weasis.dicom.explorer.pref.node.AuthenticationPersistence;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.DownloadManager.PriorityTaskComparator;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.mf.WadoParameters;
 import org.weasis.dicom.web.InvokeImageDisplay;
 
 public class RsQueryParams extends ExplorerTask<Boolean, String> {
   private static final Logger LOGGER = LoggerFactory.getLogger(RsQueryParams.class);
+
+  private Predicate<String> gate = location -> true;
 
   public static final String P_DICOMWEB_URL = "dicomweb.url";
   public static final String P_QUERY_EXT = "query.ext";
@@ -159,6 +165,20 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
     return map;
   }
 
+  /** Holds the load to what a link may open: the service answers with the retrieve addresses. */
+  public void setGate(Predicate<String> gate) {
+    this.gate = gate;
+  }
+
+  private boolean isAllowed(LoadSeries loadSeries) {
+    return !(loadSeries.getDicomSeries().getTagValue(TagW.WadoInstanceReferenceList)
+            instanceof SeriesInstanceList instances)
+        || instances.getSortedList().stream()
+            .map(SopInstance::getDirectDownloadFile)
+            .filter(Objects::nonNull)
+            .allMatch(gate);
+  }
+
   @Override
   protected void done() {
     openingStrategy.reset();
@@ -168,6 +188,10 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
   protected Boolean doInBackground() throws Exception {
     fillPatientList();
 
+    if (!seriesMap.values().stream().allMatch(this::isAllowed)) {
+      LOGGER.warn("DICOMweb load not started: the service names a file server that is refused");
+      return true;
+    }
     if (!seriesMap.isEmpty()) {
       openingStrategy.prepareImport();
       WadoParameters wp = new WadoParameters("", true, true);

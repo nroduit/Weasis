@@ -25,6 +25,7 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.net.FileServerPolicy;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.util.ColorLayerUI;
@@ -82,6 +83,7 @@ final class ManifestModelBuilder {
   static WadoParameters buildArcQueryParameters(AttributeSource source, ReaderParams params) {
     String arcID = TagUtil.getTagAttribute(source, ArcParameters.ARCHIVE_ID, "");
     String wadoURL = TagUtil.getTagAttribute(source, ArcParameters.BASE_URL, null);
+    requireAllowed(wadoURL, params);
     boolean onlySopUID =
         Boolean.parseBoolean(
             TagUtil.getTagAttribute(
@@ -99,6 +101,36 @@ final class ManifestModelBuilder {
     params.bulkSeriesRetrieve = isBulkSeriesRetrieve(source, wadoRs);
     registerThumbnailService(source, wadoURL);
     return wadoParameters;
+  }
+
+  /** Stops the reading when the link that loads the manifest may not open what it names. */
+  static void requireAllowed(String location, ReaderParams params) {
+    if (!params.gate.test(location)) {
+      throw new ManifestRefusedException(location);
+    }
+  }
+
+  /** The same for the instances and the thumbnail given as files of a file server. */
+  static void requireAllowedFiles(
+      DicomSeries dicomSeries, SeriesInstanceList instances, ReaderParams params) {
+    WadoParameters wado = (WadoParameters) dicomSeries.getTagValue(TagW.WadoParameters);
+    String base = wado == null ? "" : wado.getBaseURL();
+    // Composed as the downloads do
+    String thumbnail = (String) dicomSeries.getTagValue(TagW.DirectDownloadThumbnail);
+    if (thumbnail != null) {
+      requireAllowedFile(thumbnail.contains("://") ? thumbnail : base + thumbnail, params);
+    }
+    for (SopInstance sop : instances.getSortedList()) {
+      if (sop.getDirectDownloadFile() != null) {
+        requireAllowedFile(base + sop.getDirectDownloadFile(), params);
+      }
+    }
+  }
+
+  private static void requireAllowedFile(String location, ReaderParams params) {
+    if (FileServerPolicy.server(location).isPresent()) {
+      requireAllowed(location, params);
+    }
   }
 
   /**
@@ -322,6 +354,7 @@ final class ManifestModelBuilder {
     if (seriesInstanceList.isEmpty() && params.bulkSeriesRetrieve) {
       dicomSeries.setTag(LoadSeries.SERIES_BULK_RETRIEVE, Boolean.TRUE);
     }
+    requireAllowedFiles(dicomSeries, seriesInstanceList, params);
     dicomSeries.setTag(TagW.WadoInstanceReferenceList, seriesInstanceList);
     boolean bulkRetrieve =
         Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE));

@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -275,10 +276,25 @@ public final class OriginPolicy {
       // Not a URI, try a path
     }
     try {
+      if (File.separatorChar == '\\' && loc.replace('\\', '/').startsWith("//")) {
+        return shareUri(loc);
+      }
       return new File(loc).toURI();
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * The URI of a Windows network path. Not {@code File.toURI()}, which looks at the file: that
+   * alone sends the credentials of the user to the server, before the location is refused.
+   */
+  static URI shareUri(String path) throws URISyntaxException {
+    String s = path.replace('\\', '/').replaceFirst("^/+", "");
+    int end = s.indexOf('/');
+    return end < 0
+        ? new URI("file", s, "/", null, null) // NON-NLS
+        : new URI("file", s.substring(0, end), s.substring(end), null, null); // NON-NLS
   }
 
   /** The origin of a URI: scheme, host and port, in lower case, the default port omitted. */
