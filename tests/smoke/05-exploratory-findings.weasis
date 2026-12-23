@@ -47,8 +47,9 @@ view2d:clear-ai --view ${open.target.view}
 $cell = @fails view2d:hang --view ${open.target.view} --grid 2x2 --cell 1=${ct} --cell 9=${ct}
 @expect ${cell.message} matches No cell 9
 
-# fusion needs an image in the pane
-view2d:grid --view ${open.target.view} --panes 2
+# fusion needs an image in the pane. The pane is emptied by name: a grid change keeps the panes
+# that have content, and a hanging protocol (weasis.ct) may already show the CT in a second pane.
+view2d:hang --view ${open.target.view} --grid 1x2 --cell 1=${ct} --cell 2= --select 1
 $fusion = @fails view2d:fusion --view ${open.target.view} --pane 2 --series ${mr}
 @expect ${fusion.message} matches No image displayed
 view2d:grid --view ${open.target.view} --panes 1
