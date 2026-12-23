@@ -136,7 +136,12 @@ jobs:
       - name: Unzip the native package version
         shell: bash
         run: |
-          unzip -o "native-dist/weasis-native.zip" -d "native-dist/weasis-native"
+          # The Git Bash of the Windows runner image has no unzip: use 7-Zip there
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -o "native-dist/weasis-native.zip" -d "native-dist/weasis-native"
+          else
+            7z x -y -o"native-dist/weasis-native" "native-dist/weasis-native.zip" >/dev/null
+          fi
 
       - name: Remove binaries not related to the current architecture
         shell: bash
