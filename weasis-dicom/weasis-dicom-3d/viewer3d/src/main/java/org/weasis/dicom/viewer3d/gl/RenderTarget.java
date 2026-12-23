@@ -126,7 +126,7 @@ public final class RenderTarget {
     long bytes = (long) width * height * Integer.BYTES;
     MemorySegment mapped =
         gl.glMapBufferRange(Gl.GL_PIXEL_PACK_BUFFER, 0, bytes, Gl.GL_MAP_READ_BIT);
-    if (mapped.address() != 0L) {
+    if (mapped != null && mapped.address() != 0L) {
       MemorySegment.copy(mapped, ValueLayout.JAVA_INT, 0, backPixels, 0, backPixels.length);
       gl.glUnmapBuffer(Gl.GL_PIXEL_PACK_BUFFER);
       swap();
