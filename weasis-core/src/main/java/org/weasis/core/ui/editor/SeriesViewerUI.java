@@ -110,8 +110,10 @@ public class SeriesViewerUI {
    */
   public void updateDynamicTools(MediaSeries<?> series) {
     SeriesViewer<?> viewer = GuiUtils.getUICore().getSelectedPlugin().orElse(null);
+    // A viewer sharing this UI (MPR uses the one of the 2D viewer) is the viewer of the context:
+    // without it the tools that belong to the viewer would not apply and would be hidden
     ViewContext context =
-        viewer != null && clazz.isInstance(viewer)
+        viewer != null && (clazz.isInstance(viewer) || viewer.getSeriesViewerUI() == this)
             ? ViewContexts.of(viewer, series)
             : legacyContext(series);
     List<ToolContribution> contributions = new ArrayList<>();
