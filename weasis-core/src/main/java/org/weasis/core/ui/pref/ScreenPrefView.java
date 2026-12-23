@@ -24,6 +24,7 @@ import java.awt.Stroke;
 import java.awt.Window;
 import java.awt.event.ItemEvent;
 import java.text.NumberFormat;
+import java.text.ParseException;
 import java.util.List;
 import java.util.Objects;
 import javax.swing.Box;
@@ -116,6 +117,21 @@ public class ScreenPrefView extends AbstractItemDialogPage {
   public static int getDefaultMonitor() {
     return Monitor.indexOrMain(
         GuiUtils.getUICore().getLocalPersistence().getIntProperty("default.monitor", -1));
+  }
+
+  /**
+   * The number typed in the field, committed first: a quick click on a button can fire before the
+   * field loses the focus and commits its text. Returns null when the text is not a number, which
+   * then shows the last valid value again.
+   */
+  static Number typedNumber(JFormattedTextField field) {
+    try {
+      field.commitEdit();
+    } catch (ParseException _) {
+      field.setValue(field.getValue());
+      return null;
+    }
+    return field.getValue() instanceof Number number ? number : null;
   }
 
   private static String buildMonitorLabel(String title, Monitor monitor) {
@@ -268,8 +284,7 @@ public class ScreenPrefView extends AbstractItemDialogPage {
     }
 
     private void computeScaleFactor() {
-      Object object = jTextFieldLineWidth.getValue();
-      if (object instanceof Number number) {
+      if (typedNumber(jTextFieldLineWidth) instanceof Number number) {
         double val = number.doubleValue();
         if (val <= 0) {
           monitor.setRealScaleFactor(0.0);
