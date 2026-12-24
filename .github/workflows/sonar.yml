@@ -17,7 +17,8 @@ permissions:
 jobs:
   sonar:
     name: SonarCloud
-    if: github.event.workflow_run.conclusion == 'success'
+    # Public repository only: the development mirror has no SONAR_TOKEN
+    if: github.repository == 'nroduit/Weasis' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
