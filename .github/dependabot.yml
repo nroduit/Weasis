@@ -24,6 +24,9 @@ updates:
       maven:
         patterns:
           - "*"
+    # MigLayout stays on 11.4.3: 11.5.2 clips the last row of a bordered group (see weasis-parent)
+    ignore:
+      - dependency-name: "com.miglayout:*"
 
   # Maintenance line 4.8.x. Dependabot reads this file from the default branch only, so the
   # 4.x branch is configured here. Patch releases only; the libraries of the Weasis 5 line stay
