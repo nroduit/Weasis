@@ -12,6 +12,8 @@ package org.weasis.dicom.rt;
 import static org.opencv.core.Core.add;
 import static org.opencv.core.Core.multiply;
 
+import java.awt.Rectangle;
+import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -27,15 +29,13 @@ import org.dcm4che3.img.util.DicomUtils;
 import org.joml.Vector3d;
 import org.opencv.core.CvType;
 import org.opencv.core.Mat;
-import org.opencv.core.MatOfPoint;
-import org.opencv.core.Point;
 import org.opencv.core.Scalar;
-import org.opencv.imgproc.Imgproc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries.MEDIA_POSITION;
 import org.weasis.core.ui.model.graphic.imp.seg.SegContour;
+import org.weasis.core.ui.model.graphic.imp.seg.ShapeRaster;
 import org.weasis.core.util.MathUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
@@ -491,10 +491,10 @@ public class RtSet {
    * contour, using the dose-grid mm LUT to convert patient coordinates into pixel indices. The mask
    * goes to {@code calcHist} as is, so it stays in 8 bits.
    *
-   * <p>Implementation: previously this performed an {@code Imgproc.pointPolygonTest} per pixel
-   * (O(rows · cols · vertices)). It now rasterises the polygon once with {@code fillPoly}.
+   * <p>A dose voxel is inside when its center lies inside the contour, as for the pixels of the
+   * structure in {@link StructureSet}.
    */
-  private Mat calculateContourMask(DoseLut doseMmLUT, SegContour contour) {
+  static Mat calculateContourMask(DoseLut doseMmLUT, SegContour contour) {
     double[] xLut = doseMmLUT.x();
     double[] yLut = doseMmLUT.y();
     int cols = xLut.length;
@@ -518,25 +518,21 @@ public class RtSet {
       return binaryMask;
     }
 
-    int n = points.length / 3;
-    Point[] pixelPoints = new Point[n];
-    for (int i = 0, p = 0; i < points.length; i += 3, p++) {
-      pixelPoints[p] = new Point((points[i] - xOrigin) / dx, (points[i + 1] - yOrigin) / dy);
+    Path2D path = new Path2D.Double(Path2D.WIND_NON_ZERO, points.length / 3 + 1);
+    path.moveTo((points[0] - xOrigin) / dx, (points[1] - yOrigin) / dy);
+    for (int i = 3; i < points.length; i += 3) {
+      path.lineTo((points[i] - xOrigin) / dx, (points[i + 1] - yOrigin) / dy);
     }
+    path.closePath();
 
-    MatOfPoint poly = new MatOfPoint();
-    poly.fromArray(roundPoints(pixelPoints));
-
-    Imgproc.fillPoly(binaryMask, java.util.List.of(poly), new Scalar(255));
-    poly.release();
+    ShapeRaster raster = ShapeRaster.of(path, new Rectangle(0, 0, cols, rows));
+    if (raster != null) {
+      Rectangle b = raster.bounds();
+      Mat area = new Mat(b.height, b.width, CvType.CV_8UC1);
+      area.put(0, 0, raster.mask());
+      area.copyTo(binaryMask.submat(b.y, b.y + b.height, b.x, b.x + b.width));
+      area.release();
+    }
     return binaryMask;
-  }
-
-  private static org.opencv.core.Point[] roundPoints(Point[] in) {
-    Point[] out = new Point[in.length];
-    for (int i = 0; i < in.length; i++) {
-      out[i] = new Point(Math.round(in[i].x), Math.round(in[i].y));
-    }
-    return out;
   }
 }
