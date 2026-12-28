@@ -381,6 +381,44 @@ class ViewStateTest {
     verify(series, never()).getMedia(eq(11), any(), any());
   }
 
+  /** A template that names an instance starts on it, whatever its relative position. */
+  @Test
+  @SuppressWarnings("unchecked")
+  void aTemplateNamingAnInstanceStartsOnItWhenTheStackHoldsIt() {
+    ViewCanvas<ImageElement> view = mock(ViewCanvas.class);
+    MediaSeries<ImageElement> series = mock(MediaSeries.class);
+    ImageElement first = mock(ImageElement.class);
+    ImageElement key = mock(ImageElement.class);
+    ImageElement middle = mock(ImageElement.class);
+    TagW sop = mock(TagW.class);
+    when(view.getSeries()).thenReturn(series);
+    when(view.getImage()).thenReturn(first);
+    when(view.getViewModel()).thenReturn(mock(ViewModel.class));
+    when(view.getViewStateAdapter()).thenReturn(ViewStateAdapter.none());
+    when(first.getTagValue(any())).thenReturn(null);
+    when(series.copyOfMedias(any(), any())).thenReturn(List.of(first, key));
+    when(series.size(any())).thenReturn(21);
+    when(series.getMedia(eq(10), any(), any())).thenReturn(middle);
+
+    try (var tags = org.mockito.Mockito.mockStatic(TagW.class)) {
+      tags.when(() -> TagW.get("SOPInstanceUID")).thenReturn(sop); // NON-NLS
+      when(first.getTagValue(sop)).thenReturn("1.2.1"); // NON-NLS
+      when(key.getTagValue(sop)).thenReturn("1.2.9"); // NON-NLS
+
+      VIEW.applyTo(view, new ViewData("S", 0, "1.2.9", null)); // NON-NLS
+      PropertyChangeEvent named = events(view).get(1);
+      assertEquals(key, ((SynchCineEvent) named.getNewValue()).getMedia());
+
+      org.mockito.Mockito.clearInvocations(view);
+      VIEW.applyTo(view, new ViewData("S", 0, "1.2.404", null)); // NON-NLS
+      PropertyChangeEvent positioned = events(view).get(1);
+      assertEquals(
+          middle,
+          ((SynchCineEvent) positioned.getNewValue()).getMedia(),
+          "an instance the stack lacks: the relative position");
+    }
+  }
+
   /** A presentation state sets the framing and rendering: a template only navigates the pane. */
   @Test
   @SuppressWarnings("unchecked")

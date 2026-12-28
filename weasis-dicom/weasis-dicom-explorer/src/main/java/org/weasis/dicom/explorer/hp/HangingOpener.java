@@ -46,9 +46,11 @@ import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.PriorStudy;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.StudySeries;
+import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Context;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.SelectiveDownload;
 
 /**
@@ -110,6 +112,25 @@ public final class HangingOpener {
 
     /** Downloads every series of the patient: no protocol says which ones matter. */
     void requestAll(DicomModel model, MediaSeriesGroup patient);
+
+    /** Leaves for later the series named, as far as their download has not begun. */
+    default void hold(DicomModel model, MediaSeriesGroup patient, Predicate<String> seriesUid) {
+      // nothing is held
+    }
+
+    /**
+     * Starts the series of the patient whose load brings them behind the ones a hanging shows, but
+     * for the ones left out.
+     */
+    default void releaseRest(DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+      // nothing follows
+    }
+
+    /** Downloads the series of the patient that were waiting, but for the ones left out. */
+    default void requestOthers(
+        DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+      requestAll(model, patient);
+    }
   }
 
   /** Looks for the priors a hung study misses. */
@@ -154,6 +175,23 @@ public final class HangingOpener {
         @Override
         public void requestAll(DicomModel model, MediaSeriesGroup patient) {
           SelectiveDownload.requestAll(model, patient);
+        }
+
+        @Override
+        public void hold(DicomModel model, MediaSeriesGroup patient, Predicate<String> seriesUid) {
+          SelectiveDownload.hold(model, patient, seriesUid);
+        }
+
+        @Override
+        public void requestOthers(
+            DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+          SelectiveDownload.requestOthers(model, patient, except);
+        }
+
+        @Override
+        public void releaseRest(
+            DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+          SelectiveDownload.releaseRest(model, patient, except);
         }
       };
 
@@ -476,6 +514,7 @@ public final class HangingOpener {
       if (p.shown == null && restorer.test(p.model, study)) {
         p.shown = Set.of(RESTORED_SESSION);
         LOGGER.info("Study {} restored from its kept session", study);
+        downloads.releaseRest(p.model, patient, _ -> false);
         return;
       }
       List<StudySeries> series = HpCommands.studySeries(p.model, study);
@@ -488,7 +527,8 @@ public final class HangingOpener {
       Context context = new Context(p.model, p.patient, study, protocols, ranking);
       Set<String> wanted = plan.map(HangingOpener::firstStepSeries).orElse(Set.of());
       // before the cells are filled: the series of every step are asked for in reading order
-      plan.ifPresent(h -> downloads.request(p.model, patient, seriesInReadingOrder(h)));
+      plan.ifPresent(
+          h -> download(p.model, patient, h, best.orElseThrow().candidate().document().weasis()));
       if (p.shown == null) {
         Set<String> shown =
             wanted.isEmpty()
@@ -529,13 +569,70 @@ public final class HangingOpener {
   }
 
   /**
+   * Asks for the series of a plan as the protocol says in its {@code loading} members. Without them
+   * the series of every step are asked for in reading order and the load decides for the others. A
+   * display set marked {@code skip} leaves its series for the time it is shown. The strategy of the
+   * protocol stands in for the one of the load, for the loads that follow the protocols: {@code
+   * ALL} and {@code PROTOCOL_THEN_REST} bring the other series behind the hung ones, {@code
+   * PROTOCOL} leaves them until they are opened, {@code NONE} asks for nothing ahead (a series is
+   * downloaded when a cell shows it). The other series of a load that brings them behind the hung
+   * ones were waiting for this plan: they start now, unless the protocol keeps them back.
+   */
+  private void download(
+      DicomModel model, MediaSeriesGroup patient, HangingPlan plan, WeasisExtensions extensions) {
+    DownloadStrategy own = strategyOf(extensions);
+    List<String> hung = seriesInReadingOrder(plan);
+    List<String> ahead = own == DownloadStrategy.NONE ? List.of() : seriesAhead(plan, extensions);
+    Set<String> skipped = new HashSet<>(hung);
+    ahead.forEach(skipped::remove);
+    downloads.request(model, patient, ahead);
+    if (own == null) {
+      if (!skipped.isEmpty()) {
+        downloads.hold(model, patient, skipped::contains);
+      }
+      downloads.releaseRest(model, patient, skipped::contains);
+    } else if (own == DownloadStrategy.ALL || own == DownloadStrategy.PROTOCOL_THEN_REST) {
+      downloads.hold(model, patient, skipped::contains);
+      downloads.requestOthers(model, patient, skipped::contains);
+    } else {
+      downloads.hold(model, patient, uid -> !ahead.contains(uid));
+    }
+  }
+
+  /** The download strategy a protocol names for its studies, null when it names none. */
+  static DownloadStrategy strategyOf(WeasisExtensions extensions) {
+    if (extensions == null || extensions.loading() == null) {
+      return null;
+    }
+    return DownloadStrategy.parse(extensions.loading().strategy()).orElse(null);
+  }
+
+  /** The series of a plan asked for before they are shown: not those of a skipped display set. */
+  static List<String> seriesAhead(HangingPlan plan, WeasisExtensions extensions) {
+    return seriesInReadingOrder(plan, cell -> !isSkipped(extensions, cell.displaySet()));
+  }
+
+  private static boolean isSkipped(WeasisExtensions extensions, int displaySet) {
+    WeasisExtensions.DisplaySet set =
+        extensions == null ? null : extensions.displaySets().get(displaySet);
+    return set != null && set.loading() != null && Boolean.TRUE.equals(set.loading().skip());
+  }
+
+  /**
    * The series a plan needs, in the order they are read: the cells of the first step, then those of
    * the next ones; a cell computed from other series names them.
    */
   static List<String> seriesInReadingOrder(HangingPlan plan) {
+    return seriesInReadingOrder(plan, _ -> true);
+  }
+
+  private static List<String> seriesInReadingOrder(HangingPlan plan, Predicate<CellPlan> wanted) {
     Set<String> series = new LinkedHashSet<>();
     for (HangingPlan.Step step : plan.steps()) {
       for (CellPlan cell : step.cells()) {
+        if (!wanted.test(cell)) {
+          continue;
+        }
         if (cell.series() != null) {
           series.add(cell.series());
         }

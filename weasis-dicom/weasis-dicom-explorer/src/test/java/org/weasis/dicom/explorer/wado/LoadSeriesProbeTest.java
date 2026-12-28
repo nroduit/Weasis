@@ -267,13 +267,50 @@ class LoadSeriesProbeTest {
   }
 
   @Test
-  void the_other_series_follow_by_themselves_under_protocol_then_rest() throws Exception {
+  void the_other_series_follow_once_the_hanging_is_planned_under_protocol_then_rest()
+      throws Exception {
     LoadSeries task = probe(DownloadStrategy.PROTOCOL_THEN_REST);
-    await(() -> task.isDone() && complete());
+    await(() -> held(task));
+    assertEquals(1, requests.size(), "the series waits for the plan, which may keep it back");
+    assertEquals(Boolean.TRUE, series.getTagValue(LoadSeries.REST_FOLLOWS));
+
+    // The study is planned and its protocol does not keep the series back
+    SwingUtilities.invokeAndWait(() -> SelectiveDownload.releaseRest(model, patient, _ -> false));
+    await(this::complete);
 
     assertEquals(images.get(1), requests.getFirst(), "the probe first");
     assertEquals(3, requests.size(), "then the instances that are not here");
     assertNull(series.getTagValue(LoadSeries.HELD_FOR_PROTOCOL));
+    assertNull(series.getTagValue(LoadSeries.REST_FOLLOWS));
+  }
+
+  @Test
+  void the_other_series_follow_by_themselves_when_nothing_plans_the_study() throws Exception {
+    int before = LoadSeries.restFallbackMillis;
+    LoadSeries.restFallbackMillis = 200;
+    try {
+      LoadSeries task = probe(DownloadStrategy.PROTOCOL_THEN_REST);
+      await(() -> task.isDone() && complete());
+
+      assertEquals(3, requests.size());
+      assertNull(series.getTagValue(LoadSeries.HELD_FOR_PROTOCOL));
+    } finally {
+      LoadSeries.restFallbackMillis = before;
+    }
+  }
+
+  @Test
+  void a_series_the_protocol_keeps_back_does_not_follow_the_others() throws Exception {
+    LoadSeries task = probe(DownloadStrategy.PROTOCOL_THEN_REST);
+    await(() -> held(task));
+
+    SelectiveDownload.hold(model, patient, seriesUID::equals);
+    SwingUtilities.invokeAndWait(() -> SelectiveDownload.releaseRest(model, patient, _ -> false));
+    SwingUtilities.invokeAndWait(() -> {}); // what the release queued has run
+
+    assertEquals(1, requests.size(), "kept back until it is opened");
+    assertNull(series.getTagValue(LoadSeries.REST_FOLLOWS));
+    assertEquals(Boolean.TRUE, series.getTagValue(LoadSeries.HELD_FOR_PROTOCOL));
   }
 
   @Test
@@ -290,6 +327,32 @@ class LoadSeriesProbeTest {
     gate = null;
     open.countDown();
     await(() -> task.isDone() && complete());
+
+    assertEquals(3, requests.size());
+    assertNull(series.getTagValue(LoadSeries.HELD_FOR_PROTOCOL));
+  }
+
+  @Test
+  void a_protocol_that_keeps_to_its_series_holds_the_others_until_they_are_opened()
+      throws Exception {
+    gate = new CountDownLatch(1);
+    LoadSeries task = probe(DownloadStrategy.PROTOCOL_THEN_REST);
+    await(() -> requests.size() == 1);
+
+    // The protocol of the study does not show the series and wants only the ones it shows
+    SelectiveDownload.hold(model, patient, seriesUID::equals);
+    CountDownLatch open = gate;
+    gate = null;
+    open.countDown();
+    await(() -> held(task));
+
+    assertEquals(1, requests.size(), "the rest does not follow");
+    assertEquals(Boolean.TRUE, series.getTagValue(LoadSeries.HELD_FOR_PROTOCOL));
+
+    // The user opens it: it is downloaded, and a later hanging does not take it back
+    SwingUtilities.invokeAndWait(() -> series.getSeriesLoader().resume());
+    SelectiveDownload.hold(model, patient, seriesUID::equals);
+    await(this::complete);
 
     assertEquals(3, requests.size());
     assertNull(series.getTagValue(LoadSeries.HELD_FOR_PROTOCOL));

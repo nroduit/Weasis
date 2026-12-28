@@ -105,6 +105,11 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
   protected volatile boolean enabledAction = true;
   protected ImageViewerPlugin<E> selectedView2dContainer;
 
+  /** The viewer that keeps the lead of the linked scrolling for a while, see {@link #leadFrom}. */
+  private ViewerPlugin<?> leadingViewer;
+
+  private long leadingUntil;
+
   protected ImageViewerEventManager() {
     super();
     this.synchManager = createSynchManager();
@@ -465,6 +470,33 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
                 });
       }
     };
+  }
+
+  /**
+   * Gives one viewer the lead of the linked scrolling for a while. A viewer that becomes the
+   * selected one tells its position again and the other visible viewers of the patient follow it; a
+   * window opened or selected by a hanging gains the focus a moment later and would then move the
+   * viewer the reading starts in. Until the delay ends only {@code viewer} tells its position when
+   * the selection changes; a scroll by the user is never held back.
+   *
+   * @param viewer the viewer that leads, null to end the hold
+   * @param millis how long the others are kept from leading
+   */
+  public void leadFrom(ViewerPlugin<?> viewer, int millis) {
+    leadingViewer = viewer;
+    leadingUntil = viewer == null ? 0 : System.currentTimeMillis() + millis;
+  }
+
+  /** Whether a viewer may tell its position to the linked ones when it becomes the selected one. */
+  public boolean mayLead(ViewerPlugin<?> viewer) {
+    if (leadingViewer == null || viewer == leadingViewer) {
+      return true;
+    }
+    if (System.currentTimeMillis() > leadingUntil) {
+      leadingViewer = null;
+      return true;
+    }
+    return false;
   }
 
   /**

@@ -34,7 +34,6 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
-import org.weasis.core.ui.docking.PluginTool;
 import org.weasis.core.ui.docking.ws.WorkspaceListener;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.docking.ws.WorkspaceView;
@@ -331,12 +330,13 @@ public class HangingProtocolBar extends WtoolBar {
     }
   }
 
-  private static void showWhy() {
+  /** Opens the panel that explains the series of the selected view. */
+  static void showWhy() {
     GuiUtils.getUICore()
         .getSelectedPlugin()
         .map(viewer -> viewer.getSeriesViewerUI().tools)
         .flatMap(tools -> tools.stream().filter(HangingWhyTool.class::isInstance).findFirst())
-        .ifPresent(tool -> ((PluginTool) tool).showDockable());
+        .ifPresent(tool -> ((HangingWhyTool) tool).open());
   }
 
   private void showPreferences() {
@@ -364,6 +364,25 @@ public class HangingProtocolBar extends WtoolBar {
   }
 
   /** Changes the hanging shown, see {@link #run}. */
+  /** Shows the next reading step of the hanging of the selected viewer, when it has one. */
+  public void nextStep() {
+    if (next.isEnabled()) {
+      act(ActiveHanging::next);
+    }
+  }
+
+  /** Shows the reading step before, when there is one. */
+  public void previousStep() {
+    if (previous.isEnabled()) {
+      act(ActiveHanging::previous);
+    }
+  }
+
+  /** Places the images of the reading step shown as the protocol says. */
+  public void hangAgain() {
+    act(current -> ActiveHanging.step(current, current.step()));
+  }
+
   private void act(Function<Applied, Ready> action) {
     Optional<Applied> current = ActiveHanging.of(null);
     if (current.isEmpty()) {

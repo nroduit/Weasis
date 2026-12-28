@@ -122,6 +122,9 @@ plan is replaced under the display and the comparison step shows the prior when 
 `dicom:priors --study` lists what the archive holds, with `wanted` on the studies the protocol
 takes.
 
+A cell starts on the image its display names (`position`): a relative place in the stack, the choice by plane of `auto`, or the first image of interest of the series (`interest`).
+The codec does not see the key objects, the presentation states and the drawings that make an image interesting: the explorer gives them through `InterestProvider`, with the first one in the order of the series, and the plan names that instance for the pane to start on.
+
 `ValidationReport` runs the matching over a folder of studies (`hp:validate --corpus`), the
 regression test of a library, and `ProtocolLint` checks a protocol file without any study.
 
@@ -210,6 +213,9 @@ they arrive and, once they stop for a quiet period, the best protocol is matched
 recent study and its first step hung; a series arriving later fills a cell left empty, never
 replaces one shown. Hanging publishes the view context, so the tools, toolbars and UI profile of
 the workspace follow it (see `weasis-core/docs/Workspace-Docking.md`).
+
+When the load follows the protocols, the opener also asks for the downloads the plan needs, as the `loading` members of the protocol say (see `weasis-dicom-explorer/docs/Retrieve-Paths.md`).
+The reading steps of the active hanging answer three keyboard actions of the DICOM viewer, next step, previous step and hang again (`ShortcutManager.ID_DICOM_HP_*`), which go through the protocol bar.
 
 The non-image cells of a display set (`cells`: the attributes of the image, the histogram, the line profile, the ECG and the report of the study) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
 The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), after the merged cells and the sizes a step may name, so a kept session and `view2d:grid` name it as any other grid.

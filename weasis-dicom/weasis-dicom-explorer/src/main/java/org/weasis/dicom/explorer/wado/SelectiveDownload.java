@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
@@ -82,12 +83,69 @@ public final class SelectiveDownload {
    * studies, so nothing tells which series matter.
    */
   public static void requestAll(DicomModel model, MediaSeriesGroup patient) {
+    requestOthers(model, patient, _ -> false);
+  }
+
+  /**
+   * Downloads, behind what is asked for by name, the series of a patient that were waiting for a
+   * hanging protocol, but for the ones left out.
+   *
+   * @param except tells the series left waiting, by Series Instance UID
+   */
+  public static void requestOthers(
+      DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
     GuiExecutor.execute(
         () ->
-            loaders(model, patient).values().stream()
-                .flatMap(List::stream)
-                .filter(SelectiveDownload::waitsForProtocol)
-                .forEach(loader -> loader.request(Integer.MAX_VALUE)));
+            loaders(model, patient)
+                .forEach(
+                    (uid, list) -> {
+                      if (!except.test(uid)) {
+                        list.stream()
+                            .filter(SelectiveDownload::waitsForProtocol)
+                            .forEach(loader -> loader.request(Integer.MAX_VALUE));
+                      }
+                    }));
+  }
+
+  /**
+   * Starts, behind what is asked for by name, the series of a patient whose load brings the other
+   * series after the ones a hanging shows ({@link DownloadStrategy#PROTOCOL_THEN_REST}): the
+   * hanging is planned, so their turn has come.
+   *
+   * @param except tells the series left waiting, by Series Instance UID
+   */
+  public static void releaseRest(
+      DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+    GuiExecutor.execute(
+        () ->
+            loaders(model, patient)
+                .forEach(
+                    (uid, list) -> {
+                      if (!except.test(uid)) {
+                        list.stream()
+                            .filter(LoadSeries::followsRest)
+                            .forEach(loader -> loader.request(Integer.MAX_VALUE));
+                      }
+                    }));
+  }
+
+  /**
+   * Leaves for later the series of a patient a hanging protocol does not want ahead of their
+   * display, as far as their download has not begun: they stay in the explorer, counted as not
+   * downloaded, and showing one downloads it.
+   *
+   * @param seriesUid tells the series to leave, by Series Instance UID
+   */
+  public static void hold(DicomModel model, MediaSeriesGroup patient, Predicate<String> seriesUid) {
+    GuiExecutor.invokeAndWait(
+        () ->
+            loaders(model, patient)
+                .forEach(
+                    (uid, list) -> {
+                      if (seriesUid.test(uid)) {
+                        list.forEach(LoadSeries::hold);
+                      }
+                    }));
   }
 
   private static boolean waitsForProtocol(LoadSeries loader) {

@@ -77,6 +77,7 @@ import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.ActiveHanging;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier;
+import org.weasis.dicom.explorer.hp.HangingWords;
 import org.weasis.dicom.explorer.hp.PriorMarker;
 import org.weasis.dicom.viewer2d.fusion.FusionColorBar;
 import org.weasis.dicom.viewer2d.mip.Slab;
@@ -126,6 +127,8 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
   /** A line of a corner, with shorter forms to use when it does not fit. */
   private record TextLine(Color color, String... forms) {}
+
+  private static final String HANGING = "hanging"; // NON-NLS
 
   /** The view of the last image painted: the header is not read again at each paint. */
   private ProjectionView projectionView;
@@ -235,7 +238,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       trailing +=
           corners.lines(CornerDisplay.TOP_RIGHT, all).size()
               + corners.lines(CornerDisplay.BOTTOM_RIGHT, all).size()
-              + (hangingCell().isPresent() ? 2 : 0)
+              + hangingRows()
               + 1;
     }
     int start = Math.round(topTrailingStart(g2, bound, fontHeight)) - fontHeight;
@@ -1152,7 +1155,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     corners
         .lines(CornerDisplay.TOP_RIGHT, all)
         .forEach(t -> trailing.add(new TextLine(Color.WHITE, t)));
-    addHangingIndicator(g2, bound, study, trailing);
+    TextLine mark = addHangingIndicator(g2, bound, study, trailing);
 
     int width = bound.width - 2 * border;
     float start = topTrailingStart(g2, bound, fontHeight);
@@ -1175,7 +1178,11 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     float rightY = start;
     for (TextLine line : trailing) {
       int fit = Math.min(trailingWidth(g2, bound, rightY), besideTopLetter(g2, bound, rightY));
-      paintFitted(g2, fit, false, bound, rightY, line);
+      if (line == mark) {
+        paintHangingMark(g2, fit, bound, rightY, line);
+      } else {
+        paintFitted(g2, fit, false, bound, rightY, line);
+      }
       rightY += fontHeight;
     }
     setPosition(
@@ -1185,31 +1192,35 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   /**
-   * The cell indicator of a hanging protocol: how the series of this cell matched its image set
-   * (exact, preferred, fallback, shared, empty, corrected), under the top-right corner; for a cell
-   * showing a prior, a colored strip along the top edge and the rank, date and interval of the
-   * prior below.
+   * The mark of a cell of a hanging protocol, under the top trailing corner, only when it does not
+   * show what the protocol looks for (second choice, shown twice, no series, changed by the user);
+   * for a cell showing a prior, a colored strip along the top edge and the rank, date and interval
+   * of the prior below.
+   *
+   * @return the line of the mark, null when there is nothing to tell
    */
-  private void addHangingIndicator(
+  private TextLine addHangingIndicator(
       Graphics2D g2, Rectangle bound, MediaSeriesGroup study, List<TextLine> lines) {
     Optional<HangingCell> cell = hangingCell();
     if (cell.isEmpty()) {
-      return;
+      return null;
     }
+    TextLine mark = null;
     Match match = cell.get().plan().match();
-    String text =
-        "\u25CF " // NON-NLS
-            + Messages.getString(
-                "InfoLayer.hp." + match.name().toLowerCase(Locale.ROOT)); // NON-NLS
-    Color color =
-        switch (match) {
-          case EXACT -> IconColor.ACTIONS_GREEN.color;
-          case PREFERRED -> IconColor.ACTIONS_BLUE.color;
-          case FALLBACK, SHARED -> IconColor.ACTIONS_YELLOW.color;
-          case EMPTY -> IconColor.ACTIONS_RED.color;
-          case CORRECTED -> Color.WHITE;
-        };
-    lines.add(new TextLine(color, text));
+    if (HangingWords.needsAttention(match)) {
+      String text =
+          "\u25CF " // NON-NLS
+              + Messages.getString(
+                  "InfoLayer.hp." + match.name().toLowerCase(Locale.ROOT)); // NON-NLS
+      Color color =
+          switch (match) {
+            case EMPTY -> IconColor.ACTIONS_RED.color;
+            case CORRECTED -> Color.WHITE;
+            default -> IconColor.ACTIONS_YELLOW.color;
+          };
+      mark = new TextLine(color, text);
+      lines.add(mark);
+    }
 
     PriorMarker.ofCell(cell.get().applied(), study, cell.get().plan())
         .ifPresent(
@@ -1217,6 +1228,36 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
               paintPriorStrip(g2, bound);
               lines.add(priorLine(prior));
             });
+    return mark;
+  }
+
+  /** The mark tells why in its tooltip and opens the <i>why</i> panel on a click. */
+  private void paintHangingMark(Graphics2D g2, int width, Rectangle bound, float y, TextLine line) {
+    FontMetrics metrics = g2.getFontMetrics();
+    String text = InfoDetail.shorten(metrics, line.forms()[0], width);
+    // painted often: the features of the series, long to read, say nothing more of such a cell
+    String why = HangingWords.explain(hangingCell().orElseThrow().plan(), null);
+    paintInfoValue(
+        g2,
+        HANGING,
+        text,
+        0,
+        text.length(),
+        bound.width - (float) metrics.stringWidth(text) - border,
+        y,
+        line.color(),
+        editable() ? (invoker, px, py) -> HangingProtocolBar.showWhy() : null,
+        "<html>" + escapeHtml(why).replace("\n", "<br>") + "</html>"); // NON-NLS
+  }
+
+  /** The lines the hanging protocol adds: the mark and the prior. */
+  private int hangingRows() {
+    return hangingCell()
+        .map(
+            c ->
+                (HangingWords.needsAttention(c.plan().match()) ? 1 : 0)
+                    + (c.plan().isPrior() ? 1 : 0))
+        .orElse(0);
   }
 
   /** The color that tells a prior from the current study, in the strip and the text. */

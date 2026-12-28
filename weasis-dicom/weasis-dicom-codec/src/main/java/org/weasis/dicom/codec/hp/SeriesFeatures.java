@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.weasis.core.api.provenance.Provenance;
@@ -288,9 +289,44 @@ public record SeriesFeatures(
    *
    * @param count the number of images of interest, 0 when none
    * @param sources where the interest comes from ({@code KO}, {@code PR}, {@code SEG}...)
+   * @param first the SOP Instance UID of the first image of interest in the order of the series,
+   *     null when there is none or when it is not known
    */
-  public record Interest(int count, Set<String> sources) {
+  public record Interest(int count, Set<String> sources, String first) {
     public static final Interest NONE = new Interest(0, Set.of());
+
+    public Interest(int count, Set<String> sources) {
+      this(count, sources, null);
+    }
+  }
+
+  /** The same features with other images of interest; this object when they are the same. */
+  public SeriesFeatures withInterest(Interest images) {
+    if (Objects.equals(interest, images)) {
+      return this;
+    }
+    return new SeriesFeatures(
+        modality,
+        sopClass,
+        role,
+        orientation,
+        anatomy,
+        laterality,
+        view,
+        contrast,
+        mrWeighting,
+        ctKernel,
+        sliceThickness,
+        spacing,
+        petCorrection,
+        nm,
+        temporal,
+        frameOfReference,
+        descriptionTokens,
+        images,
+        imageCount,
+        provenance,
+        contests);
   }
 
   /** The same features for the images of one view of a multi-view series. */

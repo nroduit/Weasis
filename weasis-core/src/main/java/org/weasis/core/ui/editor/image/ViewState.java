@@ -269,7 +269,13 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
 
   // ---- view part ---------------------------------------------------------------------------
 
-  /** Where the shown image sits in its stack, independent of the image count. */
+  /**
+   * Where the shown image sits in its stack, independent of the image count.
+   *
+   * @param relative from 0 (the first image) to 1 (the last)
+   * @param location the position along the normal of the slices in mm ({@link TagW#SlicePosition}),
+   *     which wins over the relative one; null when unknown
+   */
   public record Position(double relative, Double location) {
     public static final Position START = new Position(0, null);
   }
@@ -537,8 +543,17 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
 
     /** The same presentation in a link group, or in none with null. */
     public ViewPresentation withLinkGroup(String group) {
+      return with(position, group);
+    }
+
+    /** The same presentation starting on another image of the stack. */
+    public ViewPresentation withPosition(Position start) {
+      return with(start, linkGroup);
+    }
+
+    private ViewPresentation with(Position start, String group) {
       return new ViewPresentation(
-          position,
+          start,
           context,
           zoomType,
           zoom,
@@ -675,7 +690,8 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       }
       int count = series.size((Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd()));
       double relative = count > 1 ? (double) canvas.getFrameIndex() / (count - 1) : 0;
-      Object location = tagValue(image, "SliceLocation"); // NON-NLS
+      // Not Slice Location (0020,1041), whose origin and direction are those of the manufacturer
+      Object location = image.getTagValue(TagW.SlicePosition);
       return new Position(
           Math.clamp(relative, 0, 1), location instanceof Number n ? n.doubleValue() : null);
     }
@@ -729,10 +745,14 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
         order.put(ActionW.INVERSE_STACK.cmd(), inverseStack);
         fire(canvas, order);
 
-        Picked<E> picked =
-            exact
-                ? exactImage(canvas, series, data, filter)
-                : positionedImage(canvas, series, filter);
+        Picked<E> picked = exact ? exactImage(canvas, series, data, filter) : null;
+        if (!exact) {
+          // a template may name the instance it starts on (an image of interest of the series)
+          picked = data == null ? null : namedImage(canvas, series, data, filter);
+          if (picked == null) {
+            picked = positionedImage(canvas, series, filter);
+          }
+        }
         canvas.setActionsInView(
             PENDING_CMD, new Pending(this, data, picked == null ? null : picked.media()));
         if (picked != null && picked.media() != canvas.getImage()) {
@@ -835,12 +855,29 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       return media == null ? null : new Picked<>(media, index);
     }
 
-    /** The image at the slice location when both sides have one, else at the relative position. */
+    /** The image of the instance the data names, null when it names none or the stack lacks it. */
+    private static <E extends ImageElement> Picked<E> namedImage(
+        ViewCanvas<E> canvas, MediaSeries<E> series, ViewData data, Filter<E> filter) {
+      if (data.instance() == null) {
+        return null;
+      }
+      List<E> images = series.copyOfMedias(filter, canvas.getCurrentSortComparator());
+      for (int i = 0; i < images.size(); i++) {
+        Object sop = tagValue(images.get(i), "SOPInstanceUID"); // NON-NLS
+        if (sop != null && data.instance().equals(sop.toString())) {
+          return new Picked<>(images.get(i), i);
+        }
+      }
+      return null;
+    }
+
+    /** The image at the slice position when both sides have one, else at the relative position. */
     private <E extends ImageElement> Picked<E> positionedImage(
         ViewCanvas<E> canvas, MediaSeries<E> series, Filter<E> filter) {
       Comparator<E> sort = canvas.getCurrentSortComparator();
       if (position.location() != null
-          && tagValue(canvas.getImage(), "SliceLocation") != null // NON-NLS
+          && canvas.getImage() != null
+          && canvas.getImage().getTagValue(TagW.SlicePosition) != null
           && series instanceof Series<E> stack) {
         E nearest = series.getNearestImage(position.location(), 0, filter, sort);
         if (nearest != null) {

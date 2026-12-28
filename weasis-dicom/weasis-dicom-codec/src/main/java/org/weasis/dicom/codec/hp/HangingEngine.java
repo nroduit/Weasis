@@ -1115,7 +1115,7 @@ public final class HangingEngine {
     return new Step(
         group,
         protocol.getDisplaySetPresentationGroupDescription(group),
-        linked(layout.build(), cells, protocol),
+        PetLevel.align(linked(layout.build(), cells, protocol), cells, document, resolutions),
         cells);
   }
 
@@ -1521,8 +1521,24 @@ public final class HangingEngine {
             ? ViewData.NONE
             : series != null && series.isView()
                 ? new ViewData(seriesUid, series.image(), series.instance(), null)
-                : new ViewData(seriesUid, 0, null, null);
+                : new ViewData(seriesUid, 0, firstOfInterest(series, display), null);
     return new ViewState(data, view);
+  }
+
+  /**
+   * The image of interest a cell starts on: the first one of its series when the display asks for
+   * it; null otherwise, the cell then starts where its relative position says.
+   */
+  static String firstOfInterest(StudySeries series, Display display) {
+    if (series == null
+        || display == null
+        || display.position() == null
+        || !display.position().interest()
+        || series.features() == null
+        || series.features().interest() == null) {
+      return null;
+    }
+    return series.features().interest().first();
   }
 
   /**

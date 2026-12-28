@@ -257,7 +257,8 @@ public class DicomSynchManager extends SynchManager<DicomImageElement> {
     // Force drawing crosslines without changing the slice position. A selected tile tells its
     // slice later, once its viewport has its scroll range back (restoreTiledPaneSynch).
     boolean isMprOrOblique = eventManager.getSelectedView2dContainer() instanceof MprContainer;
-    if (!isMprOrOblique && !ViewportPane.isTile(viewPane)) {
+    // Not from a viewer a hanging just opened beside the one the reading starts in
+    if (!isMprOrOblique && !ViewportPane.isTile(viewPane) && eventManager.mayLead(viewerPlugin)) {
       eventManager
           .getAction(ActionW.SCROLL_SERIES)
           .ifPresent(a -> a.stateChanged(a.getSliderModel()));

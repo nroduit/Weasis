@@ -134,12 +134,18 @@ public final class SeriesFeatureExtractor {
     this(DerivationTables.getInstance(), InterestProvider.NONE);
   }
 
-  /** The features of the series, from the cache when no image was added since. */
+  /**
+   * The features of the series, from the cache when no image was added since. The images of
+   * interest are asked for each time: a key object that arrives or a drawing of the user changes
+   * them without changing the series.
+   */
   public SeriesFeatures of(MediaSeries<DicomImageElement> series) {
     synchronized (series) { // NOSONAR the series is the shared lock of its feature cache
       int size = series.size(null);
       if (series.getTagValue(FEATURES) instanceof Cached cached && cached.size() == size) {
-        return cached.features();
+        return cached
+            .features()
+            .withInterest(Optional.ofNullable(interest.interestOf(series)).orElse(Interest.NONE));
       }
       SeriesFeatures features = extract(series);
       series.setTag(FEATURES, new Cached(size, features));

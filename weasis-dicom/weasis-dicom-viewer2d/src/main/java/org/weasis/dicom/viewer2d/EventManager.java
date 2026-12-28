@@ -1250,7 +1250,25 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
             () -> SegComponentFactory.toggleSegmentationsVisibility(selectedView2dContainer))
         .on(ShortcutManager.ID_DICOM_PLANE_AXIAL, () -> showPlane(MprView.Plane.AXIAL))
         .on(ShortcutManager.ID_DICOM_PLANE_CORONAL, () -> showPlane(MprView.Plane.CORONAL))
-        .on(ShortcutManager.ID_DICOM_PLANE_SAGITTAL, () -> showPlane(MprView.Plane.SAGITTAL));
+        .on(ShortcutManager.ID_DICOM_PLANE_SAGITTAL, () -> showPlane(MprView.Plane.SAGITTAL))
+        .on(
+            ShortcutManager.ID_DICOM_HP_NEXT_STEP,
+            () -> onProtocolBar(HangingProtocolBar::nextStep))
+        .on(
+            ShortcutManager.ID_DICOM_HP_PREVIOUS_STEP,
+            () -> onProtocolBar(HangingProtocolBar::previousStep))
+        .on(
+            ShortcutManager.ID_DICOM_HP_HANG_AGAIN,
+            () -> onProtocolBar(HangingProtocolBar::hangAgain));
+  }
+
+  /** The reading steps are driven through the protocol bar, which shows a step being prepared. */
+  private static void onProtocolBar(Consumer<HangingProtocolBar> action) {
+    View2dContainer.UI.toolBars.stream()
+        .filter(HangingProtocolBar.class::isInstance)
+        .map(HangingProtocolBar.class::cast)
+        .findFirst()
+        .ifPresent(action);
   }
 
   /**

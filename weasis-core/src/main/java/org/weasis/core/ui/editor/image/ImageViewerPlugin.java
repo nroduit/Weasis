@@ -41,6 +41,7 @@ import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.ToggleButtonListener;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.Series;
@@ -1586,6 +1587,11 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
   public MigLayoutModel getBestDefaultViewLayout(int size) {
     if (size <= 1) {
       return getDefaultLayoutModel();
+    }
+
+    if (size == 2 && offersAnyGrid() && WinUtil.isOnPortraitScreen(this)) {
+      // one above the other, where the images are larger than side by side
+      return findLayout(VIEWS_2x1.getId()).orElse(VIEWS_2x1);
     }
 
     MigLayoutModel best =

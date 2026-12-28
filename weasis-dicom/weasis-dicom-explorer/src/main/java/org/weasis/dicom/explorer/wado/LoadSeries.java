@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JProgressBar;
+import javax.swing.Timer;
 import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,6 +90,22 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
 
   /** Marks a series that holds only the instance a probe fetched. */
   public static final TagW PROBED = new TagW("SeriesProbed", TagType.BOOLEAN);
+
+  /**
+   * Set on a series held after its probe by a load that brings the other series behind the ones the
+   * protocol shows: it starts when the hanging is planned, unless the protocol keeps it back, and
+   * by itself after {@link #restFallbackMillis} when nothing planned the study.
+   */
+  public static final TagW REST_FOLLOWS = new TagW("RestFollows", TagType.BOOLEAN);
+
+  /** How long a series that follows the hung ones waits for a hanging before it starts. */
+  static volatile int restFallbackMillis = 30_000;
+
+  /**
+   * Set once the whole series was asked for, by a hanging protocol that shows it or by the user: a
+   * protocol that holds the series it does not show leaves such a series alone.
+   */
+  public static final TagW REQUESTED = new TagW("DownloadRequested", TagType.BOOLEAN);
 
   /** The rank of a probe: before every download. */
   private static final int PROBE_RANK = Integer.MIN_VALUE;
@@ -156,6 +173,7 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
 
   private boolean probeEnded;
   private Integer requestedRank;
+  private boolean heldAfterProbe;
   private final AtomicBoolean seriesInitialized = new AtomicBoolean(false);
 
   /**
@@ -366,9 +384,15 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
    * @return true when the series is, or will be, downloading because of this call
    */
   public boolean request(int rank) {
+    // the rank of a series nothing shows is the last one: it is not asked for by name
+    boolean named = rank != Integer.MAX_VALUE;
     synchronized (this) {
       if (probe != null && !probeEnded && !isStopped()) {
         requestedRank = rank;
+        heldAfterProbe = false;
+        if (named) {
+          dicomSeries.setTag(REQUESTED, Boolean.TRUE);
+        }
         return true;
       }
     }
@@ -381,12 +405,17 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
         p.setPriority(rank);
       }
       dicomSeries.setTag(HELD_FOR_PROTOCOL, null);
+      dicomSeries.setTag(REST_FOLLOWS, null);
+      dicomSeries.setTag(REQUESTED, named ? Boolean.TRUE : null);
       cancelAndReplace(this, true);
       return true;
     }
     if (p != null
         && StateValue.PENDING.equals(getState())
         && DownloadManager.removeSeriesInQueue(this)) {
+      if (named) {
+        dicomSeries.setTag(REQUESTED, Boolean.TRUE);
+      }
       p.setPriority(rank);
       DownloadManager.offerSeriesInQueue(this);
       return true;
@@ -394,21 +423,62 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
     return false;
   }
 
+  /**
+   * Leaves for later a series whose download has not begun, because the hanging protocol of its
+   * study asks for the series it shows only: a transfer that waits in the queue leaves it, a probe
+   * still running ends without queuing the rest. A transfer that runs, one the user stopped and a
+   * series a hanging asked for are left alone. Called on the event dispatch thread.
+   *
+   * @return true when the series waits to be opened because of this call
+   */
+  boolean hold() {
+    synchronized (this) {
+      if (probe != null && !probeEnded && !isStopped()) {
+        if (requestedRank != null && requestedRank != Integer.MAX_VALUE) {
+          return false;
+        }
+        requestedRank = null;
+        heldAfterProbe = true;
+        return true;
+      }
+    }
+    if (dicomSeries.getTagValue(HELD_FOR_PROTOCOL) != null) {
+      dicomSeries.setTag(REST_FOLLOWS, null); // the protocol keeps it back: it no longer follows
+      return true;
+    }
+    if (isStopped()
+        || !StateValue.PENDING.equals(getState())
+        || dicomSeries.getTagValue(PROBED) == null
+        || dicomSeries.getTagValue(REQUESTED) != null
+        || !DownloadManager.removeSeriesInQueue(this)) {
+      return false;
+    }
+    dicomSeries.setTag(HELD_FOR_PROTOCOL, Boolean.TRUE);
+    defer();
+    notifyDownloadCompletion(dicomModel);
+    return true;
+  }
+
   /** The probe ended: the download of the series is queued, or left for later. */
   private void afterProbe() {
     DownloadStrategy strategy = probe;
     Integer rank;
+    boolean held;
     synchronized (this) {
       probeEnded = true;
       rank = requestedRank;
+      held = heldAfterProbe;
     }
     progressBar.setIndeterminate(false);
     boolean known =
         dicomSeries.size(null) > 0 || dicomSeries.getTagValue(TagW.DicomSpecialElementList) != null;
     // A series nothing is known about is never left out: it is downloaded
-    boolean start = rank != null || !known || strategy == DownloadStrategy.PROTOCOL_THEN_REST;
+    boolean start = rank != null || !known;
+    // The other series of a load that brings them behind wait for the plan, which says the order
+    boolean follows = !start && !held && strategy == DownloadStrategy.PROTOCOL_THEN_REST;
     dicomSeries.setTag(PROBED, known ? Boolean.TRUE : null);
     dicomSeries.setTag(HELD_FOR_PROTOCOL, start ? null : Boolean.TRUE);
+    dicomSeries.setTag(REST_FOLLOWS, follows ? Boolean.TRUE : null);
 
     LoadSeries next = createResumeTask();
     DownloadPriority p = getPriority();
@@ -425,6 +495,34 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
     DownloadManager.removeLoadSeries(this, dicomModel);
     if (!start) {
       notifyDownloadCompletion(dicomModel);
+    }
+    if (follows) {
+      // Nothing is left out by accident: without a hanging to say when, the series starts
+      Timer fallback = new Timer(restFallbackMillis, _ -> followRest());
+      fallback.setRepeats(false);
+      fallback.start();
+    }
+  }
+
+  /**
+   * Whether the series comes behind the ones a hanging shows: its load says so and no protocol
+   * keeps it back.
+   */
+  public boolean followsRest() {
+    synchronized (this) {
+      if (probe != null && !probeEnded && !isStopped()) {
+        return probe == DownloadStrategy.PROTOCOL_THEN_REST && !heldAfterProbe;
+      }
+    }
+    return dicomSeries.getTagValue(REST_FOLLOWS) != null;
+  }
+
+  /** Starts the series when it still waits to follow the hung ones. */
+  private void followRest() {
+    if (dicomSeries.getTagValue(REST_FOLLOWS) != null
+        && dicomSeries.getTagValue(HELD_FOR_PROTOCOL) != null
+        && dicomSeries.getSeriesLoader() instanceof LoadSeries loader) {
+      loader.request(Integer.MAX_VALUE);
     }
   }
 
@@ -451,15 +549,18 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
   /** Leaves the transfer for later: nobody asked to stop it, opening the series starts it. */
   void defer() {
     Object held = dicomSeries.getTagValue(HELD_FOR_PROTOCOL);
+    Object follows = dicomSeries.getTagValue(REST_FOLLOWS);
     stop();
     stoppedByUser = false;
     dicomSeries.setTag(HELD_FOR_PROTOCOL, held);
+    dicomSeries.setTag(REST_FOLLOWS, follows);
   }
 
   @Override
   public boolean stop() {
     stoppedByUser = true;
     dicomSeries.setTag(HELD_FOR_PROTOCOL, null);
+    dicomSeries.setTag(REST_FOLLOWS, null);
     if (!isDone()) {
       boolean val = cancel();
       dicomSeries.setSeriesLoader(this);
@@ -497,6 +598,8 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
     synchronized (this) {
       if (probe != null && !probeEnded && !isStopped()) {
         requestedRank = DownloadPriority.COUNTER.getAndDecrement();
+        heldAfterProbe = false;
+        dicomSeries.setTag(REQUESTED, Boolean.TRUE);
         return true;
       }
     }
@@ -510,6 +613,8 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
     }
     if (isResumable()) {
       dicomSeries.setTag(HELD_FOR_PROTOCOL, null);
+      dicomSeries.setTag(REST_FOLLOWS, null);
+      dicomSeries.setTag(REQUESTED, Boolean.TRUE);
       this.getPriority().setPriority(DownloadPriority.COUNTER.getAndDecrement());
       cancelAndReplace(this, true);
     }
@@ -519,6 +624,8 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
   void resumeInOrder() {
     if (isResumable()) {
       dicomSeries.setTag(HELD_FOR_PROTOCOL, null);
+      dicomSeries.setTag(REST_FOLLOWS, null);
+      dicomSeries.setTag(REQUESTED, Boolean.TRUE);
       cancelAndReplace(this, true);
     }
   }
@@ -530,6 +637,8 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
     }
     if (isResumable()) {
       dicomSeries.setTag(HELD_FOR_PROTOCOL, null);
+      dicomSeries.setTag(REST_FOLLOWS, null);
+      dicomSeries.setTag(REQUESTED, Boolean.TRUE);
       this.getPriority().setPriority(DownloadPriority.COUNTER.getAndDecrement());
       cancelAndReplace(this, true, false);
     }
@@ -669,6 +778,11 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
       LOGGER.error("Download of the series {}", dicomSeries, e);
       return true;
     }
+  }
+
+  /** How many images this pass ended without, at least 1 when their number is unknown. */
+  public int getMissingImageCount() {
+    return incomplete ? Math.max(1, downloadManager.getFailures()) : 0;
   }
 
   public boolean hasDownloadFailed() {

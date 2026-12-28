@@ -91,7 +91,12 @@ The series that are not stay in the explorer, counted as not downloaded, and sho
   Probes of the concurrent transports run on their own threads (`DownloadManager.PROBE_EXECUTOR`), so a download that started does not delay what is still unknown.
 - **The plan decides.**
   `HangingOpener` waits for the probes of the patient (20 s at most), plans the study, then asks for the series of every step in reading order (`SelectiveDownload.request`), the first step first.
-  When the probe of a series ends, `LoadSeries.afterProbe` queues its download if the plan asked for it or the strategy is `PROTOCOL_THEN_REST`; otherwise the series is held (`LoadSeries.HELD_FOR_PROTOCOL`).
+  When the probe of a series ends, `LoadSeries.afterProbe` queues its download if the plan asked for it; otherwise the series is held (`LoadSeries.HELD_FOR_PROTOCOL`).
+  Under `PROTOCOL_THEN_REST` a held series is marked as following (`LoadSeries.REST_FOLLOWS`): it starts once the study is planned (`SelectiveDownload.releaseRest`), unless the protocol keeps it back, and by itself after a delay when nothing plans the study.
+- **A protocol may say it for its own studies.**
+  In a load that follows the protocols, the `loading.strategy` of the protocol hung stands in for the strategy of the load: `ALL` and `PROTOCOL_THEN_REST` bring the other series behind the ones it shows, `PROTOCOL` leaves them until they are opened (`SelectiveDownload.hold`), `NONE` asks for nothing ahead, a series being downloaded when a cell shows it.
+  A display set with `loading.skip` leaves its series for the time its step is shown.
+  A series the user or a hanging asked for (`LoadSeries.REQUESTED`), one whose transfer began and a load that does not probe are left as they are.
 - **Nothing is left out by accident.**
   A probe that brings nothing, a study no protocol hangs, an opening that is not through the protocols, a load that opens no viewer: every series is downloaded (`SelectiveDownload.requestAll`).
   The series the viewers do not show as images (presentation states, key objects, segmentations) are never probed nor held.

@@ -104,7 +104,7 @@ public final class ProtocolVocabulary {
   public static final List<String> PROJECTION_MODES = List.of("MIP", "MINIP", "MEAN"); // NON-NLS
   public static final List<String> DERIVE_KINDS = List.of("mpr", "subtraction"); // NON-NLS
   public static final List<String> POSITIONS =
-      List.of("first", "middle", "last", "auto"); // NON-NLS
+      List.of("first", "middle", "last", "auto", "interest"); // NON-NLS
   public static final List<String> LOADING_STRATEGIES =
       List.of("ALL", "PROTOCOL_THEN_REST", "PROTOCOL", "NONE"); // NON-NLS
   public static final List<String> LOADING_ORDERS =
@@ -406,10 +406,19 @@ public final class ProtocolVocabulary {
 
   private static Map<String, Member> loading() {
     Map<String, Member> m = new LinkedHashMap<>();
-    m.put("strategy", new Member(TEXT, "what is downloaded", LOADING_STRATEGIES));
-    m.put("order", new Member(TEXT, "in which order", LOADING_ORDERS));
-    m.put("sampling", new Member(NUMBER, "one image out of n, 1 for all"));
-    m.put("skip", new Member(BOOLEAN, "the image set is not downloaded"));
+    m.put(
+        "strategy", // NON-NLS
+        new Member(
+            TEXT,
+            "on the protocol, which series of its studies are downloaded before they are shown, "
+                + "in place of the strategy of a load that follows the protocols",
+            LOADING_STRATEGIES));
+    m.put("order", new Member(TEXT, "in which order", LOADING_ORDERS, true, false));
+    m.put("sampling", Member.reserved(NUMBER, "one image out of n, 1 for all"));
+    m.put(
+        "skip", // NON-NLS
+        new Member(
+            BOOLEAN, "on a display set, its series are downloaded only when a cell shows them"));
     return m;
   }
 

@@ -21,6 +21,7 @@ import jakarta.json.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
@@ -255,6 +256,43 @@ class HangingEngineTest {
                 "alone-2", // NON-NLS
                 two.cells().get(1).panes().getFirst().view().linkGroup(),
                 "a cell in no scrolling group scrolls on its own"));
+  }
+
+  @Test
+  void aCellAskedToStartOnAnImageOfInterestNamesTheFirstOneOfItsSeries() {
+    Attributes slice = TestSeries.ctSlice(1, 0);
+    slice.setString(Tag.SeriesInstanceUID, VR.UI, "K"); // NON-NLS
+    SeriesFeatureExtractor withKeyImage =
+        new SeriesFeatureExtractor(
+            new DerivationTables(),
+            s -> new SeriesFeatures.Interest(2, Set.of("KO"), "1.2.9")); // NON-NLS
+    StudySeries marked = StudySeries.of(List.of(TestSeries.series(slice)), withKeyImage).getFirst();
+    HPDisplaySet set =
+        displaySet(1, "soft", new HangingProtocol().addNewImageSet(null), 1); // NON-NLS
+    DisplaySet onInterest = startingOn(WeasisExtensions.Start.INTEREST);
+
+    ViewState state = HangingEngine.viewState("K", marked, null, set, onInterest); // NON-NLS
+    assertAll(
+        () -> assertEquals("1.2.9", state.data().instance()),
+        () -> assertEquals(0, state.data().image(), "a template, not an exact restore"),
+        () -> assertEquals(0.0, state.view().position().relative(), "what it falls back on"),
+        () ->
+            assertNull(
+                HangingEngine.viewState("A", SOFT_THICK, null, set, onInterest).data().instance(),
+                "a series without an image of interest starts as its plane says"),
+        () ->
+            assertNull(
+                HangingEngine.viewState(
+                        "K", marked, null, set, startingOn(WeasisExtensions.Start.MIDDLE))
+                    .data()
+                    .instance(),
+                "another start leaves the images of interest alone"));
+  }
+
+  private static DisplaySet startingOn(WeasisExtensions.Start start) {
+    Display display =
+        new Display(null, null, null, null, null, null, null, null, null, null, null, start);
+    return new DisplaySet(ViewerType.VIEWER_2D, display, List.of(), null);
   }
 
   @Test

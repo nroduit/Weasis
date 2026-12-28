@@ -402,6 +402,9 @@ public final class ShortcutManager {
   public static final String ID_DICOM_PLANE_AXIAL = "dicom.plane.axial";
   public static final String ID_DICOM_PLANE_CORONAL = "dicom.plane.coronal";
   public static final String ID_DICOM_PLANE_SAGITTAL = "dicom.plane.sagittal";
+  public static final String ID_DICOM_HP_NEXT_STEP = "dicom.hp.nextStep";
+  public static final String ID_DICOM_HP_PREVIOUS_STEP = "dicom.hp.previousStep";
+  public static final String ID_DICOM_HP_HANG_AGAIN = "dicom.hp.hangAgain";
 
   // -- Shortcut IDs: Docking --
   public static final String ID_DOCKING_MAXIMIZE = "docking.maximize";
@@ -880,6 +883,29 @@ public final class ShortcutManager {
         ShortcutContext.DICOM_VIEWER,
         KeyEvent.VK_3,
         InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK);
+
+    // the reading steps of the hanging protocol of the selected viewer
+    register(
+        ID_DICOM_HP_NEXT_STEP,
+        Messages.getString("ShortcutManager.hp_next_step"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_DOWN,
+        InputEvent.ALT_DOWN_MASK);
+    register(
+        ID_DICOM_HP_PREVIOUS_STEP,
+        Messages.getString("ShortcutManager.hp_previous_step"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_UP,
+        InputEvent.ALT_DOWN_MASK);
+    register(
+        ID_DICOM_HP_HANG_AGAIN,
+        Messages.getString("ShortcutManager.hp_hang_again"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_HOME,
+        InputEvent.ALT_DOWN_MASK);
 
     // ---- MPR-specific shortcuts (dicom viewer2d EventManager.keyPressed() for MPR) ----
     register(

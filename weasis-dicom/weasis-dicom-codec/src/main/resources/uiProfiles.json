@@ -69,7 +69,7 @@
     {
       "id": "weasis.default",
       "name": "Default reading",
-      "shell": { "tools": { "slots": ["display", "hp-why"] } }
+      "shell": { "tools": { "slots": ["display"] } }
     }
   ]
 }
