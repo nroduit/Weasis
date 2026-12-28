@@ -189,7 +189,7 @@ class TransferTest {
     progress = batch.update(List.of());
     assertEquals(new Progress(2, 1, 0, 0, 1, true, 12, 15, List.of()), progress);
     assertEquals(State.MISSING, DownloadBar.state(progress));
-    assertEquals("1 series with images missing", DownloadBar.title(progress));
+    assertEquals("Images missing in 1 series", DownloadBar.title(progress));
     assertEquals(List.of(failed), batch.missing());
 
     bad.setSeriesLoader(null);
@@ -230,7 +230,7 @@ class TransferTest {
     batch.clearSeries(); // the remaining downloads are canceled
     progress = batch.update(List.of());
     assertEquals(State.MISSING, DownloadBar.state(progress));
-    assertEquals("1 series with objects missing", DownloadBar.title(progress));
+    assertEquals("Objects missing in 1 series", DownloadBar.title(progress));
     assertEquals("PR", DownloadBar.detail(progress));
     assertEquals(List.of(failed), batch.missing());
 

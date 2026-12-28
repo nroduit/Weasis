@@ -104,7 +104,9 @@ final class StudyHeaderBar extends JPanel {
     downloadLabel.setVisible(partial);
     downloadAll.setVisible(partial && summary.hasPending());
     if (partial) {
-      downloadLabel.setText(ItemTexts.downloadLine(contents));
+      downloadLabel.setText(
+          Messages.format("StudyHeaderBar.downloaded", summary.complete(), summary.total()));
+      downloadLabel.setToolTipText(ItemTexts.downloadLine(contents));
       downloadAction = () -> ItemActions.downloadAll(StudyContents.of(model, study));
     } else {
       downloadAction = null;

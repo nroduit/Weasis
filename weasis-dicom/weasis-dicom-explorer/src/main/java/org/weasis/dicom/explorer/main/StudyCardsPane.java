@@ -314,6 +314,15 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
   // fills the viewport and scrolls its two columns on their own.
 
   @Override
+  public Dimension getPreferredSize() {
+    Dimension size = super.getPreferredSize();
+    if (wideLayout) {
+      return size;
+    }
+    return CardGridPanel.steadySize(this, size, openStudyUID == null ? overview : seriesPane);
+  }
+
+  @Override
   public Dimension getPreferredScrollableViewportSize() {
     return getPreferredSize();
   }

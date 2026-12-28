@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.api.media.data.TagUtil;
+import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.sr.SRReader.ContentNode;
 
 /**
@@ -135,6 +136,24 @@ class SRReaderTest {
 
   private static String link(String key) {
     return "<a href=\"" + SRReader.LINK_PREFIX + key + "\">";
+  }
+
+  // ===== Header =====
+
+  @Test
+  void the_header_has_no_label_without_a_value() {
+    Attributes root = root();
+    root.setString(Tag.AccessionNumber, VR.SH, "A42");
+
+    String html = render(root, new HashMap<>());
+
+    assertTrue(html.contains("P1<BR>"), html);
+    assertTrue(html.contains("A42<BR>"), html);
+    for (int tag :
+        new int[] {Tag.PatientBirthDate, Tag.ReferringPhysicianName, Tag.PatientSex, Tag.StudyID}) {
+      String label = TagD.get(tag).getDisplayedName();
+      assertFalse(html.contains("<B>" + label + "</B>"), label);
+    }
   }
 
   // ===== Tree =====

@@ -163,8 +163,8 @@ public class SidePanel extends JPanel {
 
   /**
    * The minimum content width of the tools side. A tool follows the width of its side and must fit
-   * at this width beside a vertical scroll bar (218 pixels at scale 1), or it gets a horizontal
-   * one.
+   * at this width beside a vertical scroll bar (218 pixels at scale 1), or the bar squeezes it
+   * below its minimum width.
    */
   private static final int MIN_TOOLS_CONTENT_WIDTH = 230;
 
@@ -1304,7 +1304,7 @@ public class SidePanel extends JPanel {
   }
 
   private void recordDividerRatio() {
-    int usable = slotSplit.getHeight() - slotSplit.getDividerSize();
+    int usable = slotSplit.getHeight() - GuiUtils.getDividerSize(slotSplit);
     if (bothShown() && usable > 0) {
       rememberRatio(clampRatio((double) slotSplit.getDividerLocation() / usable));
     }
@@ -1623,7 +1623,7 @@ public class SidePanel extends JPanel {
   /** Too short for two slots: the bottom one collapses instead of squeezing. */
   private boolean updateBottomSuppressed() {
     boolean before = bottomSuppressed;
-    int needed = 2 * GuiUtils.getScaleLength(MIN_SLOT_HEIGHT) + slotSplit.getDividerSize();
+    int needed = 2 * GuiUtils.getScaleLength(MIN_SLOT_HEIGHT) + GuiUtils.getDividerSize(slotSplit);
     bottomSuppressed =
         host(Slot.BOTTOM).tool != null
             && host(Slot.TOP).tool != null
@@ -2344,7 +2344,7 @@ public class SidePanel extends JPanel {
     if (!(location instanceof Integer value) || split == null) {
       return -1;
     }
-    return leftChild ? value : split.getWidth() - value - split.getDividerSize();
+    return leftChild ? value : split.getWidth() - value - GuiUtils.getDividerSize(split);
   }
 
   private void applyWidth() {
@@ -2365,7 +2365,8 @@ public class SidePanel extends JPanel {
         if (leftChild) {
           split.setDividerLocation(total);
         } else {
-          split.setDividerLocation(Math.max(0, split.getWidth() - total - split.getDividerSize()));
+          split.setDividerLocation(
+              Math.max(0, split.getWidth() - total - GuiUtils.getDividerSize(split)));
         }
       } finally {
         applyingWidth = false;
@@ -2380,7 +2381,7 @@ public class SidePanel extends JPanel {
     }
     double ratio = getRatio();
     slotSplit.setResizeWeight(ratio);
-    int usable = slotSplit.getHeight() - slotSplit.getDividerSize();
+    int usable = slotSplit.getHeight() - GuiUtils.getDividerSize(slotSplit);
     // no size yet (first show): applied when the split pane gets one
     ratioPending = usable <= 0;
     if (!ratioPending) {

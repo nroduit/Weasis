@@ -36,6 +36,7 @@ import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSorter;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.main.DicomExplorer;
+import org.weasis.dicom.explorer.main.ItemTexts;
 
 public class CheckTreeModel {
   private static final Logger LOGGER = LoggerFactory.getLogger(CheckTreeModel.class);
@@ -284,14 +285,8 @@ public class CheckTreeModel {
       MediaSeries<?> s = (MediaSeries<?>) getUserObject();
       StringBuilder buf = new StringBuilder();
       boolean newElement = initToolTipText(s, buf);
-      buildSeriesEntry(s, buf);
-      int child = getChildCount();
-      if (newElement) {
-        child = Math.max(1, child); // Fix instance build on the fly
-      }
-      if (child > 0) {
-        buf.append(" -- ").append(child).append(" instance(s)"); // NON-NLS
-      }
+      String line = ItemTexts.seriesLine(s, s.size(null));
+      buf.append(newElement ? ItemTexts.escape(line) : line);
       if (newElement) {
         buf.append(GuiUtils.HTML_END);
       }
@@ -320,23 +315,5 @@ public class CheckTreeModel {
       }
     }
     return null;
-  }
-
-  public static void buildSeriesEntry(MediaSeries<?> s, StringBuilder buf) {
-    Integer val = TagD.getTagValue(s, Tag.SeriesNumber, Integer.class);
-    if (val != null) {
-      buf.append("[");
-      buf.append(val);
-      buf.append("] ");
-    }
-    String modality = TagD.getTagValue(s, Tag.Modality, String.class);
-    if (modality != null) {
-      buf.append(modality);
-      buf.append(" ");
-    }
-    String desc = TagD.getTagValue(s, Tag.SeriesDescription, String.class);
-    if (desc != null) {
-      buf.append(desc);
-    }
   }
 }

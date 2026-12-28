@@ -9,11 +9,11 @@
  */
 package org.weasis.dicom.viewer2d.dockable;
 
-import java.text.DecimalFormat;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JPanel;
 import javax.swing.border.TitledBorder;
+import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
@@ -34,7 +34,6 @@ final class WindowBoundsPanel extends JPanel {
   private final SliderChangeListener level;
   private final JSliderW lower = slider("ImageTool.lower", "ImageTool.lower.tip");
   private final JSliderW upper = slider("ImageTool.upper", "ImageTool.upper.tip");
-  private final DecimalFormat format = new DecimalFormat("#,##0.##"); // NON-NLS
   private boolean updating;
 
   WindowBoundsPanel(SliderChangeListener window, SliderChangeListener level, int gap) {
@@ -103,7 +102,7 @@ final class WindowBoundsPanel extends JPanel {
   private void update(JSliderW slider, String key, double value) {
     slider.setValue(toSlider(value));
     SliderChangeListener.updateSliderProperties(
-        slider, Bundles.labeled(Messages.getString(key), format.format(value)));
+        slider, Bundles.labeled(Messages.getString(key), DecFormatter.windowLevel(value)));
   }
 
   // The bounds share the range of the Level slider: the value range of the image

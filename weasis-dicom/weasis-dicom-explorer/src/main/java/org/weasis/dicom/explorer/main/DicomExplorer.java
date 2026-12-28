@@ -1365,6 +1365,7 @@ public class DicomExplorer extends PluginTool
   public void refreshIdentityLabels() {
     refreshList();
     refreshComboEditor(patientCombobox);
+    showSelectedPatientFromStart();
     // The chips of the studies are cached labels
     updateFilterIndicator();
   }

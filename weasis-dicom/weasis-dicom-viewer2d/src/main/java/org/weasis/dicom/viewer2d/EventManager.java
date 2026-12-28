@@ -47,7 +47,9 @@ import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.BasicActionState;
 import org.weasis.core.api.gui.util.ComboItemListener;
+import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.Feature;
+import org.weasis.core.api.gui.util.Feature.BasicActionStateValue;
 import org.weasis.core.api.gui.util.Feature.SliderChangeListenerValue;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GuiExecutor;
@@ -568,36 +570,50 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
   @Override
   protected SliderChangeListener newWindowAction() {
 
-    return new SliderChangeListener(
-        ActionW.WINDOW, WINDOW_SMALLEST, WINDOW_LARGEST, WINDOW_DEFAULT, true, 1.25) {
+    SliderChangeListener action =
+        new SliderChangeListener(
+            ActionW.WINDOW, WINDOW_SMALLEST, WINDOW_LARGEST, WINDOW_DEFAULT, true, 1.25) {
 
-      @Override
-      public void stateChanged(BoundedRangeModel model) {
-        updatePreset(getActionW().cmd(), toModelValue(model.getValue()));
-      }
-    };
+          @Override
+          public void stateChanged(BoundedRangeModel model) {
+            updatePreset(getActionW().cmd(), getRealValue());
+          }
+
+          @Override
+          public String getValueToDisplay() {
+            return DecFormatter.windowLevel(getRealValue());
+          }
+        };
+    action.setExactValueKept(true);
+    return action;
   }
 
   @Override
   protected SliderChangeListener newLevelAction() {
-    return new SliderChangeListener(
-        ActionW.LEVEL, LEVEL_SMALLEST, LEVEL_LARGEST, LEVEL_DEFAULT, true, 1.25) {
+    SliderChangeListener action =
+        new SliderChangeListener(
+            ActionW.LEVEL, LEVEL_SMALLEST, LEVEL_LARGEST, LEVEL_DEFAULT, true, 1.25) {
 
-      @Override
-      public void stateChanged(BoundedRangeModel model) {
-        updatePreset(getActionW().cmd(), toModelValue(model.getValue()));
-      }
-    };
+          @Override
+          public void stateChanged(BoundedRangeModel model) {
+            updatePreset(getActionW().cmd(), getRealValue());
+          }
+
+          @Override
+          public String getValueToDisplay() {
+            return DecFormatter.windowLevel(getRealValue());
+          }
+        };
+    action.setExactValueKept(true);
+    return action;
   }
 
   protected void updatePreset(String cmd, Object object) {
     boolean isDefaultPresetSelected = false;
     Optional<? extends ComboItemListener<?>> presetAction = getAction(ActionW.PRESET);
     if (ActionW.PRESET.cmd().equals(cmd) && object instanceof PresetWindowLevel preset) {
-      getAction(ActionW.WINDOW)
-          .ifPresent(a -> a.setSliderValue(a.toSliderValue(preset.getWindow()), false));
-      getAction(ActionW.LEVEL)
-          .ifPresent(a -> a.setSliderValue(a.toSliderValue(preset.getLevel()), false));
+      getAction(ActionW.WINDOW).ifPresent(a -> a.setRealValue(preset.getWindow(), false));
+      getAction(ActionW.LEVEL).ifPresent(a -> a.setRealValue(preset.getLevel(), false));
       getAction(ActionW.LUT_SHAPE)
           .ifPresent(a -> a.setSelectedItemWithoutTriggerAction(preset.getLutShape()));
 
@@ -1781,7 +1797,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     }
   }
 
-  private void updateWindowLevelComponentsListener(
+  void updateWindowLevelComponentsListener(
       DicomImageElement image, ViewCanvas<DicomImageElement> view2d) {
 
     Optional<ImageOpNode> node = view2d.getDisplayOpManager().getNode(WindowOp.OP_NAME);
@@ -2121,19 +2137,14 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         menu.setEnabled(scrollAction.get().isActionEnabled());
 
         if (scrollAction.get().isActionEnabled()) {
-          JMenuItem menuItem = new JMenuItem(ActionW.CINESTART.getTitle());
-          menuItem.setIcon(ResourceUtil.getIcon(ActionIcon.EXECUTE));
+          boolean playing = scrollAction.get().isCining();
+          BasicActionStateValue action = playing ? ActionW.CINESTOP : ActionW.CINESTART;
+          JMenuItem menuItem = new JMenuItem(action.getTitle());
+          menuItem.setIcon(ResourceUtil.getIcon(playing ? ActionIcon.PAUSE : ActionIcon.EXECUTE));
           GuiUtils.applySelectedIconEffect(menuItem);
-          menuItem.setActionCommand(ActionW.CINESTART.cmd());
-          menuItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, 0));
-          menuItem.addActionListener(EventManager.getInstance());
-          menu.add(menuItem);
-
-          menuItem = new JMenuItem(ActionW.CINESTOP.getTitle());
-          menuItem.setIcon(ResourceUtil.getIcon(ActionIcon.SUSPEND));
-          GuiUtils.applySelectedIconEffect(menuItem);
-          menuItem.setActionCommand(ActionW.CINESTOP.cmd());
-          menuItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, 0));
+          menuItem.setActionCommand(action.cmd());
+          menuItem.setAccelerator(
+              ShortcutManager.getInstance().getKeyStroke(ActionW.CINESTART.cmd()));
           menuItem.addActionListener(EventManager.getInstance());
           menu.add(menuItem);
 

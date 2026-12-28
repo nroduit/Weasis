@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
@@ -42,7 +43,7 @@ import org.weasis.dicom.explorer.items.StudyContents;
 import org.weasis.launcher.UiOrientation;
 
 /** The texts the list and the card modes show for a study, a series or an object. */
-final class ItemTexts {
+public final class ItemTexts {
 
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm"); // NON-NLS
 
@@ -54,7 +55,7 @@ final class ItemTexts {
   private ItemTexts() {}
 
   /** Masked and formatted value of a tag, empty when absent. */
-  static String formatted(TagReadable taggable, int tagId) {
+  public static String formatted(TagReadable taggable, int tagId) {
     TagW tag = TagD.get(tagId);
     Object masked = IdentityMask.maskValue(tag, taggable.getTagValue(tag));
     String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
@@ -102,7 +103,7 @@ final class ItemTexts {
     if (images > 0) {
       parts.add(Messages.format("DicomExplorer.card_images", images));
     }
-    return UiOrientation.join(" · ", parts);
+    return parts.stream().filter(StringUtil::hasText).collect(Collectors.joining(" · "));
   }
 
   /** What the headers say of a series, for this number of images; the container is not masked. */
@@ -151,7 +152,7 @@ final class ItemTexts {
   }
 
   /** A value from the files, as plain text in an HTML tooltip. */
-  static String escape(String text) {
+  public static String escape(String text) {
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
   }
 

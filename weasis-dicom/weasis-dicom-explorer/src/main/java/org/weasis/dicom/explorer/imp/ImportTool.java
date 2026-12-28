@@ -27,6 +27,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.docking.StripeAction;
 import org.weasis.core.ui.util.DefaultAction;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.TransferKind;
@@ -100,7 +101,7 @@ public class ImportTool extends TransferTool {
           if (isAllowed()) {
             open(null);
           } else {
-            JOptionPane.showMessageDialog(
+            WindowNotice.show(
                 WinUtil.getValidComponent((Component) event.getSource()),
                 Messages.getString("DicomExplorer.export_perm"));
           }

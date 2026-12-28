@@ -53,7 +53,6 @@ public class CommandsPrefView extends AbstractItemDialogPage {
     add(roots, "span 3, growx, wmin 80lp"); // NON-NLS
     add(note, "span, growx, wmin 0, gaptop unrel"); // NON-NLS
     load();
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
     getProperties().setProperty(PreferenceDialog.KEY_HELP, "automate/commands/"); // NON-NLS
   }
 

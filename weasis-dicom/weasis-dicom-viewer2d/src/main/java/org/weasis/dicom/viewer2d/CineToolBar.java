@@ -53,23 +53,7 @@ public class CineToolBar extends WtoolBar {
       }
 
       if (p.getBooleanProperty("weasis.cinetoolbar.start", true)) {
-        final JButton startButton = new JButton();
-        startButton.setActionCommand(ActionW.CINESTART.cmd());
-        startButton.setToolTipText(Messages.getString("CineToolBar.play"));
-        startButton.setIcon(ResourceUtil.getToolBarIcon(ActionIcon.EXECUTE));
-        startButton.addActionListener(EventManager.getInstance());
-        add(startButton);
-        sequence.registerActionState(startButton);
-      }
-
-      if (p.getBooleanProperty("weasis.cinetoolbar.stop", true)) {
-        final JButton stopButton = new JButton();
-        stopButton.setActionCommand(ActionW.CINESTOP.cmd());
-        stopButton.setToolTipText(Messages.getString("CineToolBar.stop"));
-        stopButton.setIcon(ResourceUtil.getToolBarIcon(ActionIcon.SUSPEND));
-        stopButton.addActionListener(EventManager.getInstance());
-        add(stopButton);
-        sequence.registerActionState(stopButton);
+        add(sequence.createCineButton(true));
       }
 
       if (p.getBooleanProperty("weasis.cinetoolbar.next", true)) {

@@ -11,6 +11,8 @@ package org.weasis.dicom.wave;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Objects;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -140,6 +142,21 @@ public class ChannelDefinition {
     String meaning = source.getString(Tag.CodeMeaning);
     return meaning != null && !meaning.isBlank() ? meaning.trim() : source.getString(Tag.CodeValue);
   }
+
+  /** The name the leads view gives to a channel ("V4"), null when the channel has none. */
+  public static String leadName(Attributes dcm) {
+    Attributes source = dcm.getNestedDataset(Tag.ChannelSourceSequence);
+    return source == null ? title(dcm) : Lead.buildLead(new Code(source)).toString();
+  }
+
+  /** The leads of the 12-lead ECG in their usual order, then the other names. */
+  public static final Comparator<String> LEAD_ORDER =
+      Comparator.<String>comparingInt(
+              name -> {
+                int index = Arrays.asList(Lead.DEFAULT_12LEAD).indexOf(Lead.of(name));
+                return index < 0 ? Integer.MAX_VALUE : index;
+              })
+          .thenComparing(Comparator.naturalOrder());
 
   /** Microvolts per unit for a voltage unit code (UCUM), 0 for any other unit. */
   private static double voltageFactor(String unit) {

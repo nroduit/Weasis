@@ -133,7 +133,6 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
     this.registry = registry;
     jbInit();
     fillPresets(null);
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
     getProperties()
         .setProperty(PreferenceDialog.KEY_HELP, "read-studies/adjust/lut/#window-level-presets");
   }

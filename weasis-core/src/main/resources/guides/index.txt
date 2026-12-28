@@ -1,4 +1,6 @@
+main-window.weasis
 measure-a-distance.weasis
+mouse-actions.weasis
 open-images.weasis
 quiz-first-steps.weasis
 quiz-measure-and-mark.weasis

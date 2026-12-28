@@ -199,6 +199,11 @@ public class MipView extends View2d {
   }
 
   @Override
+  protected boolean followsDefaultPreset() {
+    return false;
+  }
+
+  @Override
   public void setImage(DicomImageElement img) {
     if (img == getImage()) {
       return; // No change, skip everything

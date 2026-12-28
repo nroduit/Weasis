@@ -199,6 +199,26 @@ class SettingsTest {
   }
 
   @Test
+  void a_saved_preference_is_not_taken_for_the_site_value() {
+    WProperties saved = new WProperties();
+    saved.setProperty(CONFIRM.key(), String.valueOf(!CONFIRM.defaultValue()));
+    String site = String.valueOf(CONFIRM.defaultValue());
+    Map<String, String> launch =
+        Map.of(
+            CONFIRM.key(),
+            saved.getProperty(CONFIRM.key()),
+            "def." + CONFIRM.key(),
+            site,
+            "wp.list",
+            CONFIRM.key(),
+            Settings.LOCKED_PROPERTY,
+            CONFIRM.key());
+    Settings.install(SettingEnvironment.of(saved, new Properties(), g -> null, launch));
+    assertEquals(
+        new Resolution<>(CONFIRM.defaultValue(), Origin.SITE, true), Settings.resolve(CONFIRM));
+  }
+
+  @Test
   void a_java_system_property_wins_over_the_launch_configuration() {
     String key = "test.settings.system.property"; // NON-NLS
     SettingEnvironment env =

@@ -22,12 +22,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComponent;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JSeparator;
@@ -40,6 +41,9 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.InsertableUtil;
+import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.setting.CoreSettings;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.Relevance;
@@ -55,11 +59,13 @@ import org.weasis.core.ui.editor.ViewContext;
  *
  * <p>The row is as long as its window: when the toolbars do not fit, the trailing icons that do not
  * fit leave the row (toolbar after toolbar, icon after icon) and a chevron after the last icon
- * shows them, grouped by toolbar. The components themselves move into its menu while it is open, so
- * a combo box or a drop-down button works there as in the row.
+ * lists them in a menu, with their names.
  */
 public class ToolBarContainer extends JPanel {
   private static final Logger LOGGER = LoggerFactory.getLogger(ToolBarContainer.class);
+
+  /** The press that closes the menu of the chevron comes right after, in milliseconds. */
+  private static final int CLOSING_PRESS = 150;
 
   public static final Toolbar EMPTY = buildEmptyToolBar("empty");
   private final List<Toolbar> bars = new ArrayList<>();
@@ -74,8 +80,8 @@ public class ToolBarContainer extends JPanel {
   /** The components out of the row, by toolbar, in their order: what the overflow menu shows. */
   private final Map<JToolBar, List<Component>> clipped = new LinkedHashMap<>();
 
-  /** True while the overflow menu holds the clipped components: the row is not fitted again. */
-  private boolean menuOpen;
+  /** When the menu of the chevron closed: a press on the chevron closes it before the click. */
+  private long menuClosedAt;
 
   public ToolBarContainer() {
     setLayout(new FlowLayout(FlowLayout.LEADING, 0, 0));
@@ -211,9 +217,7 @@ public class ToolBarContainer extends JPanel {
 
   @Override
   public void doLayout() {
-    if (!menuOpen) {
-      fitRow();
-    }
+    fitRow();
     super.doLayout();
   }
 
@@ -260,7 +264,8 @@ public class ToolBarContainer extends JPanel {
   private void fitRow() {
     restoreClipped();
     JButton chevron = chevron();
-    boolean leftOut = !otherBars().isEmpty();
+    clipSecondary();
+    boolean leftOut = !otherBars().isEmpty() || !clipped.isEmpty();
     chevron.setVisible(leftOut);
     java.awt.Insets in = getInsets();
     int avail = getWidth() - in.left - in.right;
@@ -297,12 +302,37 @@ public class ToolBarContainer extends JPanel {
       if (c instanceof JToolBar bar) {
         List<Component> kids = visibleChildren(bar);
         if (!kids.isEmpty()) {
-          clipped.put(bar, kids);
+          clipOut(bar, kids);
         }
       }
       clip(c);
     }
     chevron.setVisible(leftOut || !clipped.isEmpty());
+  }
+
+  /** Moves the buttons used once in a while behind the chevron, unless the user wants them all. */
+  private void clipSecondary() {
+    if (Settings.get(CoreSettings.TOOLBAR_ALL_BUTTONS)) {
+      return;
+    }
+    for (Component c : getComponents()) {
+      if (c instanceof JToolBar bar && bar.isVisible()) {
+        List<Component> out = visibleChildren(bar).stream().filter(WtoolBar::isSecondary).toList();
+        if (!out.isEmpty()) {
+          clipOut(bar, out);
+          out.forEach(this::clip);
+        }
+      }
+    }
+  }
+
+  /** Lists components of a toolbar in the overflow menu, in the order of the toolbar. */
+  private void clipOut(JToolBar bar, List<Component> out) {
+    List<Component> all = new ArrayList<>(clipped.getOrDefault(bar, List.of()));
+    all.addAll(out);
+    List<Component> order = List.of(bar.getComponents());
+    all.sort(Comparator.comparingInt(order::indexOf));
+    clipped.put(bar, all);
   }
 
   /**
@@ -344,12 +374,12 @@ public class ToolBarContainer extends JPanel {
       }
     }
     if (icons == 0) {
-      clipped.put(bar, kids);
+      clipOut(bar, kids);
       clip(bar);
       return 0;
     }
     List<Component> out = new ArrayList<>(kids.subList(kept, kids.size()));
-    clipped.put(bar, out);
+    clipOut(bar, out);
     out.forEach(this::clip);
     return width;
   }
@@ -419,11 +449,21 @@ public class ToolBarContainer extends JPanel {
       chevron.setFocusable(false);
       chevron.putClientProperty(
           FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+      boolean[] closing = new boolean[1];
+      chevron.addMouseListener(
+          new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+              closing[0] = System.currentTimeMillis() - menuClosedAt < CLOSING_PRESS;
+            }
+          });
       chevron.addActionListener(
-          e -> {
-            ClippedMenu menu = new ClippedMenu();
-            menu.applyComponentOrientation(chevron.getComponentOrientation());
-            menu.show(chevron, menuX(chevron, menu), chevron.getHeight());
+          _ -> {
+            boolean close = closing[0];
+            closing[0] = false;
+            if (!close) {
+              openMenu();
+            }
           });
     }
     if (chevron.getIcon() == null) {
@@ -437,6 +477,29 @@ public class ToolBarContainer extends JPanel {
       }
     }
     return chevron;
+  }
+
+  private void openMenu() {
+    JPopupMenu menu = overflowMenu();
+    menu.addPopupMenuListener(
+        new PopupMenuListener() {
+          @Override
+          public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+            // nothing to do
+          }
+
+          @Override
+          public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+            menuClosedAt = System.currentTimeMillis();
+          }
+
+          @Override
+          public void popupMenuCanceled(PopupMenuEvent e) {
+            // nothing to do
+          }
+        });
+    menu.applyComponentOrientation(chevron.getComponentOrientation());
+    menu.show(chevron, menuX(chevron, menu), chevron.getHeight());
   }
 
   /**
@@ -493,87 +556,83 @@ public class ToolBarContainer extends JPanel {
           add(item);
         }
       }
+      addSeparator();
+      add(allButtonsItem());
     }
   }
 
   /**
-   * The icons that do not fit in the row, one line per toolbar; the components themselves move into
-   * the menu while it is open and go back when it closes.
+   * The menu of the chevron: the buttons that left a toolbar still in the row, the toolbars that
+   * left the row, then the ones not selected in the View menu. The entries only stand for the
+   * buttons, which stay where they are.
    */
-  private class ClippedMenu extends JPopupMenu {
-    /** Where each clipped component came from, to put it back when the menu closes. */
-    private final Map<Component, JToolBar> moved = new LinkedHashMap<>();
-
-    /** The toolbars out of the row shown whole in the menu, with their opacity to restore. */
-    private final Map<JComponent, Boolean> lent = new LinkedHashMap<>();
-
-    ClippedMenu() {
-      menuOpen = !clipped.isEmpty(); // the row is not fitted again while it lends its icons
-      for (Map.Entry<JToolBar, List<Component>> entry : clipped.entrySet()) {
-        JToolBar row = new JToolBar();
-        row.setFloatable(false);
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
-        for (Component kid : entry.getValue()) {
-          moved.put(kid, entry.getKey());
-          kid.setVisible(true);
-          row.add(kid);
-        }
-        add(row);
-      }
-      // the second group: the toolbars not selected in the View menu, lent whole to the menu
-      List<Toolbar> others = otherBars();
-      if (!others.isEmpty() && getComponentCount() > 0) {
-        addSeparator(); // only between two groups that both have something
-      }
-      for (Toolbar bar : others) {
-        WtoolBar component = bar.getComponent();
-        lent.put(component, component.isOpaque());
-        component.setOpaque(false);
-        component.setAlignmentX(LEFT_ALIGNMENT);
-        component.setToolTipText(bar.getComponentName());
-        add(component);
-      }
-      addPopupMenuListener(
-          new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-              // nothing to do
-            }
-
-            @Override
-            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
-              putBack();
-            }
-
-            @Override
-            public void popupMenuCanceled(PopupMenuEvent e) {
-              putBack();
-            }
-          });
+  JPopupMenu overflowMenu() {
+    JPopupMenu menu = new JPopupMenu();
+    clipped.forEach(
+        (bar, components) -> {
+          if (clippedHidden.contains(bar)) {
+            addToolbar(menu, nameOf(bar), components);
+          } else {
+            OverflowItems.of(components).forEach(menu::add);
+          }
+        });
+    List<Toolbar> others = otherBars();
+    if (!others.isEmpty() && menu.getComponentCount() > 0) {
+      menu.addSeparator(); // only between two groups that both have something
     }
-
-    /** The clipped components go back to the end of their toolbar, in their order. */
-    private void putBack() {
-      menuOpen = false;
-      for (Map.Entry<JComponent, Boolean> entry : lent.entrySet()) {
-        remove(entry.getKey());
-        entry.getKey().setOpaque(entry.getValue());
-        entry.getKey().setToolTipText(null);
-      }
-      lent.clear();
-      if (moved.isEmpty()) {
-        return;
-      }
-      for (Map.Entry<Component, JToolBar> entry : moved.entrySet()) {
-        entry.getValue().add(entry.getKey());
-      }
-      moved.clear();
-      clippedHidden.removeIf(c -> c.getParent() == null);
-      revalidate();
-      repaint();
+    for (Toolbar bar : others) {
+      addToolbar(menu, bar.getComponentName(), visibleChildren(bar.getComponent()));
     }
+    if (menu.getComponentCount() > 0) {
+      menu.addSeparator();
+    }
+    menu.add(allButtonsItem());
+    return menu;
+  }
+
+  /** A whole toolbar: a sub-menu with its name, or its only button. */
+  private static void addToolbar(JPopupMenu menu, String name, List<Component> components) {
+    List<JMenuItem> items = OverflowItems.of(components);
+    if (items.size() == 1) {
+      menu.add(items.getFirst());
+    } else if (!items.isEmpty()) {
+      JMenu sub = new JMenu(name);
+      items.forEach(sub::add);
+      menu.add(sub);
+    }
+  }
+
+  private static String nameOf(JToolBar bar) {
+    return bar instanceof WtoolBar toolbar ? toolbar.getComponentName() : bar.getName();
+  }
+
+  private JCheckBoxMenuItem allButtonsItem() {
+    var all =
+        new JCheckBoxMenuItem(
+            Messages.getString("ToolBarContainer.all_buttons"),
+            Settings.get(CoreSettings.TOOLBAR_ALL_BUTTONS));
+    all.setToolTipText(Messages.getString("ToolBarContainer.all_buttons_tip"));
+    all.addActionListener(
+        _ -> {
+          Settings.set(CoreSettings.TOOLBAR_ALL_BUTTONS, all.isSelected());
+          rebuild();
+        });
+    return all;
+  }
+
+  /**
+   * Where the popup of a toolbar button opens: under the button, or under the chevron when the
+   * button is not in the row.
+   */
+  public static Component anchorOf(Component button) {
+    if (button.isShowing()) {
+      return button;
+    }
+    ToolBarContainer row = GuiUtils.getUICore().getToolbarContainer();
+    if (row == null || !row.isShowing()) {
+      return button;
+    }
+    return row.chevron().isShowing() ? row.chevron() : row;
   }
 
   public static WtoolBar buildEmptyToolBar(String name) {

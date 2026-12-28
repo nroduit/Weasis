@@ -65,6 +65,7 @@ import org.weasis.core.ui.pref.LauncherToolBar;
 import org.weasis.core.ui.print.PageSpec;
 import org.weasis.core.ui.util.DocumentPrintDialog;
 import org.weasis.core.ui.util.Toolbar;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.DicomSpecialElement;
@@ -575,11 +576,7 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
       return;
     }
     if (found.series() == null) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("WaveContainer.no_previous"),
-          WaveFactory.NAME,
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(this, Messages.getString("WaveContainer.no_previous"));
       return;
     }
     // No earlier ECG: the other one is a later one, which the user must know before reading it

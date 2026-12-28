@@ -22,7 +22,6 @@ import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
-import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -34,12 +33,10 @@ class InfoPanel extends JPanel {
   private static final DecimalFormat VALUE_FORMAT = new DecimalFormat("#0.###"); // NON-NLS
 
   private final JLabel lead = new JLabel(" ");
-  private final JLabel maximum = new JLabel();
-  private final JLabel minimum = new JLabel();
+  private final JLabel range = new JLabel();
 
   private final JLabel currentLabel = new JLabel();
   private final JLabel value = new JLabel();
-  private final JLabel seconds = new JLabel();
 
   private final JLabel heartRateLabel = new JLabel();
   private final JLabel heartRate = new JLabel();
@@ -90,7 +87,7 @@ class InfoPanel extends JPanel {
     add(zoomSlider, gbcPanel);
 
     JPanel main = new JPanel();
-    main.setLayout(new GridLayout(3, 3, 25, 0));
+    main.setLayout(new GridLayout(2, 3, 25, 0));
     lead.setFont(FontItem.DEFAULT_SEMIBOLD.getFont());
     currentLabel.setFont(FontItem.DEFAULT_SEMIBOLD.getFont());
     heartRateLabel.setFont(FontItem.DEFAULT_SEMIBOLD.getFont());
@@ -99,13 +96,9 @@ class InfoPanel extends JPanel {
     main.add(currentLabel);
     main.add(heartRateLabel);
 
-    main.add(minimum);
-    main.add(seconds);
-    main.add(heartRate);
-
-    main.add(maximum);
+    main.add(range);
     main.add(value);
-    main.add(new JLabel());
+    main.add(heartRate);
 
     GridBagConstraints gbc = new GridBagConstraints();
     gbc.insets = GuiUtils.isRightToLeft() ? new Insets(0, 10, 0, 15) : new Insets(0, 15, 0, 10);
@@ -129,35 +122,35 @@ class InfoPanel extends JPanel {
 
   /** The range of the lead under the cursor, in its display unit. */
   public void setMinMax(double minimum, double maximum, String unit) {
-    this.minimum.setText(
-        Bundles.labeled(
-            Messages.getString("InfoPanel.min"), VALUE_FORMAT.format(minimum) + " " + unit));
-    this.maximum.setText(
-        Bundles.labeled(
-            Messages.getString("InfoPanel.max"), VALUE_FORMAT.format(maximum) + " " + unit));
+    this.range.setText(
+        VALUE_FORMAT.format(minimum) + " … " + VALUE_FORMAT.format(maximum) + " " + unit);
+    this.range.setToolTipText(
+        Messages.getString("InfoPanel.min") + " … " + Messages.getString("InfoPanel.max"));
   }
 
   /** The time and value under the cursor; a negative time clears them. */
   public void setCurrentValues(double sec, double value, String unit) {
     if (sec < 0) {
-      clearValue(currentLabel, seconds, this.value);
+      clearValue(currentLabel, this.value);
     } else {
       currentLabel.setText(Messages.getString("InfoPanel.cursor"));
-      seconds.setText(WaveFormats.SECONDS.format(sec));
-      this.value.setText(VALUE_FORMAT.format(value) + " " + (unit == null ? "" : unit));
+      this.value.setText(
+          WaveFormats.SECONDS.format(sec)
+              + " · "
+              + (VALUE_FORMAT.format(value) + " " + (unit == null ? "" : unit)).trim());
     }
   }
 
   /** The time and the label of the value under the cursor (enumerated channels). */
   public void setCurrentText(double sec, String text) {
     currentLabel.setText(Messages.getString("InfoPanel.cursor"));
-    seconds.setText(WaveFormats.SECONDS.format(sec));
-    this.value.setText(text == null ? "" : text);
+    String time = WaveFormats.SECONDS.format(sec);
+    this.value.setText(text == null || text.isEmpty() ? time : time + " · " + text);
   }
 
   /** Clears the range of the lead (a channel whose values are not quantities). */
   public void clearMinMax() {
-    clearValue(minimum, maximum);
+    clearValue(range);
   }
 
   /** The heart rate estimated from the signal; null clears it. */

@@ -65,7 +65,7 @@ public class SendDicomView extends ExportDicomView {
   public SendDicomView initGUI() {
     final JLabel lblDest =
         new JLabel(Bundles.field(Messages.getString("SendDicomView.destination")));
-    GuiUtils.setPreferredWidth(comboNode, 210, 185);
+    GuiUtils.setPreferredWidth(comboNode, 210, 100);
     AbstractDicomNode.addTooltipToComboList(comboNode);
 
     // the calling node wraps under the destination when the side is narrow
@@ -75,13 +75,13 @@ public class SendDicomView extends ExportDicomView {
                 GuiUtils.getScaleLength(ITEM_SEPARATOR),
                 GuiUtils.getScaleLength(ITEM_SEPARATOR_SMALL)));
     row.add(lblDest, WrapFlowLayout.KEEP_WITH_NEXT);
-    row.add(comboNode);
+    row.add(comboNode, WrapFlowLayout.FILL);
     if (comboCallingNode.getItemCount() > 0) {
       AbstractDicomNode.addTooltipToComboList(comboCallingNode);
       JLabel lblCalling = new JLabel(Bundles.field(Messages.common("calling_node")));
-      GuiUtils.setPreferredWidth(comboCallingNode, 160, 120);
+      GuiUtils.setPreferredWidth(comboCallingNode, 160, 100);
       row.add(lblCalling, WrapFlowLayout.KEEP_WITH_NEXT);
-      row.add(comboCallingNode);
+      row.add(comboCallingNode, WrapFlowLayout.FILL);
     }
     addHeaderRow(row);
 

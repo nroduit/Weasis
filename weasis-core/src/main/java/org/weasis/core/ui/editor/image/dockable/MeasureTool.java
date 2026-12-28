@@ -27,8 +27,9 @@ import javax.swing.JColorChooser;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTable;
@@ -100,6 +101,7 @@ import org.weasis.core.ui.pref.ViewSetting;
 import org.weasis.core.ui.util.ColorLayerUI;
 import org.weasis.core.ui.util.MeasureTables;
 import org.weasis.core.ui.util.SimpleTableModel;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 
 public class MeasureTool extends PluginTool
@@ -159,10 +161,13 @@ public class MeasureTool extends PluginTool
     rootPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     setLayout(sectionLayout());
     add(getIconsPanel());
+    // The values of the selected graphic come under the palettes, which do not move when a graphic
+    // is selected
+    add(getSelectedMeasurePanel());
     add(toolPanelHost, FOLLOW_WIDTH);
     profileSection.setVisible(false);
     add(profileSection, FOLLOW_WIDTH);
-    add(getSelectedMeasurePanel());
+    add(getOptionsPanel());
     eventManager
         .getAction(ActionW.DRAW_MEASURE)
         .ifPresent(
@@ -439,8 +444,11 @@ public class MeasureTool extends PluginTool
     transform.add(Box.createVerticalStrut(5));
     MeasureTool.buildIconPanel(transform, eventManager, ActionW.MEASURE, ActionW.DRAW_MEASURE, 5);
     MeasureTool.buildIconPanel(transform, eventManager, ActionW.DRAW, ActionW.DRAW_GRAPHICS, 5);
-    transform.add(Box.createVerticalStrut(5));
+    return transform;
+  }
 
+  /** How the next graphics are drawn and measured. */
+  private JPanel getOptionsPanel() {
     JLabel label = new JLabel(Bundles.field(Messages.getString("MeasureToolBar.line")));
     JButton button = buildLineColorButton(this);
 
@@ -483,24 +491,27 @@ public class MeasureTool extends PluginTool
         .ifPresent(
             b -> {
               final JLabel labelUnit = new JLabel(Bundles.field(Messages.common("unit")));
-              JComboBox<?> unitComboBox = b.createCombo(120);
+              JComboBox<?> unitComboBox = b.createCombo();
               unitComboBox.setSelectedItem(Unit.PIXEL);
               options.add(labelUnit, WrapFlowLayout.KEEP_WITH_NEXT);
               options.add(unitComboBox);
             });
-    transform.add(options);
+    return options;
+  }
 
-    final JButton btnGeneralOptions = new JButton(Messages.getString("MeasureTool.more_options"));
-    btnGeneralOptions.addActionListener(
-        e -> {
-          Window win = SwingUtilities.getWindowAncestor(MeasureTool.this);
-          ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(win.getParent());
+  /** The preferences of the drawings and measures, in the menu of the title bar. */
+  @Override
+  public void populateSlotMenu(JPopupMenu menu) {
+    JMenuItem preferences = new JMenuItem(Messages.getString("MeasureTool.preferences"));
+    preferences.addActionListener(
+        _ -> {
+          Window win = SwingUtilities.getWindowAncestor(this);
+          ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(win);
           PreferenceDialog dialog = new PreferenceDialog(win);
           dialog.showPage(BUTTON_NAME);
           ColorLayerUI.showCenterScreen(dialog, layer);
         });
-    transform.add(GuiUtils.getFlowLayoutPanel(btnGeneralOptions));
-    return transform;
+    menu.add(preferences);
   }
 
   public static void updateMeasureProperties() {
@@ -525,6 +536,7 @@ public class MeasureTool extends PluginTool
         BorderFactory.createCompoundBorder(
             GuiUtils.getEmptyBorder(10, 3, 0, 3),
             GuiUtils.getTitledBorder(Messages.getString("MeasureTool.sel"))));
+    tableContainer.setVisible(false);
     return tableContainer;
   }
 
@@ -547,11 +559,8 @@ public class MeasureTool extends PluginTool
             viewSetting.setLineColor(newColor);
             updateMeasureProperties();
             if (GraphicOutline.relativeLuminance(newColor) < GraphicOutline.MIN_LINE_LUMINANCE) {
-              JOptionPane.showMessageDialog(
-                  WinUtil.getValidComponent(c),
-                  Messages.getString("MeasureTool.dark_color"),
-                  Messages.getString("MeasureTool.pick_color"),
-                  JOptionPane.INFORMATION_MESSAGE);
+              WindowNotice.show(
+                  WinUtil.getValidComponent(c), Messages.getString("MeasureTool.dark_color"));
             }
           }
         });
@@ -625,9 +634,8 @@ public class MeasureTool extends PluginTool
           .setCellRenderer(MeasureTables.valueRenderer(measList, valueFormat()));
       MeasureTables.fit(jtable, tableContainer);
       showAcquisitionInfo();
-    } else {
-      tableContainer.setPreferredSize(GuiUtils.getDimension(50, 50));
     }
+    tableContainer.setVisible(measList != null && !measList.isEmpty());
     tableContainer.revalidate();
     tableContainer.repaint();
   }

@@ -322,6 +322,26 @@ public class ConfigData {
     addProperty(key, System.getProperty(key));
   }
 
+  /**
+   * Adds the saved preferences to the values given to the application. The value of the launch
+   * configuration a preference replaces is kept under {@code def.<key>}: a reset and a setting
+   * locked by the site go back to it.
+   */
+  public static void transmitPreferences(Properties preferences, Map<String, String> values) {
+    Set<String> keys = preferences.stringPropertyNames();
+    Map<String, String> siteValues = new HashMap<>();
+    for (String key : keys) {
+      String value = values.get(key);
+      if (value != null) {
+        siteValues.put("def." + key, value); // NON-NLS
+      }
+    }
+    keys.forEach(key -> values.put(key, preferences.getProperty(key)));
+    // A logging preference has its own already, taken before its value was set
+    siteValues.forEach(values::putIfAbsent);
+    values.put("wp.list", String.join(",", keys)); // NON-NLS
+  }
+
   public Map<String, String> getSystemProps() {
     return systemProps;
   }

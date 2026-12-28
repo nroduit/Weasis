@@ -57,6 +57,7 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
   private Supplier<String> identifyingName;
   private final String tooltips;
   private String pluginName;
+  private final String viewerName;
   private Icon icon;
   private boolean closable = true;
   private boolean detachable = true;
@@ -69,6 +70,7 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
   protected ViewerPlugin(String uid, String pluginName, Icon icon, String tooltips) {
     this.uid = uid == null ? UUID.randomUUID().toString() : uid;
     this.pluginName = pluginName;
+    this.viewerName = pluginName;
     setLayout(new BorderLayout());
     setName(pluginName);
     this.tooltips = tooltips;
@@ -103,6 +105,12 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
   @Override
   public String tabTitle() {
     return pluginName;
+  }
+
+  /** The kind of viewer: the name it had before it took the one of what it shows. */
+  @Override
+  public String tabKind() {
+    return viewerName;
   }
 
   @Override
@@ -155,7 +163,7 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
     return icon;
   }
 
-  private void updateTabInfo() {
+  protected void updateTabInfo() {
     WorkspaceManager manager = workspace();
     if (manager != null) {
       manager.updateTabInfo(this);

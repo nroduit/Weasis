@@ -712,8 +712,8 @@
     },
     {
       "code": "weasis.all.cinetoolbar.visible",
-      "value": "false",
-      "description": "Show all the cine toolbars",
+      "value": "true",
+      "description": "Show the cine toolbar, only for a series that moves",
       "type": "A",
       "javaType": "BOOLEAN",
       "category": "UI"

@@ -56,6 +56,13 @@ public final class CoreSettings {
               "Folders a remote caller may write under, path-separated; empty for the configuration's")
           .declare();
 
+  public static final Setting<Boolean> TOOLBAR_ALL_BUTTONS =
+      Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.toolbar.all.buttons", false) // NON-NLS
+          .description(
+              "Show every button of the toolbars in the row; false leaves the less used ones "
+                  + "behind the chevron at its end")
+          .declare();
+
   public static final Setting<Boolean> CONFIRM_CLOSING =
       Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.confirm.closing", false) // NON-NLS
           .description("Ask for a confirmation before closing the application")

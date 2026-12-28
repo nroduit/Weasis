@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -113,6 +114,10 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
       new JCheckBox(Messages.getString("ProfilePrefView.set_labels"));
   private final JPanel labelBoxes = new JPanel(new GridLayout(0, 2));
 
+  private final EntrySummary summary = new EntrySummary();
+  private JPanel identity;
+  private JTabbedPane tabs;
+
   private Color color = ViewSetting.DEFAULT_LINE_COLOR;
   private final Map<String, List<String>> labels = new LinkedHashMap<>();
   private String shownDefault;
@@ -134,7 +139,6 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     jbInit();
     fillProfiles(registry.selectedId());
     showDefault();
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
     getProperties()
         .setProperty(
             PreferenceDialog.KEY_HELP,
@@ -147,12 +151,14 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
             "ins 0, fill, wrap 1, hidemode 3", "[0:pref,grow,fill]", "[][][][grow,fill]"));
     add(buildDefaultBar(), SHRINKABLE);
     add(buildProfileBar(), SHRINKABLE);
-    add(buildIdentity(), SHRINKABLE);
-    JTabbedPane tabs = new JTabbedPane();
+    identity = buildIdentity();
+    add(identity, SHRINKABLE);
+    tabs = new JTabbedPane();
     tabs.addTab(Messages.common("tools"), buildToolsTab());
     tabs.addTab(Messages.getString("ProfilePrefView.defaults"), buildDefaultsTab());
     tabs.addTab(Messages.getString("ProfilePrefView.values"), buildValuesTab());
     add(tabs, SHRINKABLE);
+    add(summary, "aligny top, growy 0"); // NON-NLS
   }
 
   // ---- Default profile ---------------------------------------------------------------------
@@ -276,14 +282,14 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     JLabel modalitiesLabel = new JLabel(Bundles.field(Messages.common("modalities")));
     modalitiesLabel.setToolTipText(tip);
     modalitiesField.setToolTipText(tip);
-    JPanel identity =
+    JPanel panel =
         new JPanel(
             new MigLayout("ins 5lp 0 0 0, fillx", "[][grow 60,fill][][grow 40,fill]")); // NON-NLS
-    identity.add(new JLabel(Bundles.field(Messages.common("name"))));
-    identity.add(nameField, "wmin 60lp"); // NON-NLS
-    identity.add(modalitiesLabel, "gapbefore 10lp"); // NON-NLS
-    identity.add(modalitiesField, "wmin 60lp"); // NON-NLS
-    return identity;
+    panel.add(new JLabel(Bundles.field(Messages.common("name"))));
+    panel.add(nameField, "wmin 60lp"); // NON-NLS
+    panel.add(modalitiesLabel, "gapbefore 10lp"); // NON-NLS
+    panel.add(modalitiesField, "wmin 60lp"); // NON-NLS
+    return panel;
   }
 
   // ---- Tabs --------------------------------------------------------------------------------
@@ -493,6 +499,69 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
       updating = wasUpdating;
     }
     refreshLabels();
+    identity.setVisible(editable);
+    tabs.setVisible(editable);
+    summary.setVisible(!editable);
+    summary.show(editable || profile == null ? Map.of() : summaryOf(profile));
+  }
+
+  /** What a built-in profile changes, in words; to change it, it is duplicated. */
+  private Map<String, String> summaryOf(MeasurementProfile profile) {
+    String keep = Messages.getString("ProfilePrefView.keep");
+    Map<String, String> lines = new LinkedHashMap<>();
+    lines.put(Messages.common("modalities"), String.join(", ", profile.modalities()));
+    lines.put(
+        Messages.common("tools"),
+        profile.tools() == null
+            ? Messages.getString("ProfilePrefView.all_tools")
+            : profile.tools().stream()
+                .map(key -> graphics.prototype(key).map(Graphic::getUIName).orElse(key))
+                .collect(Collectors.joining(", ")));
+    lines.put(
+        Messages.getString("ProfilePrefView.defaults"),
+        profile.defaults() == null ? keep : defaultsText(profile.defaults()));
+    lines.put(
+        Messages.getString("ProfilePrefView.statistics"),
+        profile.statistics() == null
+            ? keep
+            : statisticsBoxes.values().stream()
+                .filter(m -> profile.statistics().contains(m.getKey()))
+                .map(Measurement::getName)
+                .collect(Collectors.joining(", ")));
+    lines.put(
+        Messages.getString("ProfilePrefView.labels"),
+        profile.labels().isEmpty()
+            ? keep
+            : profile.labels().keySet().stream()
+                .map(key -> graphics.prototype(key).map(Graphic::getUIName).orElse(key))
+                .collect(Collectors.joining(", ")));
+    return lines;
+  }
+
+  private static String defaultsText(Defaults d) {
+    List<String> parts = new ArrayList<>();
+    if (d.color() != null) {
+      parts.add(
+          Bundles.labeled(
+              Messages.getString("ColorMapEditor.color"),
+              "#%06X".formatted(d.color().getRGB() & 0xFFFFFF)));
+    }
+    if (d.lineWidth() != null) {
+      parts.add(Bundles.labeled(Messages.getString("measure.width"), d.lineWidth()));
+    }
+    if (Boolean.TRUE.equals(d.fill())) {
+      parts.add(Messages.getString("PropertiesDialog.fill_shape"));
+    }
+    if (Boolean.TRUE.equals(d.uprightByDrag())) {
+      parts.add(Messages.getString("GraphicPrefView.upright"));
+    }
+    if (d.decimals() != null) {
+      parts.add(
+          Bundles.labeled(
+              Messages.getString("ProfilePrefView.decimals"),
+              d.decimals() < 0 ? Messages.common("automatic") : d.decimals()));
+    }
+    return String.join(", ", parts);
   }
 
   private void showDefaults(Defaults d) {

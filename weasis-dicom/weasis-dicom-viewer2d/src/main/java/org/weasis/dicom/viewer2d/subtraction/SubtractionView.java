@@ -212,6 +212,11 @@ public class SubtractionView extends View2d {
   }
 
   @Override
+  protected boolean followsDefaultPreset() {
+    return false;
+  }
+
+  @Override
   public void setImage(DicomImageElement img) {
     // A synchronization hands the source slice back while its difference is shown or computed
     if (img == getImage() || img == sourceImage || previews.containsValue(img)) {

@@ -237,7 +237,8 @@ public final class ActionCatalog {
     return entries;
   }
 
-  private static String labelOf(AbstractButton button) {
+  /** The name of a button: its tooltip, else its text; null when it has none. */
+  public static String labelOf(AbstractButton button) {
     String tip = button.getToolTipText();
     if (tip != null && !tip.isBlank()) {
       return tip.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").strip(); // html tooltips

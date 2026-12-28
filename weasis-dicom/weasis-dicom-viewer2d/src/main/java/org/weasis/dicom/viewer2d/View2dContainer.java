@@ -907,7 +907,7 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
    * Finds the tool that can locate a segment. The 2D segmentation tool is contributed by a dynamic
    * tool factory ({@link ToolContribution}), so it is not in the static tools of the viewer.
    */
-  private static SegRegionTool findSegRegionTool(ViewContext context) {
+  static SegRegionTool findSegRegionTool(ViewContext context) {
     SegRegionTool found = null;
     for (InsertableFactory factory : UI.dynamicTools) {
       if (factory instanceof ToolContribution contribution

@@ -18,7 +18,6 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.WindowConstants;
@@ -28,6 +27,7 @@ import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode.UsageType;
@@ -138,11 +138,8 @@ public class DicomWebNodeDialog extends JDialog {
     DicomWebNode.WebType webType = (DicomWebNode.WebType) comboBox.getSelectedItem();
 
     if (!StringUtil.hasText(desc) || !StringUtil.hasText(url)) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("PrinterDialog.fill_message"),
-          Messages.common("error"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(
+          WinUtil.getValidComponent(this), Messages.getString("PrinterDialog.fill_message"));
       return;
     }
 
@@ -153,11 +150,8 @@ public class DicomWebNodeDialog extends JDialog {
     try {
       validUrl = new URL(url);
     } catch (MalformedURLException e) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("this.url.is.not.valid"),
-          Messages.common("error"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(
+          WinUtil.getValidComponent(this), Messages.getString("this.url.is.not.valid"));
       return;
     }
 

@@ -66,6 +66,7 @@ import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.ScreenRoles;
 import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.DefaultView2d.ZoomType;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.codec.display.WindowPresetRegistry;
 import org.weasis.dicom.codec.hp.FeatureSelector;
 import org.weasis.dicom.codec.hp.FeatureSelector.Extreme;
@@ -741,11 +742,8 @@ public final class ProtocolEditor extends JDialog {
   private void dryRun() {
     try {
       int[] result = ProtocolEditing.dryRun(draft, model);
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.format("ProtocolEditor.dry_run.result", result[0], result[1]),
-          getTitle(),
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(
+          this, Messages.format("ProtocolEditor.dry_run.result", result[0], result[1]));
     } catch (RuntimeException e) {
       showProblems(ProtocolEditing.check(draft));
     }

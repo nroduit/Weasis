@@ -39,6 +39,7 @@ import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.FontItem;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.hp.Checkpoint;
 import org.weasis.dicom.explorer.hp.CheckpointService;
@@ -211,10 +212,6 @@ public final class RemoteChangeNotice extends JPanel {
   public static void showPartial(Component parent, List<String> notRestored) {
     StringBuilder message = new StringBuilder(Messages.getString("RemoteChangeNotice.partial"));
     notRestored.forEach(line -> message.append("\n- ").append(line));
-    JOptionPane.showMessageDialog(
-        WinUtil.getValidComponent(parent),
-        message.toString(),
-        Messages.getString("RemoteChangeNotice.restore"),
-        JOptionPane.INFORMATION_MESSAGE);
+    WindowNotice.show(WinUtil.getValidComponent(parent), message.toString());
   }
 }

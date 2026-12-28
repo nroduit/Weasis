@@ -55,6 +55,9 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
     displayPreferences.put(LayerItem.FRAME, true);
   }
 
+  /** A pixel line of the usual length, whose width is kept free beside the scale. */
+  private static final String PIXEL_SAMPLE = "Pixel: 000 000 000 - (00000,00000)"; // NON-NLS
+
   @Override
   public LayerAnnotation<ImageElement> getLayerCopy(
       ViewCanvas<ImageElement> view2dPane, boolean useGlobalPreferences) {
@@ -118,31 +121,12 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
       }
     }
 
-    if (image.isReadable() && getDisplayPreferences(LayerItem.SCALE)) {
-      PlanarImage source = image.getImage();
-      if (source != null) {
-        ImageProperties props =
-            new ImageProperties(
-                source.width(),
-                source.height(),
-                image.getPixelSize(),
-                image.getRescaleX(),
-                image.getRescaleY(),
-                image.getPixelSpacingUnit(),
-                image.getPixelSizeCalibrationDescription());
-        drawScale(g2, bound, fontHeight, props);
-      }
-    }
     if (image.isReadable() && getDisplayPreferences(LayerItem.LUT)) {
       drawLUT(g2, bound, midFontHeight);
     }
 
     if (getDisplayPreferences(LayerItem.PIXEL)) {
-      String value =
-          pixelInfo == null
-              ? ""
-              : pixelInfo.getPixelValueText() + " - " + pixelInfo.getPixelPositionText();
-      String str = Bundles.labeled(Messages.getString("InfoLayer.pix"), value);
+      String str = pixelText(Messages.getString("InfoLayer.pix"));
       FontTools.paintFontOutline(g2, str, border, drawY);
       drawY -= fontHeight;
       pixelInfoBound.setBounds(
@@ -161,7 +145,9 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
         sb.append(
             Bundles.labeled(
                 ActionW.WINLEVEL.getTitle(),
-                DecFormatter.allNumber(window.get()) + "/" + DecFormatter.allNumber(level.get())));
+                DecFormatter.windowLevel(window.get())
+                    + "/"
+                    + DecFormatter.windowLevel(level.get())));
       }
       FontTools.paintFontOutline(g2, sb.toString(), border, drawY);
       drawY -= fontHeight;
@@ -202,6 +188,32 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
           border,
           drawY);
       drawY -= fontHeight;
+    }
+
+    if (image.isReadable() && getDisplayPreferences(LayerItem.SCALE)) {
+      PlanarImage source = image.getImage();
+      if (source != null) {
+        ImageProperties props =
+            new ImageProperties(
+                source.width(),
+                source.height(),
+                image.getPixelSize(),
+                image.getRescaleX(),
+                image.getRescaleY(),
+                image.getPixelSpacingUnit(),
+                image.getPixelSizeCalibrationDescription());
+        int gap = fontHeight / 2;
+        // A fixed width: the pixel line changes with the pointer, the scale must not follow it
+        int start = border + fontMetrics.stringWidth(PIXEL_SAMPLE) + gap;
+        int bottom = Math.round(drawY) + fontMetrics.getDescent();
+        // Last, in the room the text leaves
+        drawScale(
+            g2,
+            bound,
+            fontHeight,
+            props,
+            new Rectangle(start, border, bound.width - border - start, bottom - gap - border));
+      }
     }
 
     // if (getDisplayPreferences(ANNOTATIONS)) {

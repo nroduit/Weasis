@@ -43,6 +43,7 @@ import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.event.Event;
 import org.weasis.core.api.event.EventBus;
 import org.weasis.core.api.event.EventType;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.ui.docking.ToolView;
 import org.weasis.core.ui.docking.ws.drag.WorkspaceDropHandler;
 import org.weasis.core.ui.docking.ws.snapshot.ViewRestorer;
@@ -636,7 +637,7 @@ public final class WorkspaceManager {
     }
     JSplitPane split = (JSplitPane) component;
     boolean vertical = split.getOrientation() == JSplitPane.VERTICAL_SPLIT;
-    int size = (vertical ? split.getHeight() : split.getWidth()) - split.getDividerSize();
+    int size = (vertical ? split.getHeight() : split.getWidth()) - GuiUtils.getDividerSize(split);
     double ratio =
         size > 0 ? Math.clamp(split.getDividerLocation() / (double) size, 0.1, 0.9) : 0.5;
     return new WorkspaceSnapshot.SplitNode(

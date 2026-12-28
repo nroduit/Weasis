@@ -12,10 +12,10 @@ package org.weasis.core.ui.editor.image.export;
 import java.awt.Window;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import org.weasis.core.Messages;
+import org.weasis.core.ui.util.WindowNotice;
 
 /**
  * Records the viewer while the user works. The container is the default scope: an MPR crosshair
@@ -73,11 +73,7 @@ public class RecorderSourceBuilder implements FrameSourceBuilder {
             .start();
     if (!started) {
       sink.abort();
-      JOptionPane.showMessageDialog(
-          parent,
-          Messages.getString("animation.recording.busy"),
-          title(),
-          JOptionPane.WARNING_MESSAGE);
+      WindowNotice.show(parent, Messages.getString("animation.recording.busy"));
     }
   }
 

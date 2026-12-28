@@ -177,8 +177,7 @@ public class EmbeddedWizardPanel extends JPanel {
 
     @Override
     public boolean getScrollableTracksViewportWidth() {
-      return getParent() instanceof JViewport viewport
-          && viewport.getWidth() >= getMinimumSize().width;
+      return GuiUtils.fitsScrollPaneWidth(this);
     }
 
     @Override

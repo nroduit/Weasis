@@ -43,6 +43,7 @@ import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.service.BundlePreferences;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.ui.editor.image.DisplayByteLut;
 import org.weasis.core.ui.editor.image.HistogramData;
@@ -148,10 +149,9 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
 
     int space = GuiUtils.getScaleLength(10);
     Point2D topRight = getPosition(Position.TopRight);
-    Point2D.Double midy = calculateMiddleYPosition(space, topRight);
-
     SynchData synchData = (SynchData) view2DPane.getActionValue(ActionW.SYNCH_LINK.cmd());
     boolean tile = synchData != null && SynchData.Mode.TILE.equals(synchData.getMode());
+    Point2D.Double midy = calculateMiddleYPosition(space, topRight, tile);
 
     for (ViewButton b : view2DPane.getViewButtons()) {
       if (shouldDrawButton(b, tile)) {
@@ -160,17 +160,23 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
     }
   }
 
-  private Point2D.Double calculateMiddleYPosition(int space, Point2D topRight) {
+  /** The buttons of the middle are centered, or below the ones of the corner in a low view. */
+  private Point2D.Double calculateMiddleYPosition(int space, Point2D topRight, boolean tile) {
     int height = 0;
+    double cornerEnd = 0;
     for (ViewButton b : view2DPane.getViewButtons()) {
       if (b.isVisible()
           && b.getPosition()
               == GridBagConstraints.EAST) { // absolute side: a button drawn in the image corner
         height += b.getIcon().getIconHeight() + space;
+      } else if (b.getPosition()
+              == GridBagConstraints.NORTHEAST // absolute side: a button drawn in the image corner
+          && shouldDrawButton(b, tile)) {
+        cornerEnd = Math.max(cornerEnd, topRight.getY() + b.getIcon().getIconHeight() + space);
       }
     }
-    return new Point2D.Double(
-        topRight.getX(), view2DPane.getJComponent().getHeight() * 0.5 - (height - space) * 0.5);
+    double centered = view2DPane.getJComponent().getHeight() * 0.5 - (height - space) * 0.5;
+    return new Point2D.Double(topRight.getX(), Math.max(centered, cornerEnd));
   }
 
   protected boolean shouldDrawButton(ViewButton b, boolean tile) {
@@ -528,6 +534,15 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
     return pixelInfoBound;
   }
 
+  /** The value under the pointer with its label, empty when the pointer shows nothing. */
+  protected String pixelText(String label) {
+    if (pixelInfo == null || pixelInfo.isEmpty()) {
+      return "";
+    }
+    return Bundles.labeled(
+        label, pixelInfo.getPixelValueText() + " - " + pixelInfo.getPixelPositionText());
+  }
+
   @Override
   public void setPixelInfo(PixelInfo pixelInfo) {
     this.pixelInfo = pixelInfo;
@@ -732,6 +747,18 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
 
   public void drawScale(
       Graphics2D g2d, Rectangle bound, float fontHeight, ImageProperties imgProps) {
+    drawScale(g2d, bound, fontHeight, imgProps, new Rectangle(bound.width, bound.height));
+  }
+
+  /**
+   * Draws the two scales in the room left by the text: a scale is centered in the view, moved or
+   * shortened to stay in its room, and not drawn when the room is too small.
+   *
+   * @param room the width left for the horizontal scale and the height left for the vertical one,
+   *     labels included
+   */
+  public void drawScale(
+      Graphics2D g2d, Rectangle bound, float fontHeight, ImageProperties imgProps, Rectangle room) {
     if (imgProps == null) {
       return;
     }
@@ -739,10 +766,14 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
     double zoomFactor = view2DPane.getViewModel().getViewScale();
 
     double scale = imgProps.pixelSize / zoomFactor;
-    double scaleSizex =
-        adjustShowScale(
-            scale,
-            (int) Math.min(zoomFactor * imgProps.width * imgProps.rescaleX, bound.width / 2.0));
+    FontMetrics metrics = g2d.getFontMetrics();
+    int labelWidth = 5 + metrics.stringWidth("0.25 mm"); // NON-NLS
+    if (StringUtil.hasText(imgProps.pixelDescription)) {
+      labelWidth = Math.max(labelWidth, 5 + metrics.stringWidth(imgProps.pixelDescription));
+    }
+    int maxX = scaleLength(zoomFactor * imgProps.width * imgProps.rescaleX, bound.width);
+    maxX = Math.min(maxX, room.width - labelWidth);
+    double scaleSizex = maxX > 0 ? adjustShowScale(scale, maxX) : 0.0;
 
     if (showBottomScale && scaleSizex > 50.0d) {
       Unit[] unit = {imgProps.pixelUnit};
@@ -750,7 +781,7 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
       g2d.setStroke(new BasicStroke(1.0F));
       g2d.setPaint(Color.BLACK);
 
-      double posx = bound.width / 2.0 - scaleSizex / 2.0;
+      double posx = centered(bound.width, scaleSizex, room.x, room.x + room.width - labelWidth);
       double posy = bound.height - border - 1.5; // - 1.5 is for outline
       Line2D line = new Line2D.Double(posx, posy, posx + scaleSizex, posy);
       g2d.draw(getOutLine(line));
@@ -810,10 +841,9 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
       FontTools.paintFontOutline(g2d, str, (float) (posx + scaleSizex + 5), (float) posy);
     }
 
-    double scaleSizeY =
-        adjustShowScale(
-            scale,
-            (int) Math.min(zoomFactor * imgProps.height * imgProps.rescaleY, bound.height / 2.0));
+    int maxY = scaleLength(zoomFactor * imgProps.height * imgProps.rescaleY, bound.height);
+    maxY = Math.min(maxY, room.height - Math.round(fontHeight) - 5);
+    double scaleSizeY = maxY > 0 ? adjustShowScale(scale, maxY) : 0.0;
 
     if (scaleSizeY > 30.0d) {
       Unit[] unit = {imgProps.pixelUnit};
@@ -825,7 +855,7 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
       g2d.setPaint(Color.black);
 
       double posx = border - 1.5f; // -1.5 for outline
-      double posy = bound.height / 2.0 - scaleSizeY / 2.0;
+      double posy = centered(bound.height, scaleSizeY, room.y + fontHeight + 5.0, room.getMaxY());
       Line2D line = new Line2D.Double(posx, posy, posx, posy + scaleSizeY);
       g2d.draw(getOutLine(line));
       line.setLine(posx, posy, posx + thickLength, posy);
@@ -876,6 +906,15 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
       FontTools.paintFontOutline(
           g2d, str + " " + unit[0].getAbbreviation(), (int) posx, (int) (posy - 5 * strokeWidth));
     }
+  }
+
+  private static int scaleLength(double imageLength, int viewLength) {
+    return (int) Math.min(imageLength, viewLength / 2.0);
+  }
+
+  /** The start of a scale centered in the view, moved to stay between two limits. */
+  static double centered(int viewLength, double length, double min, double max) {
+    return Math.max(min, Math.min((viewLength - length) / 2.0, max - length));
   }
 
   public static double adjustShowScale(double ratio, int maxLength) {

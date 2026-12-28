@@ -86,6 +86,13 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
 
   protected final ArrayList<SeriesViewerListener> seriesViewerListeners = new ArrayList<>();
   protected final MouseActions mouseActions = new MouseActions(null);
+  private final HeldMouseAction heldAction =
+      new HeldMouseAction(
+          mouseActions::getLeft,
+          mouseActions::getFormerLeft,
+          this::changeLeftMouseAction,
+          this::restoreLeftMouseActions,
+          this::isDrawing);
   protected final ZoomSetting zoomSetting = new ZoomSetting();
   protected final WProperties options = new WProperties();
   // Manages all PropertyChangeListeners in EDT
@@ -181,41 +188,55 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
 
   protected SliderChangeListener newWindowAction() {
 
-    return new SliderChangeListener(
-        ActionW.WINDOW, WINDOW_SMALLEST, WINDOW_LARGEST, WINDOW_DEFAULT, true, 1.25) {
+    SliderChangeListener action =
+        new SliderChangeListener(
+            ActionW.WINDOW, WINDOW_SMALLEST, WINDOW_LARGEST, WINDOW_DEFAULT, true, 1.25) {
 
-      @Override
-      public void stateChanged(BoundedRangeModel model) {
-        firePropertyChange(
-            ActionW.SYNCH.cmd(),
-            null,
-            new SynchEvent(
-                getSelectedViewPane(), getActionW().cmd(), toModelValue(model.getValue())));
-        if (selectedView2dContainer != null) {
-          fireSeriesViewerListeners(
-              new SeriesViewerEvent(selectedView2dContainer, null, null, EVENT.WIN_LEVEL));
-        }
-      }
-    };
+          @Override
+          public void stateChanged(BoundedRangeModel model) {
+            firePropertyChange(
+                ActionW.SYNCH.cmd(),
+                null,
+                new SynchEvent(getSelectedViewPane(), getActionW().cmd(), getRealValue()));
+            if (selectedView2dContainer != null) {
+              fireSeriesViewerListeners(
+                  new SeriesViewerEvent(selectedView2dContainer, null, null, EVENT.WIN_LEVEL));
+            }
+          }
+
+          @Override
+          public String getValueToDisplay() {
+            return DecFormatter.windowLevel(getRealValue());
+          }
+        };
+    action.setExactValueKept(true);
+    return action;
   }
 
   protected SliderChangeListener newLevelAction() {
-    return new SliderChangeListener(
-        ActionW.LEVEL, LEVEL_SMALLEST, LEVEL_LARGEST, LEVEL_DEFAULT, true, 1.25) {
+    SliderChangeListener action =
+        new SliderChangeListener(
+            ActionW.LEVEL, LEVEL_SMALLEST, LEVEL_LARGEST, LEVEL_DEFAULT, true, 1.25) {
 
-      @Override
-      public void stateChanged(BoundedRangeModel model) {
-        firePropertyChange(
-            ActionW.SYNCH.cmd(),
-            null,
-            new SynchEvent(
-                getSelectedViewPane(), getActionW().cmd(), toModelValue(model.getValue())));
-        if (selectedView2dContainer != null) {
-          fireSeriesViewerListeners(
-              new SeriesViewerEvent(selectedView2dContainer, null, null, EVENT.WIN_LEVEL));
-        }
-      }
-    };
+          @Override
+          public void stateChanged(BoundedRangeModel model) {
+            firePropertyChange(
+                ActionW.SYNCH.cmd(),
+                null,
+                new SynchEvent(getSelectedViewPane(), getActionW().cmd(), getRealValue()));
+            if (selectedView2dContainer != null) {
+              fireSeriesViewerListeners(
+                  new SeriesViewerEvent(selectedView2dContainer, null, null, EVENT.WIN_LEVEL));
+            }
+          }
+
+          @Override
+          public String getValueToDisplay() {
+            return DecFormatter.windowLevel(getRealValue());
+          }
+        };
+    action.setExactValueKept(true);
+    return action;
   }
 
   protected SliderChangeListener newRotateAction() {
@@ -709,6 +730,63 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
     }
   }
 
+  /**
+   * The key of an action is pressed: the action takes the left button, for good when the key is
+   * released at once, until its release when the button is used in the meantime.
+   */
+  void holdLeftMouseAction(int keyCode, String command) {
+    heldAction.press(keyCode, command);
+  }
+
+  /** Whether the action of the left button lasts only until its key is released. */
+  public boolean isLeftMouseActionHeld() {
+    return heldAction.isActive();
+  }
+
+  private void restoreLeftMouseActions(String command, String former) {
+    changeLeftMouseAction(command);
+    mouseActions.setFormerLeft(former);
+  }
+
+  /**
+   * Swaps the last two actions of the left button. Nothing happens when it never changed, or when
+   * the view does not offer the former action.
+   *
+   * @param keyCode the key pressed, which can be held like the one of an action
+   */
+  void swapLeftMouseAction(int keyCode) {
+    if (heldAction.isActive()) {
+      return; // the key repeated by the system must not swap again, and a lent action comes back
+    }
+    String former = mouseActions.getFormerLeft();
+    if (getActionKey(former).filter(this::isActionEnabled).isPresent()) {
+      holdLeftMouseAction(keyCode, former);
+    }
+  }
+
+  /**
+   * A graphic was drawn with a one-shot tool: the left button goes back to the action it had before
+   * the drawing ones, when the user asked for it. The release of a held key does it already.
+   */
+  void giveBackAfterDrawing() {
+    if (!isLeftMouseActionHeld()
+        && GuiUtils.getUICore()
+            .getSystemPreferences()
+            .getBooleanProperty(MouseActions.P_BACK_AFTER_DRAWING, false)) {
+      mouseActions
+          .getLeftAfterDrawing()
+          .filter(cmd -> getActionKey(cmd).filter(this::isActionEnabled).isPresent())
+          .ifPresent(this::changeLeftMouseAction);
+    }
+  }
+
+  private boolean isDrawing() {
+    ImageViewerPlugin<E> view = getSelectedView2dContainer();
+    ViewCanvas<E> canvas = view == null ? null : view.getSelectedViewCanvas();
+    GraphicMouseHandler<?> handler = canvas == null ? null : canvas.getGraphicMouseHandler();
+    return handler != null && handler.isDrawing();
+  }
+
   public void nextLeftMouseAction() {
     ImageViewerPlugin<E> view = getSelectedView2dContainer();
     if (view != null) {
@@ -1085,6 +1163,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
                 new SeriesViewerEvent(getSelectedView2dContainer(), null, null, EVENT.TOGGLE_INFO));
     return new ShortcutActions()
         .on(ShortcutManager.ID_VIEWER_NEXT_MOUSE_ACTION, this::nextLeftMouseAction)
+        .on(ShortcutManager.ID_VIEWER_FORMER_MOUSE_ACTION, e -> swapLeftMouseAction(e.getKeyCode()))
         .on(ShortcutManager.ID_VIEWER_TOGGLE_INFO, toggleInfo)
         .on(ShortcutManager.ID_VIEWER_TOGGLE_INFO_ALT, toggleInfo)
         .on(ShortcutManager.ID_VIEWER_FULLSCREEN, this::maximizeSelectedView)
@@ -1098,14 +1177,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
   private void toggleCine() {
     getAction(ActionW.SCROLL_SERIES)
         .filter(SliderCineListener::isActionEnabled)
-        .ifPresent(
-            cine -> {
-              if (cine.isCining()) {
-                cine.stop();
-              } else {
-                cine.start();
-              }
-            });
+        .ifPresent(SliderCineListener::toggle);
   }
 
   /** Runs the capture of that kind the selected view offers, if any. */
@@ -1175,9 +1247,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
             if (view != null) {
               final ViewerToolBar<?> toolBar = view.getViewerToolBar();
               if (toolBar != null && !toolBar.isCommandActive(cmd)) {
-                mouseActions.setAction(MouseActions.T_LEFT, cmd);
-                view.setMouseActions(mouseActions);
-                toolBar.changeButtonState(MouseActions.T_LEFT, cmd);
+                holdLeftMouseAction(keyEvent, cmd);
               }
             }
             drawAction.get().setSelectedItem(obj);

@@ -113,7 +113,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
 
     if ((activeMouse & InputEvent.BUTTON3_DOWN_MASK) == InputEvent.BUTTON3_DOWN_MASK) {
       mouseRight = buildMouseButton(actions, MouseActions.T_RIGHT);
-      add(mouseRight);
+      addSecondary(mouseRight);
     } else {
       mouseRight = null;
     }
@@ -129,15 +129,15 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
               return getPopupMenuScroll(this);
             }
           };
-      mouseWheel.setToolTipText(Messages.getString("ViewerToolBar.change"));
-      add(mouseWheel);
+      mouseWheel.setToolTipText(Messages.getString("ViewerToolBar.change_wheel"));
+      addSecondary(mouseWheel);
     } else {
       mouseWheel = null;
     }
 
     if ((activeMouse & InputEvent.BUTTON2_DOWN_MASK) == InputEvent.BUTTON2_DOWN_MASK) {
       mouseMiddle = buildMouseButton(actions, MouseActions.T_MIDDLE);
-      add(mouseMiddle);
+      addSecondary(mouseMiddle);
     } else {
       mouseMiddle = null;
     }
@@ -186,7 +186,10 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
           }
         };
     button.setActionCommand(action);
-    button.setToolTipText(Messages.getString("ViewerToolBar.change"));
+    button.setToolTipText(
+        MouseActions.T_RIGHT.equals(actionLabel)
+            ? Messages.getString("ViewerToolBar.change_right")
+            : Messages.getString("ViewerToolBar.change_middle"));
     return button;
   }
 

@@ -15,6 +15,8 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Window;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -45,6 +47,7 @@ import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
+import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.IdentityMask;
@@ -141,6 +144,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
   private final JButton nextButton = new JButton("▶");
   private final JButton printButton = new JButton(Messages.common("print"));
 
+  private CollapsiblePanel moreSettings;
   private final JPanel optionsHolder = new JPanel(new BorderLayout());
   private final String destinationPrefix;
 
@@ -232,27 +236,6 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
             return super.getListCellRendererComponent(list, text, index, selected, focus);
           }
         });
-    settings.add(label("PrintDialog.paper"));
-    settings.add(paperComboBox);
-    settings.add(new JLabel(Bundles.field(Messages.common("orientation"))));
-    settings.add(orientationComboBox);
-
-    settings.add(label("PrintDialog.copies"));
-    settings.add(copiesSpinner, "growx 0, width 70lp"); // NON-NLS
-    settings.add(label("PrintDialog.background"));
-    settings.add(backgroundComboBox);
-
-    DefaultComboBoxModel<Object> sizes = new DefaultComboBoxModel<>();
-    sizes.addElement(Messages.common("automatic"));
-    for (TextSize size : TextSize.values()) {
-      sizes.addElement(size);
-    }
-    textSizeComboBox.setModel(sizes);
-    settings.add(label("PrintDialog.text_size"));
-    settings.add(textSizeComboBox);
-    settings.add(label("PrintDialog.pos"));
-    settings.add(positionComboBox);
-
     ButtonGroup content = new ButtonGroup();
     content.add(currentLayoutRadio);
     content.add(selectedViewRadio);
@@ -287,12 +270,6 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     seriesRow.setVisible(false);
     settings.add(seriesRow, "skip 1, span 3, growx 0"); // NON-NLS
 
-    settings.add(displayProfile.createLabel());
-    JPanel displayRow = new JPanel(new MigLayout("insets 0")); // NON-NLS
-    displayRow.add(displayProfile);
-    displayRow.add(displayProfile.getEditButton());
-    settings.add(displayRow, "span 3, growx 0"); // NON-NLS
-    settings.add(headerCheckBox, "skip 1, span 3, growx 0"); // NON-NLS
     settings.add(maskingProfile.createLabel());
     settings.add(maskingProfile, "span 3, growx 0"); // NON-NLS
     settings.add(
@@ -300,6 +277,62 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
             selectedView == null ? null : selectedView.getImage(),
             selectedView == null ? null : selectedView.getSeries()),
         "skip 1, span 3"); // NON-NLS
+
+    // What is set once: folded, its title tells the choices that change the paper
+    JPanel more =
+        new JPanel(
+            new MigLayout(
+                "insets 5lp, wrap 4, hidemode 3", // NON-NLS
+                "[trailing]rel[grow,fill,120lp::]unrel[trailing]rel[grow,fill,120lp::]")); // NON-NLS
+    more.add(label("PrintDialog.paper"));
+    more.add(paperComboBox);
+    more.add(new JLabel(Bundles.field(Messages.common("orientation"))));
+    more.add(orientationComboBox);
+
+    more.add(label("PrintDialog.copies"));
+    more.add(copiesSpinner, "growx 0, width 70lp"); // NON-NLS
+    more.add(label("PrintDialog.background"));
+    more.add(backgroundComboBox);
+
+    DefaultComboBoxModel<Object> sizes = new DefaultComboBoxModel<>();
+    sizes.addElement(Messages.common("automatic"));
+    for (TextSize size : TextSize.values()) {
+      sizes.addElement(size);
+    }
+    textSizeComboBox.setModel(sizes);
+    more.add(label("PrintDialog.text_size"));
+    more.add(textSizeComboBox);
+    more.add(label("PrintDialog.pos"));
+    more.add(positionComboBox);
+
+    more.add(displayProfile.createLabel());
+    JPanel displayRow = new JPanel(new MigLayout("insets 0")); // NON-NLS
+    displayRow.add(displayProfile);
+    displayRow.add(displayProfile.getEditButton());
+    more.add(displayRow, "span 3, growx 0"); // NON-NLS
+    more.add(headerCheckBox, "skip 1, span 3, growx 0"); // NON-NLS
+    more.add(optionsHolder, "span 4, growx"); // NON-NLS
+    more.addComponentListener(
+        new ComponentAdapter() {
+          @Override
+          public void componentShown(ComponentEvent e) {
+            fold();
+          }
+
+          @Override
+          public void componentHidden(ComponentEvent e) {
+            fold();
+          }
+
+          private void fold() {
+            if (PrintDialog.this.isShowing()) {
+              pack();
+            }
+          }
+        });
+    moreSettings =
+        new CollapsiblePanel(
+            Messages.getString("PrintDialog.more"), more, false, "print.more.expanded"); // NON-NLS
 
     for (JComboBox<?> combo :
         List.of(
@@ -321,6 +354,8 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     stepSpinner.addChangeListener(e -> seriesChanged());
     firstSpinner.addChangeListener(e -> seriesChanged());
     lastSpinner.addChangeListener(e -> seriesChanged());
+    previousButton.setToolTipText(Messages.getString("PrintDialog.previous"));
+    nextButton.setToolTipText(Messages.getString("PrintDialog.next"));
     previousButton.addActionListener(e -> turnPage(-1));
     nextButton.addActionListener(e -> turnPage(1));
 
@@ -348,7 +383,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
                 "[]rel[]unrel[grow,fill]unrel[]")); // NON-NLS
     panel.add(settings, "span 2, growx"); // NON-NLS
     optionsHolder.setVisible(false);
-    panel.add(optionsHolder, "span 2, growx, hidemode 3"); // NON-NLS
+    panel.add(moreSettings, "span 2, growx"); // NON-NLS
     panel.add(preview, "grow"); // NON-NLS
     panel.add(side, "aligny top, growy 0"); // NON-NLS
 
@@ -655,6 +690,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     if (updating) {
       return;
     }
+    showSettingsInTitle();
     PrintDestination destination = selectedDestination();
     PageSource pages = currentPages();
     if (destination == null || pages == null) {
@@ -696,6 +732,20 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
               ? task.get()
               : IdentityMask.forProfile(profile).callMasked(task::get);
         });
+  }
+
+  /** The folded settings that change the paper, in the title of the fold. */
+  private void showSettingsInTitle() {
+    String orientation =
+        Messages.getString(
+            selectedOrientation() == Orientation.LANDSCAPE
+                ? "PrintDialog.landscape"
+                : "PrintDialog.portrait");
+    String text = selectedPaper() + ", " + orientation;
+    if (copies() > 1) {
+      text += ", " + Bundles.labeled(Messages.getString("PrintDialog.copies"), copies());
+    }
+    moreSettings.setTitle(Messages.getString("PrintDialog.more") + " · " + text);
   }
 
   private static String figures(

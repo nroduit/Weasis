@@ -15,7 +15,9 @@ import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -35,6 +37,8 @@ import org.dcm4che3.img.util.DicomUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.Insertable;
+import org.weasis.core.api.gui.util.CollapsiblePanel;
+import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
@@ -51,6 +55,7 @@ import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.wave.ChannelDefinition;
 import org.weasis.dicom.wave.Messages;
 
 /**
@@ -71,6 +76,11 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
   private final Section annotations;
   private final Section events;
   private final JPanel interpretationPanel;
+
+  /** The values measured on one lead, a folded section per lead. */
+  private final JPanel leads =
+      new JPanel(new MigLayout("ins 0, gap 0, wrap 1, fillx", "[grow, fill]")); // NON-NLS
+
   private final JTextArea interpretation = new JTextArea();
 
   /** Rows added by other objects annotating the displayed waveform (SR TCOORD items). */
@@ -96,6 +106,8 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     events = new Section(Messages.getString("MeasureAnnotationTool.events"), false);
     add(events, "growx"); // NON-NLS
     add(annotations, "growx"); // NON-NLS
+    add(leads, "growx"); // NON-NLS
+    leads.setVisible(false);
 
     interpretationPanel = new JPanel(new BorderLayout());
     interpretationPanel.setBorder(
@@ -132,7 +144,9 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     Section(String title, boolean compact) {
       super(new BorderLayout());
       this.compact = compact;
-      setBorder(GuiUtils.getTitledBorder(title));
+      if (title != null) {
+        setBorder(GuiUtils.getTitledBorder(title));
+      }
       table =
           createMultipleRenderingTable(new SimpleTableModel(new String[] {}, new Object[][] {}));
       table.setFont(FontItem.SMALL.getFont());
@@ -327,18 +341,91 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
     this.lastAttributes = attributes;
     StringBuilder text = new StringBuilder();
     List<Object[]> list = new ArrayList<>();
+    // in the order of the leads of a printout, the others after them
+    Map<String, List<Object[]>> byLead = new TreeMap<>(ChannelDefinition.LEAD_ORDER);
     if (attributes != null) {
       readAcquisitionContextSequence(attributes, list);
       readFiltersFrequency(attributes, list);
-      readWaveformAnnotations(attributes, list, text);
+      readWaveformAnnotations(attributes, list, byLead, text);
       list.addAll(externalAnnotations);
     }
     String[] headers = {Messages.common("tag"), Messages.common("value")};
     annotations.setRows(headers, list, new TagRenderer());
+    showLeads(headers, byLead);
     interpretation.setText(text.toString());
     interpretationPanel.setVisible(!text.isEmpty());
     revalidate();
     repaint();
+  }
+
+  private void showLeads(String[] headers, Map<String, List<Object[]>> byLead) {
+    leads.removeAll();
+    byLead.forEach(
+        (lead, rows) -> {
+          Section section = new Section(null, false);
+          section.setRows(headers, rows, new TagRenderer());
+          leads.add(
+              new CollapsiblePanel(
+                  Messages.format("MeasureAnnotationTool.lead", lead, rows.size()),
+                  section,
+                  false,
+                  "weasis.wave.measure.lead." + lead), // NON-NLS
+              "growx"); // NON-NLS
+        });
+    leads.setVisible(!byLead.isEmpty());
+  }
+
+  /**
+   * The lead an annotation is about, null when it is about several, a whole group (channel 0) or
+   * none. Referenced Waveform Channels (0040,A0B0) holds pairs of a group and a channel, from 1.
+   */
+  static String leadOf(Attributes object, Attributes annotation) {
+    int[] channels = annotation.getInts(Tag.ReferencedWaveformChannels);
+    if (channels == null || channels.length != 2 || channels[0] < 1 || channels[1] < 1) {
+      return null;
+    }
+    Sequence groups = object.getSequence(Tag.WaveformSequence);
+    if (groups == null || channels[0] > groups.size()) {
+      return null;
+    }
+    Sequence definitions = groups.get(channels[0] - 1).getSequence(Tag.ChannelDefinitionSequence);
+    return definitions == null || channels[1] > definitions.size()
+        ? null
+        : ChannelDefinition.leadName(definitions.get(channels[1] - 1));
+  }
+
+  /**
+   * The place of a point in its recording: in milliseconds from its start, or the number of the
+   * sample when the sampling frequency is unknown; null without a position.
+   */
+  static String positionText(Attributes object, Attributes annotation) {
+    int position = annotation.getInt(Tag.ReferencedSamplePositions, 0);
+    if (position < 1) {
+      return null;
+    }
+    int[] channels = annotation.getInts(Tag.ReferencedWaveformChannels);
+    Sequence groups = object.getSequence(Tag.WaveformSequence);
+    int group = channels == null || channels.length == 0 ? 1 : channels[0];
+    double frequency =
+        groups == null || group < 1 || group > groups.size()
+            ? 0
+            : groups.get(group - 1).getDouble(Tag.SamplingFrequency, 0);
+    // the first sample has the number 1
+    return frequency > 0
+        ? DecFormatter.allNumber((double) Math.round((position - 1) * 1000 / frequency))
+            + " ms" // NON-NLS
+        : Messages.format("MeasureAnnotationTool.sample", position);
+  }
+
+  /** Adds a value to the ones of its lead, else to those of the whole recording. */
+  private static void addMeasure(
+      List<Object[]> list,
+      Map<String, List<Object[]>> byLead,
+      String lead,
+      Object name,
+      Object value) {
+    addValueToModel(
+        lead == null ? list : byLead.computeIfAbsent(lead, _ -> new ArrayList<>()), name, value);
   }
 
   /**
@@ -440,7 +527,10 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
   }
 
   private void readWaveformAnnotations(
-      Attributes attributes, List<Object[]> list, StringBuilder interpretationText) {
+      Attributes attributes,
+      List<Object[]> list,
+      Map<String, List<Object[]>> byLead,
+      StringBuilder interpretationText) {
     Sequence anSeq = attributes.getSequence(Tag.WaveformAnnotationSequence);
     if (anSeq != null) {
       for (Attributes item : anSeq) {
@@ -460,13 +550,12 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
                 item.getNestedDataset(Tag.ConceptNameCodeSequence).getString(Tag.CodeMeaning);
             String value = item.getString(Tag.NumericValue);
             String unit = mSeq.get().getString(Tag.CodeValue);
-            addValueToModel(list, name, value + " " + unit);
+            addMeasure(list, byLead, leadOf(attributes, item), name, value + " " + unit);
           } else if ("POINT".equals(item.getString(Tag.TemporalRangeType))) {
             String name =
                 item.getNestedDataset(Tag.ConceptNameCodeSequence).getString(Tag.CodeMeaning);
-            String value = item.getString(Tag.ReferencedSamplePositions);
-            String unit = item.getString(Tag.TemporalRangeType);
-            addValueToModel(list, name, value + " " + unit);
+            addMeasure(
+                list, byLead, leadOf(attributes, item), name, positionText(attributes, item));
           }
 
         } catch (Exception e) {

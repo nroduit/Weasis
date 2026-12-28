@@ -35,6 +35,7 @@ import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.util.WindowNotice;
 
 public class AcquireImportDialog extends JDialog implements PropertyChangeListener {
 
@@ -165,11 +166,9 @@ public class AcquireImportDialog extends JDialog implements PropertyChangeListen
             seriesType.setNeedUpdateFromGlobalTags(true);
           } else {
             seriesType = null;
-            JOptionPane.showMessageDialog(
+            WindowNotice.show(
                 WinUtil.getValidComponent(this),
-                Messages.getString("AcquireImportDialog.add_name_msg"),
-                Messages.getString("AcquireImportDialog.add_name_title"),
-                JOptionPane.ERROR_MESSAGE);
+                Messages.getString("AcquireImportDialog.add_name_msg"));
             optionPane.setValue(REVALIDATE);
             close = false;
           }

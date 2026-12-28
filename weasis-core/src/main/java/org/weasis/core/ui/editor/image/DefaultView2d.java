@@ -50,7 +50,6 @@ import javax.swing.Action;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
 import javax.swing.MenuSelectionManager;
@@ -120,6 +119,7 @@ import org.weasis.core.ui.pref.Monitor;
 import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.core.ui.util.MouseEventDouble;
 import org.weasis.core.ui.util.TitleMenuItem;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.MathUtil;
 import org.weasis.opencv.data.PlanarImage;
@@ -837,11 +837,9 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     // Cannot sync without slice locations — inform the user so the silent no-op is not confusing.
     if (sourcePosition == null || targetPosition == null) {
       LOGGER.warn("Cannot set up manual sync: SlicePosition tag is missing on one of the views");
-      JOptionPane.showMessageDialog(
+      WindowNotice.show(
           SwingUtilities.getWindowAncestor(getJComponent()),
-          Messages.getString("DefaultView2d.manual_sync_no_position"),
-          Messages.getString("DefaultView2d.manual_sync_no_position_title"),
-          JOptionPane.WARNING_MESSAGE);
+          Messages.getString("DefaultView2d.manual_sync_no_position"));
       return;
     }
     // A view that takes part in a manual sync group is no longer considered orphan
@@ -2351,6 +2349,12 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     if (valueTip != null) {
       return valueTip;
     }
+    LayerAnnotation<?> infoLayer = getInfoLayer();
+    String infoTip =
+        infoLayer == null ? null : infoLayer.getTooltipText(event.getX(), event.getY());
+    if (infoTip != null) {
+      return infoTip;
+    }
     SegRegion<?> region = findSegRegionAt(event);
     setHighlightedSegRegion(region);
     return region == null ? null : region.getToolTipHtml();
@@ -2360,7 +2364,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
    * Hit test restricted to the segmentation graphics: their layer is not selectable, so they are
    * ignored by the regular graphic selection.
    */
-  private SegRegion<?> findSegRegionAt(MouseEvent event) {
+  protected SegRegion<?> findSegRegionAt(MouseEvent event) {
     if (!LangUtil.nullToTrue((Boolean) actionsInView.get(ActionW.DRAWINGS.cmd()))) {
       return null;
     }

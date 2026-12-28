@@ -40,6 +40,8 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import javax.swing.Action;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JComponent;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
@@ -55,6 +57,7 @@ import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.KeyBinding;
 import org.weasis.core.api.gui.util.MouseActionAdapter;
 import org.weasis.core.api.image.AffineTransformOp;
 import org.weasis.core.api.image.ColorProfileOp;
@@ -74,6 +77,8 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.AuditLog;
 import org.weasis.core.api.util.FontTools;
+import org.weasis.core.api.util.ResourceUtil;
+import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.Relevance;
 import org.weasis.core.ui.editor.ViewContexts;
 import org.weasis.core.ui.editor.image.CaptureAction;
@@ -132,7 +137,7 @@ import org.weasis.dicom.codec.seg.LazyContourLoader;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.pr.PrGraphicUtil;
-import org.weasis.dicom.explorer.tag.DicomInformationTool;
+import org.weasis.dicom.explorer.tag.DicomFieldsView;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton.eState;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
@@ -828,6 +833,20 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     return slice;
   }
 
+  /** False for a view of derived images, which keeps its window from one image to the next. */
+  protected boolean followsDefaultPreset() {
+    return true;
+  }
+
+  private boolean followDefaultPreset(DicomImageElement img) {
+    return getDisplayOpManager()
+        .getNode(WindowOp.OP_NAME)
+        .filter(WindowAndPresetsOp.class::isInstance)
+        .map(WindowAndPresetsOp.class::cast)
+        .map(op -> op.followDefaultPreset(img))
+        .orElse(false);
+  }
+
   @Override
   public void setImage(DicomImageElement img) {
     boolean newImg = img != null && !img.equals(imageLayer.getSourceImage());
@@ -835,7 +854,13 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       deletePrLayers();
       PrGraphicUtil.applyPresentationModel(img);
     }
+    boolean newWindow = newImg && followsDefaultPreset() && followDefaultPreset(img);
     super.setImage(img);
+    if (newWindow
+        && eventManager instanceof EventManager manager
+        && manager.getSelectedViewPane() == this) {
+      manager.updateWindowLevelComponentsListener(img, this);
+    }
 
     if (img == null) {
       // An emptied view (a tile past the end of the series) has no image in a KO
@@ -1460,12 +1485,15 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     JPopupMenu popupMenu = buildLeftMouseActionMenu();
     int count = popupMenu.getComponentCount();
 
+    // What is under the pointer comes first, then the image, then the view
+    GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
+    count = addGroup(popupMenu, count, SegmentMenu.items(this, findSegRegionAt(evt)));
+    count = addGroup(popupMenu, count, pointerItems(evt));
     GraphicEditActions.addPasteItems(popupMenu, this, evt);
     count = addSeparatorToPopupMenu(popupMenu, count);
-    GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
-    count = popupMenu.getComponentCount();
 
     if (eventManager instanceof EventManager manager) {
+      count = addGroup(popupMenu, count, imageItems(manager));
       List<List<JMenuItem>> groups =
           displayMenus(
               manager, this, name -> "weasis.contextmenu." + name, true, evt.getX(), evt.getY());
@@ -1535,7 +1563,8 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       JMenuItem item =
           new JMenuItem(ActionW.SHOW_HEADER.getTitle(), ResourceUtil.getIcon(ActionIcon.METADATA));
       GuiUtils.applySelectedIconEffect(item);
-      item.addActionListener(_ -> DicomInformationTool.open());
+      item.addActionListener(
+          e -> DicomFieldsView.displayHeader(manager.getSelectedView2dContainer()));
       items.add(item);
     }
     return items;
@@ -1589,6 +1618,9 @@ public class View2d extends DefaultView2d<DicomImageElement> {
 
     List<JMenuItem> viewport = new ArrayList<>();
     viewport.add(manager.getViewportLayoutMenu(prop.apply("viewport"))); // NON-NLS
+    if (contextual && view != null) {
+      viewport.addAll(view.viewItems());
+    }
     List<JMenuItem> reset = new ArrayList<>();
     reset.add(manager.getResetMenu(prop.apply("reset"))); // NON-NLS
 

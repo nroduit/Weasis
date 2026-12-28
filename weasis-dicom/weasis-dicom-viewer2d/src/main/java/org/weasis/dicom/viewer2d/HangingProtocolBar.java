@@ -422,8 +422,7 @@ public class HangingProtocolBar extends WtoolBar {
       protocols.setToolTipText(Messages.getString("HangingProtocolBar.protocol"));
       step.setText("");
       step.setToolTipText(null);
-      previous.setEnabled(false);
-      next.setEnabled(false);
+      showSteps(0);
       return;
     }
     Applied applied = active.get();
@@ -433,7 +432,14 @@ public class HangingProtocolBar extends WtoolBar {
     int steps = applied.plan().steps().size();
     step.setText(steps > 1 ? (applied.step() + 1) + "/" + steps : "");
     step.setToolTipText(Messages.format("HangingProtocolBar.step", applied.step() + 1, steps));
-    previous.setEnabled(steps > 1);
-    next.setEnabled(steps > 1);
+    showSteps(steps);
+  }
+
+  /** The buttons that change of step: only with a step to go to. */
+  private void showSteps(int steps) {
+    for (JButton button : List.of(previous, next)) {
+      button.setEnabled(steps > 1);
+      button.setVisible(steps > 1);
+    }
   }
 }

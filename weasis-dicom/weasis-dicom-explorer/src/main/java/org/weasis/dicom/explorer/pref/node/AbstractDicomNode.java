@@ -57,6 +57,7 @@ import org.weasis.core.api.util.LegacyMigration;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StreamUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.TransferSyntax;
@@ -810,11 +811,7 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
         }
         GuiUtils.showCenterScreen(dialog, comboBox);
       } else {
-        JOptionPane.showMessageDialog(
-            comboBox,
-            Messages.getString("AbstractDicomNode.only_usr_cr_msg"),
-            Messages.common("error"),
-            JOptionPane.ERROR_MESSAGE);
+        WindowNotice.show(comboBox, Messages.getString("AbstractDicomNode.only_usr_cr_msg"));
       }
     }
   }
@@ -840,11 +837,7 @@ public abstract class AbstractDicomNode implements LayeredEntries.Entry {
           AbstractDicomNode.saveDicomNodes(comboBox, node.getType());
         }
       } else {
-        JOptionPane.showMessageDialog(
-            comboBox,
-            Messages.getString("AbstractDicomNode.only_usr_cr_msg"),
-            Messages.common("error"),
-            JOptionPane.ERROR_MESSAGE);
+        WindowNotice.show(comboBox, Messages.getString("AbstractDicomNode.only_usr_cr_msg"));
       }
     }
   }

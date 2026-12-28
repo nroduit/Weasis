@@ -9,9 +9,12 @@
  */
 package org.weasis.core.ui.util;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
@@ -21,15 +24,17 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JRootPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
+import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import org.weasis.core.Messages;
@@ -48,15 +53,19 @@ public final class CommandPalette extends JDialog {
 
   private final JTextField field = new JTextField();
   private final DefaultListModel<ActionEntry> model = new DefaultListModel<>();
-  private final JList<ActionEntry> list = new JList<>(model);
+  private final JList<ActionEntry> list = new EntryList(model);
 
   private CommandPalette(Window owner) {
     super(owner);
     setUndecorated(true);
+    // the look and feel draws a title bar of its own on every dialog
+    getRootPane().setWindowDecorationStyle(JRootPane.NONE);
     setModalityType(ModalityType.MODELESS);
     JPanel content = new JPanel(new BorderLayout());
     content.setBorder(BorderFactory.createLineBorder(list.getSelectionBackground()));
     field.setToolTipText(Messages.getString("CommandPalette.tip"));
+    field.putClientProperty(
+        FlatClientProperties.PLACEHOLDER_TEXT, Messages.getString("CommandPalette.tip"));
     field.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
     content.add(field, BorderLayout.NORTH);
     list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -161,34 +170,64 @@ public final class CommandPalette extends JDialog {
     }
   }
 
-  private static final class Renderer extends DefaultListCellRenderer {
-    @Override
-    public Component getListCellRendererComponent(
-        JList<?> list, Object value, int index, boolean selected, boolean focused) {
-      JLabel label =
-          (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
-      if (value instanceof ActionEntry entry) {
-        StringBuilder html = new StringBuilder("<html>");
-        if (!entry.relevant()) {
-          html.append("<span style='color:gray'>");
-        }
-        html.append(escape(entry.label()));
-        if (!entry.relevant()) {
-          html.append("</span>");
-        }
-        html.append(" <span style='color:gray'>— ").append(escape(entry.group()));
-        if (!entry.shortcut().isEmpty()) {
-          html.append(" (").append(escape(entry.shortcut())).append(')');
-        }
-        html.append("</span></html>");
-        label.setText(html.toString());
-        label.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-      }
-      return label;
+  /** The list as wide as the palette: a long entry is cut, whole in the tooltip. */
+  private static final class EntryList extends JList<ActionEntry> {
+    EntryList(DefaultListModel<ActionEntry> model) {
+      super(model);
+      setToolTipText(""); // turns on the tooltips
     }
 
-    private static String escape(String text) {
-      return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+      return true;
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent event) {
+      int index = locationToIndex(event.getPoint());
+      Rectangle cell = index < 0 ? null : getCellBounds(index, index);
+      if (cell == null || !cell.contains(event.getPoint())) {
+        return null;
+      }
+      ActionEntry entry = getModel().getElementAt(index);
+      Component row =
+          getCellRenderer().getListCellRendererComponent(this, entry, index, false, false);
+      return row.getPreferredSize().width > cell.width ? entry.label() : null;
+    }
+  }
+
+  /** The action at the start, cut when it is too long; its shortcut and its group at the end. */
+  private static final class Renderer extends JPanel implements ListCellRenderer<ActionEntry> {
+    private final JLabel name = new JLabel();
+    private final JLabel origin = new JLabel();
+
+    Renderer() {
+      super(new BorderLayout(GuiUtils.getScaleLength(12), 0));
+      setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+      add(name, BorderLayout.CENTER);
+      add(origin, BorderLayout.LINE_END);
+    }
+
+    @Override
+    public Component getListCellRendererComponent(
+        JList<? extends ActionEntry> list,
+        ActionEntry entry,
+        int index,
+        boolean selected,
+        boolean focused) {
+      Color text = selected ? list.getSelectionForeground() : list.getForeground();
+      Color dimmed = UIManager.getColor("Label.disabledForeground"); // NON-NLS
+      setBackground(selected ? list.getSelectionBackground() : list.getBackground());
+      setComponentOrientation(list.getComponentOrientation());
+      name.setComponentOrientation(list.getComponentOrientation());
+      origin.setComponentOrientation(list.getComponentOrientation());
+      name.setText(entry.label());
+      name.setForeground(entry.relevant() || selected ? text : dimmed);
+      origin.setText(
+          entry.shortcut().isEmpty() ? entry.group() : entry.shortcut() + "   " + entry.group());
+      origin.setForeground(selected ? text : dimmed);
+      getAccessibleContext().setAccessibleName(entry.label() + ", " + origin.getText());
+      return this;
     }
   }
 }

@@ -51,7 +51,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.CompletableFuture;
@@ -959,9 +958,7 @@ Starting PF4J Plugins...
     }
 
     // Transmit weasis.properties
-    Set<String> pKeys = currentProps.stringPropertyNames();
-    serverProp.put("wp.list", String.join(",", pKeys)); // NON-NLS
-    pKeys.forEach(key -> serverProp.put(key, currentProps.getProperty(key)));
+    ConfigData.transmitPreferences(currentProps, serverProp);
 
     String pevConf = conf.toString();
     conf.setLength(0);

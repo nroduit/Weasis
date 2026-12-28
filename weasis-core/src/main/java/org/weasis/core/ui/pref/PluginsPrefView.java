@@ -62,12 +62,18 @@ public class PluginsPrefView extends AbstractItemDialogPage {
   private final PluginTable table = new PluginTable();
   private final JLabel policyLabel = new JLabel();
   private final JLabel noticeLabel = new JLabel();
+
+  /** Whether a plugin was added, removed or switched since the start of Weasis. */
+  private static boolean changed;
+
   private final JButton add = new JButton(Messages.getString("PluginsPrefView.add"));
   private final JButton remove = new JButton(Messages.common("remove"));
   private final JButton toggle = new JButton(Messages.getString("PluginsPrefView.disable"));
 
   public PluginsPrefView() {
     super(PAGE_NAME, 130);
+    // Every change is written when it is made
+    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.FALSE.toString());
     JTable view = new JTable(table);
     view.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     view.setAutoCreateRowSorter(true);
@@ -134,7 +140,7 @@ public class PluginsPrefView extends AbstractItemDialogPage {
     add.setEnabled(editable);
     noticeLabel.setText(
         editable
-            ? Messages.getString("PluginsPrefView.restart")
+            ? (changed ? Messages.getString("PluginsPrefView.restart") : "")
             : Messages.getString("PluginsPrefView.readonly"));
     updateButtons(Optional.empty());
   }
@@ -296,6 +302,7 @@ public class PluginsPrefView extends AbstractItemDialogPage {
 
   @Override
   public void resetToDefaultValues() {
+    changed = true;
     load();
   }
 

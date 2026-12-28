@@ -29,6 +29,7 @@ import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -124,6 +125,9 @@ public class ScreenshotDialog<I extends ImageElement> extends JDialog {
   private final JLabel labelSize = new JLabel(Bundles.field(Messages.common("size") + " (%)"));
   private final JSpinner spinner = new JSpinner();
   private final JLabel labelSizePix = new JLabel();
+  private JComponent viewOptions;
+  private JComponent imageOptions;
+  private JComponent displayRow;
   private transient Runnable deferredCapture;
 
   public ScreenshotDialog(Window parent, String title, ViewCanvas<I> viewCanvas) {
@@ -188,10 +192,12 @@ public class ScreenshotDialog<I extends ImageElement> extends JDialog {
     if (isView2d()) {
       panel.add(
           GuiUtils.getFlowLayoutPanel(FlowLayout.LEADING, 0, ITEM_SEPARATOR_SMALL, viewRadio));
-      panel.add(GuiUtils.getHorizontalBoxLayoutPanel(buildViewPanel(dicom)));
+      viewOptions = GuiUtils.getHorizontalBoxLayoutPanel(buildViewPanel(dicom));
+      panel.add(viewOptions);
       panel.add(
           GuiUtils.getFlowLayoutPanel(FlowLayout.LEADING, 0, ITEM_SEPARATOR_SMALL, imageRadio));
-      panel.add(GuiUtils.getHorizontalBoxLayoutPanel(buildImagePanel(dicom)));
+      imageOptions = GuiUtils.getHorizontalBoxLayoutPanel(buildImagePanel(dicom));
+      panel.add(imageOptions);
     } else {
       // A rendered view (3D) has no original image to export: only the view as displayed
       panel.add(GuiUtils.getHorizontalBoxLayoutPanel(buildViewPanel(dicom)));
@@ -335,10 +341,12 @@ public class ScreenshotDialog<I extends ImageElement> extends JDialog {
     if (!view) {
       viewRadio.setSelected(true);
     }
-    viewRadio.setEnabled(view);
-    imageRadio.setEnabled(view);
+    viewRadio.setVisible(view);
+    imageRadio.setVisible(view);
+    if (displayRow != null) {
+      displayRow.setVisible(view);
+    }
     setImageRadioAction(view && imageRadio.isSelected());
-    displayProfile.setEnabled(view && !imageRadio.isSelected());
   }
 
   /**
@@ -458,30 +466,29 @@ public class ScreenshotDialog<I extends ImageElement> extends JDialog {
     }
   }
 
-  private void setImageRadioAction(boolean enable) {
-    labelSize.setEnabled(enable);
-    spinner.setEnabled(enable);
-    labelSizePix.setEnabled(enable);
-    preservePixelCheckBox.setEnabled(enable);
-    paddingCheckBox.setEnabled(enable);
-    shutterCheckBox.setEnabled(enable);
-    overlayCheckBox.setEnabled(enable);
-
-    maskingProfile.setEnabled(!enable);
-    displayProfile.setEnabled(!enable);
+  /** Shows the options of the choice made: those of the view, or those of the original image. */
+  private void setImageRadioAction(boolean original) {
+    if (viewOptions != null && imageOptions != null) {
+      viewOptions.setVisible(!original);
+      imageOptions.setVisible(original);
+    }
+    if (isShowing()) {
+      pack();
+    }
   }
 
   private JPanel buildViewPanel(boolean dicom) {
     JPanel dataPanel = new JPanel();
-    dataPanel.setLayout(new MigLayout("insets 0 25lp 30lp 10lp, fillx", "[grow 0]")); // NON-NLS
+    dataPanel.setLayout(
+        new MigLayout("insets 0 25lp 30lp 10lp, fillx, hidemode 3", "[grow 0]")); // NON-NLS
     if (DisplayProfile.supports(viewCanvas)) {
-      dataPanel.add(
+      displayRow =
           GuiUtils.getHorizontalBoxLayoutPanel(
               displayProfile.createLabel(),
               GuiUtils.boxHorizontalStrut(ITEM_SEPARATOR),
               displayProfile,
-              displayProfile.getEditButton()),
-          GuiUtils.NEWLINE);
+              displayProfile.getEditButton());
+      dataPanel.add(displayRow, GuiUtils.NEWLINE);
     }
     if (dicom) {
       dataPanel.add(

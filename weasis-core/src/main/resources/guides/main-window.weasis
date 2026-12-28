@@ -1,0 +1,37 @@
+# The main window: what each part is for and where the rest is
+# Needs an image open in the selected view. The panels are put back at the end.
+# @needs image
+# @topic getting-started
+$cp = state:checkpoint --label "before the lesson on the main window"
+
+@section "The parts of the window"
+workspace:explorer dicom-explorer
+workspace:panel --side TOOLS --slot TOP --tool image
+guide:show --pane 1 --text "The images are in the middle. Click a view to select it: the toolbar, the menus and the panels then act on this view."
+guide:show --tool dicom-explorer --text "This side lists what is open: the patient at the top, then the studies and their series. Double-click a series, or drag it onto a view, to show it."
+guide:show --tool image --text "This side has the tools for the selected view. They follow the kind of image: a waveform or a slide brings its own."
+
+@section "The side bars"
+guide:show --action stripe/measure --pulse --text "Each button of a side bar opens a panel, and a second click closes it. This one opens ${ui:MeasureTool.title}."
+workspace:panel --side TOOLS --slot TOP --tool measure
+guide:show --tool measure --text "The panel takes the place of the one before. The three dots in its title give more actions, for example to open it as a tab."
+guide:show --action stripe/import --text "The buttons under the ${ui:DicomExplorer.title} bring images in and send them out."
+
+@section "The toolbar"
+guide:show --toolbar viewer --text "The toolbar shows what is used most with this kind of image. The arrows at the end of the row hold the other buttons."
+guide:show --toolbar viewer --text "Right-click an empty place of the row to choose the toolbars, or to select ${ui:ToolBarContainer.all_buttons}."
+guide:show --pane 1 --text "Rest the pointer on a button or on a text to read what it means. Right-click an image, a series or a drawing for the actions that concern it."
+
+@section "Find anything"
+guide:show --action menu/view/command-palette --open --text "When you do not know where a function is, open ${ui:WeasisWin.palette} and type a word of its name. It also shows the shortcut."
+guide:show --action menu/file/preferences --open --text "The settings are here. The field at the top of the dialog searches all its pages."
+
+@section "Your turn"
+guide:show --action stripe/image --pulse --text "Open the panel ${ui:ImageTool.img_tool} again with this button, then press ${ui:Guide.next}."
+$panel = workspace:panel
+@expect ${panel.tools.slots[0]} == image
+@hint "The panel ${ui:ImageTool.img_tool} is not shown: click the outlined button of the side bar."
+guide:show --text "That is the whole window. The other lessons of ${ui:WeasisWin.help > WeasisWin.show_me} explain one task each."
+
+@end
+$back = state:rollback --to ${cp.checkpoint}

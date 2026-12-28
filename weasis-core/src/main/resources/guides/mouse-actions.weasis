@@ -1,0 +1,43 @@
+# Mouse actions: choose what the mouse buttons do, for good or for a moment
+# Needs an image open in the selected view. The window and the mouse are put back at the end.
+# @needs image
+# @topic getting-started
+$cp = state:checkpoint --label "before the lesson on the mouse actions"
+# fails with its own message when no image is shown: there is nothing to act on
+$before = view2d:window-level
+
+@section "What the mouse does"
+guide:show --pane 1 --text "Dragging with the left button runs one action: change the window, move, zoom, measure… The wheel goes through the images and the right button opens a menu."
+guide:show --toolbar viewer --text "The first button of this toolbar shows the action of the left button. Its arrow lists the others. Ctrl+Space goes to the next one."
+guide:show --toolbar viewer --text "The wheel, the middle button and the right button have their own lists, behind the arrows at the end of the row."
+
+@section "From the image"
+view2d:mouse-action --action pan --button left
+guide:show --pane 1 --text "The left button now moves the image. Right-click the image: the icons at the top of the menu change this action, next to the pointer. Choose ${ui:common.window_level}, then drag on the image."
+@wait view2d:windowLevel.changed --timeout 180
+@hint "The window did not change: right-click the image, choose ${ui:common.window_level} in the row of icons, then drag with the left button."
+guide:show --pane 1 --text "The left button keeps this action until you choose another one."
+
+@section "For one gesture"
+view2d:mouse-action --action pan --button left
+guide:show --pane 1 --text "The left button moves the image again. Hold the key W, drag on the image, then release both."
+@wait view2d:windowLevel.changed --timeout 180
+@hint "The window did not change: keep the key W pressed while you drag. If you changed this shortcut, use yours."
+guide:show --pane 1 --text "Release the key if you still hold it. The left button is back to moving the image: a held key lends its action for one gesture."
+$now = view2d:mouse-action
+@expect ${now.left} == pan
+@hint "The key was pressed and released before the drag, so the action stayed. Hold the key until the end of the drag."
+
+@section "The keys"
+guide:show --pane 1 --text "A short press of the same key keeps the action: W window, T move, S scroll, Z zoom, R rotate, M measure, G draw. V goes back to the action before."
+guide:show --action menu/help/keyboard-shortcuts --open --text "All the keys are listed here."
+guide:show --action menu/file/preferences --open --text "To change a key, open the page ${ui:shortcuts} of the preferences."
+
+@section "Changes that Weasis makes"
+guide:show --pane 1 --text "Some kinds of image come with their own mouse actions: on a whole slide, the left button moves and the wheel zooms. Your choice stays while you work on the same kind of image."
+workspace:panel --side TOOLS --slot TOP --tool measure
+guide:show --tool measure --text "With ${ui:ActionW.draw_once}, the tool is given up after one drawing. The page ${ui:MeasureTool.title} of the preferences can also bring the former mouse action back."
+
+@end
+view2d:window-level --window ${before.windowLevel.window} --level ${before.windowLevel.level}
+$back = state:rollback --to ${cp.checkpoint}

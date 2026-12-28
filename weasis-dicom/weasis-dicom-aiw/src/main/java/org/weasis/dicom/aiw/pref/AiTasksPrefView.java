@@ -182,7 +182,6 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
     detail.add(form, "span, growx, wmin 0, hidemode 3"); // NON-NLS
     add(detail, "wmin 0"); // NON-NLS
 
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
     getProperties().setProperty(PreferenceDialog.KEY_SHOW_RESTORE, Boolean.TRUE.toString());
   }
 

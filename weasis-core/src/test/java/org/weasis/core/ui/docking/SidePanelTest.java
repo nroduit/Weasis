@@ -28,6 +28,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JSplitPane;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicSplitPaneUI;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.Messages;
 import org.weasis.core.ui.docking.ShellState.ShellSide;
@@ -302,6 +303,45 @@ class SidePanelTest {
         () -> assertEquals(0, collapsed, "no empty space for the collapsed side"),
         () -> assertEquals(shown, tools.getWidth(), "the width of the user on the way back"),
         () -> assertEquals(300, tools.getContentWidth(), "the width of the user is kept"));
+  }
+
+  /**
+   * At a fractional display scale the look and feel paints a divider larger than the size the split
+   * pane tells: the side must not lose the difference at each layout.
+   */
+  @Test
+  void aTrailingSideKeepsItsWidthWithADividerScaledByTheLookAndFeel() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JPanel(), tools);
+    split.setResizeWeight(1.0);
+    edt(
+        () -> {
+          split.setBorder(null);
+          split.setDividerSize(6);
+          ((BasicSplitPaneUI) split.getUI()).getDivider().setDividerSize(9);
+          split.setSize(1000, 600);
+          tools.attachTo(split);
+          tools.show(new FakeTool("display", 10));
+          tools.setContentWidth(300);
+          tools.open("display", Slot.TOP);
+        });
+    flush();
+    for (int i = 1; i <= 4; i++) {
+      int width = 1000 + i * 10;
+      edt(split::doLayout);
+      edt(
+          () -> {
+            split.setSize(width, 600);
+            split.doLayout();
+            tools.collapse();
+            tools.expand();
+          });
+      flush();
+      edt(split::doLayout);
+    }
+    assertAll(
+        () -> assertEquals(300, tools.getWidth(), "the width on screen"),
+        () -> assertEquals(300, tools.getContentWidth(), "the width of the user"));
   }
 
   @Test

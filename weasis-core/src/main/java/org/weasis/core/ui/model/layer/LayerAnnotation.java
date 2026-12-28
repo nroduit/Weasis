@@ -39,6 +39,15 @@ public interface LayerAnnotation<E extends ImageElement> extends Layer {
     return List.of();
   }
 
+  /**
+   * What the text drawn at a point stands for, when the last paint had to shorten it.
+   *
+   * @return the text of the tooltip, or null
+   */
+  default String getTooltipText(int x, int y) {
+    return null;
+  }
+
   void setPixelInfo(PixelInfo pixelInfo);
 
   PixelInfo getPixelInfo();

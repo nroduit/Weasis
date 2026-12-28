@@ -20,6 +20,7 @@ import java.awt.LayoutManager;
 import java.awt.event.ItemEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -31,8 +32,19 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import org.weasis.core.Messages;
 
 public class SearchableComboBox<E> extends JComboBox<E> {
+  /** The keys that move in the list or close it: they do not search again. */
+  private static final Set<Integer> NAVIGATION_KEYS =
+      Set.of(
+          KeyEvent.VK_UP,
+          KeyEvent.VK_DOWN,
+          KeyEvent.VK_PAGE_UP,
+          KeyEvent.VK_PAGE_DOWN,
+          KeyEvent.VK_ENTER,
+          KeyEvent.VK_ESCAPE);
+
   private ComboBoxModel<E> baseModel;
   private final AtomicBoolean isFiltering = new AtomicBoolean(false);
   private transient Function<? super E, String> matcher;
@@ -68,6 +80,7 @@ public class SearchableComboBox<E> extends JComboBox<E> {
     this.setEditable(true);
     JTextField editorComponent = (JTextField) editor.getEditorComponent();
     JButton clearButton = new JButton(new FlatClearIcon());
+    clearButton.setToolTipText(Messages.getString("GuiUtils.clear_field"));
     editorComponent.putClientProperty(
         FlatClientProperties.TEXT_FIELD_LEADING_COMPONENT, new JLabel(new FlatSearchIcon(true)));
     editorComponent.putClientProperty(
@@ -76,7 +89,9 @@ public class SearchableComboBox<E> extends JComboBox<E> {
         new KeyAdapter() {
           @Override
           public void keyReleased(KeyEvent ke) {
-            filter(editorComponent.getText());
+            if (!NAVIGATION_KEYS.contains(ke.getKeyCode())) {
+              filter(editorComponent.getText());
+            }
           }
         });
     clearButton.addActionListener(
@@ -162,6 +177,14 @@ public class SearchableComboBox<E> extends JComboBox<E> {
 
     SwingUtilities.invokeLater(
         () -> {
+          JTextField field = (JTextField) getEditor().getEditorComponent();
+          if (!text.equals(field.getText())) {
+            // Typed further meanwhile: putting this text back would lose the last characters, and
+            // the release of the next key filters again
+            isFiltering.set(false);
+            return;
+          }
+          isFiltering.set(true); // An older text skipped above has cleared it
           if (entriesFiltered.isEmpty()) {
             if (getModel() != baseModel) {
               super.setModel(baseModel);

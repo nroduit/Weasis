@@ -37,6 +37,15 @@ public class DecFormatter {
     return decimalAndNumber.format(val);
   }
 
+  /**
+   * A window or a level, the same on the image and in the tools. A value too small for the usual
+   * format would read as 0 (activity maps, ratios).
+   */
+  public static String windowLevel(Number val) {
+    double abs = Math.abs(val.doubleValue());
+    return abs > 0.0 && abs < 0.05 ? scientificFormat(val) : allNumber(val);
+  }
+
   public static String oneDecimal(Number val) {
     return df1.format(val);
   }

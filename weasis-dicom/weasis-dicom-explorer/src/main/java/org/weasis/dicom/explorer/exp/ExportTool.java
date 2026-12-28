@@ -11,13 +11,13 @@ package org.weasis.dicom.explorer.exp;
 
 import java.awt.Component;
 import java.util.List;
-import javax.swing.JOptionPane;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.EmbeddedWizardPanel;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.util.DefaultAction;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.TransferKind;
@@ -63,7 +63,7 @@ public class ExportTool extends ExportHostTool {
           if (isAllowed()) {
             open(Messages.getString("LocalExport.local_dev"));
           } else {
-            JOptionPane.showMessageDialog(
+            WindowNotice.show(
                 WinUtil.getValidComponent((Component) event.getSource()),
                 Messages.getString("DicomExplorer.export_perm"));
           }

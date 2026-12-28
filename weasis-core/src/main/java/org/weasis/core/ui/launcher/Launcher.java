@@ -64,6 +64,7 @@ import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.util.DefaultAction;
 import org.weasis.core.ui.util.UriListFlavor;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 
 /**
@@ -693,11 +694,7 @@ public class Launcher implements LayeredEntries.Entry {
             new LauncherDialog(SwingUtilities.getWindowAncestor(comboBox), type, node, comboBox);
         GuiUtils.showCenterScreen(dialog, comboBox);
       } else {
-        JOptionPane.showMessageDialog(
-            comboBox,
-            Messages.getString("only.user.created.item.modified"),
-            Messages.common("error"),
-            JOptionPane.ERROR_MESSAGE);
+        WindowNotice.show(comboBox, Messages.getString("only.user.created.item.modified"));
       }
     }
   }
@@ -721,11 +718,7 @@ public class Launcher implements LayeredEntries.Entry {
           saveLaunchers(type);
         }
       } else {
-        JOptionPane.showMessageDialog(
-            comboBox,
-            Messages.getString("only.user.created.item.modified"),
-            Messages.common("error"),
-            JOptionPane.ERROR_MESSAGE);
+        WindowNotice.show(comboBox, Messages.getString("only.user.created.item.modified"));
       }
     }
   }

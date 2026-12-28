@@ -109,6 +109,11 @@ public class PixelInfo {
     this.position3d = position3d;
   }
 
+  /** Whether there is nothing to show: the pointer is outside the image. */
+  public boolean isEmpty() {
+    return values == null && position == null && position3d == null;
+  }
+
   public String getPixelPositionText() {
     if (position == null && position3d == null) {
       return Messages.getString("DefaultView2d.out");

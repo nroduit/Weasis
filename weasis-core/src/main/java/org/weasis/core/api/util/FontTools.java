@@ -30,15 +30,11 @@ public class FontTools {
 
       if (RenderingHints.VALUE_TEXT_ANTIALIAS_ON.equals(
           g2.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING))) {
-        TextLayout layout = new TextLayout(str, g2.getFont(), g2.getFontRenderContext());
-        AffineTransform textAt = new AffineTransform();
-        textAt.translate(x, y);
-        Shape outline = layout.getOutline(textAt);
-        g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
-        g2.draw(outline);
+        if (!OutlinedTextCache.SHARED.paint(g2, str, x, y, color)) {
+          paintOutline(g2, str, x, y, color);
+        }
         g2.setPaint(color);
         g2.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
-        g2.fill(outline);
       } else {
         g2.drawString(str, x - 1f, y - 1f);
         g2.drawString(str, x - 1f, y);
@@ -52,6 +48,17 @@ public class FontTools {
         g2.drawString(str, x, y);
       }
     }
+  }
+
+  /** Draws the letters as shapes, a black line around the filled ones. */
+  static void paintOutline(Graphics2D g2, String str, float x, float y, Color color) {
+    TextLayout layout = new TextLayout(str, g2.getFont(), g2.getFontRenderContext());
+    Shape outline = layout.getOutline(AffineTransform.getTranslateInstance(x, y));
+    g2.setPaint(Color.BLACK);
+    g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+    g2.draw(outline);
+    g2.setPaint(color);
+    g2.fill(outline);
   }
 
   public static void paintFontOutline(Graphics2D g2, String str, float x, float y) {

@@ -9,7 +9,10 @@
  */
 package org.weasis.dicom.explorer;
 
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.Icon;
+import org.dcm4che3.data.Tag;
 import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
@@ -21,6 +24,7 @@ import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.explorer.main.DicomExplorer;
+import org.weasis.dicom.explorer.main.ItemTexts;
 
 public abstract class DicomViewerPlugin extends ImageViewerPlugin<DicomImageElement> {
 
@@ -40,6 +44,22 @@ public abstract class DicomViewerPlugin extends ImageViewerPlugin<DicomImageElem
   }
 
   @Override
+  public List<String> tabDetails() {
+    List<String> details = new ArrayList<>(super.tabDetails());
+    List<MediaSeries<DicomImageElement>> series = getOpenSeries();
+    if (series != null
+        && !series.isEmpty()
+        && GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME) instanceof DataExplorerView v
+        && v.getDataExplorerModel() instanceof DicomModel model) {
+      MediaSeriesGroup study = model.getParent(series.getFirst(), DicomModel.study);
+      if (study != null) {
+        details.add(ItemTexts.formatted(study, Tag.StudyDate));
+      }
+    }
+    return details;
+  }
+
+  @Override
   public void setSelected(boolean selected) {
     if (selected) {
       if (eventManager.getSelectedView2dContainer() != this) {
@@ -51,6 +71,7 @@ public abstract class DicomViewerPlugin extends ImageViewerPlugin<DicomImageElem
         model.firePropertyChange(
             new ObservableEvent(ObservableEvent.BasicAction.SELECT, this, null, getGroupID()));
       }
+      updateTabInfo(); // the study is known once the series are in
     } else {
       eventManager.setSelectedView2dContainer(null);
     }

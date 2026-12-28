@@ -99,13 +99,46 @@ public abstract class SliderCineListener extends SliderChangeListener {
       timer.setDelay((int) (1000 / getSpeed()));
       iteration.set(0);
       timer.start();
+      updateCineButtons();
     }
   }
 
   public void stop() {
     if (timer.isRunning()) {
       timer.stop();
+      updateCineButtons();
     }
+  }
+
+  /** Plays when the series stands still, pauses on the current image otherwise. */
+  public void toggle() {
+    if (isCining()) {
+      stop();
+    } else {
+      start();
+    }
+  }
+
+  /**
+   * Creates the button that plays and pauses. It follows this player until it is unregistered.
+   *
+   * @param toolbar true for the icon size of the toolbars
+   */
+  public CineButton createCineButton(boolean toolbar) {
+    CineButton button = new CineButton(this, toolbar);
+    registerActionState(button);
+    return button;
+  }
+
+  private void updateCineButtons() {
+    GuiExecutor.execute(
+        () -> {
+          for (Object c : basicState.getComponents()) {
+            if (c instanceof CineButton button) {
+              button.updateState();
+            }
+          }
+        });
   }
 
   public boolean isCining() {

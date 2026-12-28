@@ -24,6 +24,7 @@ import org.weasis.acquire.explorer.core.bean.SeriesGroup;
 import org.weasis.acquire.explorer.gui.central.AcquireTabPanel;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MediaElement;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 
 public class AcquireNewSeriesDialog extends JDialog implements PropertyChangeListener {
@@ -78,11 +79,9 @@ public class AcquireNewSeriesDialog extends JDialog implements PropertyChangeLis
             acquireTabPanel.moveElements(group, infos);
           }
         } else {
-          JOptionPane.showMessageDialog(
+          WindowNotice.show(
               WinUtil.getValidComponent(this),
-              Messages.getString("AcquireImportDialog.add_name_msg"),
-              Messages.getString("AcquireImportDialog.add_name_title"),
-              JOptionPane.ERROR_MESSAGE);
+              Messages.getString("AcquireImportDialog.add_name_msg"));
           optionPane.setValue(AcquireImportDialog.REVALIDATE);
           close = false;
         }

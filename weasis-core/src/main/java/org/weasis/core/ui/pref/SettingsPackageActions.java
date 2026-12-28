@@ -32,6 +32,7 @@ import org.weasis.core.api.setting.SettingsPackage.Mode;
 import org.weasis.core.api.setting.SettingsPackage.Plan;
 import org.weasis.core.api.util.DocumentVersions;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.core.ui.util.WindowNotice;
 
 /** The Export and Import buttons of the preference dialog: a settings package of the user. */
 final class SettingsPackageActions {
@@ -82,8 +83,7 @@ final class SettingsPackageActions {
       Plan plan = SettingsPackage.importPackage(file, Mode.MERGE, true, env, null);
       int[] t = totals(plan);
       if (t[0] + t[1] == 0) {
-        JOptionPane.showMessageDialog(
-            parent, Messages.getString("PreferenceDialog.import.nothing"));
+        WindowNotice.show(parent, Messages.getString("PreferenceDialog.import.nothing"));
         return;
       }
       StringBuilder message =
@@ -147,7 +147,7 @@ final class SettingsPackageActions {
   static void importLegacy(Component parent) {
     Optional<LegacyInstallation.Roots> roots = LegacyInstallation.find();
     if (roots.isEmpty()) {
-      JOptionPane.showMessageDialog(
+      WindowNotice.show(
           parent,
           Messages.format(
               "PreferenceDialog.import.legacy.none",
@@ -157,8 +157,7 @@ final class SettingsPackageActions {
     try {
       LegacyInstallation.Report plan = LegacyInstallation.run(roots.get(), false, true);
       if (plan.items().isEmpty()) {
-        JOptionPane.showMessageDialog(
-            parent, Messages.getString("PreferenceDialog.import.nothing"));
+        WindowNotice.show(parent, Messages.getString("PreferenceDialog.import.nothing"));
         return;
       }
       Object[] options = {

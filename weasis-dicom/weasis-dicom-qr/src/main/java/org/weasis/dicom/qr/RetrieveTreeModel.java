@@ -22,6 +22,7 @@ import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSorter;
 import org.weasis.dicom.explorer.exp.CheckTreeModel;
+import org.weasis.dicom.explorer.main.ItemTexts;
 
 /**
  * Query result tree. A study level query returns no series, so each study without children gets a
@@ -62,14 +63,9 @@ public class RetrieveTreeModel extends CheckTreeModel {
     @Override
     public String toString() {
       MediaSeries<?> series = (MediaSeries<?>) getUserObject();
-      StringBuilder buf = new StringBuilder();
-      buildSeriesEntry(series, buf);
       Integer instances =
           TagD.getTagValue(series, Tag.NumberOfSeriesRelatedInstances, Integer.class);
-      if (instances != null) {
-        buf.append(" -- ").append(instances).append(" instance(s)"); // NON-NLS
-      }
-      return buf.toString();
+      return ItemTexts.seriesLine(series, instances == null ? 0 : instances);
     }
   }
 

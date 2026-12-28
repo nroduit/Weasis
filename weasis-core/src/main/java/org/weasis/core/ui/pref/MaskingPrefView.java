@@ -107,6 +107,10 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       new JComboBox<>(CATEGORIES.toArray(TagCategory[]::new));
   private final JButton removeTagButton = new JButton(Messages.common("remove"));
 
+  private final EntrySummary summary = new EntrySummary();
+  private JPanel identity;
+  private JPanel actions;
+
   private MaskingModel pending;
 
   /** Pixel masks brought by an import; null while the ones on disk are the reference. */
@@ -128,7 +132,6 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     fillProfiles(null);
     fillTags();
     applyLock();
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
   }
 
   private void jbInit() {
@@ -151,8 +154,11 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     panel.add(buildProfileBar(), SHRINKABLE);
     readOnlyLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, "small"); // NON-NLS
     panel.add(readOnlyLabel, "gaptop 3lp"); // NON-NLS
-    panel.add(buildIdentity(), SHRINKABLE);
-    panel.add(buildActions(), SHRINKABLE);
+    identity = buildIdentity();
+    actions = buildActions();
+    panel.add(identity, SHRINKABLE);
+    panel.add(actions, SHRINKABLE);
+    panel.add(summary, SHRINKABLE);
     panel.add(buildDefaults(), SHRINKABLE);
 
     profileCombo.addActionListener(e -> showSelected());
@@ -318,6 +324,10 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       filling = false;
     }
     enableEditor(editable);
+    identity.setVisible(editable);
+    actions.setVisible(editable);
+    summary.setVisible(!editable);
+    summary.show(editable || profile == null ? Map.of() : summaryOf(profile));
     boolean readOnly = profile != null && !editable && !registry.isLocked();
     readOnlyLabel.setVisible(readOnly);
     if (readOnly) {
@@ -338,6 +348,19 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
                 .below(profile.id())
                 .map(o -> Messages.format("MaskingPrefView.reset", o.displayName()))
                 .orElse(Messages.common("delete")));
+  }
+
+  /** What a profile that cannot be edited does, by action: the categories it removes, keeps... */
+  private static Map<String, String> summaryOf(MaskingProfile profile) {
+    Map<AnonymizationAction, List<String>> byAction = new EnumMap<>(AnonymizationAction.class);
+    for (TagCategory category : CATEGORIES) {
+      byAction
+          .computeIfAbsent(profile.actionFor(category), _ -> new ArrayList<>())
+          .add(categoryName(category));
+    }
+    Map<String, String> lines = new LinkedHashMap<>();
+    byAction.forEach((action, names) -> lines.put(actionName(action), String.join(", ", names)));
+    return lines;
   }
 
   private void show(MaskingProfile profile) {

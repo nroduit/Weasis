@@ -14,6 +14,7 @@ import java.awt.Component;
 import java.text.DecimalFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -35,15 +36,20 @@ import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.Feature.SliderChangeListenerValue;
+import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JSliderW;
 import org.weasis.core.api.gui.util.SliderChangeListener;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
+import org.weasis.core.ui.editor.Relevance;
+import org.weasis.core.ui.editor.ViewContext;
+import org.weasis.core.ui.editor.ViewContexts;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.lut.LutNames;
@@ -85,7 +91,7 @@ public class ImageTool extends PluginTool {
         "wl"); // NON-NLS
     addSection(
         Messages.getString("ImageTool.transform"), getTransformPanel(spaceY), true, "transform");
-    addSection(Messages.common("cine"), getSlicePanel(spaceY), true, "slice"); // NON-NLS
+    addSliceSection();
     // Advanced image operations are collapsed by default to keep the tool compact.
     addSection(Messages.getString("FusionTool.title"), getFusionPanel(spaceY), false, "fusion");
     addSubtractionSection();
@@ -106,6 +112,28 @@ public class ImageTool extends PluginTool {
         new CollapsiblePanel(title, content, expandedByDefault, PREF_SECTION + name);
     add(section);
     return section;
+  }
+
+  /**
+   * The slider of the images is always there; the speed and the play buttons, and the name of the
+   * section, only for a series that moves, as the cine toolbar.
+   */
+  private void addSliceSection() {
+    JPanel cine =
+        new JPanel(new WrapFlowLayout(GuiUtils.getScaleLength(3), GuiUtils.getScaleLength(3)));
+    CollapsiblePanel section =
+        addSection(Messages.common("cine"), getSlicePanel(spaceY, cine), true, "slice"); // NON-NLS
+    Consumer<ViewContext> follow =
+        context -> {
+          boolean moves = Relevance.applies(Relevance.TEMPORAL, context);
+          section.setTitle(Messages.common(moves ? "cine" : "series")); // NON-NLS
+          cine.setVisible(moves);
+        };
+    follow.accept(ViewContexts.current());
+    ViewContexts.addListener(context -> GuiExecutor.execute(() -> follow.accept(context)));
+    Settings.addListener(
+        Relevance.CONTEXTUAL,
+        _ -> GuiExecutor.execute(() -> follow.accept(ViewContexts.current())));
   }
 
   /**
@@ -188,7 +216,7 @@ public class ImageTool extends PluginTool {
     return panel;
   }
 
-  public static JPanel getSlicePanel(Border hspace) {
+  private static JPanel getSlicePanel(Border hspace, JPanel cinePanel) {
     JPanel framePanel = GuiUtils.getVerticalBoxLayoutPanel();
     framePanel.setBorder(
         BorderFactory.createCompoundBorder(
@@ -210,27 +238,10 @@ public class ImageTool extends PluginTool {
               GuiUtils.formatCheckAction(speedSpinner, formatter);
               GuiUtils.setSpinnerWidth(speedSpinner, 2);
 
-              JButton startButton = new JButton();
-              startButton.setActionCommand(ActionW.CINESTART.cmd());
-              startButton.setToolTipText(Messages.getString("ImageTool.cine_start"));
-              startButton.setIcon(ResourceUtil.getIcon(ActionIcon.EXECUTE));
-              startButton.addActionListener(EventManager.getInstance());
-              sliderItem.registerActionState(startButton);
-
-              JButton stopButton = new JButton();
-              stopButton.setActionCommand(ActionW.CINESTOP.cmd());
-              stopButton.setToolTipText(Messages.getString("ImageTool.cine_stop"));
-              stopButton.setIcon(ResourceUtil.getIcon(ActionIcon.SUSPEND));
-              stopButton.addActionListener(EventManager.getInstance());
-              sliderItem.registerActionState(stopButton);
-
-              int gap = GuiUtils.getScaleLength(3);
               // the buttons go under the speed when the side is narrow
-              JPanel cinePanel = new JPanel(new WrapFlowLayout(gap, gap));
               cinePanel.add(speedLabel, WrapFlowLayout.KEEP_WITH_NEXT);
               cinePanel.add(speedSpinner);
-              cinePanel.add(startButton);
-              cinePanel.add(stopButton);
+              cinePanel.add(sliderItem.createCineButton(false));
               EventManager.getInstance()
                   .getAction(ActionW.CINE_SWEEP)
                   .ifPresent(

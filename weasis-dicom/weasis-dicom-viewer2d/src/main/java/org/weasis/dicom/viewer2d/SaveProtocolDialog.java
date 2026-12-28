@@ -23,7 +23,6 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
@@ -35,6 +34,7 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.FeatureSelector;
@@ -242,11 +242,7 @@ public class SaveProtocolDialog extends JDialog {
     HangingLayout layout = viewer.captureShownLayout();
     MediaSeriesGroup study = HpStudies.studyOf(model, layout).orElse(null);
     if (study == null) {
-      JOptionPane.showMessageDialog(
-          viewer,
-          Messages.getString("SaveProtocolDialog.noStudy"),
-          Messages.getString("SaveProtocolDialog.title"),
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(viewer, Messages.getString("SaveProtocolDialog.noStudy"));
       return;
     }
     Window owner = javax.swing.SwingUtilities.getWindowAncestor(viewer);

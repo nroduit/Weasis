@@ -82,7 +82,13 @@ import org.weasis.core.util.StringUtil;
 public class PreferenceDialog extends JDialog {
   private static final Logger LOGGER = LoggerFactory.getLogger(PreferenceDialog.class);
 
+  /**
+   * Every page with settings has the <i>Apply</i> button, which calls {@code
+   * closeAdditionalWindow()} while the page stays open; a page whose changes are written when they
+   * are made sets this property to false.
+   */
   public static final String KEY_SHOW_APPLY = "show.apply";
+
   public static final String KEY_SHOW_RESTORE = "show.restore";
   public static final String KEY_HELP = "help.item";
 
@@ -196,7 +202,7 @@ public class PreferenceDialog extends JDialog {
 
     @Override
     public boolean getScrollableTracksViewportWidth() {
-      return getParent() == null || getParent().getWidth() >= getMinimumSize().width;
+      return GuiUtils.fitsScrollPaneWidth(this);
     }
 
     @Override
@@ -332,7 +338,7 @@ public class PreferenceDialog extends JDialog {
   private void buildInterface() {
     searchField.putClientProperty(
         "JTextField.placeholderText", Messages.getString("PreferenceDialog.search")); // NON-NLS
-    searchField.putClientProperty("JTextField.showClearButton", true); // NON-NLS
+    GuiUtils.addClearButton(searchField);
     searchField.putClientProperty("JTextField.leadingIcon", new FlatSearchIcon()); // NON-NLS
     searchField.getDocument().addDocumentListener(new SearchListener());
 
@@ -477,7 +483,8 @@ public class PreferenceDialog extends JDialog {
 
     pageHolder.removeAll();
     linksPanel.removeAll();
-    if (!node.children().isEmpty()) {
+    // A category without settings of its own offers its pages, the others do not repeat the tree
+    if (!node.children().isEmpty() && (page == null || page.getComponentCount() == 0)) {
       for (PageNode child : node.children()) {
         linksPanel.add(linkButton(child));
       }
@@ -492,7 +499,7 @@ public class PreferenceDialog extends JDialog {
       pageHolder.add(page, BorderLayout.CENTER);
     }
 
-    boolean apply = page != null && isTrue(page.getProperty(KEY_SHOW_APPLY));
+    boolean apply = page != null && showsApply(page);
     boolean restore = page != null && isTrue(page.getProperty(KEY_SHOW_RESTORE));
     applyButton.setVisible(apply);
     restoreButton.setVisible(restore);
@@ -527,6 +534,12 @@ public class PreferenceDialog extends JDialog {
     button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     button.addActionListener(_ -> showPage(child.title()));
     return button;
+  }
+
+  /** Whether the page is saved by <i>Apply</i>: all but the empty ones and those that opt out. */
+  static boolean showsApply(AbstractItemDialogPage page) {
+    return page.getComponentCount() > 0
+        && !Boolean.FALSE.toString().equals(page.getProperty(KEY_SHOW_APPLY));
   }
 
   private static boolean isTrue(String value) {

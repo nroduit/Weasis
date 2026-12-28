@@ -78,7 +78,7 @@ public class MeasureToolBar extends WtoolBar {
         measure.get().registerActionState(deleteButton);
       } else
         draw.ifPresent(comboItemListener -> comboItemListener.registerActionState(deleteButton));
-      add(deleteButton);
+      addSecondary(deleteButton);
     }
   }
 

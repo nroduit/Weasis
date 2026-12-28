@@ -39,7 +39,6 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
@@ -60,6 +59,7 @@ import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.api.util.ResourceUtil.FileIcon;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.editor.image.SequenceHandler;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.DicomModel;
@@ -360,11 +360,8 @@ public class LocalImport extends AbstractItemDialogPage implements ImportDicom {
           if (dicomdir != null) {
             importSources(List.of(dicomdir));
           } else {
-            JOptionPane.showMessageDialog(
-                WinUtil.getValidComponent(this),
-                Messages.getString("LocalImport.no_media"),
-                getTitle(),
-                JOptionPane.INFORMATION_MESSAGE);
+            WindowNotice.show(
+                WinUtil.getValidComponent(this), Messages.getString("LocalImport.no_media"));
           }
         });
   }
@@ -504,13 +501,11 @@ public class LocalImport extends AbstractItemDialogPage implements ImportDicom {
     File file = typedFile();
     if (file == null || !file.canRead()) {
       LOGGER.warn("Cannot import DICOM from {}", typedPath());
-      JOptionPane.showMessageDialog(
+      WindowNotice.show(
           WinUtil.getValidComponent(this),
           file == null
               ? Messages.getString("LocalImport.no_path")
-              : Messages.format("LocalImport.unreadable", file.getPath()),
-          getTitle(),
-          JOptionPane.WARNING_MESSAGE);
+              : Messages.format("LocalImport.unreadable", file.getPath()));
       return;
     }
     remember(List.of(file));

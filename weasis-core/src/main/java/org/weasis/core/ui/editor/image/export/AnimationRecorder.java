@@ -18,13 +18,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.util.ThreadUtil;
+import org.weasis.core.ui.util.WindowNotice;
 
 /**
  * Records what happens in the interface while the user works. Sampling runs on a timer rather than
@@ -268,7 +268,7 @@ public class AnimationRecorder {
         reason == null
             ? saved
             : Messages.format("animation.recording.stopped", reason) + "\n" + saved;
-    JOptionPane.showMessageDialog(parent, message, title, JOptionPane.INFORMATION_MESSAGE);
+    WindowNotice.show(parent, message);
   }
 
   /** Closes or aborts the sink on the encoder thread and settles the completion. */

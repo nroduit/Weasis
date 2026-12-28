@@ -43,6 +43,7 @@ public class CurvedMprView extends View2d {
 
   public CurvedMprView(ImageViewerEventManager<DicomImageElement> eventManager) {
     super(eventManager);
+    actionsInView.put("weasis.contextmenu.keyImage", false); // a computed image
     removeRedaction();
     getViewButtons().clear();
     ViewButton settings =

@@ -157,7 +157,13 @@ final class DownloadBar extends JPanel {
     boolean listed = progress.unfinished() > 0;
     for (JLabel label : List.of(title, detail)) {
       label.setCursor(listed ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
-      label.setToolTipText(listed ? Messages.getString("DownloadBar.show_unfinished") : null);
+      // The title can be cut
+      label.setToolTipText(
+          listed
+              ? UiOrientation.join(
+                  " · ",
+                  List.of(title.getText(), Messages.getString("DownloadBar.show_unfinished")))
+              : title.getText());
     }
     if (!progress.objects().isEmpty()) {
       detail.setToolTipText(objects(progress)); // the text can be cut
@@ -178,8 +184,8 @@ final class DownloadBar extends JPanel {
   }
 
   /**
-   * "4 of 12 series downloaded", "Paused · 8 series left", "12 series to download", "2 series with
-   * images missing" or, when only objects are, "2 series with objects missing".
+   * "4 of 12 series downloaded", "Paused · 8 series left", "12 series to download", "Images missing
+   * in 2 series" or, when only objects are, "Objects missing in 2 series".
    */
   static String title(Progress progress) {
     if (progress.isEmpty()) {

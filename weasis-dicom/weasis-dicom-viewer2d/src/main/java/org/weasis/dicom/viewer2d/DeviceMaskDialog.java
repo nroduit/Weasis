@@ -34,6 +34,7 @@ import org.weasis.core.api.media.data.PixelMask.Reference;
 import org.weasis.core.api.media.data.TagCategory;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
@@ -68,11 +69,7 @@ final class DeviceMaskDialog {
     }
     Map<Integer, String> values = deviceValues(image, series);
     if (values.isEmpty()) {
-      JOptionPane.showMessageDialog(
-          parent,
-          Messages.getString("DeviceMaskDialog.no.device"),
-          Messages.getString("DeviceMaskDialog.title"),
-          JOptionPane.WARNING_MESSAGE);
+      WindowNotice.show(parent, Messages.getString("DeviceMaskDialog.no.device"));
       return Optional.empty();
     }
 

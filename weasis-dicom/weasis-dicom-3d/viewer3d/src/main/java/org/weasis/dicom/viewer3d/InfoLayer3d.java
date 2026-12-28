@@ -164,13 +164,12 @@ public class InfoLayer3d extends AbstractInfoLayer<DicomImageElement> {
     drawY -= fontHeight;
     if (imSeries.getVolume().isTransformed()) {
       String message = org.weasis.dicom.viewer2d.Messages.getString("geometric.transformation.msg");
-      FontTools.paintColorFontOutline(
-          g2d, message, border, drawY, IconColor.ACTIONS_RED.getColor());
+      FontTools.paintColorFontOutline(g2d, message, border, drawY, Color.WHITE);
       drawY -= fontHeight;
     } else if (imSeries.getVolume().isSkipRectification()) {
       String message = org.weasis.dicom.viewer2d.Messages.getString("skip.rectification.msg");
       FontTools.paintColorFontOutline(
-          g2d, message, border, drawY, IconColor.ACTIONS_RED.getColor());
+          g2d, message, border, drawY, IconColor.ACTIONS_YELLOW.getColor());
       drawY -= fontHeight;
     }
 

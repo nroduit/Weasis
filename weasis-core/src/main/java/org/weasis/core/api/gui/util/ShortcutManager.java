@@ -328,6 +328,7 @@ public final class ShortcutManager {
 
   // -- Shortcut IDs: Mouse Actions --
   public static final String ID_VIEWER_NEXT_MOUSE_ACTION = "viewer.nextMouseAction";
+  public static final String ID_VIEWER_FORMER_MOUSE_ACTION = "viewer.formerMouseAction";
 
   // -- Shortcut IDs: View Navigation --
   public static final String ID_VIEWER_NEXT_VIEW = "viewer.nextView";
@@ -598,6 +599,12 @@ public final class ShortcutManager {
         CATEGORY_MOUSE_ACTIONS,
         KeyEvent.VK_SPACE,
         InputEvent.CTRL_DOWN_MASK);
+    register(
+        ID_VIEWER_FORMER_MOUSE_ACTION,
+        Messages.getString("ShortcutManager.former_mouse_action"),
+        CATEGORY_MOUSE_ACTIONS,
+        KeyEvent.VK_V,
+        0);
     register(
         ID_VIEWER_TOGGLE_INFO,
         Messages.getString("ShortcutManager.toggle_info"),

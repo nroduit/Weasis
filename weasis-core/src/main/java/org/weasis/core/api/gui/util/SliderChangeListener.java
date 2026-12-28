@@ -32,12 +32,25 @@ import org.weasis.core.util.MathUtil;
 public abstract class SliderChangeListener extends MouseActionAdapter
     implements ChangeListener, ActionState {
 
-  private final DefaultBoundedRangeModel model;
+  private final RangeModel model;
   protected final BasicActionState basicState;
   protected volatile boolean triggerAction = true;
   protected volatile boolean triggerWhenAdjusting;
   protected Double realMin;
   protected Double realMax;
+  private boolean exactValueKept;
+  private Double exactValue;
+
+  /** The model of the slider, which can tell a change that its step does not show. */
+  private static final class RangeModel extends DefaultBoundedRangeModel {
+    RangeModel(int value, int min, int max) {
+      super(value, 0, min, max);
+    }
+
+    void changed() {
+      fireStateChanged();
+    }
+  }
 
   protected SliderChangeListener(
       Feature<? extends ActionState> action, int min, int max, int value) {
@@ -64,7 +77,7 @@ public abstract class SliderChangeListener extends MouseActionAdapter
     super();
     this.basicState = new BasicActionState(action);
     this.triggerWhenAdjusting = triggerWhenAdjusting;
-    model = new DefaultBoundedRangeModel(value, 0, min, max);
+    model = new RangeModel(value, min, max);
     model.addChangeListener(this);
   }
 
@@ -79,7 +92,7 @@ public abstract class SliderChangeListener extends MouseActionAdapter
     this.basicState = new BasicActionState(action);
     this.triggerWhenAdjusting = triggerWhenAdjusting;
     setMouseSensitivity(mouseSensitivity);
-    model = new DefaultBoundedRangeModel(0, 0, 0, sliderRange);
+    model = new RangeModel(0, 0, sliderRange);
     setRealMinMaxValue(min, max, value, false);
     model.addChangeListener(this);
   }
@@ -105,6 +118,7 @@ public abstract class SliderChangeListener extends MouseActionAdapter
   public void setSliderMinMaxValue(int min, int max, int value, boolean triggerChangedEvent) {
     realMin = null;
     realMax = null;
+    exactValue = null;
     minMaxValueAction(min, max, value, triggerChangedEvent);
   }
 
@@ -120,8 +134,17 @@ public abstract class SliderChangeListener extends MouseActionAdapter
     }
     realMin = min;
     realMax = max;
+    int step = model.getValue();
+    keepExactValue(value);
     minMaxValueAction(
         toSliderValue(min), toSliderValue(max), toSliderValue(value), triggerChangedEvent);
+    if (exactValueKept && model.getValue() == step) {
+      // the step says nothing of the new value
+      boolean oldTrigger = triggerAction;
+      triggerAction = false;
+      model.changed();
+      triggerAction = oldTrigger;
+    }
   }
 
   private synchronized void minMaxValueAction(int min, int max, int value, boolean trigger) {
@@ -177,8 +200,27 @@ public abstract class SliderChangeListener extends MouseActionAdapter
     }
   }
 
+  /**
+   * Makes this action give back the value it was set to instead of the one of the nearest step of
+   * the slider, as long as the slider stays on that step.
+   */
+  public void setExactValueKept(boolean kept) {
+    exactValueKept = kept;
+    exactValue = null;
+  }
+
+  private void keepExactValue(double value) {
+    exactValue = exactValueKept ? value : null;
+  }
+
   public void setRealValue(double value) {
+    double old = getRealValue();
+    int step = model.getValue();
+    keepExactValue(value);
     model.setValue(toSliderValue(value));
+    if (exactValueKept && model.getValue() == step && getRealValue() != old) {
+      model.changed(); // another value on the same step
+    }
   }
 
   public void setRealValue(double value, boolean triggerChangedEvent) {
@@ -212,6 +254,10 @@ public abstract class SliderChangeListener extends MouseActionAdapter
   }
 
   public double getRealValue() {
+    Double exact = exactValue;
+    if (exact != null && toSliderValue(exact) == model.getValue()) {
+      return exact;
+    }
     return toModelValue(model.getValue());
   }
 

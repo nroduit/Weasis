@@ -101,6 +101,16 @@ class ItemTextsTest {
   }
 
   @Test
+  void a_series_reads_the_same_on_one_line_everywhere() {
+    DicomSeries series = series();
+    when(series.getTagValue(TagD.get(Tag.Modality))).thenReturn("CT");
+    when(series.getTagValue(TagD.get(Tag.SeriesNumber))).thenReturn(3);
+    tag(series, Tag.SeriesDescription, "Lung");
+    assertEquals("CT Lung · #3 · 120 images", ItemTexts.seriesLine(series, 120));
+    assertEquals("CT Lung · #3", ItemTexts.seriesLine(series, 0));
+  }
+
+  @Test
   void a_long_patient_identifier_does_not_hide_the_birth_date() {
     FontMetrics fm =
         new java.awt.Canvas().getFontMetrics(new java.awt.Font("Dialog", 0, 12)); // NON-NLS

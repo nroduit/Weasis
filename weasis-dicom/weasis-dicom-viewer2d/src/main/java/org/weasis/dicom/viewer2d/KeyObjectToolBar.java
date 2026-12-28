@@ -52,25 +52,36 @@ import org.weasis.dicom.explorer.DicomModel;
 public class KeyObjectToolBar extends WtoolBar {
   private static final Logger LOGGER = LoggerFactory.getLogger(KeyObjectToolBar.class);
 
-  public static final FlatSVGIcon KO_STAR_ICON = ResourceUtil.getToolBarIcon(ActionIcon.STAR);
+  // The states of the star differ by shape, not only by color: on a monochrome screen the colors
+  // have nearly the same gray level.
+  /** The image is not a key image: an outline. */
+  public static final FlatSVGIcon KO_STAR_ICON =
+      ResourceUtil.getToolBarIcon(ActionIcon.STAR_OUTLINE);
+
+  /** The image is in the current key object selection: a full star. */
   public static final ImageIcon KO_STAR_ICON_SELECTED;
+
   public static final FlatSVGIcon KO_FILTER_ICON =
       ResourceUtil.getToolBarIcon(ActionIcon.SYNCH_STAR);
   public static final ImageIcon KO_FILTER_ICON_SELECTED;
 
   public static final ImageIcon KO_EDIT_SELECTION_ICON =
       ResourceUtil.getToolBarIcon(ActionIcon.EDIT_KEY_IMAGE);
+
+  /** No selection is chosen and the image is in at least one of them: a half-filled star. */
   public static final ImageIcon KO_STAR_ICON_EXIST;
 
   static {
     ColorFilter colorFilter = new ColorFilter();
     colorFilter.add(new Color(0x6E6E6E), IconColor.ACTIONS_YELLOW.color);
-    KO_STAR_ICON_SELECTED = GuiUtils.getDerivedIcon(KO_STAR_ICON, colorFilter);
+    KO_STAR_ICON_SELECTED =
+        GuiUtils.getDerivedIcon(ResourceUtil.getToolBarIcon(ActionIcon.STAR), colorFilter);
     KO_FILTER_ICON_SELECTED = GuiUtils.getDerivedIcon(KO_FILTER_ICON, colorFilter);
 
     colorFilter = new ColorFilter();
     colorFilter.add(new Color(0x6E6E6E), IconColor.ACTIONS_BLUE.color);
-    KO_STAR_ICON_EXIST = GuiUtils.getDerivedIcon(KO_STAR_ICON, colorFilter);
+    KO_STAR_ICON_EXIST =
+        GuiUtils.getDerivedIcon(ResourceUtil.getToolBarIcon(ActionIcon.STAR_HALF), colorFilter);
   }
 
   public KeyObjectToolBar(int index) {
@@ -126,6 +137,7 @@ public class KeyObjectToolBar extends WtoolBar {
               add(koSelectionButton);
 
               JButton koEditSelectionBtn = new JButton(KO_EDIT_SELECTION_ICON);
+              koEditSelectionBtn.setToolTipText(Messages.getString("KeyObjectToolBar.edit"));
               b.registerActionState(koEditSelectionBtn);
               koEditSelectionBtn.addActionListener(
                   e -> editKo(evtMgr, b, evtMgr.getAction(ActionW.KO_FILTER).orElse(null)));

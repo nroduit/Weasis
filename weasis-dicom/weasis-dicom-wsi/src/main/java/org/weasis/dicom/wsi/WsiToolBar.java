@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.wsi;
 
+import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
 import org.weasis.core.ui.editor.SeriesViewerListener;
+import org.weasis.core.ui.util.ToolBarContainer;
 import org.weasis.core.ui.util.WtoolBar;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.wsi.model.Slide;
@@ -88,7 +90,7 @@ public class WsiToolBar extends WtoolBar implements SeriesViewerListener {
     refreshSelectors();
     EventManager.getInstance().addSeriesViewerListener(this);
 
-    add(button(ActionIcon.METADATA, "WsiToolBar.label", WsiView2d::showLabel));
+    add(button(ActionIcon.SLIDE_LABEL, "WsiToolBar.label", WsiView2d::showLabel));
   }
 
   /** Another view or slide may have other planes and paths: the selectors follow it. */
@@ -143,7 +145,8 @@ public class WsiToolBar extends WtoolBar implements SeriesViewerListener {
           });
       menu.add(item);
     }
-    menu.show(annotations, 0, annotations.getHeight());
+    Component anchor = ToolBarContainer.anchorOf(annotations);
+    menu.show(anchor, 0, anchor.getHeight());
   }
 
   private static List<String> planeLabels(int planes) {

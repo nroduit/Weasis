@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.JButton;
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreeNode;
@@ -38,6 +37,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.util.ColorLayerUI;
 import org.weasis.core.ui.util.DefaultAction;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.ui.util.tree.TreeCheckingModel;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
@@ -80,8 +80,7 @@ public class DicomExportPR extends AbstractWizardDialog {
             ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(parent);
             ColorLayerUI.showCenterScreen(dialog, layer);
           } else {
-            JOptionPane.showMessageDialog(
-                win, Messages.getString("AnnotationsToolBar.error_no_pr"));
+            WindowNotice.show(win, Messages.getString("AnnotationsToolBar.error_no_pr"));
           }
         });
   }

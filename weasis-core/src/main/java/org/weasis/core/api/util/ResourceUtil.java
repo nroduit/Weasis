@@ -108,6 +108,7 @@ public class ResourceUtil {
     RETRIEVE("svg/action/retrieve.svg"), // NON-NLS
     RETRIEVE_DICOM("svg/action/retrieveDicom.svg"), // NON-NLS
     SEND("svg/action/send.svg"), // NON-NLS
+    SLIDE_LABEL("svg/action/slideLabel.svg"), // NON-NLS
     STUDY_CONTENT("svg/action/studyContent.svg"), // NON-NLS
     SEND_DICOM("svg/action/sendDicom.svg"), // NON-NLS
     EXPORT_ANNOTATIONS("svg/action/exportAnnotations.svg"), // NON-NLS
@@ -165,6 +166,8 @@ public class ResourceUtil {
     SKIP_END("svg/action/skipEnd.svg"), // NON-NLS
     SKIP_START("svg/action/skipStart.svg"), // NON-NLS
     STAR_ALL("svg/action/starAll.svg"), // NON-NLS
+    STAR_HALF("svg/action/starHalf.svg"), // NON-NLS
+    STAR_OUTLINE("svg/action/starOutline.svg"), // NON-NLS
     SUSPEND("svg/action/suspend.svg"), // NON-NLS
     SYNCH("svg/action/synch.svg"), // NON-NLS
     SYNCH_LARGE("svg/action/synchLarge.svg"), // NON-NLS

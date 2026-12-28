@@ -65,6 +65,7 @@ import org.weasis.core.ui.editor.image.MouseActions;
 import org.weasis.core.ui.editor.image.PixelInfo;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.ui.model.utils.imp.DefaultViewModel;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.SpecialElementOverlay;
@@ -722,11 +723,11 @@ public class WsiView2d extends View2d {
     }
     // The label shows what is written on the glass, often the patient name or the case number
     if (IdentityMask.active().isPresent()) {
-      JOptionPane.showMessageDialog(this, Messages.getString("WsiView.label_masked"));
+      WindowNotice.show(this, Messages.getString("WsiView.label_masked"));
       return;
     }
     if (source.get().slide().associatedImage(WsiImageType.LABEL).isEmpty()) {
-      JOptionPane.showMessageDialog(this, Messages.getString("WsiView.no_label"));
+      WindowNotice.show(this, Messages.getString("WsiView.no_label"));
       return;
     }
     CompletableFuture.supplyAsync(() -> readLabel(source.get()))
@@ -750,7 +751,7 @@ public class WsiView2d extends View2d {
 
   private void showLabelDialog(BufferedImage image) {
     if (image == null) {
-      JOptionPane.showMessageDialog(this, Messages.getString("WsiView.no_label"));
+      WindowNotice.show(this, Messages.getString("WsiView.no_label"));
       return;
     }
     double ratio =

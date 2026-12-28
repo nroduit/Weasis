@@ -23,7 +23,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JSpinner;
-import javax.swing.JTextPane;
 import javax.swing.LookAndFeel;
 import javax.swing.UIManager;
 import javax.swing.UIManager.LookAndFeelInfo;
@@ -33,7 +32,6 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.setting.CoreSettings;
@@ -46,6 +44,8 @@ public class ThemeSetting extends AbstractItemDialogPage {
 
   public static final String PAGE_NAME = Messages.getString("appearance");
 
+  private final RestartNotice restartNotice = new RestartNotice("appearance"); // NON-NLS
+  private boolean ready;
   private final JLabel jLabelMLook = new JLabel();
   private final JComboBox<LookInfo> comboBoxTheme = new JComboBox<>();
   private final JButton button = new JButton(Messages.getString("GeneralSetting.show"));
@@ -148,19 +148,11 @@ public class ThemeSetting extends AbstractItemDialogPage {
             ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR_LARGE, checkboxFileChooser));
 
     add(GuiUtils.boxVerticalStrut(ITEM_SEPARATOR_LARGE));
-    String alert =
-        """
-        <html><p><font color="%s">%s</font></p></html>
-        """
-            .formatted(
-                IconColor.ACTIONS_RED.getHtmlCode(),
-                Messages.getString("GeneralSetting.alertNote"));
-    JTextPane textPane = new JTextPane();
-    textPane.setContentType("text/html");
-    textPane.setEditable(false);
-    textPane.setPreferredSize(GuiUtils.getDimension(300, 50));
-    textPane.setText(alert);
-    add(textPane);
+    add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, restartNotice));
+    comboBoxTheme.addActionListener(_ -> followRestart());
+    systemScaleRadio.addActionListener(_ -> followRestart());
+    userScaleRadio.addActionListener(_ -> followRestart());
+    spinner1.addChangeListener(_ -> followRestart());
     add(GuiUtils.boxYLastElement(LAST_FILLER_HEIGHT));
     getProperties().setProperty(PreferenceDialog.KEY_SHOW_RESTORE, Boolean.TRUE.toString());
     getProperties().setProperty(PreferenceDialog.KEY_HELP, "workstation/theme/"); // NON-NLS
@@ -206,6 +198,17 @@ public class ThemeSetting extends AbstractItemDialogPage {
         preferences.getBooleanProperty(UICore.USE_SYSTEM_FILE_CHOOSER, true));
 
     initIconSize();
+    ready = true;
+    followRestart();
+  }
+
+  private void followRestart() {
+    if (ready) {
+      restartNotice.follow(
+          Arrays.asList(
+              comboBoxTheme.getSelectedItem(),
+              userScaleRadio.isSelected() ? spinner1.getValue() : null));
+    }
   }
 
   /** The presets, plus the size in force when a configuration set another one. */

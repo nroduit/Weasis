@@ -310,28 +310,42 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement> {
 
   @Override
   protected SliderChangeListener newWindowAction() {
-    return new SliderChangeListener(
-        ActionW.WINDOW, WINDOW_SMALLEST, WINDOW_LARGEST, WINDOW_DEFAULT, true, 1.25) {
+    SliderChangeListener action =
+        new SliderChangeListener(
+            ActionW.WINDOW, WINDOW_SMALLEST, WINDOW_LARGEST, WINDOW_DEFAULT, true, 1.25) {
 
-      @Override
-      public void stateChanged(BoundedRangeModel model) {
-        updatePreset(
-            getActionW().cmd(), toModelValue(model.getValue()), model.getValueIsAdjusting());
-      }
-    };
+          @Override
+          public void stateChanged(BoundedRangeModel model) {
+            updatePreset(getActionW().cmd(), getRealValue(), model.getValueIsAdjusting());
+          }
+
+          @Override
+          public String getValueToDisplay() {
+            return DecFormatter.allNumber((int) getRealValue());
+          }
+        };
+    action.setExactValueKept(true);
+    return action;
   }
 
   @Override
   protected SliderChangeListener newLevelAction() {
-    return new SliderChangeListener(
-        ActionW.LEVEL, LEVEL_SMALLEST, LEVEL_LARGEST, LEVEL_DEFAULT, true, 1.25) {
+    SliderChangeListener action =
+        new SliderChangeListener(
+            ActionW.LEVEL, LEVEL_SMALLEST, LEVEL_LARGEST, LEVEL_DEFAULT, true, 1.25) {
 
-      @Override
-      public void stateChanged(BoundedRangeModel model) {
-        updatePreset(
-            getActionW().cmd(), toModelValue(model.getValue()), model.getValueIsAdjusting());
-      }
-    };
+          @Override
+          public void stateChanged(BoundedRangeModel model) {
+            updatePreset(getActionW().cmd(), getRealValue(), model.getValueIsAdjusting());
+          }
+
+          @Override
+          public String getValueToDisplay() {
+            return DecFormatter.allNumber((int) getRealValue());
+          }
+        };
+    action.setExactValueKept(true);
+    return action;
   }
 
   protected void updatePreset(String cmd, Object object, boolean valueIsAdjusting) {
@@ -341,10 +355,8 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement> {
     if (ActionW.PRESET.cmd().equals(command)
         && object instanceof PresetWindowLevel presetWindowLevel) {
       preset = presetWindowLevel;
-      getAction(ActionW.WINDOW)
-          .ifPresent(a -> a.setSliderValue(a.toSliderValue(preset.getWindow()), false));
-      getAction(ActionW.LEVEL)
-          .ifPresent(a -> a.setSliderValue(a.toSliderValue(preset.getLevel()), false));
+      getAction(ActionW.WINDOW).ifPresent(a -> a.setRealValue(preset.getWindow(), false));
+      getAction(ActionW.LEVEL).ifPresent(a -> a.setRealValue(preset.getLevel(), false));
       getAction(ActionW.LUT_SHAPE)
           .ifPresent(a -> a.setSelectedItemWithoutTriggerAction(preset.getLutShape()));
     } else {

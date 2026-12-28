@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.Arrays;
 import java.util.Locale;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JComboBox;
@@ -38,6 +39,8 @@ public class LanguageSetting extends AbstractItemDialogPage {
   public static final String PAGE_NAME = Messages.getString("GeneralSetting.language");
 
   private final JTextPane textPane = new JTextPane();
+  private final RestartNotice restartNotice = new RestartNotice("language"); // NON-NLS
+  private boolean ready;
   private final JLabel labelLocale =
       new JLabel(Bundles.field(Messages.getString("GeneralSetting.language")));
   private final JLabel labelLocale2 =
@@ -52,6 +55,7 @@ public class LanguageSetting extends AbstractItemDialogPage {
         @Override
         public void valueHasChanged() {
           textPane.setText(getText());
+          followRestart();
         }
       };
   private final JLocaleLanguage comboBoxLang =
@@ -59,6 +63,7 @@ public class LanguageSetting extends AbstractItemDialogPage {
         @Override
         public void valueHasChanged() {
           comboBoxFormat.refresh();
+          followRestart();
         }
       };
 
@@ -101,11 +106,13 @@ public class LanguageSetting extends AbstractItemDialogPage {
           }
         });
     comboBoxOrientation.addActionListener(
-        e ->
-            GuiUtils.getUICore()
-                .getSystemPreferences()
-                .setProperty(
-                    UiOrientation.PREFERENCE, (String) comboBoxOrientation.getSelectedItem()));
+        e -> {
+          GuiUtils.getUICore()
+              .getSystemPreferences()
+              .setProperty(
+                  UiOrientation.PREFERENCE, (String) comboBoxOrientation.getSelectedItem());
+          followRestart();
+        });
     add(
         GuiUtils.getFlowLayoutPanel(
             FlowLayout.LEADING,
@@ -113,6 +120,7 @@ public class LanguageSetting extends AbstractItemDialogPage {
             ITEM_SEPARATOR,
             labelOrientation,
             comboBoxOrientation));
+    add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, restartNotice));
     textPane.setPreferredSize(GuiUtils.getDimension(300, 150));
     textPane.setContentType("text/html");
     textPane.setEditable(false);
@@ -144,7 +152,6 @@ public class LanguageSetting extends AbstractItemDialogPage {
               %2$s (%s): %s<BR>
               %s: %s
               </font>
-              <p><font color="%s">%s</font></p>
             </html>
             """
             .formatted(
@@ -159,9 +166,7 @@ public class LanguageSetting extends AbstractItemDialogPage {
                 Messages.getString("GeneralSetting.full"),
                 DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL).format(now),
                 Messages.getString("GeneralSetting.nb"),
-                NumberFormat.getNumberInstance().format(2543456.3465),
-                IconColor.ACTIONS_RED.getHtmlCode(),
-                Messages.getString("GeneralSetting.alertNote"));
+                NumberFormat.getNumberInstance().format(2543456.3465));
 
     // Append translation note if the translation percentage is less than 100%
     if (translationPercentage < 100) {
@@ -193,6 +198,18 @@ public class LanguageSetting extends AbstractItemDialogPage {
           default -> UiOrientation.AUTO;
         });
     textPane.setText(getText());
+    ready = true;
+    followRestart();
+  }
+
+  private void followRestart() {
+    if (ready) {
+      restartNotice.follow(
+          Arrays.asList(
+              comboBoxLang.getSelectedItem(),
+              comboBoxFormat.getSelectedItem(),
+              comboBoxOrientation.getSelectedItem()));
+    }
   }
 
   @Override
@@ -207,8 +224,8 @@ public class LanguageSetting extends AbstractItemDialogPage {
     preferences.resetProperty("locale.lang.code", "en"); // NON-NLS
     // Reset cache of locale format
     Locale.setDefault(Locale.ENGLISH);
-    // Reset format to the base.json value or null (default system value)
-    preferences.resetProperty("locale.format.code", null);
+    // The base.json value, else the default of the launcher: the format of the operating system
+    preferences.resetProperty("locale.format.code", "system"); // NON-NLS
     preferences.resetProperty(UiOrientation.PREFERENCE, UiOrientation.AUTO);
 
     initialize();

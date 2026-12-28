@@ -188,7 +188,7 @@ public class AuView extends JPanel implements SeriesViewerListener {
 
     play = new JButton(Messages.getString("AuView.play")); // Play/stop button
     progress = new JSlider(0, audioLength, 0); // Shows position in sound
-    time = new JLabel("0"); // Shows position as a #
+    time = new JLabel(timeText(0, audioLength)); // Shows the position and the length
 
     // When clicked, start or stop playing the sound
     play.addActionListener(
@@ -203,7 +203,7 @@ public class AuView extends JPanel implements SeriesViewerListener {
     progress.addChangeListener(
         e -> {
           int value = progress.getValue();
-          time.setText(String.format("%.2f s", value / 1000.0)); // NON-NLS
+          time.setText(timeText(value, audioLength));
 
           // If we're not already there, skip there.
           if (value != audioPosition) {
@@ -328,7 +328,9 @@ public class AuView extends JPanel implements SeriesViewerListener {
     try {
       FloatControl gainControl = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
       if (gainControl != null) {
-        this.add((GuiUtils.getHorizontalBoxLayoutPanel(10, createSlider(gainControl))));
+        this.add(
+            (GuiUtils.getHorizontalBoxLayoutPanel(
+                10, createSlider(gainControl, Messages.getString("AuView.volume"), "", ""))));
         this.add(GuiUtils.boxVerticalStrut(15));
       }
     } catch (IllegalArgumentException e) {
@@ -340,18 +342,32 @@ public class AuView extends JPanel implements SeriesViewerListener {
       // use here, but it doesn't work for me, so I use PAN instead.
       FloatControl panControl = (FloatControl) clip.getControl(FloatControl.Type.PAN);
       if (panControl != null) {
-        this.add(GuiUtils.getHorizontalBoxLayoutPanel(10, createSlider(panControl)));
+        this.add(
+            GuiUtils.getHorizontalBoxLayoutPanel(
+                10,
+                createSlider(
+                    panControl,
+                    Messages.getString("AuView.balance"),
+                    Messages.getString("AuView.left"),
+                    Messages.getString("AuView.right"))));
         this.add(GuiUtils.boxVerticalStrut(15));
       }
     } catch (IllegalArgumentException e) {
     }
   }
 
-  // Return a JSlider component to manipulate the supplied FloatControl for sampled audio.
-  JSlider createSlider(final FloatControl c) {
-    if (c == null) {
-      return null;
-    }
+  /** The elapsed and the total time in milliseconds, as "0:07 / 1:23". */
+  static String timeText(int position, int length) {
+    return minutes(position) + " / " + minutes(length);
+  }
+
+  private static String minutes(int millis) {
+    int seconds = Math.round(millis / 1000f);
+    return "%d:%02d".formatted(seconds / 60, seconds % 60);
+  }
+
+  /** A slider for a control of the sound, named in the words of the reader. */
+  static JSlider createSlider(FloatControl c, String title, String minLabel, String maxLabel) {
     final JSlider s = new JSlider(0, 1000);
     final float min = c.getMinimum();
     final float max = c.getMaximum();
@@ -359,14 +375,15 @@ public class AuView extends JPanel implements SeriesViewerListener {
     float fval = c.getValue();
     s.setValue((int) ((fval - min) / width * 1000));
 
-    Hashtable<Integer, JLabel> labels = new Hashtable<>(3);
-    labels.put(0, new JLabel(c.getMinLabel()));
-    labels.put(500, new JLabel(c.getMidLabel()));
-    labels.put(1000, new JLabel(c.getMaxLabel()));
-    s.setLabelTable(labels);
-    s.setPaintLabels(true);
+    if (!minLabel.isEmpty()) {
+      Hashtable<Integer, JLabel> labels = new Hashtable<>(2);
+      labels.put(0, new JLabel(minLabel));
+      labels.put(1000, new JLabel(maxLabel));
+      s.setLabelTable(labels);
+      s.setPaintLabels(true);
+    }
 
-    s.setBorder(GuiUtils.getTitledBorder(c.getType().toString() + " " + c.getUnits()));
+    s.setBorder(GuiUtils.getTitledBorder(title));
 
     s.addChangeListener(
         e -> {

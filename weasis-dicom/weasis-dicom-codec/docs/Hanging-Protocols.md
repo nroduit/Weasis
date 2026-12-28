@@ -39,7 +39,7 @@ that does not resolve leaves the acquired series in the cell, with the reason. W
 derivation happens only when the display set's own image set resolves nothing, an acquired series
 being preferred to a computed one: the built-in *CT* protocol fills its coronal and sagittal
 cells with reformats of the axial soft-tissue series when the study has none (the cell indicator
-shows *fallback*). A display set may also project its series through a slab instead of
+shows *second choice*). A display set may also project its series through a slab instead of
 showing its images: a `SLAB` Reformatting Operation Type with its Reformatting Thickness, or the
 Weasis extension `projection` (mode `MIP`, `MINIP` or `MEAN`), gives the cell a
 `ViewState.Projection` the 2D viewer realizes as a MIP pane. The built-in *MR breast* protocol

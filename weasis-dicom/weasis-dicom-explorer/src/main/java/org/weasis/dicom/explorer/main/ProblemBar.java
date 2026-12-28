@@ -12,7 +12,6 @@ package org.weasis.dicom.explorer.main;
 import java.awt.BasicStroke;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -74,13 +73,15 @@ final class ProblemBar extends JPanel {
           problems.clear();
           refresh();
         });
-    JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, GuiUtils.getScaleLength(4), 0));
+    JPanel actions = new JPanel(new MigLayout("insets 0 2 0 2, gapx 4lp", "[][]")); // NON-NLS
     actions.setOpaque(false);
-    actions.add(retry);
-    actions.add(details);
+    for (JButton button : List.of(retry, details)) {
+      button.setToolTipText(button.getText());
+      actions.add(button, "wmin 0, hidemode 3"); // NON-NLS
+    }
     add(text, "wmin 0"); // NON-NLS
     add(close, "wrap"); // NON-NLS
-    add(actions, "spanx"); // NON-NLS
+    add(actions, "spanx, growx, wmin 0"); // NON-NLS
     setVisible(false);
   }
 

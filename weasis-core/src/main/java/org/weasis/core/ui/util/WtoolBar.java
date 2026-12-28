@@ -9,13 +9,17 @@
  */
 package org.weasis.core.ui.util;
 
+import java.awt.Component;
 import java.awt.Dimension;
 import javax.swing.Box;
+import javax.swing.JComponent;
 import javax.swing.JToolBar;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.util.ResourceUtil;
 
 public class WtoolBar extends JToolBar implements Toolbar {
+
+  private static final String SECONDARY = "weasis.toolbar.secondary"; // NON-NLS
 
   private final String barName;
   private int barPosition;
@@ -27,6 +31,19 @@ public class WtoolBar extends JToolBar implements Toolbar {
     this.barName = barName;
     this.barPosition = position;
     addSeparator();
+  }
+
+  /**
+   * Adds a button used once in a while: it waits in the chevron at the end of the row, unless the
+   * user asks for every button.
+   */
+  protected void addSecondary(JComponent button) {
+    button.putClientProperty(SECONDARY, true);
+    add(button);
+  }
+
+  static boolean isSecondary(Component c) {
+    return c instanceof JComponent jc && Boolean.TRUE.equals(jc.getClientProperty(SECONDARY));
   }
 
   @Override

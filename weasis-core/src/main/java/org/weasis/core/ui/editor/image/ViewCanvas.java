@@ -15,7 +15,6 @@ import java.awt.Component;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.event.ActionListener;
 import java.awt.event.FocusListener;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -34,16 +33,12 @@ import java.util.List;
 import java.util.Optional;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
 import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
-import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSeparator;
-import javax.swing.KeyStroke;
 import javax.swing.border.Border;
 import org.opencv.core.Point3;
-import org.weasis.core.Messages;
 import org.weasis.core.api.gui.Image2DViewer;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
@@ -58,14 +53,12 @@ import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.image.ZoomOp.Interpolation;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
-import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.layer.LayerAnnotation;
 import org.weasis.core.ui.model.utils.ImageLayerChangeListener;
 import org.weasis.core.ui.model.utils.bean.PanPoint;
 import org.weasis.core.ui.model.utils.bean.PanPoint.State;
-import org.weasis.core.ui.util.TitleMenuItem;
 import org.weasis.core.util.LangUtil;
 
 public interface ViewCanvas<E extends ImageElement>
@@ -470,50 +463,25 @@ public interface ViewCanvas<E extends ImageElement>
 
   JPopupMenu buildContextMenu(MouseEvent evt);
 
+  /** A context menu that starts with the actions of the left mouse button, in a row of icons. */
   default JPopupMenu buildLeftMouseActionMenu() {
     JPopupMenu popupMenu = new JPopupMenu();
-    TitleMenuItem itemTitle =
-        new TitleMenuItem(Bundles.field(Messages.getString("left.mouse.actions")));
-    popupMenu.add(itemTitle);
-    popupMenu.setLabel(MouseActions.T_LEFT);
     ImageViewerEventManager<E> eventManager = getEventManager();
-    String action = eventManager.getMouseActions().getLeft();
-    ButtonGroup groupButtons = new ButtonGroup();
-    int count = popupMenu.getComponentCount();
     ImageViewerPlugin<E> view = eventManager.getSelectedView2dContainer();
-    if (view != null) {
-      final ViewerToolBar<?> toolBar = view.getViewerToolBar();
-      if (toolBar != null) {
-        ActionListener leftButtonAction =
-            event -> {
-              if (event.getSource() instanceof JRadioButtonMenuItem item) {
-                toolBar.changeButtonState(MouseActions.T_LEFT, item.getActionCommand());
-              }
-            };
-
-        List<Feature<?>> actionsButtons = ViewerToolBar.actionsButtons;
-        synchronized (actionsButtons) {
-          for (Feature<?> b : actionsButtons) {
-            if (eventManager.isActionEnabled(b)) {
-              JRadioButtonMenuItem radio =
-                  new JRadioButtonMenuItem(b.getTitle(), b.getIcon(), b.cmd().equals(action));
-              GuiUtils.applySelectedIconEffect(radio);
-              radio.setActionCommand(b.cmd());
-              radio.setAccelerator(KeyStroke.getKeyStroke(b.getKeyCode(), b.getModifier()));
-              // Trigger the selected mouse action
-              radio.addActionListener(toolBar);
-              // Update the state of the button in the toolbar
-              radio.addActionListener(leftButtonAction);
-              popupMenu.add(radio);
-              groupButtons.add(radio);
-            }
-          }
-        }
+    if (view != null && view.getViewerToolBar() != null) {
+      List<Feature<?>> actions;
+      synchronized (ViewerToolBar.actionsButtons) {
+        actions =
+            ViewerToolBar.actionsButtons.stream().filter(eventManager::isActionEnabled).toList();
       }
-    }
-
-    if (count < popupMenu.getComponentCount()) {
-      popupMenu.add(new JSeparator());
+      if (!actions.isEmpty()) {
+        popupMenu.add(
+            new MouseActionRow(
+                actions,
+                eventManager.getMouseActions().getLeft(),
+                eventManager::changeLeftMouseAction));
+        popupMenu.add(new JSeparator());
+      }
     }
     return popupMenu;
   }
@@ -569,7 +537,7 @@ public interface ViewCanvas<E extends ImageElement>
     Optional<Feature<? extends ActionState>> feature =
         eventManager.getLeftMouseActionFromKeyEvent(e.getKeyCode(), KeyBinding.modifiersOf(e));
     if (feature.isPresent()) {
-      eventManager.changeLeftMouseAction(feature.get().cmd());
+      eventManager.holdLeftMouseAction(e.getKeyCode(), feature.get().cmd());
     } else {
       eventManager.keyPressed(e);
     }

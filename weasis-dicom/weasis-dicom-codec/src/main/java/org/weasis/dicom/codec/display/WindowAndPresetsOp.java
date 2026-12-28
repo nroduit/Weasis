@@ -90,6 +90,33 @@ public class WindowAndPresetsOp extends WindowOp {
     }
   }
 
+  /**
+   * Selects the default preset of the next image when the default preset is active: each image can
+   * have its own window. A window set by hand or another preset is kept.
+   *
+   * @return true when the window has been replaced
+   */
+  public boolean followDefaultPreset(DicomImageElement next) {
+    if (next == null
+        || next.equals(getParam(P_IMAGE_ELEMENT))
+        || !Boolean.TRUE.equals(getParam(ActionW.DEFAULT_PRESET.cmd()))) {
+      return false;
+    }
+    if (!next.isImageAvailable()) {
+      // The presets require the pixel min and max
+      next.getImage();
+    }
+    if (next.containsPreset((PresetWindowLevel) getParam(ActionW.PRESET.cmd()))) {
+      return false;
+    }
+    // A presentation state belongs to the previous image
+    removeParam(P_PR_ELEMENT);
+    boolean pixelPadding = LangUtil.nullToTrue((Boolean) getParam(ActionW.IMAGE_PIX_PADDING.cmd()));
+    PresetWindowLevel preset = next.getDefaultPreset(new DefaultWlPresentation(null, pixelPadding));
+    setPreset(preset, next, pixelPadding);
+    return true;
+  }
+
   private void setPreset(PresetWindowLevel preset, ImageElement img, boolean pixelPadding) {
     boolean p = preset != null;
     PrDicomObject pr = (PrDicomObject) getParam(P_PR_ELEMENT);
