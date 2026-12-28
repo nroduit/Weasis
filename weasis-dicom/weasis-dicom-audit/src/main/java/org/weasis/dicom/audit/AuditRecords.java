@@ -92,7 +92,7 @@ public final class AuditRecords {
         eventIdentification(EventID.DICOMInstancesAccessed, EventActionCode.Read, event, true);
     List<ParticipantObjectIdentification> objects = new ArrayList<>();
     study(event.get("studyInstanceUID")).ifPresent(objects::add); // NON-NLS
-    patient(event.get("patientId"), event.get("patientName")).ifPresent(objects::add); // NON-NLS
+    patient(event.get("patientID"), event.get("patientName")).ifPresent(objects::add); // NON-NLS
     return AuditMessages.createMessage(
         id,
         List.of(application(), person()),

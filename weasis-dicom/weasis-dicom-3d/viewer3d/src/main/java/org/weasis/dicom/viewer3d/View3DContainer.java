@@ -77,6 +77,7 @@ import org.weasis.core.ui.editor.image.ZoomToolBar;
 import org.weasis.core.ui.editor.image.dockable.MiniTool;
 import org.weasis.core.ui.editor.image.export.CaptureScope;
 import org.weasis.core.ui.editor.image.export.FrameGrabber;
+import org.weasis.core.ui.event.ViewerEventBridge;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.ui.print.PageHeader;
 import org.weasis.core.ui.print.PageSpec;
@@ -425,6 +426,7 @@ public class View3DContainer extends DicomViewerPlugin
             }
           }
           volumeBuilder.getVolTexture().getSeries().setOpen(true);
+          ViewerEventBridge.viewerSeriesChanged(this, series);
           startVolumeBuilder();
         }
       } catch (Exception ex) {

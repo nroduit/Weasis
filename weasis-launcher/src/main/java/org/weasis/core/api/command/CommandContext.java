@@ -40,6 +40,9 @@ public final class CommandContext {
   private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
   private volatile CommandError error; // NOSONAR immutable record, replaced as a whole
   private final List<String> notices = Collections.synchronizedList(new ArrayList<>());
+  private final List<String> dialogNotices = Collections.synchronizedList(new ArrayList<>());
+  private final List<String> declined = Collections.synchronizedList(new ArrayList<>());
+  private volatile boolean declinedQuestion;
 
   public CommandContext(CommandOrigin origin) {
     this(origin, false);
@@ -129,6 +132,50 @@ public final class CommandContext {
 
   public List<String> notices() {
     return List.copyOf(notices);
+  }
+
+  /**
+   * Records what happened to a dialog that opened while the command ran and that no person
+   * answered: a notice like the others, which the manager also adds to a result that succeeded.
+   */
+  public void addDialogNotice(String notice) {
+    if (notice != null && !notice.isBlank()) {
+      notices.add(notice);
+      dialogNotices.add(notice);
+    }
+  }
+
+  public List<String> dialogNotices() {
+    return List.copyOf(dialogNotices);
+  }
+
+  /**
+   * Records a question or an input of the command that was closed without an answer, nobody being
+   * at the screen: the command did not get what it asked for, so the manager fails it.
+   *
+   * @param summary the dialog without its texts
+   * @param question whether {@code -y} would have answered it
+   */
+  public void addDeclined(String summary, boolean question) {
+    declined.add(summary);
+    declinedQuestion |= question;
+  }
+
+  /** The error of a command one of whose dialogs was declined, or null. */
+  public CommandError declinedError() {
+    if (declined.isEmpty()) {
+      return null;
+    }
+    String what = String.join("; ", declined);
+    return CommandError.of(
+        CommandError.DECLINED,
+        declinedQuestion
+            ? "The command asked a question that nobody is there to answer ("
+                + what
+                + "): run it with -y to take the default answer. What it did before asking is kept."
+            : "The command asked for a value that nobody is there to give ("
+                + what
+                + "). What it did before asking is kept.");
   }
 
   /** Records why the command failed, so a remote caller reads a structured body, not a line. */

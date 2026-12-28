@@ -62,6 +62,7 @@ import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
 import org.weasis.core.ui.editor.SeriesViewerListener;
 import org.weasis.core.ui.editor.image.ExportImage;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.core.ui.event.ViewerEventBridge;
 import org.weasis.core.ui.print.PrintFonts;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomMediaIO;
@@ -471,6 +472,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     if (oldSequence != null && oldSequence.equals(newSeries)) {
       return;
     }
+    ViewerEventBridge.seriesChanged(this, newSeries);
 
     keepSessionCalipers();
     closingSeries(oldSequence);
@@ -544,6 +546,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
       unlink(series);
       closingSeries(series);
       series = null;
+      ViewerEventBridge.seriesChanged(this, null);
     }
     closeWaveData();
     setAnnotationTool(null);

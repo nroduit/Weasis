@@ -438,6 +438,22 @@ Starting PF4J Plugins...
   private void showMessage(final WeasisMainFrame mainFrame, Map<String, String> serverProp) {
     String versionOld = serverProp.get("prev." + P_WEASIS_VERSION); // NON-NLS
     String versionNew = serverProp.getOrDefault(P_WEASIS_VERSION, "0.0.0");
+    if (org.weasis.core.api.command.DialogRegistry.isUnattended()) {
+      // Nobody is at the screen: the disclaimer and the release notes are written for a person,
+      // and a disclaimer left unanswered would have to be taken as refused
+      if (versionOld == null
+          && Utils.emptyToTrue(
+              serverProp.get("prev." + ConfigData.P_WEASIS_SHOW_DISCLAIMER)) // NON-NLS
+          && !Utils.emptyToFalse(serverProp.get(ConfigData.P_WEASIS_ACCEPT_DISCLAIMER))) {
+        LOGGER.warn(
+            "Unattended instance, the disclaimer of the first start is not shown: {}",
+            Messages.format("WeasisLauncher.msg", System.getProperty(ConfigData.P_WEASIS_NAME))
+                .replaceAll("<[^>]*>", " ") // NON-NLS
+                .replaceAll("\\s+", " ") // NON-NLS
+                .strip());
+      }
+      return;
+    }
     // First time launch
     if (versionOld == null) {
       String val = serverProp.get("prev." + ConfigData.P_WEASIS_SHOW_DISCLAIMER); // NON-NLS

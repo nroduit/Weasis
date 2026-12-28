@@ -35,6 +35,17 @@ whether to build an MPR volume with geometric rectification from few slices): pa
 (`--assume-yes`) before the command to take the recommended answer without a dialog; the result
 then reports what was decided (`warnings`, `rectified`).
 
+A dialog is a question to a person, and you cannot see the screen. `-y` also takes the default
+answer of any question, and acknowledges any message, that opens while the command runs; a notice
+on stderr says so. A command that opens a window of its own (the preferences, a print dialog)
+returns at once with `waiting: true` and the dialog id: close the window with `ui:dialog --close`
+when you are done with it. A command that times out names the dialog it waits behind. `ui:dialogs` lists
+the open dialogs (id, kind, options with the default one; their texts are left out when identity
+is masked) and `ui:dialog --id <n> --accept | --answer <option-id> | --close` answers or closes
+one. On an unattended instance (`unattended` in `info`) a question that no `-y` covers is declined
+at once and the command fails with the code `declined`: run it again with `-y` if the default
+answer is what you want. What the command did before it asked is kept.
+
 ## How commands work
 
 ```
@@ -91,8 +102,12 @@ line naming the current spelling. Use the current one everywhere.
 
 ## Workflow
 
-1. **Discover** what is open: `weasis-cli workspace:list` (viewers) and `weasis-cli dicom:list`
-   (patients, studies, series with UIDs and image counts).
+1. **Discover** what is open with one call: `weasis-cli weasis:state` returns the image views
+   with what each pane shows (series, image, zoom, window/level), the selected view and pane, and
+   the loaded patients, studies and series with their UIDs and image counts. `workspace:list`
+   (windows, tab groups, tools) and `dicom:list` (filters, a window of the list) give more of
+   one part. On any verb, `--fields a,b.c` keeps only the fields you name of the answer:
+   `weasis:state --fields selected,views.panes.image`.
 2. **Open** a series when needed: `weasis-cli dicom:open --series <uid>` returns the view id, and
    `--view <id> --pane <n>` puts it in a chosen pane of a view you already have.
    `dicom:info` lists the `viewerTypes` able to display the series; `weasis-cli -y dicom:open
@@ -103,9 +118,14 @@ line naming the current spelling. Use the current one everywhere.
    The answer of a waited load lists in `problems` the DICOM files, the ZIP archives
    and the images of a download that could not be read; `loaded` is then false.
 3. **Look**: `weasis-cli view2d:capture --out /tmp/weasis/view.png`, then read the PNG. The result
-   also gives `scale`, `crop`, the canvas size and `imageCorners` (see Coordinates). Use
-   `--crop x,y,width,height` to zoom into a region of the canvas; `--scope layout` captures the
+   gives the `capture` id you point into the picture with (see Coordinates). Add
+   `--coordinate-grid` to have labeled lines drawn on the picture and read positions from them.
+   Use `--crop x,y,width,height` to zoom into a region of the canvas; `--scope layout` captures the
    whole layout of the view and `--scope window` the application window as displayed.
+   To find the image of interest in a series, do not scroll and capture image by image:
+   `view2d:capture --montage 4x4 --out /tmp/weasis/series.png` shows sixteen images spread over
+   the series in one picture, each labeled with its image index; narrow down with
+   `--from <n> --to <n>` or `--step <n>`, then `view2d:scroll --image <n>`.
 4. **Navigate**: `view2d:scroll --image <n>` (or `--by 1`), `view2d:window-level --window 400
    --level 40` (or `--window-by` / `--level-by` in slider steps), `view2d:preset` (lists the
    presets with their ids) then `--preset <id>`,
@@ -119,6 +139,12 @@ line naming the current spelling. Use the current one everywhere.
    - `view2d:stats --rect x,y,width,height` (or `--ellipse`, `--polygon`, `--graphic <id>`) returns
      `statistics` (`stats.min`, `stats.max`, `stats.mean`, `stats.median`, `stats.stdev`, …) in the
      unit of the image values (`[hnsf'U]` for CT) and the `geometry` of the region.
+   - `view2d:profile --points x1,y1,x2,y2` returns the `values` along a line (or a polyline with
+     more points), one per image pixel crossed unless `--samples <n>` is given, with their
+     `minimum`, `maximum` and `mean` and the `length` of the path: read an edge or a peak from
+     one profile, never from many small `stats` regions. `view2d:probe --at x,y` returns the
+     `value` of one pixel, and `view2d:stats … --bins 16` adds the `histogram` of the region.
+     All of them take `--space capture:<id>` for coordinates read on a capture.
    - `view2d:graphics` lists every graphic with its measurements, including the user's own.
    - `measure:tools` lists every tool of the registry with the measurements it computes;
      `view2d:measure --tool-key <key> --points …` draws one `--type` does not name (bidirectional,
@@ -257,12 +283,15 @@ payload in the next steps. Patient fields in the events are masked exactly as in
 
 - Image coordinates are pixels of the DICOM image: origin at the top-left pixel, x to the right, y
   down. This is the default for `--points`, `--rect`, `--at` and the values in `graphics`.
-- A capture shows the canvas after zoom, pan, rotation and flip. To act on something you located
-  in a capture, convert the capture pixel `(px, py)` to canvas pixels and pass `--canvas`:
-  `canvas_x = crop.x + px / scale`, `canvas_y = crop.y + py / scale` (`crop` is `0,0` when you did
-  not use `--crop`). Weasis then applies the view transform for you.
-- `imageCorners` gives the four image corners `(0,0)`, `(W,0)`, `(W,H)`, `(0,H)` in capture pixels,
-  so you can also map a capture pixel to image pixels with a linear interpolation.
+- To act on something you located in a capture, pass the pixel you read on the picture and name
+  the capture: `--space capture:<id>`, with the `capture` id of the result. Weasis undoes the
+  crop, the downscale, the zoom, the pan, the rotation and the flip for you, and the id stays
+  valid after the pane is zoomed or scrolled: `view2d:measure --type line --points 120,80,310,95
+  --space capture:c7`. If you see the picture resized or think on a 0 to 1000 grid, pass
+  `--space capture:<id>:norm` with x and y from 0 to 1000 across its width and height.
+- `--canvas` (or `--space canvas`) takes pixels of the pane as displayed now; `imageCorners` gives
+  the four image corners `(0,0)`, `(W,0)`, `(W,H)`, `(0,H)` in capture pixels. Neither is needed
+  when you name the capture.
 
 ## Rules
 
@@ -270,8 +299,11 @@ payload in the next steps. Patient fields in the events are masked exactly as in
   the result gives, written the way a person reads it: `mm`, `mm²`, `°`, `HU`.
 - Patient identifiers, names and dates are masked by Weasis according to its identity policy. Do
   not try to recover or guess them, and do not ask for a way to disable the masking: there is none.
+  `weasis:masking --session on` (or `--profile <id>`) also hides them on the user's screen, for a
+  demonstration; you can raise that masking, never lower it or switch it off.
 <!--if:redact-->
-- A capture is refused when the image may carry burned-in identification and no redaction is set.
+- A capture is refused when the image may carry burned-in identification and no redaction is set,
+  and so is a reading of its pixel values (`view2d:stats`, `probe`, `profile`).
   Tell the user, and hide the burned-in text before capturing only when they ask: `redact:match`
   proposes the device entries that fit the view, `redact:apply --entry <id>` hides one of them, and
   `redact:add --rect x,y,width,height` hides an area you located. `redact:list` echoes what is hidden and

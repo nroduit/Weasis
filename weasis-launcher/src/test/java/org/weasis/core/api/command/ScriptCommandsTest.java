@@ -324,6 +324,25 @@ class ScriptCommandsTest {
   }
 
   @Test
+  void theLimitOfTheRunEndsAWaitThatWouldOutliveIt(@TempDir Path dir) throws Exception {
+    CommandManager manager = manager();
+    Path script = dir.resolve("long-wait.weasis");
+    Files.writeString(script, "@wait test:never --timeout 60\n");
+    long start = System.currentTimeMillis();
+
+    CommandResult result =
+        manager.run(
+            List.of("script:run", "--file", script.toString(), "--timeout", "1"),
+            CommandOrigin.LAUNCH_ARGS);
+
+    long waited = System.currentTimeMillis() - start;
+    assertAll(
+        () -> assertEquals(CommandResult.ERROR, result.status()),
+        () -> assertTrue(result.body().contains("\"status\":4"), result.body()),
+        () -> assertTrue(waited < 10_000, "waited " + waited + " ms"));
+  }
+
+  @Test
   void aWaitThatTimesOutFailsItsStepAndCheckSeesABadWait(@TempDir Path dir) throws Exception {
     CommandManager manager = manager();
     Path script = dir.resolve("wait.weasis");

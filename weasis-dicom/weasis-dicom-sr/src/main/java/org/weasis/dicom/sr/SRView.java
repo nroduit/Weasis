@@ -47,6 +47,7 @@ import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.core.ui.editor.image.SequenceHandler;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.core.ui.event.ViewerEventBridge;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.ui.model.imp.XmlGraphicModel;
@@ -144,6 +145,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     if (oldSequence != null && oldSequence.equals(newSeries)) {
       return;
     }
+    ViewerEventBridge.seriesChanged(this, newSeries);
 
     closingSeries(oldSequence);
 
@@ -190,6 +192,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     if (series != null) {
       closingSeries(series);
       series = null;
+      ViewerEventBridge.seriesChanged(this, null);
     }
   }
 

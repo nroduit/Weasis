@@ -12,6 +12,10 @@ package org.weasis.core.ui.editor;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.image.BufferedImage;
+import java.awt.image.ColorModel;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferByte;
+import java.awt.image.Raster;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -287,6 +291,8 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
                 .add("height", a.getHeight()) // NON-NLS
                 .add("otherWidth", b.getWidth()) // NON-NLS
                 .add("otherHeight", b.getHeight()) // NON-NLS
+                // two sizes never match: a check on the difference fails instead of finding nothing
+                .add("differentPixelsPercent", 100.0) // NON-NLS
                 .build()
                 .toString());
         return;
@@ -362,15 +368,44 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
     private static BufferedImage kept(
         BufferedImage image, boolean[] compared, java.awt.Rectangle box) {
       BufferedImage out = new BufferedImage(box.width, box.height, BufferedImage.TYPE_3BYTE_BGR);
+      byte[] bytes = ((DataBufferByte) out.getRaster().getDataBuffer()).getData();
+      int[] pixels = pixels(image);
       int width = image.getWidth();
-      for (int y = 0; y < box.height; y++) {
-        for (int x = 0; x < box.width; x++) {
-          int sx = box.x + x;
-          int sy = box.y + y;
-          out.setRGB(x, y, compared[sy * width + sx] ? image.getRGB(sx, sy) : 0);
+      int i = 0;
+      for (int y = box.y; y < box.y + box.height; y++) {
+        for (int x = box.x; x < box.x + box.width; x++) {
+          int rgb = compared[y * width + x] ? pixels[y * width + x] : 0;
+          bytes[i++] = (byte) rgb;
+          bytes[i++] = (byte) (rgb >> 8);
+          bytes[i++] = (byte) (rgb >> 16);
         }
       }
       return out;
+    }
+
+    /**
+     * The values of {@link BufferedImage#getRGB(int, int)} row by row. The color model converts
+     * each of the 256 values of an 8-bit picture once, not each pixel: a gray one is slow.
+     */
+    static int[] pixels(BufferedImage image) {
+      int width = image.getWidth();
+      int height = image.getHeight();
+      ColorModel model = image.getColorModel();
+      Raster raster = image.getRaster();
+      if (raster.getNumBands() != 1
+          || raster.getTransferType() != DataBuffer.TYPE_BYTE
+          || model.getPixelSize() != 8) {
+        return image.getRGB(0, 0, width, height, null, 0, width);
+      }
+      int[] colors = new int[256];
+      for (int i = 0; i < colors.length; i++) {
+        colors[i] = model.getRGB(new byte[] {(byte) i});
+      }
+      int[] pixels = raster.getSamples(0, 0, width, height, 0, (int[]) null);
+      for (int i = 0; i < pixels.length; i++) {
+        pixels[i] = colors[pixels[i]];
+      }
+      return pixels;
     }
 
     /** Which pixels take part: inside the region, outside the ignored rectangles, in the mask. */
@@ -409,24 +444,24 @@ public class FileModel extends AbstractFileModel implements CommandExtension {
       int max = 0;
       int width = a.getWidth();
       int height = a.getHeight();
-      for (int y = 0; y < height; y++) {
-        for (int x = 0; x < width; x++) {
-          if (!compared[y * width + x]) {
-            continue;
-          }
-          int left = a.getRGB(x, y);
-          int right = b.getRGB(x, y);
-          int channels =
-              Math.max(
-                  Math.abs(((left >> 16) & 0xFF) - ((right >> 16) & 0xFF)),
-                  Math.max(
-                      Math.abs(((left >> 8) & 0xFF) - ((right >> 8) & 0xFF)),
-                      Math.abs((left & 0xFF) - (right & 0xFF))));
-          sum += channels;
-          max = Math.max(max, channels);
-          if (channels > tolerance) {
-            different++;
-          }
+      int[] leftPixels = pixels(a);
+      int[] rightPixels = pixels(b);
+      for (int i = 0; i < leftPixels.length; i++) {
+        if (!compared[i]) {
+          continue;
+        }
+        int left = leftPixels[i];
+        int right = rightPixels[i];
+        int channels =
+            Math.max(
+                Math.abs(((left >> 16) & 0xFF) - ((right >> 16) & 0xFF)),
+                Math.max(
+                    Math.abs(((left >> 8) & 0xFF) - ((right >> 8) & 0xFF)),
+                    Math.abs((left & 0xFF) - (right & 0xFF))));
+        sum += channels;
+        max = Math.max(max, channels);
+        if (channels > tolerance) {
+          different++;
         }
       }
       return JsonUtil.createObjectBuilder()

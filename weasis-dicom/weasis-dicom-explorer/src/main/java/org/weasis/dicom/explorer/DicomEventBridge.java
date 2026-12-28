@@ -119,20 +119,25 @@ final class DicomEventBridge implements PropertyChangeListener {
       Map<Object, String> panes = shown.computeIfAbsent(viewId, k -> new java.util.HashMap<>());
       Object pane = event.get("pane") == null ? "?" : event.get("pane"); // NON-NLS
       String study = studyOfSeriesId(event.get(SERIES));
-      if (study == null) {
-        panes.remove(pane);
-      } else {
+      if (study != null) {
         panes.put(pane, study);
+      } else if (event.get(SERIES) == null) {
+        panes.remove(pane);
       }
+      // else a series built from the one shown before (the planes of an MPR), which is not in the
+      // model: the pane still shows its study
     }
     Set<String> after = openStudies();
     for (String study : after) {
       if (!before.contains(study)) {
         bus.publish(
-            Event.of(STUDY_OPENED)
-                .put(STUDY_UID, study)
-                .put(VIEW, viewId)
-                .put(SERIES, event.get(SERIES)));
+            patientOf(
+                Event.of(STUDY_OPENED)
+                    .put(STUDY_UID, study)
+                    .put(VIEW, viewId)
+                    .put(SERIES, event.get(SERIES)),
+                model,
+                model.findSeries(String.valueOf(event.get(SERIES))).orElse(null)));
       }
     }
     for (String study : before) {
@@ -140,6 +145,39 @@ final class DicomEventBridge implements PropertyChangeListener {
         bus.publish(Event.of(STUDY_CLOSED).put(STUDY_UID, study));
       }
     }
+  }
+
+  /**
+   * A document of a study (PDF, video) was handed to an application of the system: no pane shows it
+   * and nothing tells when it is closed, so each opening is announced, on its own.
+   */
+  static void openedExternally(MediaSeries<?> series, String viewer) {
+    if (series.getTagValue(TagW.ExplorerModel) instanceof DicomModel model) {
+      openedExternally(EventBus.global(), model, series, viewer);
+    }
+  }
+
+  static void openedExternally(
+      EventBus bus, DicomModel model, MediaSeriesGroup series, String viewer) {
+    bus.publish(
+        patientOf(
+            Event.of(STUDY_OPENED)
+                .put(STUDY_UID, studyOf(model, series))
+                .put(VIEW, viewer)
+                .put(SERIES, seriesId(series)),
+            model,
+            series));
+  }
+
+  /** Whose study it is, for the access record; masked for a remote subscriber. */
+  private static Event.Builder patientOf(
+      Event.Builder event, DicomModel model, MediaSeriesGroup series) {
+    MediaSeriesGroup patient = series == null ? null : model.getParent(series, DicomModel.patient);
+    return patient == null
+        ? event
+        : event
+            .identity(PATIENT_ID, text(patient, Tag.PatientID), Event.PATIENT_ID)
+            .identity("patientName", text(patient, Tag.PatientName), Event.PATIENT_NAME); // NON-NLS
   }
 
   private Set<String> openStudies() {
@@ -179,10 +217,19 @@ final class DicomEventBridge implements PropertyChangeListener {
         EventType.of(STUDY_REMOVED, SINCE, "A study and its series left the explorer.")
             .field(STUDY_UID, StudyUid.class, "study instance UID")
             .build(),
-        EventType.of(STUDY_OPENED, SINCE, "A first pane shows a series of this study.")
+        EventType.of(
+                STUDY_OPENED,
+                SINCE,
+                "A first pane shows a series of this study, or a document of it (PDF, video) was handed"
+                    + " to an application of the system.")
             .field(STUDY_UID, StudyUid.class, "study instance UID")
-            .field(VIEW, String.class, "the viewer that opened it")
+            .field(
+                VIEW,
+                String.class,
+                "the viewer that opened it; system-app for an application of the system")
             .field(SERIES, SeriesUid.class, "the series id shown")
+            .field(PATIENT_ID, PatientHandle.class, "patient identifier")
+            .field("patientName", String.class, "patient name")
             .build(),
         EventType.of(STUDY_CLOSED, SINCE, "No pane of any viewer shows this study anymore.")
             .field(STUDY_UID, StudyUid.class, "study instance UID")
@@ -431,6 +478,10 @@ final class DicomEventBridge implements PropertyChangeListener {
 
   /** The study of a series: the study node of the tree, else what the series itself carries. */
   private String studyOf(MediaSeriesGroup series) {
+    return studyOf(model, series);
+  }
+
+  private static String studyOf(DicomModel model, MediaSeriesGroup series) {
     MediaSeriesGroup study = model.getParent(series, DicomModel.study);
     String uid = study == null ? null : uid(study, Tag.StudyInstanceUID);
     return uid != null ? uid : uid(series, Tag.StudyInstanceUID);

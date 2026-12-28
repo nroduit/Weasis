@@ -43,7 +43,7 @@ class AuditTrailTest {
             .of(
                 Event.of("dicom:study.opened") // NON-NLS
                     .put("studyInstanceUID", "1.2.3") // NON-NLS
-                    .put("patientId", "P1") // NON-NLS
+                    .put("patientID", "P1") // NON-NLS
                     .build())
             .orElseThrow();
     AuditMessage transfer =
@@ -89,6 +89,7 @@ class AuditTrailTest {
         () -> assertEquals("110113", alert.getEventIdentification().getEventID().getCsdCode()),
         () -> assertTrue(xml.contains("<AuditMessage"), xml),
         () -> assertTrue(xml.contains("1.2.3"), xml),
+        () -> assertTrue(xml.contains("P1"), xml),
         () -> assertTrue(xml.contains("doe"), xml),
         () ->
             assertTrue(

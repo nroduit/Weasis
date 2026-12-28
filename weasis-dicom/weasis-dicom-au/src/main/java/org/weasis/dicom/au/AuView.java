@@ -48,6 +48,7 @@ import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
 import org.weasis.core.ui.editor.SeriesViewerListener;
 import org.weasis.core.ui.editor.image.SequenceHandler;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.core.ui.event.ViewerEventBridge;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.explorer.DicomSeriesHandler;
@@ -94,6 +95,7 @@ public class AuView extends JPanel implements SeriesViewerListener {
     if (oldSequence != null && oldSequence.equals(newSeries)) {
       return;
     }
+    ViewerEventBridge.seriesChanged(this, newSeries);
 
     closingSeries(oldSequence);
 
@@ -150,6 +152,7 @@ public class AuView extends JPanel implements SeriesViewerListener {
     if (series != null) {
       closingSeries(series);
       series = null;
+      ViewerEventBridge.seriesChanged(this, null);
     }
     if (clip != null) {
       clip.close();

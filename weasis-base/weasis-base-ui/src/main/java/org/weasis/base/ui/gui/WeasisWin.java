@@ -993,6 +993,15 @@ public class WeasisWin {
     if (!build.isPreview() || GraphicsEnvironment.isHeadless()) {
       return;
     }
+    if (org.weasis.core.api.command.DialogRegistry.isUnattended()) {
+      // nobody to acknowledge it: the title, the About box and weasis:info keep the mark
+      LOGGER.warn(
+          "{} {} {} is a preview, not ready for production",
+          AppProperties.WEASIS_NAME,
+          build.baseVersion(),
+          build.label());
+      return;
+    }
     WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
     if (build.version().equals(persistence.getProperty(P_PREVIEW_ACKNOWLEDGED))) {
       return;

@@ -19,6 +19,7 @@ import jakarta.json.JsonValue;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -36,6 +37,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.dcm4che3.data.Tag;
@@ -95,12 +98,14 @@ import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.ui.editor.image.DisplayProfile;
 import org.weasis.core.ui.editor.image.HangingLayout;
+import org.weasis.core.ui.editor.image.HistogramData;
 import org.weasis.core.ui.editor.image.ImageRegionStatistics;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.MouseActionType;
 import org.weasis.core.ui.editor.image.MouseActions;
 import org.weasis.core.ui.editor.image.MouseButton;
+import org.weasis.core.ui.editor.image.PixelInfo;
 import org.weasis.core.ui.editor.image.SynchEvent;
 import org.weasis.core.ui.editor.image.SynchView;
 import org.weasis.core.ui.editor.image.ViewCanvas;
@@ -164,7 +169,7 @@ import picocli.CommandLine.TypeConversionException;
     name = "view2d",
     description =
         "Display of a 2D DICOM view: zoom, window/level, pan, scrolling, grid, mouse action, "
-            + "and the agent verbs capture, stats and measure. Every verb works on the pane given "
+            + "and the agent verbs capture, stats, probe, profile and measure. Every verb works on the pane given "
             + "by --view and --pane, the selected one by default, and returns its display state.",
     subcommands = {
       View2dCommands.Undo.class,
@@ -188,6 +193,8 @@ import picocli.CommandLine.TypeConversionException;
       View2dCommands.Capture.class,
       View2dCommands.ExportCine.class,
       View2dCommands.Stats.class,
+      View2dCommands.Probe.class,
+      View2dCommands.Profile.class,
       View2dCommands.Measure.class,
       View2dCommands.Annotate.class,
       View2dCommands.Graphics.class,
@@ -1006,28 +1013,69 @@ public class View2dCommands implements CommandExtension {
   private static final int DEFAULT_MAX_PIXELS = 2_000_000;
   private static final Set<String> IMAGE_FORMATS = Set.of("png", "jpg", "jpeg"); // NON-NLS
 
-  static Point2D toImage(DefaultView2d<?> view, double x, double y, boolean canvasCoordinates) {
-    return canvasCoordinates
-        ? view.getImageCoordinatesFromMouse((int) Math.round(x), (int) Math.round(y))
-        : new Point2D.Double(x, y);
+  /**
+   * The space the coordinates of a call are given in: the image (default), the canvas of the pane,
+   * or the file of a capture, whose pixels a caller read on the picture it looked at.
+   */
+  static class SpaceOptions {
+    private static final String CAPTURE_PREFIX = "capture:"; // NON-NLS
+    private static final String NORMALIZED_SUFFIX = ":norm"; // NON-NLS
+
+    @Option(
+        names = "--canvas",
+        description = "Coordinates are canvas pixels (as in a capture) instead of image pixels.")
+    boolean canvas;
+
+    @Option(
+        names = "--space",
+        paramLabel = "<space>",
+        description =
+            "What the coordinates are: image (default) for image pixels, canvas for the pixels of"
+                + " the pane, capture:<id> for the pixels of the file a capture wrote (the"
+                + " 'capture' of its result), capture:<id>:norm for 0 to 1000 across the width"
+                + " and the height of that file.")
+    @Since("5.0")
+    String space;
+
+    Point2D toImage(DefaultView2d<?> view, double x, double y) {
+      String name = space == null ? (canvas ? "canvas" : "image") : space.strip(); // NON-NLS
+      if (canvas && space != null && !"canvas".equals(name)) { // NON-NLS
+        throw new IllegalArgumentException("--canvas and --space name two different spaces");
+      }
+      if ("image".equals(name)) { // NON-NLS
+        return new Point2D.Double(x, y);
+      }
+      if ("canvas".equals(name)) { // NON-NLS
+        return view.getImageCoordinatesFromMouse((int) Math.round(x), (int) Math.round(y));
+      }
+      if (name.startsWith(CAPTURE_PREFIX)) {
+        boolean normalized = name.endsWith(NORMALIZED_SUFFIX);
+        String id =
+            name.substring(
+                CAPTURE_PREFIX.length(),
+                name.length() - (normalized ? NORMALIZED_SUFFIX.length() : 0));
+        return CaptureSpaces.require(id, view).toImage(x, y, normalized);
+      }
+      throw new IllegalArgumentException(
+          "--space is image, canvas, capture:<id> or capture:<id>:norm, not '" + name + "'");
+    }
   }
 
-  static Point2D toImage(DefaultView2d<?> view, ImagePoint point, boolean canvasCoordinates) {
-    return toImage(view, point.x(), point.y(), canvasCoordinates);
+  static Point2D toImage(DefaultView2d<?> view, ImagePoint point, SpaceOptions space) {
+    return space.toImage(view, point.x(), point.y());
   }
 
-  static List<Point2D> toImage(
-      DefaultView2d<?> view, ImagePolygon polygon, boolean canvasCoordinates) {
+  static List<Point2D> toImage(DefaultView2d<?> view, ImagePolygon polygon, SpaceOptions space) {
     List<Point2D> points = new ArrayList<>(polygon.points().size());
     for (Point2D point : polygon.points()) {
-      points.add(toImage(view, point.getX(), point.getY(), canvasCoordinates));
+      points.add(space.toImage(view, point.getX(), point.getY()));
     }
     return points;
   }
 
-  static Rectangle2D toImage(DefaultView2d<?> view, ImageRect rect, boolean canvasCoordinates) {
-    Point2D a = toImage(view, rect.x(), rect.y(), canvasCoordinates);
-    Point2D b = toImage(view, rect.x() + rect.width(), rect.y() + rect.height(), canvasCoordinates);
+  static Rectangle2D toImage(DefaultView2d<?> view, ImageRect rect, SpaceOptions space) {
+    Point2D a = space.toImage(view, rect.x(), rect.y());
+    Point2D b = space.toImage(view, rect.x() + rect.width(), rect.y() + rect.height());
     return corners(a, b);
   }
 
@@ -1210,6 +1258,55 @@ public class View2dCommands implements CommandExtension {
     @Since("5.0")
     ViewCapture.Scope scope = ViewCapture.Scope.VIEW;
 
+    @Option(
+        names = "--coordinate-grid",
+        paramLabel = "<pixels>",
+        arity = "0..1",
+        fallbackValue = "0",
+        description =
+            "Draw a line every so many pixels of the file on both axes, each labeled with its"
+                + " coordinate, to read positions from and pass back with --space capture:<id>"
+                + " (no value: about eight lines).")
+    @Since("5.0")
+    Integer coordinateGrid;
+
+    @Option(
+        names = "--montage",
+        paramLabel = "<rows>x<cols>",
+        description =
+            "One file with several images of the series as tiles, each labeled with its image"
+                + " index, to find the image of interest in one call: 4x4 shows sixteen of them,"
+                + " spread over the series unless --from, --to or --step say otherwise. The"
+                + " pane comes back to the image it showed.")
+    @Since("5.0")
+    String montage;
+
+    @Option(
+        names = "--from",
+        paramLabel = "<image-index>",
+        description = "First image of a montage, from 1 (default: 1).")
+    @Since("5.0")
+    ImageIndex from;
+
+    @Option(
+        names = "--to",
+        paramLabel = "<image-index>",
+        description = "Last image of a montage (default: the last of the series).")
+    @Since("5.0")
+    ImageIndex to;
+
+    @Option(
+        names = "--step",
+        paramLabel = "<images>",
+        description =
+            "Images between two tiles of a montage (default: what spreads the tiles from the first"
+                + " image to the last).")
+    @Since("5.0")
+    Integer step;
+
+    private static final Pattern MONTAGE = Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
+    private static final int MONTAGE_MAX_TILES = 64;
+
     /** What the EDT rendered, plus the geometry needed to map pixels. */
     record Rendered( // NOSONAR a carrier from the EDT, never compared
         BufferedImage image,
@@ -1218,7 +1315,12 @@ public class View2dCommands implements CommandExtension {
         Point[] corners,
         String modality,
         double[] pixelSpacing,
-        String pixelSpacingUnit) {}
+        String pixelSpacingUnit,
+        AffineTransform toImage) {}
+
+    /** The tiles of a montage as the EDT rendered them. */
+    record Sheet( // NOSONAR a carrier from the EDT, never compared
+        JsonObject target, List<BufferedImage> tiles, List<Integer> images, int imageCount) {}
 
     @Override
     protected void run() throws IOException {
@@ -1230,8 +1332,24 @@ public class View2dCommands implements CommandExtension {
               ? maxPixels
               : frame == CaptureFrame.IMAGE ? Integer.MAX_VALUE : DEFAULT_MAX_PIXELS;
       String format = format(out.value());
+      if (coordinateGrid != null && coordinateGrid < 0) {
+        throw invalid("--coordinate-grid must be positive");
+      }
+      if (montage == null && (from != null || to != null || step != null)) {
+        throw invalid("--from, --to and --step go with --montage");
+      }
       if (scope != ViewCapture.Scope.VIEW) {
+        if (montage != null || coordinateGrid != null) {
+          throw invalid("--montage and --coordinate-grid apply to the pane, not to --scope");
+        }
         captureScope(limit, format);
+        return;
+      }
+      if (montage != null) {
+        if (crop != null || coordinateGrid != null) {
+          throw invalid("--montage does not go with --crop or --coordinate-grid");
+        }
+        captureMontage(limit, format);
         return;
       }
       Target resolved = GuiExecutor.invokeAndRethrow(target::withImage);
@@ -1254,7 +1372,15 @@ public class View2dCommands implements CommandExtension {
               ? source
               : source.getSubimage(cropped.x, cropped.y, cropped.width, cropped.height);
       double scale = ViewCapture.scaleFor(image.getWidth(), image.getHeight(), limit);
-      BufferedImage result = grayWhenNeutral(ViewCapture.scale(image, scale));
+      BufferedImage scaled = ViewCapture.scale(image, scale);
+      Integer gridStep =
+          coordinateGrid == null
+              ? null
+              : coordinateGrid > 0
+                  ? coordinateGrid
+                  : CaptureOverlay.gridStep(scaled.getWidth(), scaled.getHeight());
+      BufferedImage result =
+          grayWhenNeutral(gridStep == null ? scaled : CaptureOverlay.grid(scaled, gridStep));
       Path file = out.value();
       if (file.getParent() != null) {
         Files.createDirectories(file.getParent());
@@ -1264,6 +1390,12 @@ public class View2dCommands implements CommandExtension {
 
       int dx = cropped == null ? 0 : cropped.x;
       int dy = cropped == null ? 0 : cropped.y;
+      String captureId =
+          CaptureSpaces.register(
+              resolved.view(),
+              result.getWidth(),
+              result.getHeight(),
+              CaptureSpaces.fileToImage(r.toImage(), dx, dy, scale));
       JsonArrayBuilder corners = JsonUtil.createArrayBuilder();
       for (Point p : r.corners()) {
         corners.add(JsonUtil.createArrayBuilder().add((p.x - dx) * scale).add((p.y - dy) * scale));
@@ -1272,6 +1404,7 @@ public class View2dCommands implements CommandExtension {
           JsonUtil.createObjectBuilder()
               .add("target", r.target()) // NON-NLS
               .add("file", out.toAbsolutePath().toString()) // NON-NLS
+              .add("capture", captureId) // NON-NLS
               .add("format", format) // NON-NLS
               .add("width", result.getWidth()) // NON-NLS
               .add("height", result.getHeight()) // NON-NLS
@@ -1302,7 +1435,98 @@ public class View2dCommands implements CommandExtension {
                 .add("width", cropped.width) // NON-NLS
                 .add("height", cropped.height)); // NON-NLS
       }
+      if (gridStep != null) {
+        json.add("coordinateGrid", gridStep); // NON-NLS
+      }
       print(json.build().toString());
+    }
+
+    /** Several images of the series of the pane in one file, each tile labeled with its index. */
+    private void captureMontage(int limit, String format) throws IOException {
+      Matcher layout = MONTAGE.matcher(montage.strip());
+      if (!layout.matches()) {
+        throw invalid("--montage is <rows>x<cols>, e.g. 4x4");
+      }
+      int rows = Integer.parseInt(layout.group(1));
+      int columns = Integer.parseInt(layout.group(2));
+      if (rows < 1 || columns < 1 || rows * columns > MONTAGE_MAX_TILES) {
+        throw invalid("--montage takes 1 to " + MONTAGE_MAX_TILES + " tiles");
+      }
+      Sheet sheet = GuiExecutor.invokeAndRethrow(() -> renderTiles(rows * columns, limit));
+      List<CaptureOverlay.Tile> placed = new ArrayList<>();
+      BufferedImage result =
+          grayWhenNeutral(CaptureOverlay.montage(sheet.tiles(), sheet.images(), columns, placed));
+      Path file = out.value();
+      if (file.getParent() != null) {
+        Files.createDirectories(file.getParent());
+      }
+      ViewCapture.write(result, format, file);
+      CommandContext.current().addFile(file);
+      JsonArrayBuilder tiles = JsonUtil.createArrayBuilder();
+      for (CaptureOverlay.Tile tile : placed) {
+        tiles.add(
+            JsonUtil.createObjectBuilder()
+                .add("image", tile.image()) // NON-NLS
+                .add("x", tile.x()) // NON-NLS
+                .add("y", tile.y()) // NON-NLS
+                .add("width", tile.width()) // NON-NLS
+                .add("height", tile.height())); // NON-NLS
+      }
+      print(
+          JsonUtil.createObjectBuilder()
+              .add("target", sheet.target()) // NON-NLS
+              .add("file", out.toAbsolutePath().toString()) // NON-NLS
+              .add("format", format) // NON-NLS
+              .add("width", result.getWidth()) // NON-NLS
+              .add("height", result.getHeight()) // NON-NLS
+              .add("frame", frame.toString()) // NON-NLS
+              .add("rows", (placed.size() + columns - 1) / columns) // NON-NLS
+              .add("columns", Math.min(columns, placed.size())) // NON-NLS
+              .add("imageCount", sheet.imageCount()) // NON-NLS
+              .add("tiles", tiles) // NON-NLS
+              .build()
+              .toString());
+    }
+
+    /** Shows each image of the montage in the pane, renders it, and comes back to the first. */
+    private Sheet renderTiles(int wanted, int limit) {
+      Target resolved = target.withImage();
+      focus(resolved);
+      SliderCineListener cine = action(ActionW.SCROLL_SERIES);
+      if (!cine.isActionEnabled()) {
+        throw new IllegalStateException("No series to scroll in the pane");
+      }
+      if (cine.isCining()) {
+        cine.stop();
+      }
+      int count = cine.getSliderMax();
+      int first = from == null ? 1 : from.value();
+      int last = to == null ? count : Math.min(to.value(), count);
+      if (first > count) {
+        throw new IllegalArgumentException("--from is past the " + count + " images of the series");
+      }
+      List<Integer> images = CaptureOverlay.montageImages(first, last, step, wanted);
+      int shown = cine.getSliderValue();
+      Toggle notes = annotations == null ? Toggle.OFF : annotations;
+      int tileLimit = Math.max(1, limit / images.size());
+      List<BufferedImage> tiles = new ArrayList<>(images.size());
+      try {
+        for (int image : images) {
+          cine.setSliderValue(image);
+          BufferedImage rendered = render(resolved, frame, notes).image();
+          tiles.add(
+              ViewCapture.scale(
+                  rendered,
+                  ViewCapture.scaleFor(rendered.getWidth(), rendered.getHeight(), tileLimit)));
+        }
+      } finally {
+        cine.setSliderValue(shown);
+      }
+      return new Sheet(
+          ViewDisplayState.target(resolved.container(), resolved.view()).build(),
+          tiles,
+          images,
+          count);
     }
 
     /** A layout or a window, painted as displayed, under the mask of the caller. */
@@ -1390,12 +1614,25 @@ public class View2dCommands implements CommandExtension {
       BufferedImage buffered;
       Rectangle2D area;
       Point[] corners;
+      AffineTransform toImage;
       if (frame == CaptureFrame.IMAGE) {
         ViewTransferHandler.ImageFrame rendered =
             IdentityMask.callForCommand(() -> ViewTransferHandler.createImageFrame(view, profile));
         buffered = rendered.image();
         area = rendered.modelArea();
         corners = rendered.corners();
+        // the corners of the image in the rendering give the way back, rotation and flip included
+        toImage =
+            invert(
+                new AffineTransform(
+                    (corners[1].x - corners[0].x) / area.getWidth(),
+                    (corners[1].y - corners[0].y) / area.getWidth(),
+                    (corners[3].x - corners[0].x) / area.getHeight(),
+                    (corners[3].y - corners[0].y) / area.getHeight(),
+                    corners[0].x,
+                    corners[0].y));
+        toImage.preConcatenate(
+            AffineTransform.getTranslateInstance(area.getMinX(), area.getMinY()));
       } else {
         RenderedImage rendered =
             IdentityMask.callForCommand(
@@ -1412,6 +1649,12 @@ public class View2dCommands implements CommandExtension {
               view.getMouseCoordinatesFromImage(area.getMaxX(), area.getMaxY()),
               view.getMouseCoordinatesFromImage(area.getMinX(), area.getMaxY())
             };
+        toImage =
+            CaptureSpaces.fromAxes(
+                view.getImageCoordinatesFromMouse(0, 0),
+                view.getImageCoordinatesFromMouse(AXIS, 0),
+                view.getImageCoordinatesFromMouse(0, AXIS),
+                AXIS);
       }
       return new Rendered(
           buffered,
@@ -1421,7 +1664,19 @@ public class View2dCommands implements CommandExtension {
           modality,
           // DICOM orders pixel spacing as row then column spacing
           new double[] {image.getPixelSizeY(), image.getPixelSizeX()},
-          image.getPixelSpacingUnit().getUcum());
+          image.getPixelSpacingUnit().getUcum(),
+          toImage);
+    }
+
+    /** Length of the canvas axes the transform of a pane is read from. */
+    private static final int AXIS = 1000;
+
+    private static AffineTransform invert(AffineTransform transform) {
+      try {
+        return transform.createInverse();
+      } catch (java.awt.geom.NoninvertibleTransformException e) {
+        throw new IllegalStateException("The image has no size in the capture", e);
+      }
     }
 
     /**
@@ -1481,17 +1736,16 @@ public class View2dCommands implements CommandExtension {
         description = "Id of an existing area graphic of the view, from 'graphics'.")
     GraphicId graphicId;
 
-    GraphicArea toGraphic(DefaultView2d<DicomImageElement> view, boolean canvasCoordinates) {
+    GraphicArea toGraphic(DefaultView2d<DicomImageElement> view, SpaceOptions space) {
       try {
         if (rect != null) {
-          return new ObliqueRectangleGraphic().buildGraphic(toImage(view, rect, canvasCoordinates));
+          return new ObliqueRectangleGraphic().buildGraphic(toImage(view, rect, space));
         }
         if (ellipse != null) {
-          return new EllipseGraphic().buildGraphic(toImage(view, ellipse, canvasCoordinates));
+          return new EllipseGraphic().buildGraphic(toImage(view, ellipse, space));
         }
         if (polygon != null) {
-          return (GraphicArea)
-              new PolygonGraphic().buildGraphic(toImage(view, polygon, canvasCoordinates));
+          return (GraphicArea) new PolygonGraphic().buildGraphic(toImage(view, polygon, space));
         }
       } catch (InvalidShapeException e) {
         throw new IllegalArgumentException("Invalid region: " + e.getMessage(), e);
@@ -1524,12 +1778,21 @@ public class View2dCommands implements CommandExtension {
     Region region;
 
     @Option(
-        names = "--canvas",
-        description = "Coordinates are canvas pixels (as in a capture) instead of image pixels.")
-    boolean canvasCoordinates;
+        names = "--bins",
+        paramLabel = "<n>",
+        description =
+            "Also the histogram of the region: the count of pixels in this many bins of equal"
+                + " width, 2 to 256, from the smallest value of the region to the largest.")
+    @Since("5.0")
+    Integer bins;
+
+    @Mixin SpaceOptions space;
 
     @Override
     protected void run() {
+      if (bins != null && (bins < 2 || bins > RegionHistogram.MAX_BINS)) {
+        throw invalid("--bins must be between 2 and " + RegionHistogram.MAX_BINS);
+      }
       if (region.polygon != null && region.polygon.points().size() < 3) {
         throw invalid("--polygon needs at least three x,y pairs");
       }
@@ -1538,7 +1801,8 @@ public class View2dCommands implements CommandExtension {
               () -> {
                 Target resolved = target.withImage();
                 DefaultView2d<DicomImageElement> view = resolved.view();
-                GraphicArea area = region.toGraphic(view, canvasCoordinates);
+                CaptureGuard.requireReadablePixels(view);
+                GraphicArea area = region.toGraphic(view, space);
                 var layer = view.getMeasurableLayer();
                 Unit spatial = spatialUnit();
                 // a caller of the commands gets every value, not the ones the user displays
@@ -1550,16 +1814,303 @@ public class View2dCommands implements CommandExtension {
                         Measurement.computingAll(
                             () -> area.computeMeasurements(layer, true, spatial)));
                 String values = layer.getPixelValueUnit();
-                return JsonUtil.createObjectBuilder()
-                    .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
-                    .add("statistics", measurementsJson(stats, spatial, values)) // NON-NLS
-                    .add(
-                        "geometry", // NON-NLS
-                        measurementsJson(geometry, spatial, values, calibrationOf(view)))
-                    .build()
-                    .toString();
+                JsonObjectBuilder json =
+                    JsonUtil.createObjectBuilder()
+                        .add(
+                            "target",
+                            ViewDisplayState.target(resolved.container(), view)) // NON-NLS
+                        .add("statistics", measurementsJson(stats, spatial, values)) // NON-NLS
+                        .add(
+                            "geometry", // NON-NLS
+                            measurementsJson(geometry, spatial, values, calibrationOf(view)));
+                if (bins != null) {
+                  List<HistogramData> histogram = ImageRegionStatistics.getHistogram(area, layer);
+                  if (histogram.size() != 1) {
+                    throw new IllegalStateException(
+                        "--bins counts the values of a monochrome image; this one has "
+                            + histogram.size()
+                            + " channels");
+                  }
+                  HistogramData data = histogram.getFirst();
+                  RegionHistogram counted =
+                      RegionHistogram.of(
+                          data.getHistValues(), data.getPixMin(), data.getPixMax(), bins);
+                  if (counted != null) {
+                    JsonArrayBuilder counts = JsonUtil.createArrayBuilder();
+                    for (long count : counted.counts()) {
+                      counts.add(count);
+                    }
+                    double low = layer.pixelToRealValue(counted.first());
+                    double next = layer.pixelToRealValue(counted.first() + counted.width());
+                    JsonObjectBuilder h =
+                        JsonUtil.createObjectBuilder()
+                            .add("minimum", rounded(low)) // NON-NLS
+                            .add("binWidth", rounded(Math.abs(next - low))) // NON-NLS
+                            .add("inverse", next < low) // NON-NLS
+                            .add("bins", counts); // NON-NLS
+                    String unit = MeasurementVocabulary.pixelValue(values);
+                    if (unit != null) {
+                      h.add("unit", unit); // NON-NLS
+                    }
+                    json.add("histogram", h); // NON-NLS
+                  }
+                }
+                return json.build().toString();
               });
       print(body);
+    }
+  }
+
+  /** The value of the image pixel a point falls in, as the viewer shows it under the pointer. */
+  private static PixelInfo pixelAt(DefaultView2d<DicomImageElement> view, Point2D point) {
+    PixelInfo info =
+        view.getPixelInfo(
+            new Point((int) Math.floor(point.getX()), (int) Math.floor(point.getY())));
+    return info == null || info.getValues() == null || info.getValues().length == 0 ? null : info;
+  }
+
+  /** A value without the digits a conversion adds after the fourth decimal. */
+  private static double rounded(double value) {
+    return Math.rint(value * 1e4) / 1e4;
+  }
+
+  /** The channels of a color pixel by name: the image holds them as blue, green, red. */
+  private static final String[] COLOR_CHANNELS = {"blue", "green", "red"}; // NON-NLS
+
+  @Command(
+      name = "probe",
+      description =
+          "The value of one image pixel in the image value unit, e.g. HU, without a capture: the"
+              + " pixel the point falls in, and whether it is inside the image. A color image"
+              + " answers its red, green and blue channels.")
+  @Since("5.0")
+  static class Probe extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("target", "object", "the view and pane the command resolved") // NON-NLS
+          .field("point", "object", "the image pixel read: x, y") // NON-NLS
+          .field("inside", boolean.class, "false when the point is outside the image") // NON-NLS
+          .field("value", double.class, "the value of a monochrome pixel") // NON-NLS
+          .field("color", "object", "the red, green and blue of a color pixel") // NON-NLS
+          .field("unit", String.class, "UCUM code of the value unit, when it has one") // NON-NLS
+          .build();
+    }
+
+    @Mixin ViewOptions target;
+
+    @Option(
+        names = "--at",
+        required = true,
+        paramLabel = "<image-point>",
+        description = "The place to read, x,y in image pixels unless --canvas is given.")
+    ImagePoint at;
+
+    @Mixin SpaceOptions space;
+
+    @Override
+    protected void run() {
+      String body =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.withImage();
+                DefaultView2d<DicomImageElement> view = resolved.view();
+                CaptureGuard.requireReadablePixels(view);
+                Point2D point = toImage(view, at, space);
+                PixelInfo info = pixelAt(view, point);
+                JsonObjectBuilder json =
+                    JsonUtil.createObjectBuilder()
+                        .add(
+                            "target",
+                            ViewDisplayState.target(resolved.container(), view)) // NON-NLS
+                        .add(
+                            "point", // NON-NLS
+                            JsonUtil.createObjectBuilder()
+                                .add("x", (int) Math.floor(point.getX())) // NON-NLS
+                                .add("y", (int) Math.floor(point.getY()))) // NON-NLS
+                        .add("inside", info != null); // NON-NLS
+                if (info != null) {
+                  double[] values = info.getValues();
+                  if (values.length == COLOR_CHANNELS.length) {
+                    JsonObjectBuilder channels = JsonUtil.createObjectBuilder();
+                    for (int c = values.length - 1; c >= 0; c--) {
+                      channels.add(COLOR_CHANNELS[c], rounded(values[c]));
+                    }
+                    json.add("color", channels); // NON-NLS
+                  } else {
+                    json.add("value", rounded(values[0])); // NON-NLS
+                  }
+                  String unit = MeasurementVocabulary.pixelValue(info.getPixelValueUnit());
+                  if (unit != null) {
+                    json.add("unit", unit); // NON-NLS
+                  }
+                }
+                return json.build().toString();
+              });
+      print(body);
+    }
+  }
+
+  @Command(
+      name = "profile",
+      description =
+          "The pixel values along a line or a polyline, in the image value unit, e.g. HU: one call"
+              + " in place of a region read pixel by pixel, to find an edge or a peak. The"
+              + " samples are at equal steps of the path, both ends included; a sample outside"
+              + " the image is null.")
+  @Since("5.0")
+  static class Profile extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("target", "object", "the view and pane the command resolved") // NON-NLS
+          .field("points", "array", "the vertices of the path in image pixels: x, y") // NON-NLS
+          .field("samples", int.class, "the number of values") // NON-NLS
+          .field("lengthPixels", double.class, "the length of the path in image pixels") // NON-NLS
+          .field(
+              "length",
+              "object",
+              "the length of the path as value and unit, in the spatial unit of the image") // NON-NLS
+          .field(
+              "values",
+              "array",
+              "the values of a monochrome image, from the first point to the last") // NON-NLS
+          .field(
+              "color",
+              "object",
+              "for a color image, the values as three arrays: red, green, blue") // NON-NLS
+          .field("unit", String.class, "UCUM code of the value unit, when it has one") // NON-NLS
+          .field("minimum", double.class, "the smallest value of a monochrome path") // NON-NLS
+          .field("maximum", double.class, "the largest value") // NON-NLS
+          .field("mean", double.class, "the mean of the values inside the image") // NON-NLS
+          .build();
+    }
+
+    @Mixin ViewOptions target;
+
+    @Option(
+        names = "--points",
+        required = true,
+        paramLabel = "<image-polygon>",
+        description =
+            "The path as x,y pairs: two for a line, more for a polyline; image pixels unless"
+                + " --canvas is given.")
+    ImagePolygon points;
+
+    @Option(
+        names = "--samples",
+        paramLabel = "<n>",
+        description =
+            "Number of values, 2 to "
+                + PixelProfile.MAX_SAMPLES
+                + " (default: one per image pixel crossed).")
+    Integer samples;
+
+    @Mixin SpaceOptions space;
+
+    @Override
+    protected void run() {
+      if (samples != null && (samples < 2 || samples > PixelProfile.MAX_SAMPLES)) {
+        throw invalid("--samples must be between 2 and " + PixelProfile.MAX_SAMPLES);
+      }
+      String body =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.withImage();
+                DefaultView2d<DicomImageElement> view = resolved.view();
+                CaptureGuard.requireReadablePixels(view);
+                List<Point2D> path = toImage(view, points, space);
+                int count = samples == null ? PixelProfile.defaultSamples(path) : samples;
+                return profileJson(resolved, path, PixelProfile.points(path, count));
+              });
+      print(body);
+    }
+
+    private static String profileJson(Target resolved, List<Point2D> path, List<Point2D> places) {
+      DefaultView2d<DicomImageElement> view = resolved.view();
+      ImageElement image = view.getImage();
+      JsonArrayBuilder vertices = JsonUtil.createArrayBuilder();
+      for (Point2D vertex : path) {
+        vertices.add(
+            JsonUtil.createObjectBuilder()
+                .add("x", rounded(vertex.getX())) // NON-NLS
+                .add("y", rounded(vertex.getY()))); // NON-NLS
+      }
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("target", ViewDisplayState.target(resolved.container(), view)) // NON-NLS
+              .add("points", vertices) // NON-NLS
+              .add("samples", places.size()) // NON-NLS
+              .add("lengthPixels", rounded(PixelProfile.length(path, 1, 1))); // NON-NLS
+      String spatial = image.getPixelSpacingUnit().getUcum();
+      if (spatial != null && image.getPixelSpacingUnit() != Unit.PIXEL) {
+        json.add(
+            "length", // NON-NLS
+            JsonUtil.createObjectBuilder()
+                .add(
+                    "value", // NON-NLS
+                    rounded(
+                        PixelProfile.length(path, image.getPixelSizeX(), image.getPixelSizeY())))
+                .add("unit", spatial)); // NON-NLS
+      }
+      JsonArrayBuilder[] arrays = null;
+      String unit = null;
+      double minimum = Double.POSITIVE_INFINITY;
+      double maximum = Double.NEGATIVE_INFINITY;
+      double sum = 0;
+      int inside = 0;
+      for (int i = 0; i < places.size(); i++) {
+        PixelInfo info = pixelAt(view, places.get(i));
+        if (arrays == null && info != null) {
+          // the first pixel inside the image says how many channels the path has
+          arrays = new JsonArrayBuilder[info.getValues().length];
+          for (int c = 0; c < arrays.length; c++) {
+            arrays[c] = JsonUtil.createArrayBuilder();
+            for (int before = 0; before < i; before++) {
+              arrays[c].addNull();
+            }
+          }
+          unit = MeasurementVocabulary.pixelValue(info.getPixelValueUnit());
+        }
+        if (arrays == null) {
+          continue;
+        }
+        for (int c = 0; c < arrays.length; c++) {
+          if (info == null || info.getValues().length != arrays.length) {
+            arrays[c].addNull();
+          } else {
+            arrays[c].add(rounded(info.getValues()[c]));
+          }
+        }
+        if (info != null && arrays.length == 1) {
+          double value = info.getValues()[0];
+          minimum = Math.min(minimum, value);
+          maximum = Math.max(maximum, value);
+          sum += value;
+          inside++;
+        }
+      }
+      if (arrays == null) {
+        throw new IllegalArgumentException("The path is outside the image");
+      }
+      if (arrays.length == COLOR_CHANNELS.length) {
+        JsonObjectBuilder channels = JsonUtil.createObjectBuilder();
+        for (int c = arrays.length - 1; c >= 0; c--) {
+          channels.add(COLOR_CHANNELS[c], arrays[c]);
+        }
+        json.add("color", channels); // NON-NLS
+      } else {
+        json.add("values", arrays[0]); // NON-NLS
+      }
+      if (unit != null) {
+        json.add("unit", unit); // NON-NLS
+      }
+      if (inside > 0) {
+        json.add("minimum", rounded(minimum)) // NON-NLS
+            .add("maximum", rounded(maximum)) // NON-NLS
+            .add("mean", rounded(sum / inside)); // NON-NLS
+      }
+      return json.build().toString();
     }
   }
 
@@ -1649,10 +2200,7 @@ public class View2dCommands implements CommandExtension {
         description = "Vertices as x,y pairs; rectangle and ellipse take two opposite corners.")
     ImagePolygon points;
 
-    @Option(
-        names = "--canvas",
-        description = "Coordinates are canvas pixels (as in a capture) instead of image pixels.")
-    boolean canvasCoordinates;
+    @Mixin SpaceOptions space;
 
     @Override
     protected void run() {
@@ -1689,7 +2237,7 @@ public class View2dCommands implements CommandExtension {
                 DefaultView2d<DicomImageElement> view = resolved.view();
                 Graphic graphic;
                 try {
-                  List<Point2D> pts = toImage(view, points, canvasCoordinates);
+                  List<Point2D> pts = toImage(view, points, space);
                   graphic =
                       chosen == null ? type.build(pts) : chosen.prototype().get().buildGraphic(pts);
                 } catch (InvalidShapeException e) {
@@ -2568,10 +3116,7 @@ public class View2dCommands implements CommandExtension {
         description = "Position of the text itself (default: above and right of --at).")
     ImagePoint labelAt;
 
-    @Option(
-        names = "--canvas",
-        description = "Coordinates are canvas pixels (as in a capture) instead of image pixels.")
-    boolean canvasCoordinates;
+    @Mixin SpaceOptions space;
 
     @Override
     protected void run() {
@@ -2586,12 +3131,12 @@ public class View2dCommands implements CommandExtension {
               () -> {
                 Target resolved = target.withImage();
                 DefaultView2d<DicomImageElement> view = resolved.view();
-                Point2D anchorPt = at == null ? null : toImage(view, at, canvasCoordinates);
+                Point2D anchorPt = at == null ? null : toImage(view, at, space);
                 Point2D labelPt =
                     labelAt == null
                         ? new Point2D.Double(
                             anchorPt.getX() + LABEL_OFFSET, anchorPt.getY() - LABEL_OFFSET)
-                        : toImage(view, labelAt, canvasCoordinates);
+                        : toImage(view, labelAt, space);
                 AnnotationGraphic graphic = new AnnotationGraphic();
                 try {
                   // a null anchor is the caption form: the graphic then draws the label alone

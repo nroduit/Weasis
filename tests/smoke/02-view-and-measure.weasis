@@ -32,8 +32,52 @@ $inside = view2d:stats --view ${open.target.view} --rect 50,50,28,28
 $outside = view2d:stats --view ${open.target.view} --rect 2,2,20,20
 @expect ${outside.statistics[key=stats.mean].value} ~ -1000 +-0.5
 
+# one pixel, then the edge of the square in one call: columns 40 to 43 are outside, 44 to 48 inside
+$probe = view2d:probe --view ${open.target.view} --at 64,64
+@expect ${probe.inside} == true
+@expect ${probe.value} ~ 1000 +-0.5
+$edge = view2d:profile --view ${open.target.view} --points 40,64,48,64
+@expect ${edge.samples} == 9
+@expect ${edge.values[3]} ~ -1000 +-0.5
+@expect ${edge.values[4]} ~ 1000 +-0.5
+@expect ${edge.length.value} ~ 4 +-0.01
+@expect ${edge.length.unit} == mm
+@expect ${edge.mean} ~ 111.11 +-0.01
+$off = view2d:probe --view ${open.target.view} --at -4,64
+@expect ${off.inside} == false
+
 $shot = view2d:capture --view ${open.target.view} --out ${out}/ct-12.png --force
 @expect ${shot.target.image} == 12
+# a position read on a capture goes back to its image pixel: the image frame is the image itself,
+# so its pixel (64, 64) is inside the square, whatever the zoom of the pane becomes afterwards
+$frame = view2d:capture --view ${open.target.view} --frame image --out ${out}/ct-12-frame.png --force
+@expect ${frame.capture} matches ^c[0-9]+$
+view2d:zoom --view ${open.target.view} --set 3
+$seen = view2d:probe --view ${open.target.view} --at 64,64 --space capture:${frame.capture}
+@expect ${seen.point.x} == 64
+@expect ${seen.value} ~ 1000 +-0.5
+$half = view2d:probe --view ${open.target.view} --at 500,500 --space capture:${frame.capture}:norm
+@expect ${half.point.x} == 64
+$grid = view2d:capture --view ${open.target.view} --coordinate-grid 50 --out ${out}/ct-12-grid.png --force
+@expect ${grid.coordinateGrid} == 50
+# six images of the series in one file, and the pane back on the image it showed
+$sheet = view2d:capture --view ${open.target.view} --montage 2x3 --out ${out}/ct-montage.png --force
+@expect ${sheet.rows} == 2
+@expect ${sheet.columns} == 3
+@expect ${sheet.tiles[0].image} == 1
+@expect ${sheet.tiles[5].image} == 24
+$back = view2d:scroll --view ${open.target.view}
+@expect ${back.target.image} == 12
+# the histogram of a region across the edge of the square: two values, in two bins
+$hist = view2d:stats --view ${open.target.view} --rect 40,60,8,4 --bins 2
+@expect ${hist.histogram.bins[0]} == 16
+@expect ${hist.histogram.bins[1]} == 16
+# one call says what is open, and --fields keeps what the caller names
+$state = weasis:state --fields selected,views.panes.image,masking
+@expect ${state.views[0].panes[0].image} == 12
+@expect ${state.masking.session} == false
+$mask = weasis:masking
+@expect ${mask.changed} == false
 # the image frame does not depend on the window: two captures are the same file, pixel for pixel
 view2d:capture --view ${open.target.view} --frame image --out ${out}/ct-12-image.png --force
 view2d:capture --view ${open.target.view} --frame image --out ${out}/ct-12-again.png --force

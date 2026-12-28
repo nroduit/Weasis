@@ -17,7 +17,7 @@ to a finding; an observer runs them all on a candidate before a session.
 | `compare-attributes.weasis` | the DICOM attributes of two series, inside one series, of two images and of the patient | a loaded study with two comparable series: `--set series=<uid> --set other=<uid>` |
 | `dsa.weasis` | digital subtraction angiography: a mask from the frames of the run, averaged, shifted, time-interval differencing, the subtracted series of each plane | one X-ray angiography run, biplane, stored without subtraction |
 | `3d-zoom.weasis` | zoom, a reformat, the MPR and the 3D view on one volume, color management | one CT study, a graphics adapter the renderer accepts |
-| `ecg.weasis` | an ECG opens in the waveform viewer, the identity of the file | a folder of ECG files |
+| `ecg.weasis` | an ECG opens in the waveform viewer, the identity of the file | a folder of ECG files of one patient (with several, wait until all are open before the run) |
 | `whole-slide.weasis` | a slide from files, the pyramid, a magnification, a measurement, the SR export | one DICOM slide |
 | `settings-sites.weasis` | where the settings live, a package exported and read back, the layers | none |
 | `ai-tasks.weasis` | AI tasks as UPS-RS workitems: the servers, a task created on a study, listed as waiting, never created twice, canceled | a study loaded from a DICOMweb server that takes AI tasks: `--set study=<uid> --set code=<a code no performer takes> --set scheme=<scheme>`; no `out` |

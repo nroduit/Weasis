@@ -51,6 +51,7 @@ public final class UiActivityBridge implements AWTEventListener {
     if (GraphicsEnvironment.isHeadless()) {
       return;
     }
+    org.weasis.core.api.command.DialogRegistry.global().install();
     Toolkit.getDefaultToolkit()
         .addAWTEventListener(
             new UiActivityBridge(windowNumber),

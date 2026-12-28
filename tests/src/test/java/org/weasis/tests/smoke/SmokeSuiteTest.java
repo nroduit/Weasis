@@ -182,7 +182,9 @@ class SmokeSuiteTest {
   /**
    * The shipped skill snapshots match what this instance generates: {@code commands.json} is {@code
    * help --json} and {@code reference.md} is {@code help --markdown}, the application version
-   * aside. A stale snapshot is regenerated from a running instance, never edited by hand.
+   * aside. A stale snapshot is regenerated from a running instance, never edited by hand. The
+   * snapshots are the merge of two profiles: the {@code acquire} namespace comes from a Dicomizer,
+   * which this instance is not, so it is left out of the comparison.
    */
   @Test
   void theSkillSnapshotsMatchTheInstance() throws Exception {
@@ -193,14 +195,30 @@ class SmokeSuiteTest {
     assertAll(
         () ->
             assertEquals(
-                versionless(Files.readString(skill.resolve("commands.json"))), // NON-NLS
+                versionless(
+                    defaultProfile(Files.readString(skill.resolve("commands.json")))), // NON-NLS
                 versionless(json),
                 "commands.json differs from 'help --json': regenerate the skill snapshots"),
         () ->
             assertEquals(
-                versionless(Files.readString(skill.resolve("reference.md"))), // NON-NLS
+                versionless(
+                    defaultProfile(Files.readString(skill.resolve("reference.md")))), // NON-NLS
                 versionless(markdown),
                 "reference.md differs from 'help --markdown': regenerate the skill snapshots"));
+  }
+
+  /**
+   * A snapshot as the default profile generates it: without the namespace of the Dicomizer, in the
+   * descriptor (its entry of {@code namespaces}, its verbs in the lists of a type) and in the
+   * reference (its section, its verbs in the table of the types).
+   */
+  private static String defaultProfile(String text) {
+    String entry =
+        "(?s) {4}\\{\n {6}\"name\": \"acquire\",.*?\n {4}\\},\n(?= {4}\\{\n {6}\"name\": )"; // NON-NLS
+    return text.replaceAll(entry, "")
+        .replaceAll("(?m)^ *\"acquire:[a-z0-9-]+\",\n", "") // NON-NLS
+        .replaceAll("(?ms)^## acquire\n.*?(?=^## )", "") // NON-NLS
+        .replaceAll("acquire:[a-z0-9-]+, ", ""); // NON-NLS
   }
 
   /** The text without the application version, which differs between a build and a package. */

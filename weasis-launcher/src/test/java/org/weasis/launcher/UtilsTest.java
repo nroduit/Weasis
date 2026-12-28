@@ -85,7 +85,8 @@ class UtilsTest {
         "https://pacs.org/manifest?a=1&b=2",
       })
   void quotedArgumentParsesBackAsOneToken(String value) throws Exception {
-    String[] tokens = parseCommandString("dicom:get -l " + Utils.quoteCommandArgument(value).orElseThrow());
+    String[] tokens =
+        parseCommandString("dicom:get -l " + Utils.quoteCommandArgument(value).orElseThrow());
     assertEquals(3, tokens.length, java.util.Arrays.toString(tokens));
     assertEquals("dicom:get", tokens[0]);
     assertEquals("-l", tokens[1]);

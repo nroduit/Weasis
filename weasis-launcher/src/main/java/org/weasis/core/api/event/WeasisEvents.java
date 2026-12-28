@@ -34,6 +34,9 @@ public final class WeasisEvents {
   /** A modal dialog opened or closed, so a caller whose command waits knows why. */
   public static final String UI_MODAL = "weasis:ui.modal"; // NON-NLS
 
+  /** A dialog opened or ended, modal or not, with what a caller needs to answer or close it. */
+  public static final String UI_DIALOG = "weasis:ui.dialog"; // NON-NLS
+
   /** The user is interacting; at most one every two seconds. */
   public static final String USER_ACTIVE = "weasis:user.active"; // NON-NLS
 
@@ -71,6 +74,23 @@ public final class WeasisEvents {
             .build(),
         EventType.of(UI_MODAL, SINCE, "A modal dialog opened or closed.")
             .field("state", String.class, "opened or closed")
+            .field("title", String.class, "dialog title")
+            .build(),
+        EventType.of(
+                UI_DIALOG,
+                SINCE,
+                "A dialog opened or ended; 'ui:dialogs' lists the open ones with their options.")
+            .field("id", int.class, "dialog id, for ui:dialog")
+            .field(
+                "state",
+                String.class,
+                "opened, or how it ended: accepted, declined, acknowledged, answered, "
+                    + "closed-by-command, closed")
+            .field("kind", String.class, "question, message, input or window")
+            .field("modal", boolean.class, "whether it blocks the windows behind it")
+            .field("level", String.class, "error, warning, information, question or plain")
+            .field("command", String.class, "the command that was running when it opened")
+            .field("option", String.class, "the option taken")
             .field("title", String.class, "dialog title")
             .build(),
         EventType.of(USER_ACTIVE, SINCE, "The user moved the mouse or typed.")
