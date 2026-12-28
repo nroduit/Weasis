@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import java.awt.Color;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayNameGeneration;
@@ -67,6 +68,43 @@ class StructRegionTest {
   }
 
   @Test
+  void calculated_volume_is_in_cm3() {
+    StructRegion r = new StructRegion(1, "Box", Color.RED);
+    r.setThickness(3);
+    Map<KeyDouble, List<StructContour>> planes = new HashMap<>();
+    for (int i = 0; i < 5; i++) {
+      double z = 3.0 * i;
+      // The number of pixels has no part in the volume
+      StructContour contour = new StructContour("1", List.of(), 1600);
+      contour.setPoints(new double[] {10, 9, z, 30, 9, z, 30, 39, z, 10, 39, z});
+      planes.put(new KeyDouble(z), List.of(contour));
+    }
+    r.setPlanes(planes);
+
+    // From the first to the last plane: 20 x 30 x 12 mm
+    assertEquals(7.2, r.getVolume(), 1e-9);
+    assertEquals(DataSource.CALCULATED, r.getVolumeSource());
+  }
+
+  @Test
+  void calculated_volume_gives_half_weight_to_the_two_end_planes() {
+    StructRegion r = new StructRegion(1, "Cone", Color.RED);
+    r.setThickness(2);
+    double[] areas = {100, 200, 400, 800, 1600};
+    // The end planes are neither the first nor the last ones of the map
+    Map<KeyDouble, List<StructContour>> planes = new LinkedHashMap<>();
+    for (int i : new int[] {2, 0, 4, 1, 3}) {
+      StructContour contour = mock(StructContour.class);
+      when(contour.getAreaInSquareMm()).thenReturn(areas[i]);
+      planes.put(new KeyDouble(-4.0 + 2.0 * i), List.of(contour));
+    }
+    r.setPlanes(planes);
+
+    // (100 / 2 + 200 + 400 + 800 + 1600 / 2) mm² x 2 mm
+    assertEquals(4.5, r.getVolume(), 1e-9);
+  }
+
+  @Test
   void set_volume_marks_source_as_provided() {
     StructRegion r = new StructRegion(1, "Liver", Color.GREEN);
     r.setVolume(123.4);
@@ -74,27 +112,38 @@ class StructRegionTest {
     assertEquals(DataSource.PROVIDED, r.getVolumeSource());
   }
 
-  @Test
-  void calculate_largest_contour_returns_index_and_area_of_max() {
-    StructRegion r = new StructRegion(1, "ROI", Color.GRAY);
-    StructContour c1 = mock(StructContour.class);
-    StructContour c2 = mock(StructContour.class);
-    StructContour c3 = mock(StructContour.class);
-    when(c1.getArea()).thenReturn(10.0);
-    when(c2.getArea()).thenReturn(40.0);
-    when(c3.getArea()).thenReturn(25.0);
+  private static StructContour square(double x, double y, double size) {
+    StructContour c = new StructContour("1", List.of());
+    c.setPoints(new double[] {x, y, 0, x + size, y, 0, x + size, y + size, 0, x, y + size, 0});
+    return c;
+  }
 
-    LargestContour largest = r.calculateLargestContour(List.of(c1, c2, c3));
-    assertEquals(1, largest.index());
-    assertEquals(40.0, largest.area());
+  /** Returns the volume in mm³ between two identical planes 1 mm apart. */
+  private static double volumeOf(StructContour... contours) {
+    StructRegion r = new StructRegion(1, "ROI", Color.GRAY);
+    r.setThickness(1);
+    r.setPlanes(Map.of(new KeyDouble(0), List.of(contours), new KeyDouble(1), List.of(contours)));
+    return r.getVolume() * 1000;
   }
 
   @Test
-  void calculate_largest_contour_returns_zero_for_empty_list() {
-    StructRegion r = new StructRegion(1, "ROI", Color.GRAY);
-    LargestContour largest = r.calculateLargestContour(List.of());
-    assertEquals(0, largest.index());
-    assertEquals(0.0, largest.area());
+  void calculated_volume_leaves_out_the_holes() {
+    StructContour outer = square(0, 0, 20);
+    StructContour hole = square(5, 5, 10);
+    StructContour island = square(8, 8, 2);
+    assertEquals(300.0, volumeOf(outer, hole), 1e-9);
+    assertEquals(300.0, volumeOf(hole, outer), 1e-9);
+    assertEquals(304.0, volumeOf(island, hole, outer), 1e-9);
+    // A hole that touches the outline
+    assertEquals(300.0, volumeOf(outer, square(0, 5, 10)), 1e-9);
+  }
+
+  @Test
+  void calculated_volume_adds_the_separate_parts() {
+    assertEquals(500.0, volumeOf(square(0, 0, 20), square(30, 0, 10)), 1e-9);
+    // Side by side or crossing: not a hole
+    assertEquals(500.0, volumeOf(square(0, 0, 20), square(20, 5, 10)), 1e-9);
+    assertEquals(500.0, volumeOf(square(0, 0, 20), square(15, 5, 10)), 1e-9);
   }
 
   @Test

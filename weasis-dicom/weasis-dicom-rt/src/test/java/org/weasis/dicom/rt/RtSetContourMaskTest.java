@@ -97,4 +97,26 @@ class RtSetContourMaskTest {
   void a_contour_smaller_than_a_voxel_spacing_holds_no_voxel() {
     assertEquals(0, countVoxels(contour(3.2, 3.2, 3.8, 3.2, 3.8, 3.8, 3.2, 3.8)));
   }
+
+  private static int countPlaneVoxels(StructContour... contours) {
+    Mat mask = RtSet.calculatePlaneMask(doseGrid(), List.of(contours));
+    try {
+      return Core.countNonZero(mask);
+    } finally {
+      mask.release();
+    }
+  }
+
+  @Test
+  void a_plane_leaves_out_the_holes_and_keeps_the_separate_parts() {
+    // 7 x 7, 3 x 3 and 1 voxels, then 2 x 2 voxels on the side
+    StructContour outer = contour(0.5, 0.5, 7.5, 0.5, 7.5, 7.5, 0.5, 7.5);
+    StructContour hole = contour(2.5, 2.5, 5.5, 2.5, 5.5, 5.5, 2.5, 5.5);
+    StructContour island = contour(3.5, 3.5, 4.5, 3.5, 4.5, 4.5, 3.5, 4.5);
+    StructContour part = contour(8.5, 0.5, 10.5, 0.5, 10.5, 2.5, 8.5, 2.5);
+    assertEquals(49, countPlaneVoxels(outer));
+    assertEquals(40, countPlaneVoxels(hole, outer));
+    assertEquals(41, countPlaneVoxels(island, hole, outer));
+    assertEquals(45, countPlaneVoxels(part, island, hole, outer));
+  }
 }

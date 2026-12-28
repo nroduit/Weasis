@@ -16,6 +16,7 @@ import java.awt.Rectangle;
 import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map.Entry;
@@ -403,24 +404,16 @@ public class RtSet {
     for (Entry<KeyDouble, List<StructContour>> entry : region.getPlanes().entrySet()) {
       KeyDouble z = entry.getKey();
       List<StructContour> planeContours = entry.getValue();
-      int maxContourIndex = region.calculateLargestContour(planeContours).index();
       if (dose.getDosePlaneBySlice(z.getValue()) == null) {
         continue;
       }
 
-      for (int c = 0; c < planeContours.size(); c++) {
-        Mat contourMask = calculateContourMask(dose.getDoseMmLUT(), planeContours.get(c));
-        Mat hist = dose.getMaskedDosePlaneHist(z.getValue(), contourMask, (int) maxDose);
-
-        double vol = sumColumn0(hist) * sliceVoxelVolume;
-        if (c == maxContourIndex) {
-          volume += vol;
-          add(histogram, hist, histogram);
-        }
-        // TODO: otherwise add or subtract depending on contour location
-        ImageConversion.releaseMat(contourMask);
-        ImageConversion.releaseMat(hist);
-      }
+      Mat planeMask = calculatePlaneMask(dose.getDoseMmLUT(), planeContours);
+      Mat hist = dose.getMaskedDosePlaneHist(z.getValue(), planeMask, (int) maxDose);
+      volume += sumColumn0(hist) * sliceVoxelVolume;
+      add(histogram, hist, histogram);
+      ImageConversion.releaseMat(planeMask);
+      ImageConversion.releaseMat(hist);
     }
 
     // Volume units are given in cm^3
@@ -484,6 +477,26 @@ public class RtSet {
       y[j] = dyPerJ * j + position.y;
     }
     return new DoseLut(x, y);
+  }
+
+  /**
+   * Computes the mask of a structure on a plane of the dose grid, from all its contours: the
+   * separate parts are kept and the holes are left out, as in the volume of {@link StructRegion}.
+   */
+  static Mat calculatePlaneMask(DoseLut doseMmLUT, List<StructContour> planeContours) {
+    Mat planeMask = Mat.zeros(doseMmLUT.y().length, doseMmLUT.x().length, CvType.CV_8UC1);
+    // From the largest, so that a hole is cut after the contour around it is filled
+    List<StructContour> contours =
+        planeContours.stream()
+            .sorted(Comparator.comparingDouble(StructContour::getAreaInSquareMm).reversed())
+            .toList();
+    for (StructContour contour : contours) {
+      Mat contourMask = calculateContourMask(doseMmLUT, contour);
+      double value = StructRegion.isHole(contour, planeContours) ? 0 : 255;
+      planeMask.setTo(new Scalar(value), contourMask);
+      ImageConversion.releaseMat(contourMask);
+    }
+    return planeMask;
   }
 
   /**

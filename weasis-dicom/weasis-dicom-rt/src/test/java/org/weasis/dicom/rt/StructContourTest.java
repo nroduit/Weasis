@@ -47,4 +47,30 @@ class StructContourTest {
     assertNotNull(c);
     assertNull(c.getPositionZ());
   }
+
+  private static double areaOf(double... points) {
+    StructContour c = new StructContour("1", List.of());
+    c.setPoints(points);
+    return c.getAreaInSquareMm();
+  }
+
+  @Test
+  void area_in_mm2_comes_from_the_points() {
+    assertEquals(0.0, new StructContour("1", List.of(), 42).getAreaInSquareMm());
+    assertEquals(0.0, areaOf(1, 1, 5, 2, 1, 5));
+    // A triangle smaller than a pixel, far from the origin, in both directions
+    assertEquals(0.06, areaOf(-250.1, 300.2, 5, -249.8, 300.2, 5, -250.1, 300.6, 5), 1e-9);
+    assertEquals(0.06, areaOf(-250.1, 300.6, 5, -249.8, 300.2, 5, -250.1, 300.2, 5), 1e-9);
+    // A sagittal contour of 4 x 6 mm
+    assertEquals(24.0, areaOf(7, 0, 0, 7, 4, 0, 7, 4, 6, 7, 0, 6), 1e-9);
+  }
+
+  @Test
+  void area_in_mm2_leaves_out_a_hole_joined_to_the_outline() {
+    double[] keyhole = {
+      0, 0, 1, 10, 0, 1, 10, 10, 1, 0, 10, 1, 0, 0, 1, //
+      3, 3, 1, 3, 7, 1, 7, 7, 1, 7, 3, 1, 3, 3, 1
+    };
+    assertEquals(84.0, areaOf(keyhole), 1e-9);
+  }
 }
