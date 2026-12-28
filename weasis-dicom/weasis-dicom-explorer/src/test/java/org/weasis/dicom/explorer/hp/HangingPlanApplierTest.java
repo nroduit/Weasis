@@ -33,11 +33,14 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.DerivedSeriesProvider;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
 import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.core.ui.editor.image.HangingLayout;
+import org.weasis.core.ui.editor.image.Justification;
+import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.dicom.codec.hp.HangingPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
@@ -241,6 +244,39 @@ class HangingPlanApplierTest {
         () -> assertTrue(applied.viewers().isEmpty()),
         () -> assertEquals(1, applied.warnings().size()),
         () -> assertTrue(applied.warnings().getFirst().contains("waveform"))); // NON-NLS
+  }
+
+  /** A pane of a mammography step, held against the edge it shares with the other breast. */
+  private static HangingLayout.Cell against(int position, String series, String side) {
+    ViewState plain =
+        new ViewState(
+            new ViewState.ViewData(series, 0, null, null), ViewState.ViewPresentation.DEFAULT);
+    ViewState pane =
+        ViewState.fromJson(
+            JsonUtil.createObjectBuilder(plain.toJson())
+                .add(
+                    "view",
+                    JsonUtil.createObjectBuilder(plain.toJson().getJsonObject("view"))
+                        .add("justify", Justification.of(side, null).toJson()))
+                .build());
+    return new HangingLayout.Cell(position, null, List.of(pane));
+  }
+
+  @Test
+  void twoCellsAreStackedForAPortraitScreenUnlessTheyFaceEachOther() {
+    HangingLayout two = HangingLayout.builder().grid("1x2").series(0, SOFT).series(1, LUNG).build();
+    HangingLayout three = HangingLayout.builder().grid("1x3").series(0, SOFT).build();
+    HangingLayout breasts =
+        HangingLayout.builder()
+            .grid("1x2")
+            .cell(against(0, SOFT, "right"))
+            .cell(against(1, LUNG, "left"))
+            .build();
+    assertAll(
+        () -> assertEquals("2x1", HangingPlanApplier.stacked(two).grid()),
+        () -> assertEquals(two.cells(), HangingPlanApplier.stacked(two).cells()),
+        () -> assertSame(three, HangingPlanApplier.stacked(three)),
+        () -> assertSame(breasts, HangingPlanApplier.stacked(breasts)));
   }
 
   @Test

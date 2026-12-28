@@ -12,7 +12,6 @@ package org.weasis.core.api.provenance;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonValue;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -166,9 +165,7 @@ public record Provenance(
   }
 
   public static Provenance fromJson(JsonObject json) {
-    if (json == null
-        || json == JsonValue.EMPTY_JSON_OBJECT
-        || !json.containsKey("kind")) { // NON-NLS
+    if (json == null || !json.containsKey("kind")) { // NON-NLS
       return null;
     }
     List<Provenance> from =

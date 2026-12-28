@@ -9,11 +9,13 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
+import jakarta.xml.bind.JAXBException;
 import java.awt.Color;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.beans.PropertyChangeListener;
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -33,8 +35,10 @@ import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicArea;
 import org.weasis.core.ui.model.graphic.SpatialAnchor;
 import org.weasis.core.ui.model.graphic.imp.NonEditableGraphic;
+import org.weasis.core.ui.model.imp.XmlGraphicModel;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.ui.model.utils.exceptions.InvalidShapeException;
+import org.weasis.core.ui.serialize.XmlSerializer;
 
 /**
  * The graphics drawn on any plane of a volume, kept by their patient-space anchor. When a view
@@ -97,6 +101,54 @@ public final class MprGraphicStore {
     return false;
   }
 
+  /**
+   * Takes the graphics of a model that has replaced another one on the same plane, as an undo does:
+   * what the replaced model showed and the new one does not is forgotten, what the new one shows is
+   * kept under its own objects.
+   */
+  public synchronized void replace(GraphicModel replaced, GraphicModel restored) {
+    if (replaced != null) {
+      replaced.getModels().forEach(this::remove);
+    }
+    adopt(restored);
+  }
+
+  /** Keeps a graphic in place of the one with the same identifier; true when there was none. */
+  public synchronized boolean put(Graphic graphic) {
+    boolean known = remove(graphics.get(graphic.getUuid()));
+    return adopt(graphic) && !known;
+  }
+
+  public synchronized void clear() {
+    graphics().forEach(this::remove);
+  }
+
+  /** The XML of a graphic model that holds the drawings, null when it cannot be written. */
+  static String toXml(List<Graphic> graphics) {
+    XmlGraphicModel model = new XmlGraphicModel();
+    model.setModels(new ArrayList<>(graphics));
+    try {
+      return XmlSerializer.toXml(model);
+    } catch (JAXBException e) {
+      LOGGER.warn("Cannot write the drawings of the MPR", e);
+      return null;
+    }
+  }
+
+  /** The drawings of {@link #toXml}, none when it cannot be read. */
+  static List<Graphic> fromXml(String xml) {
+    if (xml == null) {
+      return List.of();
+    }
+    try {
+      GraphicModel model = XmlSerializer.readPresentationModel(new StringReader(xml));
+      return model == null ? List.of() : List.copyOf(model.getModels());
+    } catch (JAXBException e) {
+      LOGGER.warn("Cannot read the drawings of the MPR", e);
+      return List.of();
+    }
+  }
+
   public synchronized List<Graphic> graphics() {
     return new ArrayList<>(graphics.values());
   }
@@ -106,7 +158,10 @@ public final class MprGraphicStore {
     return anchor != null
         && !anchor.getPoints().isEmpty()
         && graphic.isGraphicComplete()
-        && Boolean.TRUE.equals(graphic.getLayerType().getSerializable());
+        && Boolean.TRUE.equals(graphic.getLayerType().getSerializable())
+        // a layer that is not written, such as a spatial overlay, is rebuilt by its owner
+        && (graphic.getLayer() == null
+            || Boolean.TRUE.equals(graphic.getLayer().getSerializable()));
   }
 
   /** Fills the model of a view for its plane: in-plane graphics editable, the others as marks. */

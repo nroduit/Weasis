@@ -13,25 +13,35 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.swing.Icon;
+import javax.swing.JOptionPane;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
+import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.InsertableUtil;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.ui.util.tree.TreeCheckingModel;
 import org.weasis.core.ui.util.tree.TreeCheckingModel.CheckingMode;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.TransferKind;
 import org.weasis.dicom.explorer.TransferTool;
 import org.weasis.dicom.explorer.main.DicomExplorer;
+import org.weasis.dicom.explorer.wado.StreamedSeries;
 
 /**
  * A transfer tool whose pages act on a checked tree of the loaded studies: the tree is a snapshot
@@ -94,13 +104,49 @@ public abstract class ExportHostTool extends TransferTool {
 
   @Override
   protected void run(AbstractItemDialogPage page) {
-    if (page instanceof ExportDicom exportPage && treeModel != null) {
+    if (page instanceof ExportDicom exportPage
+        && treeModel != null
+        && confirmWithoutStreamed(seriesOnServer(treeModel))) {
       try {
         exportPage.exportDICOM(treeModel, null);
       } catch (IOException e) {
         LOGGER.error("DICOM export failed", e);
       }
     }
+  }
+
+  /** The checked series, some instances of which are on their server only, see StreamedSeries. */
+  static Set<MediaSeries<?>> seriesOnServer(CheckTreeModel tree) {
+    Set<MediaSeries<?>> found = new LinkedHashSet<>();
+    for (TreePath path : tree.getCheckingPaths()) {
+      for (Object item : path.getPath()) {
+        if (item instanceof DefaultMutableTreeNode node
+            && node.getUserObject() instanceof MediaSeries<?> series
+            && StreamedSeries.instancesOnServer(series) > 0) {
+          found.add(series);
+        }
+      }
+    }
+    return found;
+  }
+
+  // What is written would miss them without a word
+  private static boolean confirmWithoutStreamed(Set<MediaSeries<?>> series) {
+    if (series.isEmpty()) {
+      return true;
+    }
+    String names =
+        series.stream()
+            .map(s -> TagD.getTagValue(s, Tag.SeriesDescription, String.class))
+            .map(name -> StringUtil.hasText(name) ? name : "SM") // NON-NLS
+            .collect(Collectors.joining("\n"));
+    return JOptionPane.showConfirmDialog(
+            WinUtil.getValidComponent(null),
+            Messages.format("ExportTool.on_server", names),
+            Messages.getString("ExportTool.on_server_title"),
+            JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.WARNING_MESSAGE)
+        == JOptionPane.OK_OPTION;
   }
 
   /** The export factories of that kind the site enables. */

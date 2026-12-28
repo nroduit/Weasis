@@ -11,7 +11,10 @@ package org.weasis.dicom.wsi;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -21,31 +24,68 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.img.DicomMetaData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.DataExplorerView;
+import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.FileCache;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.main.DicomExplorer;
+import org.weasis.dicom.explorer.wado.StreamedSeries;
 import org.weasis.dicom.wsi.model.Slide;
 import org.weasis.dicom.wsi.source.DicomTileSource;
+import org.weasis.dicom.wsi.source.DicomWebFrameStore;
+import org.weasis.dicom.wsi.source.FrameStore;
 import org.weasis.dicom.wsi.source.LocalFrameStore;
 import org.weasis.dicom.wsi.tile.TileScheduler;
 import org.weasis.dicom.wsi.view.TiledImageLayer;
 
 /**
- * The slide of a whole slide series shown by a view: its files opened in the background, the tile
- * layer that paints it, and a new reading when more instances of the series arrive. To use on the
- * event dispatch thread.
+ * The slide of a whole slide series shown by a view: its files opened in the background, or its
+ * headers when the frames stay on a DICOMweb server, the tile layer that paints it, and a new
+ * reading when more instances of the series arrive. To use on the event dispatch thread.
  */
 public final class SlideSession implements AutoCloseable {
   private static final Logger LOGGER = LoggerFactory.getLogger(SlideSession.class);
+
+  /**
+   * What the series holds of its slide.
+   *
+   * @param readers the readers of the instances
+   * @param files the files of the instances; the headers alone when the slide is streamed
+   * @param stream where the frames are, null when they are in the files
+   */
+  private record Contents(List<DicomMediaIO> readers, Set<Path> files, StreamedSeries stream) {
+    static final Contents NONE = new Contents(List.of(), Set.of(), null);
+
+    // Off the event dispatch thread: reads every header
+    FrameStore open() {
+      if (stream == null) {
+        return LocalFrameStore.open(files);
+      }
+      List<Attributes> headers =
+          readers.stream()
+              .map(DicomMediaIO::readTransientMetaData)
+              .flatMap(Optional::stream)
+              .map(DicomMetaData::getDicomObject)
+              .toList();
+      return new DicomWebFrameStore(
+          stream,
+          headers,
+          AppProperties.buildAccessibleTempDirectory("slides"), // NON-NLS
+          WsiSettings.streamCache());
+    }
+  }
 
   /** Quiet time after the last instance arrived before the slide is read again. */
   private static final int REFRESH_DELAY_MS = 400;
@@ -56,8 +96,8 @@ public final class SlideSession implements AutoCloseable {
   private final Timer refreshTimer = new Timer(REFRESH_DELAY_MS, _ -> reload());
 
   private MediaSeries<? extends MediaElement> series;
-  private List<Path> files = List.of();
-  private LocalFrameStore store;
+  private Contents contents = Contents.NONE;
+  private FrameStore store;
   private TiledImageLayer layer;
   private String error;
 
@@ -106,7 +146,7 @@ public final class SlideSession implements AutoCloseable {
     close();
     series = newSeries;
     if (newSeries != null) {
-      read(filesOf(newSeries));
+      read(contentsOf(newSeries));
     }
   }
 
@@ -128,7 +168,7 @@ public final class SlideSession implements AutoCloseable {
     refreshTimer.stop();
     closeSlide();
     series = null;
-    files = List.of();
+    contents = Contents.NONE;
     error = null;
   }
 
@@ -136,22 +176,22 @@ public final class SlideSession implements AutoCloseable {
     if (series == null) {
       return;
     }
-    List<Path> now = filesOf(series);
-    if (!Set.copyOf(now).equals(Set.copyOf(files))) {
+    Contents now = contentsOf(series);
+    if (!now.files().equals(contents.files())) {
       read(now);
     }
   }
 
-  private void read(List<Path> paths) {
-    files = paths;
+  private void read(Contents newContents) {
+    contents = newContents;
     MediaSeries<? extends MediaElement> forSeries = series;
-    CompletableFuture.supplyAsync(() -> LocalFrameStore.open(paths))
+    CompletableFuture.supplyAsync(newContents::open)
         .whenComplete(
             (store, failure) -> SwingUtilities.invokeLater(() -> show(forSeries, store, failure)));
   }
 
   private void show(
-      MediaSeries<? extends MediaElement> forSeries, LocalFrameStore newStore, Throwable failure) {
+      MediaSeries<? extends MediaElement> forSeries, FrameStore newStore, Throwable failure) {
     if (forSeries != series) {
       if (newStore != null) {
         newStore.close(); // replaced while reading
@@ -191,14 +231,33 @@ public final class SlideSession implements AutoCloseable {
     }
   }
 
-  private static List<Path> filesOf(MediaSeries<? extends MediaElement> series) {
-    return slideSeries(series).stream()
+  private static Contents contentsOf(MediaSeries<? extends MediaElement> series) {
+    List<MediaSeries<?>> parts = slideSeries(series);
+    Map<Path, DicomMediaIO> readers = new LinkedHashMap<>();
+    Set<Path> files = new LinkedHashSet<>();
+    parts.stream()
         .flatMap(SlideSession::elementsOf)
-        .map(MediaElement::getFileCache)
-        .map(cache -> cache.getOriginalFile().orElseGet(cache::getFinalFile))
-        .filter(Objects::nonNull)
-        .distinct()
-        .toList();
+        .forEach(
+            element -> {
+              FileCache cache = element.getFileCache();
+              Path file = cache.getOriginalFile().orElseGet(cache::getFinalFile);
+              if (file != null) {
+                files.add(file);
+                if (element.getMediaReader() instanceof DicomMediaIO reader) {
+                  readers.putIfAbsent(file, reader);
+                }
+              }
+            });
+    StreamedSeries stream =
+        readers.values().stream().anyMatch(DicomMediaIO::isHeaderOnly)
+            ? parts.stream()
+                .map(p -> p.getTagValue(StreamedSeries.TAG))
+                .filter(StreamedSeries.class::isInstance)
+                .map(StreamedSeries.class::cast)
+                .findFirst()
+                .orElse(null)
+            : null;
+    return new Contents(List.copyOf(readers.values()), files, stream);
   }
 
   // The thumbnail is the image of a slide series; its levels, label and overview are special

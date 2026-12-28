@@ -16,9 +16,12 @@ import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -54,6 +57,9 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
 
   private final DicomExplorer explorer;
   private final CardThumbnails images = new CardThumbnails(this::repaint);
+  private final SeriesFollower follower = new SeriesFollower(_ -> repaintCards());
+  private final SeriesSelectionModel.SelectionChangeListener selectionListener =
+      _ -> repaintCards();
   private final SeriesCardsPane seriesPane;
   private final CardGridPanel overview;
   private final CardGridPanel master = new CardGridPanel(10_000);
@@ -68,6 +74,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
     this.explorer = Objects.requireNonNull(explorer);
     this.seriesPane = new SeriesCardsPane(explorer);
     this.overview = new CardGridPanel(studyWidth(explorer.getListDensity()));
+    explorer.getSelectionList().addSelectionChangeListener(selectionListener);
     setOpaque(false);
     int inset = GuiUtils.getScaleLength(4);
     overview.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
@@ -105,6 +112,11 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
       case MEDIUM -> 230;
       case LARGE -> 300;
     };
+  }
+
+  private void repaintCards() {
+    overview.repaint();
+    master.repaint();
   }
 
   private boolean isWide() {
@@ -145,7 +157,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
         StudyContents contents = StudyContents.of(model, study);
         List<SeriesItem> visible =
             contents.series().stream().filter(s -> filter.test(s.series(), study)).toList();
-        if (!visible.isEmpty() || contents.hasObjects()) {
+        if (filter.keepsStudy(study, !visible.isEmpty(), contents.hasObjects())) {
           list.add(new Shown(contents, visible));
         }
       }
@@ -161,13 +173,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
         && studies.stream().noneMatch(s -> openStudyUID.equals(s.contents().studyUID()))) {
       openStudyUID = null;
     }
-    LocalDate latest = null;
-    for (Shown s : studies) {
-      LocalDate d = StudyStripPane.maskedDate(s.contents().study());
-      if (d != null && (latest == null || d.isAfter(latest))) {
-        latest = d;
-      }
-    }
+    Latest latest = Latest.of(studies.stream().map(s -> s.contents().study()).toList());
     removeAll();
     List<DicomSeries> pictured = new ArrayList<>();
     if (openStudyUID == null) {
@@ -201,6 +207,8 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
       }
     }
     images.retain(pictured);
+    follower.follow(
+        studies.stream().flatMap(s -> s.visible().stream()).map(SeriesItem::series).toList());
     revalidate();
     repaint();
     if (getParent() != null) {
@@ -208,30 +216,67 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
     }
   }
 
-  private StudyCard card(Shown s, LocalDate latest, boolean compact) {
+  private StudyCard card(Shown s, Latest latest, boolean compact) {
     String uid = s.contents().studyUID();
     return new StudyCard(
         explorer,
         images,
         s.contents(),
         s.visible(),
-        when(s.contents().study(), latest),
+        latest.when(s.contents().study()),
         compact,
         uid != null && uid.equals(openStudyUID),
         () -> openStudy(uid));
   }
 
-  /** "Latest" for the most recent study, else the time before it, empty without a date. */
-  static String when(MediaSeriesGroup study, LocalDate latest) {
-    LocalDate date = StudyStripPane.maskedDate(study);
-    if (date == null || latest == null) {
-      return "";
+  /**
+   * The last day the patient was examined and the studies that are the most recent of it.
+   *
+   * @param studies one study, or all those of the day when their times do not tell them apart
+   */
+  record Latest(LocalDate date, Set<MediaSeriesGroup> studies) {
+
+    static Latest of(List<MediaSeriesGroup> all) {
+      LocalDate date =
+          all.stream()
+              .map(StudyStripPane::maskedDate)
+              .filter(Objects::nonNull)
+              .max(LocalDate::compareTo)
+              .orElse(null);
+      if (date == null) {
+        return new Latest(null, Set.of());
+      }
+      List<MediaSeriesGroup> day =
+          all.stream().filter(s -> date.equals(StudyStripPane.maskedDate(s))).toList();
+      List<LocalTime> times = day.stream().map(Latest::timeOf).toList();
+      if (times.contains(null)) {
+        return new Latest(date, Set.copyOf(day)); // unknown: none is put after the others
+      }
+      LocalTime last = times.stream().max(LocalTime::compareTo).orElseThrow();
+      return new Latest(
+          date,
+          day.stream().filter(s -> last.equals(timeOf(s))).collect(Collectors.toUnmodifiableSet()));
     }
-    if (!date.isBefore(latest)) {
-      return Messages.getString("DicomExplorer.study_latest");
+
+    private static LocalTime timeOf(MediaSeriesGroup study) {
+      return TagD.getTagValue(study, Tag.StudyTime, LocalTime.class);
     }
-    return Messages.format(
-        "DicomExplorer.study_before", StudyStripPane.Interval.between(date, latest).text());
+
+    /** "Latest", "Same day" or the time before the latest study, empty without a date. */
+    String when(MediaSeriesGroup study) {
+      LocalDate day = StudyStripPane.maskedDate(study);
+      if (day == null || date == null) {
+        return "";
+      }
+      if (day.equals(date)) {
+        return Messages.getString(
+            studies.contains(study)
+                ? "DicomExplorer.study_latest"
+                : "DicomExplorer.study_same_day");
+      }
+      return Messages.format(
+          "DicomExplorer.study_before", StudyStripPane.Interval.between(day, date).text());
+    }
   }
 
   @Override
@@ -245,6 +290,13 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
   }
 
   @Override
+  public void scrollTo(DicomSeries series) {
+    if (openStudyUID != null) {
+      seriesPane.scrollTo(series); // a series of another study has no card there
+    }
+  }
+
+  @Override
   public void applyDensity(ListDensity density) {
     overview.setMinCellWidth(studyWidth(density));
     seriesPane.applyDensity(density);
@@ -252,12 +304,23 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
 
   @Override
   public void dispose() {
+    explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
+    follower.dispose();
     images.dispose();
     seriesPane.dispose();
   }
 
   // --- Scrollable: the grid scrolls in the explorer's scroll pane; the master and detail layout
   // fills the viewport and scrolls its two columns on their own.
+
+  @Override
+  public Dimension getPreferredSize() {
+    Dimension size = super.getPreferredSize();
+    if (wideLayout) {
+      return size;
+    }
+    return CardGridPanel.steadySize(this, size, openStudyUID == null ? overview : seriesPane);
+  }
 
   @Override
   public Dimension getPreferredScrollableViewportSize() {

@@ -22,6 +22,7 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.UICore;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.ui.editor.image.MouseActions;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.graphic.MidpointHandles;
 import org.weasis.core.ui.model.utils.GraphicUndoHistory;
@@ -32,6 +33,9 @@ public class DrawPrefView extends AbstractItemDialogPage {
 
   private final JCheckBox checkboxConfirmDeleteMeasurement =
       new JCheckBox(Messages.getString("DrawPrefView.confirm_delete"));
+
+  private final JCheckBox checkboxBackAfterDrawing =
+      new JCheckBox(Messages.getString("DrawPrefView.back_after_drawing"));
 
   private final JCheckBox checkboxMidpointHandles =
       new JCheckBox(Messages.getString("DrawPrefView.midpoint_handles"));
@@ -59,6 +63,7 @@ public class DrawPrefView extends AbstractItemDialogPage {
         });
 
     add(GuiUtils.getFlowLayoutPanel(0, ITEM_SEPARATOR_LARGE, checkboxConfirmDeleteMeasurement));
+    add(GuiUtils.getFlowLayoutPanel(0, ITEM_SEPARATOR_LARGE, checkboxBackAfterDrawing));
     add(GuiUtils.getFlowLayoutPanel(0, ITEM_SEPARATOR_LARGE, checkboxMidpointHandles));
     add(
         GuiUtils.getFlowLayoutPanel(
@@ -91,7 +96,9 @@ public class DrawPrefView extends AbstractItemDialogPage {
   protected void initialize() {
     WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
     checkboxConfirmDeleteMeasurement.setSelected(
-        preferences.getBooleanProperty(UICore.CONFIRM_DELETE_MEASUREMENT, true));
+        preferences.getBooleanProperty(UICore.CONFIRM_DELETE_MEASUREMENT, false));
+    checkboxBackAfterDrawing.setSelected(
+        preferences.getBooleanProperty(MouseActions.P_BACK_AFTER_DRAWING, false));
     checkboxMidpointHandles.setSelected(
         preferences.getBooleanProperty(
             MidpointHandles.P_MIDPOINT, MidpointHandles.DEFAULT_MIDPOINT));
@@ -115,6 +122,8 @@ public class DrawPrefView extends AbstractItemDialogPage {
     preferences.putBooleanProperty(
         UICore.CONFIRM_DELETE_MEASUREMENT, checkboxConfirmDeleteMeasurement.isSelected());
     preferences.putBooleanProperty(
+        MouseActions.P_BACK_AFTER_DRAWING, checkboxBackAfterDrawing.isSelected());
+    preferences.putBooleanProperty(
         MidpointHandles.P_MIDPOINT, checkboxMidpointHandles.isSelected());
     preferences.putDoubleProperty(
         MidpointHandles.P_MIN_SPACING, ((Number) spinnerMinSpacing.getValue()).doubleValue());
@@ -130,7 +139,8 @@ public class DrawPrefView extends AbstractItemDialogPage {
   @Override
   public void resetToDefaultValues() {
     WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
-    preferences.resetProperty(UICore.CONFIRM_DELETE_MEASUREMENT, Boolean.TRUE.toString());
+    preferences.resetProperty(UICore.CONFIRM_DELETE_MEASUREMENT, Boolean.FALSE.toString());
+    preferences.resetProperty(MouseActions.P_BACK_AFTER_DRAWING, Boolean.FALSE.toString());
     preferences.resetProperty(
         MidpointHandles.P_MIDPOINT, Boolean.toString(MidpointHandles.DEFAULT_MIDPOINT));
     preferences.resetProperty(

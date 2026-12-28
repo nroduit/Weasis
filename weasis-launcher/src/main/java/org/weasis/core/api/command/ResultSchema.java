@@ -53,11 +53,7 @@ public record ResultSchema(List<EventType.Field> fields) {
 
     /** A key whose type is a semantic type of the vocabulary ({@code ViewId} → view-id). */
     public Builder field(String name, Class<?> type, String what) {
-      String typeName =
-          SemanticType.class.isAssignableFrom(type)
-              ? SemanticType.nameOf(type)
-              : SemanticType.primitiveOf(type);
-      fields.add(new EventType.Field(name, typeName, what));
+      fields.add(new EventType.Field(name, SemanticType.typeName(type), what));
       return this;
     }
 

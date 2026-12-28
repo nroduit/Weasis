@@ -17,16 +17,18 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.HardwareInfo;
 import org.weasis.dicom.codec.TagD;
@@ -34,6 +36,8 @@ import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.LoadDicomDir;
 import org.weasis.dicom.explorer.LoadLocalDicom;
+import org.weasis.dicom.explorer.PluginOpeningStrategy;
+import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.explorer.hp.LocalSources;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 
@@ -46,6 +50,7 @@ public final class DicomDirImport {
   private static final List<String> DICOMDIR_NAMES =
       List.of("DICOMDIR", "dicomdir", "DICOMDIR.", "dicomdir."); // NON-NLS
   private static final String DICOMDIR = "DICOMDIR"; // NON-NLS
+  private static final AtomicBoolean SEARCHING_DISC = new AtomicBoolean();
 
   private DicomDirImport() {}
 
@@ -79,69 +84,66 @@ public final class DicomDirImport {
    */
   public static void importFiles(
       List<File> files, DicomModel model, boolean recursive, Consumer<List<File>> withoutDicom) {
-    List<File> dicomDirs = new ArrayList<>();
+    importTasks(files, model, recursive, withoutDicom)
+        .forEach(DicomModel.LOADING_EXECUTOR::execute);
+  }
+
+  /**
+   * The tasks that import the files and folders, for a caller that follows them: one for all that
+   * is scanned, then one by DICOMDIR. They are not started.
+   */
+  public static List<ExplorerTask<?, ?>> importTasks(
+      List<File> files, DicomModel model, boolean recursive, Consumer<List<File>> withoutDicom) {
+    List<ExplorerTask<?, ?>> tasks = new ArrayList<>();
     List<File> toScan = new ArrayList<>();
+    PluginOpeningStrategy opening = new PluginOpeningStrategy(OpeningViewer.ALL_PATIENTS);
     for (File file : files) {
       if (isDicomDir(file.toPath())) {
-        dicomDirs.add(file);
+        tasks.add(
+            new LoadDicomDir(
+                    file, model, opening.forPart(), () -> isOnRemovableMedium(file.toPath()))
+                .onSourcesWithoutDicom(withoutDicom));
       } else {
         toScan.add(file);
       }
     }
-    scan(toScan, model, recursive, withoutDicom);
-    if (dicomDirs.isEmpty()) {
+    if (!toScan.isEmpty()) {
+      tasks.addFirst(
+          new LoadLocalDicom(toScan.toArray(File[]::new), recursive, model, opening.forPart())
+              .onSourcesWithoutDicom(withoutDicom));
+    }
+    return tasks;
+  }
+
+  /**
+   * Looks for the DICOMDIR of the inserted medium without holding the event thread: a drive may
+   * take seconds to answer. A call made while a search runs is ignored.
+   *
+   * @param then receives the DICOMDIR on the event thread, null when no medium holds one
+   */
+  public static void findDisc(Consumer<File> then) {
+    findDisc(DicomDirImport::getDcmDirFromMedia, then);
+  }
+
+  static void findDisc(Supplier<File> search, Consumer<File> then) {
+    if (!SEARCHING_DISC.compareAndSet(false, true)) {
       return;
     }
-    // The media probe may query the system (WMI on Windows): keep it off the event thread
     Thread.ofVirtual()
         .name("dicomdir-media") // NON-NLS
         .start(
             () -> {
-              List<Boolean> removable =
-                  dicomDirs.stream().map(f -> isOnRemovableMedium(f.toPath())).toList();
-              SwingUtilities.invokeLater(
-                  () -> {
-                    // the folder scanned in place of a DICOMDIR, and that DICOMDIR
-                    Map<File, File> fallback = new LinkedHashMap<>();
-                    for (int i = 0; i < dicomDirs.size(); i++) {
-                      File file = dicomDirs.get(i);
-                      if (!openDicomDir(file, model, removable.get(i))) {
-                        LOGGER.warn("No series in {}, scanning its folder", file);
-                        File parent = file.getParentFile();
-                        fallback.put(parent != null ? parent : file, file);
-                      }
-                    }
-                    scan(
-                        List.copyOf(fallback.keySet()),
-                        model,
-                        true,
-                        withoutDicom == null
-                            ? null
-                            : folders ->
-                                withoutDicom.accept(folders.stream().map(fallback::get).toList()));
-                  });
+              File found = null;
+              try {
+                found = search.get();
+              } catch (RuntimeException e) {
+                LOGGER.error("Cannot search the DICOMDIR of the inserted media", e);
+              } finally {
+                SEARCHING_DISC.set(false);
+              }
+              File dicomDir = found;
+              SwingUtilities.invokeLater(() -> then.accept(dicomDir));
             });
-  }
-
-  /** Loads the series of a DICOMDIR, false when it lists none or cannot be read. */
-  static boolean openDicomDir(File file, DicomModel model, boolean writeInCache) {
-    List<LoadSeries> series = loadDicomDir(file, model, writeInCache);
-    if (series == null || series.isEmpty()) {
-      return false;
-    }
-    DicomModel.LOADING_EXECUTOR.execute(
-        new LoadDicomDir(series, model, OpeningViewer.ALL_PATIENTS));
-    return true;
-  }
-
-  private static void scan(
-      List<File> files, DicomModel model, boolean recursive, Consumer<List<File>> withoutDicom) {
-    if (!files.isEmpty()) {
-      DicomModel.LOADING_EXECUTOR.execute(
-          new LoadLocalDicom(
-                  files.toArray(File[]::new), recursive, model, OpeningViewer.ALL_PATIENTS)
-              .onSourcesWithoutDicom(withoutDicom));
-    }
   }
 
   /**
@@ -159,22 +161,29 @@ public final class DicomDirImport {
     return false;
   }
 
-  /** The series of a DICOMDIR, null when the file cannot be read. */
-  public static List<LoadSeries> loadDicomDir(
-      File file, DicomModel dicomModel, boolean writeInCache) {
-    List<LoadSeries> loadSeries = null;
-    if (file != null && file.canRead()) {
-      DicomDirLoader dirImport = new DicomDirLoader(file, dicomModel, writeInCache);
-      loadSeries = dirImport.readDicomDir();
-      rememberSource(file, loadSeries, dicomModel);
+  /**
+   * The series a DICOMDIR lists and whose files exist, empty when it cannot be read.
+   *
+   * @param cancelled asked between two series; the ones already read are returned
+   */
+  public static List<LoadSeries> readSeries(
+      File file, DicomModel dicomModel, boolean writeInCache, BooleanSupplier cancelled) {
+    if (file == null || !file.canRead()) {
+      return List.of();
     }
-    return loadSeries;
+    List<LoadSeries> series =
+        new DicomDirLoader(file, dicomModel, writeInCache).readDicomDir(cancelled);
+    rememberSource(file, series, dicomModel);
+    return series;
   }
 
-  /** The folder of the DICOMDIR is where its studies can be read again, for a session. */
+  /**
+   * The folder of the DICOMDIR is where its studies can be read again, for a session. The one an
+   * archive was extracted to does not outlive this run.
+   */
   private static void rememberSource(File dicomDir, List<LoadSeries> series, DicomModel model) {
     File folder = dicomDir.getParentFile();
-    if (series == null || folder == null) {
+    if (folder == null || folder.toPath().startsWith(AppProperties.APP_TEMP_DIR)) {
       return;
     }
     for (LoadSeries load : series) {

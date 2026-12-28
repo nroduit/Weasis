@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.JButton;
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreeNode;
@@ -38,6 +37,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.util.ColorLayerUI;
 import org.weasis.core.ui.util.DefaultAction;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.ui.util.tree.TreeCheckingModel;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
@@ -47,22 +47,24 @@ import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.exp.CheckTreeModel;
 import org.weasis.dicom.explorer.exp.DicomExportFactory;
 import org.weasis.dicom.explorer.exp.ExportDicom;
+import org.weasis.dicom.explorer.exp.NewObjects;
 import org.weasis.dicom.explorer.main.DicomExplorer;
 
+/**
+ * The export of the presentation states drawn in Weasis, as a dialog of its own: the only export
+ * left as a dialog, with the send page of the send plugin as its single page.
+ */
 public class DicomExportPR extends AbstractWizardDialog {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DicomExportPR.class);
   private static final String SEND_FACTORY = "org.weasis.dicom.send.SendDicomFactory"; // NON-NLS
 
   private boolean containsPR;
+  private boolean alreadySent;
 
   private final DicomModel dicomModel;
   private final CheckTreeModel treeModel;
 
-  /**
-   * The export of the presentation states drawn in Weasis, as a dialog of its own: the only export
-   * left as a dialog, with the send page of the send plugin as its single page.
-   */
   /**
    * The File menu action that exports the graphics of the shown images as presentation states, when
    * the site enables it ({@code weasis.export.annotations}).
@@ -80,8 +82,12 @@ public class DicomExportPR extends AbstractWizardDialog {
             ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(parent);
             ColorLayerUI.showCenterScreen(dialog, layer);
           } else {
-            JOptionPane.showMessageDialog(
-                win, Messages.getString("AnnotationsToolBar.error_no_pr"));
+            WindowNotice.show(
+                win,
+                Messages.getString(
+                    dialog.isAlreadySent()
+                        ? "AnnotationsToolBar.already_sent"
+                        : "AnnotationsToolBar.error_no_pr"));
           }
         });
   }
@@ -94,6 +100,8 @@ public class DicomExportPR extends AbstractWizardDialog {
         new Dimension(650, 500));
     this.dicomModel = dicomModel;
     this.treeModel = new CheckTreeModel(dicomModel);
+    // the dialog keeps the annotations only: nothing to choose a scope in
+    this.treeModel.setScopeOffered(false);
     JButton exportAndClose = new JButton(Messages.getString("DicomExport.exp_close"));
     exportAndClose.addActionListener(
         _ -> {
@@ -158,6 +166,7 @@ public class DicomExportPR extends AbstractWizardDialog {
     Map<String, Object> properties = new HashMap<>();
     properties.put(getDicomModel().getClass().getName(), getDicomModel());
     properties.put(getTreeModel().getClass().getName(), getTreeModel());
+    properties.put(DicomExportFactory.ANNOTATIONS_EXPORT, Boolean.TRUE);
 
     initTreeCheckingModel();
 
@@ -215,13 +224,17 @@ public class DicomExportPR extends AbstractWizardDialog {
               Object userObject = treeNode.getUserObject();
               if (userObject instanceof DicomSeries series) {
                 // If the modality is PR and it is new
-                if (series.getTagValue(TagD.get(Tag.Modality)).equals("PR")
-                    && series.getTagValue(TagW.ObjectToSave) != null
-                    && isSourceSeriesSuitableForPRExport(
-                        series.getTagValue(CheckTreeModel.SourceSeriesForPR))) {
+                boolean graphics =
+                    series.getTagValue(TagD.get(Tag.Modality)).equals("PR")
+                        && series.getTagValue(TagW.ObjectToSave) != null
+                        && isSourceSeriesSuitableForPRExport(
+                            series.getTagValue(CheckTreeModel.SourceSeriesForPR));
+                // Graphics an archive already has are not sent again as another state
+                if (graphics && NewObjects.isGraphicsToSend(series)) {
                   selectedSeriesPathsList.add(new TreePath(treeNode.getPath()));
                   containsPR = true;
                 } else {
+                  alreadySent |= graphics;
                   nodesToDelete.add(treeNode);
                 }
               }
@@ -258,6 +271,11 @@ public class DicomExportPR extends AbstractWizardDialog {
 
   public boolean isContainsPR() {
     return containsPR;
+  }
+
+  /** Whether graphics were left out because the last send stored them as they are. */
+  public boolean isAlreadySent() {
+    return alreadySent;
   }
 
   private boolean isSourceSeriesSuitableForPRExport(Object sourceSeries) {

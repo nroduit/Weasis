@@ -19,6 +19,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +43,7 @@ import org.weasis.core.ui.editor.image.Justification;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewState.ViewData;
 import org.weasis.core.ui.editor.image.ViewState.ViewPresentation;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.hp.HangingPlan.Alternative;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
@@ -309,13 +311,13 @@ public final class HangingEngine {
   /** Modality and anatomy weigh two, laterality and procedure codes one. */
   static double specificity(HPDefinition definition) {
     double value = 0;
-    if (hasText(definition.getModality())) {
+    if (StringUtil.hasText(definition.getModality())) {
       value += 2;
     }
     if (!definition.getAnatomicRegionCode().isEmpty()) {
       value += 2;
     }
-    if (hasText(definition.getLaterality())) {
+    if (StringUtil.hasText(definition.getLaterality())) {
       value += 1;
     }
     if (!definition.getProcedureCodes().isEmpty()) {
@@ -336,7 +338,9 @@ public final class HangingEngine {
 
   private static String levelName(Origin origin, HangingProtocol protocol) {
     String level = protocol.getHangingProtocolLevel();
-    return hasText(level) ? level.toLowerCase(Locale.ROOT) : origin.name().toLowerCase(Locale.ROOT);
+    return StringUtil.hasText(level)
+        ? level.toLowerCase(Locale.ROOT)
+        : origin.name().toLowerCase(Locale.ROOT);
   }
 
   // ---- step 2: image set resolution ----------------------------------------------------------
@@ -399,7 +403,8 @@ public final class HangingEngine {
    * The series the viewers of an image set can show: a series that holds no image (a waveform, a
    * report, an audio object, a video, a document) is a candidate only for a display set of its own
    * viewer type, and an image series only where an image viewer shows the set. So a protocol made
-   * for images never hangs a report in an image cell.
+   * for images never hangs a report in an image cell. A video that an image view plays is the
+   * exception: it is a candidate for an image display set as well.
    */
   private static PriorStudy shownBy(PriorStudy prior, Set<ViewerType> viewers) {
     List<StudySeries> series = shownBy(prior.series(), viewers);
@@ -411,7 +416,11 @@ public final class HangingEngine {
   static List<StudySeries> shownBy(List<StudySeries> study, Set<ViewerType> viewers) {
     boolean images = viewers.isEmpty() || !NON_IMAGE_VIEWERS.containsAll(viewers);
     return study.stream()
-        .filter(s -> s.viewer() == null ? images : viewers.contains(s.viewer()))
+        .filter(
+            s ->
+                s.viewer() == null
+                    ? images
+                    : viewers.contains(s.viewer()) || (images && s.playsInImageView()))
         .toList();
   }
 
@@ -457,6 +466,48 @@ public final class HangingEngine {
               + (prior.date() == null ? prior.uid() : prior.date().toLocalDate());
     }
     return new Resolution(imageSet, List.of(), unresolved);
+  }
+
+  /**
+   * Whether a protocol has a prior image set that none of the loaded studies fills: the reason to
+   * ask the archive of the study for the older studies of the patient.
+   */
+  public static boolean lacksPriors(
+      Document document, List<StudySeries> study, List<PriorStudy> loaded) {
+    return resolveImageSets(document, study, loaded).values().stream()
+        .anyMatch(r -> !r.isResolved() && !isCurrent(r.imageSet()));
+  }
+
+  /**
+   * The studies to fetch for the prior image sets no loaded study fills: for each of these sets,
+   * the most recent study its time-based items accept among the ones that are not loaded. What a
+   * study holds is not known before it is here, so a set may stay empty after the fetch.
+   *
+   * @param loaded the loaded priors, as the plan got them
+   * @param known every prior the patient has, loaded or not, most recent first and ranked as one
+   *     list ({@link PriorStudy#withKnown}); a study that is not loaded has no series
+   * @return the Study Instance UIDs, in the order of the image sets
+   */
+  public static List<String> priorsToFetch(
+      Document document, List<StudySeries> study, List<PriorStudy> loaded, List<PriorStudy> known) {
+    Set<String> here = new HashSet<>();
+    loaded.forEach(p -> here.add(p.uid()));
+    LocalDateTime now = PriorStudy.dateOf(study);
+    Set<String> fetch = new LinkedHashSet<>();
+    for (Resolution resolution : resolveImageSets(document, study, loaded).values()) {
+      if (resolution.isResolved() || isCurrent(resolution.imageSet())) {
+        continue;
+      }
+      List<Attributes> items = timeBasedItems(resolution.imageSet());
+      for (PriorStudy prior : known) {
+        if (!here.contains(prior.uid())
+            && items.stream().anyMatch(i -> accepts(i, prior, known.size(), now))) {
+          fetch.add(prior.uid());
+          break;
+        }
+      }
+    }
+    return List.copyOf(fetch);
   }
 
   /**
@@ -733,7 +784,7 @@ public final class HangingEngine {
     List<Attributes> items = timeBasedItems(imageSet);
     if (!items.isEmpty()) {
       String label = new HPTimeBasedImageSet(items.getFirst()).getImageSetLabel();
-      if (hasText(label)) {
+      if (StringUtil.hasText(label)) {
         return label;
       }
     }
@@ -1064,15 +1115,15 @@ public final class HangingEngine {
             null);
       }
     }
-    layout
-        .grid(gridOf(document, group, cells.size()))
-        .synch(synch)
-        .select(cells.isEmpty() ? 0 : 1)
-        .cine(!cells.isEmpty() && startsCine(document, cells.getFirst()));
+    layout.grid(gridOf(document, group, cells.size())).synch(synch).select(cells.isEmpty() ? 0 : 1);
+    for (CellPlan cell : cells) {
+      // Each cell of runs or clips plays its own loop
+      layout.cine(cell.cell(), startsCine(document, cell));
+    }
     return new Step(
         group,
         protocol.getDisplaySetPresentationGroupDescription(group),
-        linked(layout.build(), cells, protocol),
+        PetLevel.align(linked(layout.build(), cells, protocol), cells, document, resolutions),
         cells);
   }
 
@@ -1113,9 +1164,7 @@ public final class HangingEngine {
       placed.add(
           id == null
               ? cell
-              : new HangingLayout.Cell(
-                  cell.position(),
-                  cell.tiling(),
+              : cell.withPanes(
                   cell.panes().stream()
                       .map(
                           pane ->
@@ -1123,8 +1172,7 @@ public final class HangingEngine {
                                   pane.data(), pane.view().withLinkGroup(id), pane.blend()))
                       .toList()));
     }
-    return new HangingLayout(
-        layout.grid(), layout.synch(), layout.selected(), placed, layout.cine());
+    return new HangingLayout(layout.grid(), layout.synch(), layout.selected(), placed);
   }
 
   /** Whether the display set of a cell asks its stack to start playing. */
@@ -1277,7 +1325,7 @@ public final class HangingEngine {
               + " gives no overlay, the base is shown alone"); // NON-NLS
     }
     JsonObjectBuilder params = JsonUtil.createObjectBuilder();
-    if (hasText(fusion.colorMap())) {
+    if (StringUtil.hasText(fusion.colorMap())) {
       params.add("colorMap", fusion.colorMap()); // NON-NLS
     }
     if (fusion.opacity() != null) {
@@ -1450,9 +1498,12 @@ public final class HangingEngine {
                 displaySet.getAttributes().getStrings(Tag.DisplaySetPatientOrientation));
     ViewPresentation view =
         new ViewPresentation(
-            display == null || display.position() == null
+            display == null || (display.position() == null && display.phase() == null)
                 ? null
-                : new ViewState.Position(display.position().relativeFor(plane), null),
+                : new ViewState.Position(
+                    display.position() == null ? 0 : display.position().relativeFor(plane),
+                    null,
+                    display.phase()),
             null,
             zoomType,
             0,
@@ -1478,8 +1529,24 @@ public final class HangingEngine {
             ? ViewData.NONE
             : series != null && series.isView()
                 ? new ViewData(seriesUid, series.image(), series.instance(), null)
-                : new ViewData(seriesUid, 0, null, null);
+                : new ViewData(seriesUid, 0, firstOfInterest(series, display), null);
     return new ViewState(data, view);
+  }
+
+  /**
+   * The image of interest a cell starts on: the first one of its series when the display asks for
+   * it; null otherwise, the cell then starts where its relative position says.
+   */
+  static String firstOfInterest(StudySeries series, Display display) {
+    if (series == null
+        || display == null
+        || display.position() == null
+        || !display.position().interest()
+        || series.features() == null
+        || series.features().interest() == null) {
+      return null;
+    }
+    return series.features().interest().first();
   }
 
   /**
@@ -1577,7 +1644,7 @@ public final class HangingEngine {
    */
   public static String fittingGrid(String asked, int cells, int declared) {
     if (asked != null) {
-      java.util.regex.Matcher plain = PLAIN_GRID.matcher(asked);
+      java.util.regex.Matcher plain = ImageBoxPositions.PLAIN_GRID.matcher(asked);
       if (plain.matches()) {
         int rows = Integer.parseInt(plain.group(1));
         int cols = Integer.parseInt(plain.group(2));
@@ -1596,9 +1663,6 @@ public final class HangingEngine {
     }
     return gridFor(cells);
   }
-
-  private static final java.util.regex.Pattern PLAIN_GRID =
-      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /** The grid id of the 2D viewer for that many cells, rows first. */
   public static String gridFor(int cells) {
@@ -1623,9 +1687,5 @@ public final class HangingEngine {
     int rows = (int) Math.ceil(Math.sqrt(cells));
     int cols = (int) Math.ceil((double) cells / rows);
     return rows + "x" + cols; // NON-NLS
-  }
-
-  private static boolean hasText(String text) {
-    return text != null && !text.isBlank();
   }
 }

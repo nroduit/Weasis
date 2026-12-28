@@ -59,4 +59,14 @@ class LinkCommandsTest {
         () -> assertFalse(LinkCommands.isAllowed("script", "run")),
         () -> assertTrue(LinkCommands.isAllowed("dicom", "get")));
   }
+
+  @Test
+  void aLinkFollowsAFhirCastTopicAndCallsNoOtherFhirVerb() {
+    assertAll(
+        () -> assertTrue(LinkCommands.isAllowed("fhir", "cast-follow")),
+        () -> assertFalse(LinkCommands.isAllowed("fhir")),
+        () -> assertFalse(LinkCommands.isAllowed("fhir", "cast-connect")),
+        () -> assertFalse(LinkCommands.isAllowed("fhir", "open")),
+        () -> assertFalse(LinkCommands.isAllowed("fhir", "search")));
+  }
 }

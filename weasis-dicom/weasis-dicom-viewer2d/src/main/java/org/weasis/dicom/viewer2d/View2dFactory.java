@@ -121,16 +121,15 @@ public class View2dFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(View2dContainer view2dContainer) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(view2dContainer);
-    }
+    DicomExplorer.removeModelListener(view2dContainer);
   }
 
   @Override
   public boolean canReadMimeType(String mimeType) {
-    return DicomMediaIO.SERIES_MIMETYPE.equals(mimeType);
+    // A video is a series of the viewer when a plugin plays it; else the system program takes it
+    return DicomMediaIO.SERIES_MIMETYPE.equals(mimeType)
+        || (DicomMediaIO.SERIES_VIDEO_MIMETYPE.equals(mimeType)
+            && org.weasis.dicom.codec.DicomVideoElement.hasFrameSource());
   }
 
   @Override

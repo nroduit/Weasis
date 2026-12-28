@@ -30,6 +30,7 @@ import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.service.SecretStore;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.EntryIds;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode.UsageType;
@@ -118,11 +119,8 @@ public class DicomNodeDialog extends JDialog {
     String hostname = hostnameTf.getText();
     Number port = GuiUtils.getFormattedValue(portTf);
     if (!StringUtil.hasText(aeTitle) || !StringUtil.hasText(hostname) || port == null) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("PrinterDialog.fill_message"),
-          Messages.common("error"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(
+          WinUtil.getValidComponent(this), Messages.getString("PrinterDialog.fill_message"));
       return;
     }
     DefaultDicomNode probe =
@@ -143,7 +141,7 @@ public class DicomNodeDialog extends JDialog {
         try {
           DicomEcho.Result result = get();
           if (result.success()) {
-            JOptionPane.showMessageDialog(
+            WindowNotice.show(
                 WinUtil.getValidComponent(self),
                 Messages.format(
                     "DicomNodeDialog.test_ok",
@@ -152,9 +150,7 @@ public class DicomNodeDialog extends JDialog {
                     aeTitle,
                     hostname,
                     port.intValue(),
-                    tls.describe()),
-                Messages.getString("DicomNodeDialog.test"),
-                JOptionPane.INFORMATION_MESSAGE);
+                    tls.describe()));
           } else {
             JOptionPane.showMessageDialog(
                 WinUtil.getValidComponent(self),
@@ -296,20 +292,14 @@ public class DicomNodeDialog extends JDialog {
         || !StringUtil.hasText(aeTitle)
         || !StringUtil.hasText(hostname)
         || port == null) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("PrinterDialog.fill_message"),
-          Messages.common("error"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(
+          WinUtil.getValidComponent(this), Messages.getString("PrinterDialog.fill_message"));
       return;
     }
 
     if (aeTitle.length() > 16) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("DicomNodeDialog.long_aet_msg"),
-          Messages.common("error"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(
+          WinUtil.getValidComponent(this), Messages.getString("DicomNodeDialog.long_aet_msg"));
       return;
     }
 

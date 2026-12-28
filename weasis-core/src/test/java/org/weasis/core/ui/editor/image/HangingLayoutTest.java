@@ -90,4 +90,49 @@ class HangingLayoutTest {
         () -> assertEquals(ViewState.ViewPresentation.DEFAULT, shown.panes().getFirst().view()),
         () -> assertFalse(shown.toJson().containsKey("tiled"))); // NON-NLS
   }
+
+  @Test
+  void theLoopBelongsToTheCell() {
+    HangingLayout layout =
+        HangingLayout.builder()
+            .series(0, "1.1") // NON-NLS
+            .series(1, "1.2") // NON-NLS
+            .cine(1, true)
+            .cine(5, true) // no such cell: ignored
+            .build();
+    HangingLayout read = HangingLayout.fromJson(layout.toJson());
+    assertAll(
+        () -> assertTrue(layout.cine()),
+        () -> assertNull(read.cells().get(0).cine()),
+        () -> assertEquals(HangingLayout.Cine.PLAY, read.cells().get(1).cine()),
+        () -> assertEquals(2, read.cells().size()),
+        () ->
+            assertEquals(
+                HangingLayout.Cine.PLAY,
+                read.cells().get(1).withSeries("1.3").cine(), // NON-NLS
+                "kept when the series of the cell changes"),
+        () -> assertEquals(HangingLayout.Cine.PLAY, read.cells().get(1).at(3).cine()),
+        () -> assertNull(read.cells().get(1).withCine(null).cine()));
+  }
+
+  @Test
+  void theChoicesOfTheUserAreKeptWithTheLoop() {
+    HangingLayout.Cine cine = new HangingLayout.Cine(false, 0.5, true, true, 3, 12);
+    Cell cell = Cell.of(0, "1.1").withCine(cine); // NON-NLS
+    HangingLayout.Cine read = Cell.fromJson(cell.toJson()).cine();
+    assertAll(
+        () -> assertEquals(cine, read),
+        () -> assertFalse(new HangingLayout(null, null, 0, List.of(cell)).cine()));
+  }
+
+  @Test
+  void aLayoutLevelFlagOfAnOlderFileMeansEveryCell() {
+    jakarta.json.JsonObject old =
+        org.weasis.core.api.util.JsonUtil.createObjectBuilder(
+                HangingLayout.builder().series(0, "1.1").series(1, "1.2").build().toJson())
+            .add("cine", true) // NON-NLS
+            .build();
+    HangingLayout read = HangingLayout.fromJson(old);
+    assertTrue(read.cells().stream().allMatch(c -> HangingLayout.Cine.PLAY.equals(c.cine())));
+  }
 }

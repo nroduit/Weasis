@@ -14,10 +14,13 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
@@ -250,40 +253,7 @@ public class HiddenSeriesManager {
    */
   public static <E> boolean hasHiddenElementsByFrameOfReference(
       Class<E> clazz, MediaSeries<?> series) {
-    if (clazz == null || series == null) {
-      return false;
-    }
-    String frameOfRef = TagD.getTagValue(series, Tag.FrameOfReferenceUID, String.class);
-    if (!StringUtil.hasText(frameOfRef)) {
-      return false;
-    }
-    String patientPseudoUID = resolvePatientPseudoUID(series);
-    if (!StringUtil.hasText(patientPseudoUID)) {
-      return false;
-    }
-    Set<String> patientSeries = getInstance().patient2Series.get(patientPseudoUID);
-    if (patientSeries == null) {
-      return false;
-    }
-    String selfSeriesUID = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
-    for (String segSeriesUID : patientSeries) {
-      if (segSeriesUID.equals(selfSeriesUID)) {
-        continue;
-      }
-      Set<HiddenSpecialElement> hiddenElements = getInstance().series2Elements.get(segSeriesUID);
-      if (hiddenElements == null) {
-        continue;
-      }
-      for (HiddenSpecialElement e : hiddenElements) {
-        if (clazz.isInstance(e)
-            && frameOfRef.equals(
-                TagD.getTagValue(
-                    e.getMediaReader().getMediaSeries(), Tag.FrameOfReferenceUID, String.class))) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return hiddenElementsByFrameOfReference(clazz, series).findAny().isPresent();
   }
 
   /**
@@ -293,42 +263,43 @@ public class HiddenSeriesManager {
    */
   public static <E> List<E> getHiddenElementsByFrameOfReference(
       Class<E> clazz, MediaSeries<?> series) {
+    return hiddenElementsByFrameOfReference(clazz, series)
+        .distinct()
+        .collect(Collectors.toCollection(ArrayList::new));
+  }
+
+  private static <E> Stream<E> hiddenElementsByFrameOfReference(
+      Class<E> clazz, MediaSeries<?> series) {
     if (clazz == null || series == null) {
-      return Collections.emptyList();
+      return Stream.empty();
     }
     String frameOfRef = TagD.getTagValue(series, Tag.FrameOfReferenceUID, String.class);
     if (!StringUtil.hasText(frameOfRef)) {
-      return Collections.emptyList();
+      return Stream.empty();
     }
     String patientPseudoUID = resolvePatientPseudoUID(series);
     if (!StringUtil.hasText(patientPseudoUID)) {
-      return Collections.emptyList();
+      return Stream.empty();
     }
     Set<String> patientSeries = getInstance().patient2Series.get(patientPseudoUID);
     if (patientSeries == null) {
-      return Collections.emptyList();
+      return Stream.empty();
     }
     String selfSeriesUID = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
-    List<E> result = new ArrayList<>();
-    for (String segSeriesUID : patientSeries) {
-      if (segSeriesUID.equals(selfSeriesUID)) {
-        continue;
-      }
-      Set<HiddenSpecialElement> hiddenElements = getInstance().series2Elements.get(segSeriesUID);
-      if (hiddenElements == null) {
-        continue;
-      }
-      for (HiddenSpecialElement e : hiddenElements) {
-        if (clazz.isInstance(e)
-            && frameOfRef.equals(
-                TagD.getTagValue(
-                    e.getMediaReader().getMediaSeries(), Tag.FrameOfReferenceUID, String.class))
-            && !result.contains(e)) {
-          result.add((E) e);
-        }
-      }
-    }
-    return result;
+    return patientSeries.stream()
+        .filter(segSeriesUID -> !segSeriesUID.equals(selfSeriesUID))
+        .map(getInstance().series2Elements::get)
+        .filter(Objects::nonNull)
+        .flatMap(Set::stream)
+        .filter(
+            e ->
+                clazz.isInstance(e)
+                    && frameOfRef.equals(
+                        TagD.getTagValue(
+                            e.getMediaReader().getMediaSeries(),
+                            Tag.FrameOfReferenceUID,
+                            String.class)))
+        .map(clazz::cast);
   }
 
   /**

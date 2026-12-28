@@ -9,29 +9,44 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
+import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import java.io.IOException;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 import org.dcm4che3.data.Tag;
+import org.joml.Vector3d;
 import org.pf4j.Extension;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.CommandExtension;
 import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.Since;
+import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.gui.util.GuiExecutor;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.util.JsonUtil;
+import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.VolumetricPrSpecialElement;
+import org.weasis.dicom.codec.vps.MprPresentation;
+import org.weasis.dicom.codec.vps.MprPresentationIO;
+import org.weasis.dicom.codec.vps.MprViewGeometry;
+import org.weasis.dicom.codec.vps.Unapplied;
 import org.weasis.dicom.explorer.SeriesUid;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.mpr.ReformatService.Derived;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
 
 /**
@@ -49,7 +64,10 @@ import picocli.CommandLine.Option;
       MprCommands.ListDerived.class,
       MprCommands.Delete.class,
       MprCommands.Volumes.class,
-      MprCommands.Prefetch.class
+      MprCommands.Prefetch.class,
+      MprCommands.PrSave.class,
+      MprCommands.PrList.class,
+      MprCommands.PrApply.class
     })
 public class MprCommands implements CommandExtension {
 
@@ -286,6 +304,241 @@ public class MprCommands implements CommandExtension {
               .add("deleted", ReformatService.delete(derived.seriesUid())) // NON-NLS
               .build()
               .toString());
+    }
+  }
+
+  // ---- presentation states -------------------------------------------------------------------
+
+  /** The MPR viewer a verb acts on. */
+  static class ViewerOption {
+    @Option(
+        names = "--view",
+        paramLabel = "<view-id>",
+        description =
+            "An MPR viewer, from 'workspace:list' (default: the selected one, else the only one"
+                + " open).")
+    ViewId viewId;
+
+    /** On the event dispatch thread. */
+    MprContainer resolve() {
+      WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
+      List<MprContainer> open =
+          manager == null
+              ? List.of()
+              : manager.getViews().stream()
+                  .filter(MprContainer.class::isInstance)
+                  .map(MprContainer.class::cast)
+                  .toList();
+      if (viewId != null) {
+        return open.stream()
+            .filter(c -> viewId.value().equals(c.viewId()))
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    CommandFailure.unknownHandle(
+                        "No MPR viewer '" + viewId.value() + "'", "workspace:list")); // NON-NLS
+      }
+      return manager == null
+          ? noViewer()
+          : manager
+              .selectedView()
+              .filter(MprContainer.class::isInstance)
+              .map(MprContainer.class::cast)
+              .orElseGet(() -> open.size() == 1 ? open.getFirst() : noViewer());
+    }
+
+    private static MprContainer noViewer() {
+      throw new IllegalStateException("No MPR viewer selected: open one or give --view");
+    }
+  }
+
+  private static JsonObjectBuilder describe(VolumetricPrSpecialElement state) {
+    JsonObjectBuilder json =
+        JsonUtil.createObjectBuilder().add("object", state.getSopInstanceUID()); // NON-NLS
+    JsonUtil.addIfPresent(json, "name", state.getName()); // NON-NLS
+    JsonUtil.addIfPresent(json, "collection", state.getCollectionUID()); // NON-NLS
+    Date date = MprPresentations.creation(state);
+    if (date != null) {
+      json.add("created", date.toInstant().toString()); // NON-NLS
+    }
+    try {
+      MprPresentationIO.Content content = MprPresentationIO.read(state.getDicomObject());
+      MprPresentation view = content.presentation();
+      MprViewGeometry geometry = view.geometry();
+      json.add(
+          "geometry", // NON-NLS
+          JsonUtil.createObjectBuilder()
+              .add("corner", vector(geometry.corner())) // NON-NLS
+              .add("widthDirection", vector(geometry.widthDirection())) // NON-NLS
+              .add("heightDirection", vector(geometry.heightDirection())) // NON-NLS
+              .add("width", geometry.width()) // NON-NLS
+              .add("height", geometry.height()) // NON-NLS
+              .add("slab", geometry.slab())); // NON-NLS
+      if (view.projection() != null) {
+        json.add("projection", view.projection().name()); // NON-NLS
+      }
+      json.add("annotations", view.annotations().size()); // NON-NLS
+      json.add("notShown", names(content.unapplied())); // NON-NLS
+    } catch (IllegalArgumentException e) {
+      json.add("error", e.getMessage()); // NON-NLS
+    }
+    return json;
+  }
+
+  private static JsonArrayBuilder vector(Vector3d v) {
+    return JsonUtil.createArrayBuilder().add(v.x).add(v.y).add(v.z);
+  }
+
+  private static JsonArrayBuilder names(Collection<Unapplied> unapplied) {
+    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
+    unapplied.forEach(u -> array.add(u.description()));
+    return array;
+  }
+
+  @Command(
+      name = "pr-save",
+      description =
+          "Experimental, off unless weasis.mpr.presentation.save.enable is true."
+              + " Saves the views of an MPR as DICOM presentation states of the study (Grayscale Planar"
+              + " MPR, or Compositing Planar MPR with a color map; one object per plane): plane,"
+              + " visible area, slab, gray levels, color map and drawings."
+              + " They are sent and exported with the study like any object.")
+  @Since("5.0")
+  static class PrSave extends AbstractVerb {
+    @Mixin ViewerOption viewer;
+
+    @Option(
+        names = "--name",
+        required = true,
+        paramLabel = "<name>",
+        description = "The name shown in the lists, 64 characters at most.")
+    String name;
+
+    @Option(
+        names = "--plane",
+        paramLabel = "<plane>",
+        description = "AXIAL, CORONAL or SAGITTAL alone (default: every plane shown).")
+    String plane;
+
+    @Override
+    protected void run() {
+      if (name.isBlank() || name.strip().length() > 64) {
+        throw invalid("--name takes 1 to 64 characters");
+      }
+      List<MprView.Plane> planes;
+      try {
+        planes = plane == null ? null : List.of(ReformatService.plane(plane));
+      } catch (IllegalArgumentException e) {
+        throw invalid(e.getMessage());
+      }
+      print(
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                MprContainer container = viewer.resolve();
+                JsonArrayBuilder states = JsonUtil.createArrayBuilder();
+                container
+                    .savePresentation(name.strip(), planes)
+                    .forEach(s -> states.add(describe(s)));
+                return JsonUtil.createObjectBuilder()
+                    .add("view", container.viewId()) // NON-NLS
+                    .add("states", states) // NON-NLS
+                    .build()
+                    .toString();
+              }));
+    }
+  }
+
+  @Command(
+      name = "pr-list",
+      description =
+          "The presentation states of the volume an MPR shows, with their plane in the patient"
+              + " coordinate system (LPS, mm) and what of each one Weasis does not show.")
+  @Since("5.0")
+  static class PrList extends AbstractVerb {
+    @Mixin ViewerOption viewer;
+
+    @Override
+    protected void run() {
+      print(
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                MprContainer container = viewer.resolve();
+                JsonArrayBuilder states = JsonUtil.createArrayBuilder();
+                MprPresentations.of(container).forEach(s -> states.add(describe(s)));
+                JsonObjectBuilder json =
+                    JsonUtil.createObjectBuilder()
+                        .add("view", container.viewId()) // NON-NLS
+                        .add("states", states); // NON-NLS
+                if (container.getShownPresentation() != null) {
+                  json.add(
+                      "shown", container.getShownPresentation().getSopInstanceUID()); // NON-NLS
+                }
+                if (MprPresentations.isSavingEnabled(MprPresentations.systemPreferences())) {
+                  MprPresentations.obstacle(container)
+                      .ifPresent(o -> json.add("cannotSave", o.description())); // NON-NLS
+                } else {
+                  json.add("cannotSave", MprPresentations.SAVING_OFF); // NON-NLS
+                }
+                return json.build().toString();
+              }));
+    }
+  }
+
+  @Command(
+      name = "pr-apply",
+      description =
+          "Goes to the view of a presentation state in an MPR, with the ones saved with it, or back"
+              + " to what was shown before. To open the MPR on it, see 'dicom:open --object'.")
+  @Since("5.0")
+  static class PrApply extends AbstractVerb {
+    @Mixin ViewerOption viewer;
+
+    @Option(
+        names = "--object",
+        paramLabel = "<sop-uid>",
+        description = "A presentation state, from 'mpr:pr-list'. One of --object and --off.")
+    String objectUid;
+
+    @Option(
+        names = "--off",
+        description = "Back to the views shown before a state, without the drawings it brought.")
+    boolean off;
+
+    @Override
+    protected void run() {
+      if ((objectUid == null) != off) {
+        throw invalid("give --object or --off, not both");
+      }
+      print(GuiExecutor.invokeAndRethrow(this::apply));
+    }
+
+    private String apply() {
+      MprContainer container = viewer.resolve();
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder().add("view", container.viewId()); // NON-NLS
+      if (off) {
+        container.leavePresentation();
+        return json.build().toString();
+      }
+      VolumetricPrSpecialElement state =
+          MprPresentations.of(container).stream()
+              .filter(s -> objectUid.equals(s.getSopInstanceUID()))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      CommandFailure.unknownHandle(
+                          "No presentation state '" + objectUid + "' for this volume",
+                          "mpr:pr-list")); // NON-NLS
+      MprPresentations.Applied applied = container.applyPresentation(state);
+      JsonObjectBuilder planes = JsonUtil.createObjectBuilder();
+      applied
+          .planes()
+          .forEach((p, s) -> planes.add(p.name().toLowerCase(Locale.ROOT), s.getSopInstanceUID()));
+      return json.add("planes", planes) // NON-NLS
+          .add("drawings", applied.drawings().size()) // NON-NLS
+          .add("notShown", names(applied.unapplied())) // NON-NLS
+          .build()
+          .toString();
     }
   }
 }

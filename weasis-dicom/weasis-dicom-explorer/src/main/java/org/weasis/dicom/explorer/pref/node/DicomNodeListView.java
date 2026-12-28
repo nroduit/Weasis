@@ -9,16 +9,19 @@
  */
 package org.weasis.dicom.explorer.pref.node;
 
+import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Dimension;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.pref.LauncherPrefView;
+import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.dicom.explorer.Messages;
 
 public class DicomNodeListView extends AbstractItemDialogPage {
@@ -30,6 +33,8 @@ public class DicomNodeListView extends AbstractItemDialogPage {
 
   public DicomNodeListView() {
     super(PAGE_TITLE, PAGE_POSITION);
+    // Every change is written when it is made
+    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.FALSE.toString());
     getProperties()
         .setProperty(AbstractItemDialogPage.KEY_SCOPE, AbstractItemDialogPage.SCOPE_USER);
     initGUI();
@@ -84,9 +89,11 @@ public class DicomNodeListView extends AbstractItemDialogPage {
             nodeType.toString(), nodeComboBox, editButton, deleteButton, addNodeButton));
     if (nodeType == AbstractDicomNode.Type.DICOM_CALLING) {
       // A calling node names this workstation (AE title, listener port): it never roams
-      JLabel scope = new JLabel(Messages.getString("DicomNodeListView.calling_scope"));
-      scope.setEnabled(false);
-      add(GuiUtils.getFlowLayoutPanel(scope));
+      JPanel scope = new JPanel(new BorderLayout());
+      scope.setBorder(GuiUtils.getEmptyBorder(3, 5, 3, 5));
+      scope.setMinimumSize(new Dimension(0, 0));
+      scope.add(GuiUtils.wrappingHint(Messages.getString("DicomNodeListView.calling_scope")));
+      add(scope);
     }
 
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));

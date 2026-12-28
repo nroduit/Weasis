@@ -13,15 +13,28 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.dcm4che3.data.Tag;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.SeriesImporter;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.TagW.TagType;
+import org.weasis.core.ui.docking.ws.WorkspaceManager;
+import org.weasis.core.ui.docking.ws.WorkspaceView;
+import org.weasis.core.ui.editor.SeriesViewerFactory;
+import org.weasis.core.ui.editor.ViewerOpenOptions;
+import org.weasis.core.ui.editor.ViewerPlacement;
+import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.PRSpecialElement;
+import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.VolumetricPrTarget;
 import org.weasis.dicom.explorer.main.ThumbnailMouseAndKeyAdapter;
 
 /**
@@ -38,6 +51,9 @@ public final class ItemActions {
    */
   public static final TagW REQUESTED_PR =
       new TagW("RequestedPresentationState", TagType.OBJECT); // NON-NLS
+
+  /** The type id of the viewer of the planar MPR presentation states. */
+  private static final String MPR_VIEWER = "mpr"; // NON-NLS
 
   private ItemActions() {}
 
@@ -73,6 +89,9 @@ public final class ItemActions {
     if (first == null) {
       return null;
     }
+    if (item.element() instanceof VolumetricPrSpecialElement view) {
+      return openVolumetric(view, first, model);
+    }
     if (item.element() instanceof PRSpecialElement pr) {
       first.setTag(REQUESTED_PR, pr);
     } else {
@@ -83,11 +102,82 @@ public final class ItemActions {
     return first;
   }
 
+  /** Whether a viewer can show the object: none shows the volume renderings yet. */
+  public static boolean isShowable(ObjectItem item) {
+    return !(item.element() instanceof VolumetricPrSpecialElement view) || view.isPlanarMpr();
+  }
+
+  /**
+   * Goes to the view in the MPR that already shows its volume, else opens one, which takes the
+   * request once its volume is built.
+   */
+  private static DicomSeries openVolumetric(
+      VolumetricPrSpecialElement view, DicomSeries referenced, DicomModel model) {
+    if (!view.isPlanarMpr()) {
+      throw new UnsupportedOperationException(
+          "No viewer shows the volume rendering presentation states yet");
+    }
+    DicomSeries series = partOf(view, referenced, model);
+    Optional<WorkspaceView> open = volumeViewOf(series);
+    if (open.isPresent() && open.get() instanceof VolumetricPrTarget target) {
+      GuiUtils.getUICore().getWorkspaceManager().select(open.get());
+      target.showVolumetricPr(view);
+      return series;
+    }
+    SeriesViewerFactory factory =
+        GuiUtils.getUICore().getSeriesViewerFactories().stream()
+            .filter(f -> MPR_VIEWER.equals(f.getViewerTypeId()))
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("The MPR viewer is not available"));
+    series.setTag(ObjectDescriptor.REQUESTED_OBJECT, view);
+    ViewerOpenOptions options =
+        ViewerOpenOptions.builder().placement(ViewerPlacement.newTab()).build();
+    new ViewerPluginBuilder(factory, List.of(series), model, options).open();
+    return series;
+  }
+
+  /** The open view that shows the volume of a series and takes its presentation states. */
+  public static Optional<WorkspaceView> volumeViewOf(DicomSeries series) {
+    WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
+    return manager == null
+        ? Optional.empty()
+        : manager.getViews().stream()
+            .filter(v -> v instanceof VolumetricPrTarget t && t.showsVolumeOf(series))
+            .findFirst();
+  }
+
+  /** The part of a split series that holds most of the images of the volume. */
+  private static DicomSeries partOf(
+      VolumetricPrSpecialElement view, DicomSeries first, DicomModel model) {
+    Object uid = TagD.getTagValue(first, Tag.SeriesInstanceUID);
+    MediaSeriesGroup study = model.getParent(first, DicomModel.study);
+    if (study == null || uid == null) {
+      return first;
+    }
+    Set<String> wanted = view.getReferencedImages();
+    DicomSeries best = first;
+    long most = -1;
+    for (MediaSeriesGroup node : model.getChildren(study)) {
+      if (node instanceof DicomSeries part
+          && uid.equals(TagD.getTagValue(part, Tag.SeriesInstanceUID))) {
+        long count =
+            part.copyOfMedias(null, null).stream()
+                .filter(m -> wanted.contains(TagD.getTagValue(m, Tag.SOPInstanceUID, String.class)))
+                .count();
+        if (count > most) {
+          most = count;
+          best = part;
+        }
+      }
+    }
+    return best;
+  }
+
   /** Starts the download of the series whose transfer is attached but not running. */
   public static int download(Collection<SeriesItem> items) {
     int started = 0;
     for (SeriesItem item : items) {
-      if (item.downloadState() == DownloadState.PENDING
+      if (item.downloadState().isWaiting()
           && item.series().getSeriesLoader() instanceof SeriesImporter loader) {
         loader.resume();
         started++;

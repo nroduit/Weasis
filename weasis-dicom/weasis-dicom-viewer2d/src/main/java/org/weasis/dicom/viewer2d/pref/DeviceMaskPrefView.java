@@ -47,6 +47,7 @@ import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.PixelMask.Reference;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.KarnakMasks;
@@ -84,6 +85,8 @@ public class DeviceMaskPrefView extends AbstractItemDialogPage {
 
   DeviceMaskPrefView(MaskingModelRegistry registry) {
     super(PAGE_TITLE, PAGE_POSITION);
+    // Every change is written when it is made
+    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.FALSE.toString());
     getProperties()
         .setProperty(AbstractItemDialogPage.KEY_SCOPE, AbstractItemDialogPage.SCOPE_USER);
     this.registry = registry;

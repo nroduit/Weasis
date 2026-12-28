@@ -1,0 +1,93 @@
+# cine.weasis — cine loops in several panes: each pane plays on its own, selecting or stepping a pane leaves the others playing, the rate and the range of a loop, loops linked by frame.
+# Run it with: weasis-cli script:run --file cine.weasis --set data=<folder of one biplane XA run> --report <file.xml>
+# Validated on the BIR XA test study (Toshiba, protocol Neuro): two planes of 26 frames, listed as
+# two series. No step depends on the time: the checks read which pane plays, never where it is.
+
+$cp = state:checkpoint --label "scenario cine"
+@expect ${cp.taken} == true
+$load = dicom:load --path "${data}" --wait all
+@expect ${load.loaded} == true
+$list = dicom:list
+@expect ${list.patients[0].studies[0].series[0].modality} == XA
+@expect ${list.patients[0].studies[0].series[1].modality} == XA
+
+# the two planes side by side; whatever a hanging protocol started is stopped first
+$a = dicom:open --series ${list.patients[0].studies[0].series[0].id} --wait
+@expect ${a.target.viewerType} == 2d
+$grid = view2d:grid --view ${a.target.view} --panes 2
+$b = dicom:open --series ${list.patients[0].studies[0].series[1].id} --view ${a.target.view} --pane 2 --wait
+@expect ${b.target.pane} == 2
+$sync = view2d:sync --view ${a.target.view} --mode none
+$still = view2d:cine stop --all --view ${a.target.view} --link none
+@expect ${still.panes[0].cine.playing} == false
+@expect ${still.panes[1].cine.playing} == false
+@expect ${still.cineLink} == none
+
+# C1: a pane that is not selected plays, the selected one stands still
+$one = view2d:cine start --view ${a.target.view} --pane 2
+@expect ${one.panes[1].cine.playing} == true
+@expect ${one.panes[0].cine.playing} == false
+@expect ${one.panes[0].selected} == true
+
+# both panes, each with its own loop
+$all = view2d:cine start --all --view ${a.target.view}
+@expect ${all.panes[0].cine.playing} == true
+@expect ${all.panes[1].cine.playing} == true
+
+# selecting the other pane stops nothing (a zoom selects its pane)
+$select = view2d:zoom --view ${a.target.view} --pane 2 --fit best-fit
+$after = view2d:cine --view ${a.target.view}
+@expect ${after.panes[1].selected} == true
+@expect ${after.panes[0].cine.playing} == true
+@expect ${after.panes[1].cine.playing} == true
+
+# a step by hand pauses that pane only, on the image asked for
+$step = view2d:scroll --view ${a.target.view} --pane 1 --image 5
+@expect ${step.target.image} == 5
+$paused = view2d:cine --view ${a.target.view}
+@expect ${paused.panes[0].cine.playing} == false
+@expect ${paused.panes[1].cine.playing} == true
+@expect ${paused.panes[0].image} == 5
+
+# C2 and C3: the rate, the sweep and the range belong to the pane
+$rate = view2d:cine --view ${a.target.view} --pane 1 --rate 5 --sweep on --from 5 --to 12
+@expect ${rate.panes[0].cine.rate} == 5
+@expect ${rate.panes[0].cine.sweep} == true
+@expect ${rate.panes[0].cine.from} == 5
+@expect ${rate.panes[0].cine.to} == 12
+@expect ${rate.panes[1].cine.sweep} == false
+$factor = view2d:cine --view ${a.target.view} --pane 2 --factor 0.5 --all-frames on
+@expect ${factor.panes[1].cine.factor} == 0.5
+@expect ${factor.panes[1].cine.everyFrame} == true
+@expect ${factor.panes[0].cine.everyFrame} == false
+$whole = view2d:cine --view ${a.target.view} --pane 1 --whole --sweep off --factor 1
+@expect ${whole.panes[0].cine.sweep} == false
+@expect ${whole.panes[0].cine.factor} == 1
+@fails view2d:cine --view ${a.target.view} --pane 1 --from 12 --to 3
+@fails view2d:cine --view ${a.target.view} --rate 500
+
+# toggle with --all stops every pane when one plays, then starts them all
+$off = view2d:cine toggle --all --view ${a.target.view}
+@expect ${off.panes[0].cine.playing} == false
+@expect ${off.panes[1].cine.playing} == false
+$on = view2d:cine toggle --all --view ${a.target.view}
+@expect ${on.panes[0].cine.playing} == true
+@expect ${on.panes[1].cine.playing} == true
+
+# C4: linked by frame, the panes pause and resume as one
+$link = view2d:cine --view ${a.target.view} --link frame
+@expect ${link.cineLink} == frame
+$pause = view2d:cine stop --view ${a.target.view} --pane 1
+@expect ${pause.panes[0].cine.playing} == false
+@expect ${pause.panes[1].cine.playing} == false
+$resume = view2d:cine start --view ${a.target.view} --pane 2
+@expect ${resume.panes[0].cine.playing} == true
+@expect ${resume.panes[1].cine.playing} == true
+
+# back to the state of an opened viewer: no link, the rates of the objects, the stack synchronization
+$unlink = view2d:cine stop --all --view ${a.target.view} --link none
+$end = view2d:cine --view ${a.target.view} --pane 2 --factor 1 --all-frames off
+@expect ${end.panes[0].cine.playing} == false
+@expect ${end.panes[1].cine.playing} == false
+@expect ${end.cineLink} == none
+$resync = view2d:sync --view ${a.target.view} --mode stack

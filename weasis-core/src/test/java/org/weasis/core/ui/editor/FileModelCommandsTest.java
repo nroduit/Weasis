@@ -10,10 +10,14 @@
 package org.weasis.core.ui.editor;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.weasis.core.api.command.CommandModel;
 import org.weasis.core.api.command.CommandResult;
 
@@ -47,5 +51,29 @@ class FileModelCommandsTest {
         () ->
             assertEquals(
                 "{\"opened\":[],\"failed\":[\"/does/not/exist.png\"]}", missing.body().strip()));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      ints = {
+        BufferedImage.TYPE_BYTE_GRAY,
+        BufferedImage.TYPE_USHORT_GRAY,
+        BufferedImage.TYPE_BYTE_INDEXED,
+        BufferedImage.TYPE_BYTE_BINARY,
+        BufferedImage.TYPE_3BYTE_BGR,
+        BufferedImage.TYPE_INT_ARGB
+      })
+  void thePixelsOfAComparedPictureAreThoseOfGetRgb(int type) {
+    BufferedImage image = new BufferedImage(20, 13, type);
+    int[] expected = new int[20 * 13];
+    for (int i = 0; i < expected.length; i++) {
+      image
+          .getRaster()
+          .setSample(i % 20, i / 20, 0, type == BufferedImage.TYPE_BYTE_BINARY ? i % 2 : i % 256);
+    }
+    for (int i = 0; i < expected.length; i++) {
+      expected[i] = image.getRGB(i % 20, i / 20);
+    }
+    assertArrayEquals(expected, FileModel.Compare.pixels(image));
   }
 }

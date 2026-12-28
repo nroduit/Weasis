@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -41,6 +40,7 @@ import org.weasis.core.api.provenance.Sourced;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.codec.geometry.ImageOrientation.Plan;
 import org.weasis.dicom.codec.hp.DerivationTables.MrSample;
@@ -134,12 +134,18 @@ public final class SeriesFeatureExtractor {
     this(DerivationTables.getInstance(), InterestProvider.NONE);
   }
 
-  /** The features of the series, from the cache when no image was added since. */
+  /**
+   * The features of the series, from the cache when no image was added since. The images of
+   * interest are asked for each time: a key object that arrives or a drawing of the user changes
+   * them without changing the series.
+   */
   public SeriesFeatures of(MediaSeries<DicomImageElement> series) {
     synchronized (series) { // NOSONAR the series is the shared lock of its feature cache
       int size = series.size(null);
       if (series.getTagValue(FEATURES) instanceof Cached cached && cached.size() == size) {
-        return cached.features();
+        return cached
+            .features()
+            .withInterest(Optional.ofNullable(interest.interestOf(series)).orElse(Interest.NONE));
       }
       SeriesFeatures features = extract(series);
       series.setTag(FEATURES, new Cached(size, features));
@@ -364,7 +370,7 @@ public final class SeriesFeatureExtractor {
         text(series, first, Tag.FrameOfReferenceUID),
         tokens,
         Optional.ofNullable(interest.interestOf(series)).orElse(Interest.NONE),
-        images.size(),
+        StudySeries.announcedCount(series, images.size()),
         provenance);
   }
 
@@ -407,7 +413,7 @@ public final class SeriesFeatureExtractor {
         null,
         tokens,
         Interest.NONE,
-        StudySeries.countOf(series),
+        StudySeries.announcedCount(series, StudySeries.countOf(series)),
         provenance);
   }
 
@@ -522,7 +528,14 @@ public final class SeriesFeatureExtractor {
           : header(Tag.NumberOfTemporalPositions, "no temporal positions, single-frame images");
     }
     if (temporal == Temporal.DYNAMIC) {
-      return header(Tag.NumberOfTemporalPositions, "temporal positions");
+      TimeAxis axis =
+          dcm.getInt(Tag.NumberOfTemporalPositions, 0) > 1
+                  || dcm.containsValue(Tag.TemporalPositionIndex)
+              ? null
+              : timeAxis(series);
+      return axis != null
+          ? axis.provenance()
+          : header(Tag.NumberOfTemporalPositions, "temporal positions");
     }
     boolean cineTiming =
         dcm.containsValue(Tag.CineRate)
@@ -640,7 +653,7 @@ public final class SeriesFeatureExtractor {
   }
 
   /** The laterality of one image, from its dataset and the series. */
-  static String laterality(MediaSeries<DicomImageElement> series, Attributes dcm) {
+  public static String laterality(MediaSeries<DicomImageElement> series, Attributes dcm) {
     return laterality(series, dcm, shared(dcm));
   }
 
@@ -666,7 +679,8 @@ public final class SeriesFeatureExtractor {
     };
   }
 
-  static String view(Attributes dcm) {
+  /** The view of a projection image ({@code CC}, {@code MLO}, {@code PA}...), null when absent. */
+  public static String view(Attributes dcm) {
     if (dcm == null) {
       return null;
     }
@@ -753,8 +767,7 @@ public final class SeriesFeatureExtractor {
     if (max != null) {
       return max;
     }
-    Double root = decimal(dcm, shared, Tag.DiffusionBValue, Tag.MRDiffusionSequence);
-    return root;
+    return decimal(dcm, shared, Tag.DiffusionBValue, Tag.MRDiffusionSequence);
   }
 
   /** Image Type values 3 and 4 and Corrected Image of the NM Image module (PS3.3 C.8.4.9). */
@@ -901,7 +914,23 @@ public final class SeriesFeatureExtractor {
         && Set.of("XA", "RF", "US").contains(modality)) { // NON-NLS
       return Temporal.CINE;
     }
-    return Temporal.STATIC;
+    return timeAxis(series) == null ? Temporal.STATIC : Temporal.DYNAMIC;
+  }
+
+  /**
+   * The time axis of a series whose header names no temporal position: the same anatomy acquired
+   * several times is found from the images themselves (trigger times, repeated positions).
+   */
+  private static TimeAxis timeAxis(MediaSeries<DicomImageElement> series) {
+    if (series == null) {
+      return null;
+    }
+    try {
+      TimeAxis axis = TimeAxis.of(series);
+      return axis.isNavigable() ? axis : null;
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   // ---- description tokens
@@ -989,10 +1018,5 @@ public final class SeriesFeatureExtractor {
     return values.stream()
         .map(v -> v.trim().toUpperCase(Locale.ROOT))
         .collect(Collectors.toCollection(LinkedHashSet::new));
-  }
-
-  @SuppressWarnings("unused")
-  private static <T> Function<T, T> identity() {
-    return Function.identity();
   }
 }

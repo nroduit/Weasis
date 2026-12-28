@@ -331,6 +331,25 @@ class SeriesFeatureExtractorTest {
   }
 
   @Test
+  void the_interest_follows_what_is_drawn_after_the_features_were_derived() {
+    java.util.concurrent.atomic.AtomicReference<Interest> now =
+        new java.util.concurrent.atomic.AtomicReference<>(Interest.NONE);
+    SeriesFeatureExtractor extractor =
+        new SeriesFeatureExtractor(new DerivationTables(), s -> now.get());
+    var series = series(ctSlice(1, 0));
+    SeriesFeatures before = extractor.of(series);
+    assertSame(before, extractor.of(series), "nothing changed: the cached object");
+
+    now.set(new Interest(1, Set.of("GRAPHICS"), "1.2.9")); // NON-NLS
+    SeriesFeatures after = extractor.of(series);
+    assertAll(
+        () -> assertEquals(Interest.NONE, before.interest()),
+        () -> assertEquals("1.2.9", after.interest().first()),
+        () -> assertEquals(before.modality(), after.modality()),
+        () -> assertEquals(before.withInterest(after.interest()), after));
+  }
+
+  @Test
   void enhanced_objects_are_read_from_the_shared_functional_groups() {
     Attributes mr = image("MR", UID.EnhancedMRImageStorage, 1); // NON-NLS
     Attributes shared = item(mr, Tag.SharedFunctionalGroupsSequence);

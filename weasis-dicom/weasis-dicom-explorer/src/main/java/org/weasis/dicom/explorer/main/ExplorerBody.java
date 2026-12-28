@@ -13,8 +13,8 @@ import javax.swing.JComponent;
 import org.weasis.dicom.codec.DicomSeries;
 
 /**
- * The body of an explorer mode built from the explorer model (list, cards), as opposed to the
- * thumbnail panes: the explorer rebuilds it when the model or the filter changes.
+ * The body of an explorer mode built from the explorer model (list, cards): the explorer rebuilds
+ * it when the model or the filter changes.
  */
 interface ExplorerBody {
 
@@ -26,6 +26,12 @@ interface ExplorerBody {
 
   /** Shows and selects the series, unfolding what hides it. */
   void reveal(DicomSeries series);
+
+  /**
+   * Scrolls to the series of the view the user selected when the body shows it. Unlike {@link
+   * #reveal}, it changes neither the selection, nor what is folded, nor the opened study.
+   */
+  void scrollTo(DicomSeries series);
 
   /** Applies a density (row height, card size). */
   void applyDensity(ListDensity density);

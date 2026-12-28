@@ -142,10 +142,8 @@ public class UpsService {
       // values per name.
       Sequence parametersSequence =
           data.newSequence(Tag.ScheduledProcessingParametersSequence, parameters.size());
-      for (Attributes parameter :
-          UpsParameters.items(parameters, catalogEntry.getCodingSchemeDesignator())) {
-        parametersSequence.add(parameter);
-      }
+      parametersSequence.addAll(
+          UpsParameters.items(parameters, catalogEntry.getCodingSchemeDesignator()));
     }
     // The SOP Instance UID is not part of the data set: it travels in the workitem query parameter
     // (PS3.18 §11.4.1.1). It is minted here rather than left to the origin, because a bare
@@ -281,9 +279,7 @@ public class UpsService {
       Sequence referenced = item.getSequence(Tag.ReferencedSOPSequence);
       List<Attributes> instances = outputs.computeIfAbsent(seriesUid, k -> new ArrayList<>());
       if (referenced != null) {
-        for (Attributes sop : referenced) {
-          instances.add(sop);
-        }
+        instances.addAll(referenced);
       }
     }
     return outputs;

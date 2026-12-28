@@ -22,6 +22,7 @@ final class FakeTool implements DockableTool {
   private final JPanel component = new JPanel();
   private boolean enabled = true;
   private int widthToFit;
+  private boolean besideViews;
   private String family;
   private java.util.List<String> slotActions = java.util.List.of();
 
@@ -102,6 +103,17 @@ final class FakeTool implements DockableTool {
   @Override
   public int getWidthToFit() {
     return widthToFit;
+  }
+
+  @Override
+  public boolean opensBesideViews() {
+    return besideViews;
+  }
+
+  /** Makes it a tool that opens beside the views. */
+  FakeTool besideViews() {
+    this.besideViews = true;
+    return this;
   }
 
   FakeTool widthToFit(int width) {

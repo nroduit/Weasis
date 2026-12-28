@@ -30,6 +30,25 @@ public class XmlGraphicModel extends AbstractGraphicModel {
     super(buildReferences(img));
   }
 
+  /**
+   * The model of one frame of an object whose frames are shown by one image element, as a video.
+   *
+   * @param frame the frame, from 1 as DICOM counts frames
+   */
+  public XmlGraphicModel(ImageElement img, int frame) {
+    super(buildReferences(img));
+    if (frame > 0) {
+      ReferencedSeries series = getReferencedSeries().getFirst();
+      String uid = series.getImages().getFirst().getUuid();
+      List<Integer> frames = new ArrayList<>(1);
+      frames.add(frame - 1);
+      setReferencedSeries(
+          Collections.singletonList(
+              new ReferencedSeries(
+                  series.getUuid(), Collections.singletonList(new ReferencedImage(uid, frames)))));
+    }
+  }
+
   private static List<ReferencedSeries> buildReferences(ImageElement img) {
     String seriesUUID = (String) img.getTagValue(TagW.get("SeriesInstanceUID"));
     if (seriesUUID == null) {

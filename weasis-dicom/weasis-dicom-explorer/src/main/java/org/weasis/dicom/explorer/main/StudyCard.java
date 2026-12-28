@@ -24,22 +24,30 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import javax.swing.JComponent;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.SeriesState;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.util.StringUtil;
+import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.items.DownloadSummary;
+import org.weasis.dicom.explorer.items.ItemActions;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
+import org.weasis.launcher.UiOrientation;
 
 /**
  * A card of the study cards mode: date and time before the latest study, modalities and
- * description, a row of up to four series pictures, the series and object counts and the download
- * state. The compact form (the study column beside the series) leaves out the pictures. A click
- * opens the study.
+ * description, a row of up to four series pictures, the series, image and object counts, the
+ * download state, the hanging protocol; marked when a series of it is open or selected. The compact
+ * form (the study column beside the series) leaves out the pictures. A click opens the study.
  */
 final class StudyCard extends JComponent implements CardGridPanel.Cell {
 
@@ -91,6 +99,16 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
           }
 
           @Override
+          public void mousePressed(MouseEvent e) {
+            showMenu(e);
+          }
+
+          @Override
+          public void mouseReleased(MouseEvent e) {
+            showMenu(e);
+          }
+
+          @Override
           public void mouseClicked(MouseEvent e) {
             if (SwingUtilities.isLeftMouseButton(e)) {
               open.run();
@@ -99,10 +117,44 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
         });
   }
 
+  private void showMenu(MouseEvent e) {
+    if (e.isPopupTrigger()) {
+      JPopupMenu menu = menu();
+      if (menu.getComponentCount() > 0) {
+        menu.show(this, e.getX(), e.getY());
+      }
+    }
+  }
+
+  /** Download all while series are missing, then the actions of the plugins on the study. */
+  JPopupMenu menu() {
+    JPopupMenu menu = new JPopupMenu();
+    DicomModel model = explorer.getDataExplorerModel();
+    if (DownloadSummary.of(contents).hasPending()) {
+      JMenuItem download = new JMenuItem(Messages.getString("StudyContentTool.download_all"));
+      download.addActionListener(_ -> ItemActions.downloadAll(StudyContents.of(model, study)));
+      menu.add(download);
+    }
+    ExplorerActionMenus.addTo(menu, model, study, List.copyOf(explorer.getSelectionList()));
+    ComparisonMenus.addForStudy(menu, model, study);
+    return menu;
+  }
+
   @Override
   public String getToolTipText(MouseEvent event) {
     // Read when shown, under the mask of the display
-    return ItemTexts.studyText(explorer, study, contents);
+    String text =
+        ItemTexts.studyText(explorer, study, contents) + "  •  " + ItemTexts.counts(visible);
+    String hint = hint();
+    return hint.isEmpty() ? text : text + "  •  " + hint;
+  }
+
+  private String hint() {
+    return ItemTexts.opensWith(explorer, study);
+  }
+
+  private boolean holdsSelection() {
+    return visible.stream().anyMatch(i -> explorer.getSelectionList().contains(i.series()));
   }
 
   private String date() {
@@ -126,7 +178,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
 
   private String footer() {
     List<String> parts = new ArrayList<>();
-    parts.add(Messages.format("DicomExplorer.card_series", visible.size()));
+    parts.add(ItemTexts.counts(visible));
     String objects = ItemTexts.objectCounts(explorer, contents);
     if (!objects.isEmpty()) {
       parts.add(objects);
@@ -135,7 +187,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     if (!download.isEmpty()) {
       parts.add(download);
     }
-    return String.join(" · ", parts);
+    return UiOrientation.join(" · ", parts);
   }
 
   private int lineHeights() {
@@ -157,7 +209,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     int h = pad + lineHeights() + pad;
     if (!compact) {
       FontMetrics mini = getFontMetrics(FontItem.MINI.getFont());
-      h += pictureSize(width) + GuiUtils.getScaleLength(6) + mini.getHeight() + pad / 2;
+      h += pictureSize(width) + GuiUtils.getScaleLength(6) + 2 * mini.getHeight() + pad / 2;
     }
     return h;
   }
@@ -184,7 +236,11 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     Color fg = CardThumbnails.color("List.foreground", Color.LIGHT_GRAY);
     Color back = CardThumbnails.blend(base, fg, hover ? 0.12 : 0.06);
     Color muted = CardThumbnails.blend(fg, back, 0.38);
-    Color accent = SeriesPane.relatedColor();
+    Color accent = CardThumbnails.relatedColor();
+    boolean selected = holdsSelection();
+    if (selected) {
+      back = CardThumbnails.blend(back, accent, 0.18);
+    }
     g.setColor(back);
     g.fillRoundRect(0, 0, w, h, arc, arc);
     if (opened) {
@@ -196,18 +252,25 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     FontMetrics mfm = g.getFontMetrics(FontItem.MINI.getFont());
     int inner = w - 2 * pad;
 
-    // Date on the left, time before the latest study on the right
+    // Open mark and date on the left, time before the latest study on the right
     int y = pad;
     int whenWidth = mfm.stringWidth(when);
     g.setFont(FontItem.MINI.getFont());
     g.setColor(muted);
     g.drawString(
         when, w - pad - whenWidth, y + (tfm.getHeight() - mfm.getHeight()) / 2 + mfm.getAscent());
+    int left = pad;
+    SeriesState state = CardThumbnails.stateOf(visible);
+    if (state.open()) {
+      int size = GuiUtils.getScaleLength(10);
+      state.paintOpenMark(g, left, y + (tfm.getHeight() - size) / 2, size);
+      left += size + GuiUtils.getScaleLength(5);
+    }
     g.setFont(FontItem.SMALL_SEMIBOLD.getFont());
     g.setColor(fg);
     g.drawString(
-        SeriesCard.fit(date(), tfm, inner - whenWidth - GuiUtils.getScaleLength(6)),
-        pad,
+        SeriesCard.fit(date(), tfm, w - pad - left - whenWidth - GuiUtils.getScaleLength(6)),
+        left,
         y + tfm.getAscent());
     y += tfm.getHeight() + GuiUtils.getScaleLength(2);
 
@@ -233,10 +296,20 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     int gap = GuiUtils.getScaleLength(4);
     for (int i = 0; i < Math.min(MOSAIC, visible.size()); i++) {
       int px = pad + i * (size + gap);
-      CardThumbnails.draw(g, images.get(visible.get(i).series(), size), px, y, size, size);
+      DicomSeries series = visible.get(i).series();
+      CardThumbnails.draw(g, images.get(series, size), px, y, size, size);
+      int mark = GuiUtils.getScaleLength(8);
+      SeriesState.of(series).paintOpenMark(g, px + gap / 2, y + gap / 2, mark);
+      if (explorer.getSelectionList().contains(series)) {
+        g.setColor(accent);
+        g.setStroke(new BasicStroke(GuiUtils.getScaleLength(2)));
+        g.drawRoundRect(px, y, size - 1, size - 1, arc, arc);
+      }
     }
     y += size + pad / 2;
     g.setColor(muted);
     g.drawString(SeriesCard.fit(footer(), mfm, inner), pad, y + mfm.getAscent());
+    y += mfm.getHeight();
+    g.drawString(SeriesCard.fit(hint(), mfm, inner), pad, y + mfm.getAscent());
   }
 }

@@ -9,46 +9,132 @@
  */
 package org.weasis.dicom.explorer;
 
+import java.io.File;
 import java.util.List;
-import org.weasis.core.api.explorer.model.DataExplorerModel;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
+import org.weasis.dicom.explorer.imp.DicomDirImport;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 
+/**
+ * Reads a DICOMDIR and loads its series, whichever entry it comes from: import page, drop, disc
+ * button, command, portable viewer or ZIP archive. Everything that touches the medium runs in the
+ * background. A DICOMDIR that lists nothing usable is replaced by a scan of the files.
+ */
 public class LoadDicomDir extends ExplorerTask<Boolean, String> {
+  private static final Logger LOGGER = LoggerFactory.getLogger(LoadDicomDir.class);
 
-  private final List<LoadSeries> seriesList;
+  private final File dicomDir;
   private final DicomModel dicomModel;
   private final PluginOpeningStrategy openingStrategy;
+  private final BooleanSupplier copyToCache;
 
+  private File[] filesToScan;
+  private Consumer<List<File>> withoutDicomListener;
+
+  /**
+   * @param copyToCache whether the images are copied to the cache, asked in the background because
+   *     the answer may come from a probe of the drives
+   */
   public LoadDicomDir(
-      List<LoadSeries> loadSeries, DataExplorerModel explorerModel, OpeningViewer openingViewer) {
-    super(Messages.getString("DicomExplorer.loading"), true);
-    if (loadSeries == null || !(explorerModel instanceof DicomModel)) {
-      throw new IllegalArgumentException("invalid parameters");
-    }
-    this.seriesList = loadSeries;
-    this.dicomModel = (DicomModel) explorerModel;
-    this.openingStrategy = new PluginOpeningStrategy(openingViewer);
+      File dicomDir,
+      DicomModel dicomModel,
+      OpeningViewer openingViewer,
+      BooleanSupplier copyToCache) {
+    this(dicomDir, dicomModel, new PluginOpeningStrategy(openingViewer), copyToCache);
   }
 
-  @Override
-  protected void done() {
-    openingStrategy.reset();
+  public LoadDicomDir(
+      File dicomDir,
+      DicomModel dicomModel,
+      PluginOpeningStrategy openingStrategy,
+      BooleanSupplier copyToCache) {
+    super(Messages.getString("DicomExplorer.loading"), true);
+    this.dicomDir = Objects.requireNonNull(dicomDir);
+    this.dicomModel = Objects.requireNonNull(dicomModel);
+    this.openingStrategy = Objects.requireNonNull(openingStrategy);
+    this.copyToCache = Objects.requireNonNull(copyToCache);
+    File folder = dicomDir.getAbsoluteFile().getParentFile();
+    this.filesToScan = new File[] {folder == null ? dicomDir : folder};
+  }
+
+  /** Sets what is scanned when the DICOMDIR lists nothing usable, by default its folder. */
+  public LoadDicomDir scanInstead(File[] files) {
+    this.filesToScan = files.clone();
+    return this;
+  }
+
+  /**
+   * Sets what receives the DICOMDIR, on the event thread, when neither its records nor the scan
+   * brought any DICOM file.
+   */
+  public LoadDicomDir onSourcesWithoutDicom(Consumer<List<File>> listener) {
+    this.withoutDicomListener = listener;
+    return this;
   }
 
   @Override
   protected Boolean doInBackground() throws Exception {
+    List<LoadSeries> seriesList = readRecords();
     if (!seriesList.isEmpty()) {
-      openingStrategy.prepareImport();
-      for (LoadSeries s : seriesList) {
-        s.setPOpeningStrategy(openingStrategy);
-        DownloadManager.addLoadSeries(s, dicomModel, true);
-      }
-
-      DownloadManager.UNIQUE_EXECUTOR.prestartAllCoreThreads();
+      loadSeries(seriesList);
+    } else if (!isCancelled()) {
+      LOGGER.warn("No series in {}, scanning the files", dicomDir);
+      scanFiles();
     }
     return true;
+  }
+
+  private List<LoadSeries> readRecords() {
+    fireLoading(ObservableEvent.BasicAction.LOADING_START);
+    try {
+      return DicomDirImport.readSeries(
+          dicomDir, dicomModel, copyToCache.getAsBoolean(), this::isCancelled);
+    } finally {
+      // A stop interrupts this thread, which still has to hand over the series already read
+      Thread.interrupted();
+      fireLoading(ObservableEvent.BasicAction.LOADING_STOP);
+    }
+  }
+
+  /**
+   * The series listed before a stop stay in the explorer, stopped, to be resumed or not. The images
+   * are read after this task: the opening strategy is not reset at its end, or the patients would
+   * open on their first series instead of by their hanging protocol.
+   */
+  private void loadSeries(List<LoadSeries> seriesList) {
+    openingStrategy.prepareImport();
+    boolean start = !isCancelled();
+    for (LoadSeries s : seriesList) {
+      s.setPOpeningStrategy(openingStrategy);
+      DownloadManager.addLoadSeries(s, dicomModel, start);
+    }
+    DownloadManager.UNIQUE_EXECUTOR.prestartAllCoreThreads();
+  }
+
+  /** Scans on this thread, so the end of this task is the end of the import. */
+  private void scanFiles() {
+    LoadLocalDicom scan =
+        new LoadLocalDicom(filesToScan, true, dicomModel, openingStrategy.forPart());
+    if (withoutDicomListener != null) {
+      scan.onSourcesWithoutDicom(
+          without -> {
+            if (without.size() == filesToScan.length) {
+              withoutDicomListener.accept(List.of(dicomDir));
+            }
+          });
+    }
+    scan.run();
+  }
+
+  private void fireLoading(ObservableEvent.BasicAction action) {
+    dicomModel.firePropertyChange(new ObservableEvent(action, dicomModel, null, this));
   }
 }

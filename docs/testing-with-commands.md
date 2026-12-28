@@ -23,6 +23,9 @@ A step asserts on a file another step wrote through `script:file --path <file or
 The report is a JUnit XML file, one test case per step, so a CI reads it like any other suite.
 A script runs inside a checkpoint: `--rollback` restores the display when a step fails, `--keep` leaves it, and the summary names the checkpoint it created.
 
+Where no display and no installed Weasis are at hand (a CI runner, a batch machine), the `weasis/server` container image runs a script as a job: `docker run --rm -v ./job:/job:ro -v ./out:/home/weasis/out weasis/server --script /job/check.weasis --set key=value` starts the application on a virtual display, runs the script, writes the JUnit report to the output folder and ends with the status of the script.
+The image and its rules are described in section 9 of `weasis-distributions/docs/Native-Build-Overview.md`.
+
 ## Scripts shown to a person
 
 The same script can be shown to somebody: `script:run --guided --file <script>` (or *File > Scripts*) plays it with a guide bar in the main window, and holds it wherever the script shows a caption.

@@ -28,6 +28,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JSplitPane;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicSplitPaneUI;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.Messages;
 import org.weasis.core.ui.docking.ShellState.ShellSide;
@@ -148,6 +149,26 @@ class SidePanelTest {
         () -> assertEquals(Arrays.asList("dicom-explorer", null), explorer.captureState().slots()),
         () -> assertFalse(explorer.isCollapsed()),
         () -> assertEquals(Optional.of("dicom-explorer"), explorer.toolIn(Slot.TOP)));
+  }
+
+  @Test
+  void aToolIsToggledOrRevealedByItsIdAsByItsButton() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    edt(() -> tools.show(new FakeTool("segmentation", 30, Slot.BOTTOM)));
+    flush();
+    edt(() -> assertTrue(tools.toggleByUser("segmentation")));
+    flush();
+    assertTrue(button(tools, "segmentation").orElseThrow().isSelected());
+    edt(() -> assertTrue(tools.revealByUser("segmentation")));
+    flush();
+    assertTrue(button(tools, "segmentation").orElseThrow().isSelected(), "left as it is");
+    edt(() -> tools.toggleByUser("segmentation"));
+    flush();
+    assertFalse(button(tools, "segmentation").orElseThrow().isSelected());
+    edt(() -> tools.revealByUser("segmentation"));
+    flush();
+    assertTrue(button(tools, "segmentation").orElseThrow().isSelected(), "shown again");
+    edt(() -> assertFalse(tools.toggleByUser("absent")));
   }
 
   @Test
@@ -282,6 +303,45 @@ class SidePanelTest {
         () -> assertEquals(0, collapsed, "no empty space for the collapsed side"),
         () -> assertEquals(shown, tools.getWidth(), "the width of the user on the way back"),
         () -> assertEquals(300, tools.getContentWidth(), "the width of the user is kept"));
+  }
+
+  /**
+   * At a fractional display scale the look and feel paints a divider larger than the size the split
+   * pane tells: the side must not lose the difference at each layout.
+   */
+  @Test
+  void aTrailingSideKeepsItsWidthWithADividerScaledByTheLookAndFeel() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JPanel(), tools);
+    split.setResizeWeight(1.0);
+    edt(
+        () -> {
+          split.setBorder(null);
+          split.setDividerSize(6);
+          ((BasicSplitPaneUI) split.getUI()).getDivider().setDividerSize(9);
+          split.setSize(1000, 600);
+          tools.attachTo(split);
+          tools.show(new FakeTool("display", 10));
+          tools.setContentWidth(300);
+          tools.open("display", Slot.TOP);
+        });
+    flush();
+    for (int i = 1; i <= 4; i++) {
+      int width = 1000 + i * 10;
+      edt(split::doLayout);
+      edt(
+          () -> {
+            split.setSize(width, 600);
+            split.doLayout();
+            tools.collapse();
+            tools.expand();
+          });
+      flush();
+      edt(split::doLayout);
+    }
+    assertAll(
+        () -> assertEquals(300, tools.getWidth(), "the width on screen"),
+        () -> assertEquals(300, tools.getContentWidth(), "the width of the user"));
   }
 
   @Test
@@ -1013,5 +1073,153 @@ class SidePanelTest {
         () -> assertEquals(Optional.of("fitw-qr"), explorer.toolIn(Slot.BOTTOM)),
         () -> assertEquals(500, explorer.getContentWidth()),
         () -> assertTrue(item(menus[3], "Docking.fit_width").isPresent(), "slot menu, width"));
+  }
+
+  /** A view of the workspace that is not a tool. */
+  private static final class ImageView extends javax.swing.JPanel
+      implements org.weasis.core.ui.docking.ws.WorkspaceView {
+    @Override
+    public String viewId() {
+      return "image-view";
+    }
+
+    @Override
+    public javax.swing.JComponent component() {
+      return this;
+    }
+
+    @Override
+    public String tabTitle() {
+      return "image";
+    }
+  }
+
+  private static FakeTool besideTool(String id) {
+    return new FakeTool(id, 10, Slot.BOTTOM).besideViews();
+  }
+
+  @Test
+  void aToolBesideTheViewsOpensInASplitAndClosesOnTheNextClick() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    WorkspaceManager manager = new WorkspaceManager(null);
+    tools.setWorkspace(() -> manager);
+    ImageView image = new ImageView();
+    edt(() -> manager.open(image));
+    edt(() -> tools.show(besideTool("beside-1")));
+    edt(() -> tools.toggleByUser("beside-1"));
+    flush();
+    assertAll(
+        () -> assertTrue(tools.isView("beside-1")),
+        () -> assertEquals(2, manager.getTabGroups(null).size(), "a group of its own"),
+        () -> assertEquals(Optional.empty(), tools.toolIn(Slot.BOTTOM)),
+        () -> assertSame(image, manager.selectedView().orElseThrow(), "the image stays selected"));
+    edt(() -> tools.revealByUser("beside-1"));
+    assertTrue(tools.isView("beside-1"), "left as it is");
+
+    edt(() -> tools.toggleByUser("beside-1"));
+    flush();
+    assertAll(
+        () -> assertFalse(tools.isView("beside-1")),
+        () -> assertEquals(1, manager.getTabGroups(null).size()));
+  }
+
+  @Test
+  void aToolBesideTheViewsOpensOnTheSideOnceTheUserBroughtItBack() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    WorkspaceManager manager = new WorkspaceManager(null);
+    tools.setWorkspace(() -> manager);
+    edt(() -> manager.open(new ImageView()));
+    edt(() -> tools.show(besideTool("beside-2")));
+    edt(() -> tools.toggleByUser("beside-2"));
+    edt(() -> tools.returnByUser("beside-2"));
+    flush();
+    assertEquals(Optional.of("beside-2"), tools.toolIn(Slot.BOTTOM));
+    edt(() -> tools.toggleByUser("beside-2"));
+    edt(() -> tools.toggleByUser("beside-2"));
+    flush();
+    assertFalse(tools.isView("beside-2"), "the side is remembered");
+
+    edt(() -> tools.openAsView("beside-2"));
+    flush();
+    assertEquals(2, manager.getTabGroups(null).size(), "beside the views again");
+  }
+
+  @Test
+  void aToolBesideTheViewsLeavesWithTheLastOneAndComesBackWithTheNext() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    WorkspaceManager manager = new WorkspaceManager(null);
+    tools.setWorkspace(() -> manager);
+    ImageView image = new ImageView();
+    FakeTool tool = besideTool("beside-3");
+    edt(() -> manager.open(image));
+    edt(() -> tools.show(tool));
+    edt(() -> tools.toggleByUser("beside-3"));
+    flush();
+    edt(
+        () -> {
+          manager.close(image);
+          tools.hide(tool);
+        });
+    flush();
+    assertTrue(manager.getViews().isEmpty(), "no tool over the whole workspace");
+
+    edt(
+        () -> {
+          manager.open(image);
+          tools.show(tool);
+        });
+    flush();
+    flush();
+    assertAll(
+        () -> assertTrue(tools.isView("beside-3")),
+        () -> assertEquals(2, manager.getTabGroups(null).size()));
+  }
+
+  @Test
+  void aToolBesideTheViewsNeverFillsTheSideByItself() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    WorkspaceManager manager = new WorkspaceManager(null);
+    tools.setWorkspace(() -> manager);
+    FakeTool image = new FakeTool("image", 10);
+    edt(() -> manager.open(new ImageView()));
+    edt(() -> tools.show(image));
+    edt(() -> tools.open("image", Slot.TOP));
+    flush();
+    // the selected viewer changes to one that offers this tool only, as a report does
+    edt(
+        () -> {
+          tools.hide(image);
+          tools.show(besideTool("beside-5"));
+        });
+    flush();
+    assertEquals(Optional.empty(), tools.toolIn(Slot.TOP));
+    edt(() -> assertFalse(tools.focusContent(), "nothing to focus"));
+
+    edt(() -> tools.toggleByUser("beside-5"));
+    flush();
+    assertAll(
+        () -> assertTrue(tools.isView("beside-5"), "the first click opens it"),
+        () -> assertEquals(Optional.empty(), tools.toolIn(Slot.TOP)));
+  }
+
+  @Test
+  void aNewViewNeverOpensOverAToolBesideTheViews() throws Exception {
+    SidePanel tools = new SidePanel(Role.TOOLS, Side.RIGHT);
+    WorkspaceManager manager = new WorkspaceManager(null);
+    tools.setWorkspace(() -> manager);
+    ImageView first = new ImageView();
+    ImageView second = new ImageView();
+    edt(() -> manager.open(first));
+    edt(() -> tools.show(besideTool("beside-4")));
+    edt(() -> tools.toggleByUser("beside-4"));
+    edt(
+        () ->
+            manager.split(
+                manager.findView("tool:beside-4").orElseThrow(),
+                first,
+                org.weasis.core.ui.docking.ws.DockSide.LEFT,
+                0.3));
+    edt(() -> manager.open(second));
+    assertSame(manager.groupOf(first).orElseThrow(), manager.groupOf(second).orElseThrow());
   }
 }

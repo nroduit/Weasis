@@ -1,11 +1,17 @@
 #!/bin/sh
 # jpackage PKG post-install script: puts weasis-cli on the PATH through /usr/local/bin, the way the
-# weasis:// scheme is registered by Info.plist. The link targets the notarized launcher inside the
-# bundle, so it follows every update of the application.
+# weasis:// scheme is registered by Info.plist. It writes a script that calls the notarized
+# launcher inside the bundle by its full path, so it follows every update of the application. A
+# link is not used: a jpackage launcher looks for its configuration beside its own path, which a
+# launcher started through a link may take for the path of the link.
 set -e
 CLI_TARGET="/Applications/Weasis.app/Contents/MacOS/weasis-cli"
+CLI_COMMAND="/usr/local/bin/weasis-cli"
 if [ -x "$CLI_TARGET" ]; then
     mkdir -p /usr/local/bin
-    ln -sf "$CLI_TARGET" /usr/local/bin/weasis-cli
+    # a link left by an earlier package is removed first: writing through it would overwrite the launcher
+    rm -f "$CLI_COMMAND"
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$CLI_TARGET" > "$CLI_COMMAND"
+    chmod 755 "$CLI_COMMAND"
 fi
 exit 0

@@ -11,14 +11,18 @@ package org.weasis.dicom.explorer.main;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.icons.FlatClearIcon;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JLabel;
@@ -29,15 +33,14 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.JScrollPopupMenu;
 import org.weasis.core.api.gui.util.WrapLayout;
-import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.util.TitleMenuItem;
 import org.weasis.core.util.StringUtil;
+import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.codec.ObjectKind;
-import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.FacetCounts;
@@ -49,6 +52,11 @@ import org.weasis.dicom.explorer.items.InterestSource;
  * no facet is active. The chips wrap when the panel is narrow, since its width belongs to the user.
  */
 final class FacetChipBar extends JPanel {
+
+  /** Rows of the menu before it scrolls, and characters of a study kept in a row. */
+  private static final int MENU_ROWS = 24;
+
+  private static final int STUDY_LENGTH = 48;
 
   private final DicomExplorer explorer;
   private final JLabel countLabel = new JLabel();
@@ -122,10 +130,6 @@ final class FacetChipBar extends JPanel {
       add(chip("“" + filter.getText() + "”", facetText, () -> filter.setText(null)));
     }
     String facetStudy = Messages.common("study");
-    MediaSeriesGroup study = filter.getStudy();
-    if (study != null) {
-      add(chip(studyLabel(study), facetStudy, () -> filter.setStudy(null)));
-    }
     for (MediaSeriesGroup selected : filter.getStudies()) {
       add(
           chip(
@@ -212,23 +216,40 @@ final class FacetChipBar extends JPanel {
 
   /**
    * Builds the facet menu: the modalities, kinds of referencing objects, sources of images of
-   * interest and download states present for the selected patient, each with the number of series
-   * it keeps, checked when active. {@code apply} runs after a change; built on each click so the
-   * counts are current.
+   * interest, download states and studies present for the selected patient, each with the number of
+   * series it keeps, checked when active. The studies come last, since a patient may have many of
+   * them, and only when there is a choice. A click on a value leaves the menu open, so several are
+   * chosen at once: {@code source} is read again after each, as the counts follow the choices in
+   * the other facets. {@code apply} runs after a change.
    */
-  static JPopupMenu menu(FacetCounts counts, SeriesFilter filter, Runnable apply) {
-    JPopupMenu popup = new JPopupMenu();
+  static JPopupMenu menu(Supplier<FacetCounts> source, SeriesFilter filter, Runnable apply) {
+    FacetCounts counts = source.get();
+    JScrollPopupMenu popup = new JScrollPopupMenu();
+    popup.setMaximumVisibleRows(MENU_ROWS);
+    JMenuItem clear = new JMenuItem(Messages.common("clear"));
+    Runnable changed =
+        () -> {
+          clear.setEnabled(filter.isActive());
+          apply.run();
+          FacetCounts now = source.get();
+          for (Component c : popup.getComponents()) {
+            if (c instanceof FacetItem item) {
+              item.update(now);
+            }
+          }
+        };
     if (!counts.modalities().isEmpty()) {
       popup.add(new TitleMenuItem(Messages.common("modality")));
       counts
           .modalities()
           .forEach(
-              (modality, n) ->
+              (modality, _) ->
                   popup.add(
                       item(
-                          apply,
+                          counts,
+                          changed,
                           modality,
-                          n,
+                          c -> c.modalities().getOrDefault(modality, 0),
                           filter.getModalities().contains(modality),
                           () -> {
                             Set<String> values = new TreeSet<>(filter.getModalities());
@@ -244,12 +265,13 @@ final class FacetChipBar extends JPanel {
       counts
           .objectKinds()
           .forEach(
-              (kind, n) ->
+              (kind, _) ->
                   popup.add(
                       item(
-                          apply,
+                          counts,
+                          changed,
                           kindLabel(kind),
-                          n,
+                          c -> c.objectKinds().getOrDefault(kind, 0),
                           filter.getObjectKinds().contains(kind),
                           () -> {
                             Set<ObjectKind> kinds = EnumSet.noneOf(ObjectKind.class);
@@ -260,31 +282,33 @@ final class FacetChipBar extends JPanel {
                             filter.setObjectKinds(kinds);
                           })));
     }
-    if (counts.interestAny() > 0) {
+    if (counts.hasInterest()) {
       popup.addSeparator();
       popup.add(new TitleMenuItem(Messages.getString("DicomExplorer.facet_interest")));
       popup.add(
           item(
-              apply,
+              counts,
+              changed,
               "\u2605 " + Messages.getString("DicomExplorer.facet_any"),
-              counts.interestAny(),
+              FacetCounts::interestAny,
               filter.isInterestAny(),
               () -> filter.setInterest(!filter.isInterestAny(), filter.getInterestSources())));
       counts
           .interestSources()
           .forEach(
-              (source, n) ->
+              (value, _) ->
                   popup.add(
                       item(
-                          apply,
-                          "\u2605 " + sourceLabel(source),
-                          n,
-                          filter.getInterestSources().contains(source),
+                          counts,
+                          changed,
+                          "\u2605 " + sourceLabel(value),
+                          c -> c.interestSources().getOrDefault(value, 0),
+                          filter.getInterestSources().contains(value),
                           () -> {
                             Set<InterestSource> sources = EnumSet.noneOf(InterestSource.class);
                             sources.addAll(filter.getInterestSources());
-                            if (!sources.remove(source)) {
-                              sources.add(source);
+                            if (!sources.remove(value)) {
+                              sources.add(value);
                             }
                             filter.setInterest(filter.isInterestAny(), sources);
                           })));
@@ -295,12 +319,13 @@ final class FacetChipBar extends JPanel {
       counts
           .downloadStates()
           .forEach(
-              (state, n) ->
+              (state, _) ->
                   popup.add(
                       item(
-                          apply,
+                          counts,
+                          changed,
                           stateLabel(state),
-                          n,
+                          c -> c.downloadStates().getOrDefault(state, 0),
                           filter.getDownloadStates().contains(state),
                           () -> {
                             Set<DownloadState> states = EnumSet.noneOf(DownloadState.class);
@@ -311,10 +336,33 @@ final class FacetChipBar extends JPanel {
                             filter.setDownloadStates(states);
                           })));
     }
-    if (popup.getComponentCount() > 0) {
+    if (counts.studies().size() > 1) {
+      popup.addSeparator();
+      popup.add(new TitleMenuItem(Messages.common("study")));
+      counts
+          .studies()
+          .forEach(
+              (study, _) ->
+                  popup.add(
+                      item(
+                          counts,
+                          changed,
+                          StringUtil.getTruncatedString(
+                              ItemTexts.studyTitle(study), STUDY_LENGTH, Suffix.THREE_PTS),
+                          c -> c.studies().getOrDefault(study, 0),
+                          filter.getStudies().contains(study),
+                          () -> {
+                            Set<MediaSeriesGroup> studies =
+                                new LinkedHashSet<>(filter.getStudies());
+                            if (!studies.remove(study)) {
+                              studies.add(study);
+                            }
+                            filter.setStudies(studies);
+                          })));
+    }
+    if (!counts.isEmpty()) {
       popup.addSeparator();
     }
-    JMenuItem clear = new JMenuItem(Messages.common("clear"));
     clear.setEnabled(filter.isActive());
     clear.addActionListener(
         _ -> {
@@ -326,15 +374,46 @@ final class FacetChipBar extends JPanel {
   }
 
   private static JCheckBoxMenuItem item(
-      Runnable apply, String label, int count, boolean selected, Runnable toggle) {
-    JCheckBoxMenuItem item = new JCheckBoxMenuItem(label + " (" + count + ")");
+      FacetCounts counts,
+      Runnable changed,
+      String label,
+      ToIntFunction<FacetCounts> count,
+      boolean selected,
+      Runnable toggle) {
+    FacetItem item = new FacetItem(label, count, counts.total());
     item.setSelected(selected);
+    item.update(counts);
+    item.putClientProperty("CheckBoxMenuItem.doNotCloseOnMouseClick", Boolean.TRUE); // NON-NLS
     item.addActionListener(
         _ -> {
           toggle.run();
-          apply.run();
+          changed.run();
         });
     return item;
+  }
+
+  /** A value of the menu with its count; a value that keeps nothing can only be unticked. */
+  private static final class FacetItem extends JCheckBoxMenuItem {
+    private final String label;
+    private final transient ToIntFunction<FacetCounts> count;
+
+    FacetItem(String label, ToIntFunction<FacetCounts> count, int total) {
+      super(text(label, total));
+      this.label = label;
+      this.count = count;
+      // Room for the largest count: the open menu keeps its size when the counts change
+      setPreferredSize(getPreferredSize());
+    }
+
+    void update(FacetCounts counts) {
+      int n = count.applyAsInt(counts);
+      setText(text(label, n));
+      setEnabled(n > 0 || isSelected());
+    }
+
+    private static String text(String label, int n) {
+      return label + " (" + n + ")";
+    }
   }
 
   private JButton chip(String text, String facet, Runnable remove) {
@@ -361,11 +440,11 @@ final class FacetChipBar extends JPanel {
 
   /** The study date as the panes show it (masked under the identity policy), else its ID. */
   static String studyLabel(MediaSeriesGroup study) {
-    String date = formatted(study, Tag.StudyDate);
+    String date = ItemTexts.formatted(study, Tag.StudyDate);
     if (!date.isEmpty()) {
       return date;
     }
-    String id = formatted(study, Tag.StudyID);
+    String id = ItemTexts.formatted(study, Tag.StudyID);
     return id.isEmpty() ? Messages.common("study") : id;
   }
 
@@ -389,13 +468,7 @@ final class FacetChipBar extends JPanel {
       case COMPLETE -> Messages.getString("DicomExplorer.state_complete");
       case PENDING -> Messages.getString("DicomExplorer.state_pending");
       case DOWNLOADING -> Messages.getString("DicomExplorer.state_downloading");
+      case INCOMPLETE -> Messages.getString("DicomExplorer.state_incomplete");
     };
-  }
-
-  private static String formatted(MediaSeriesGroup group, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object masked = IdentityMask.maskValue(tag, group.getTagValue(tag));
-    String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
-    return StringUtil.hasText(text) ? text : "";
   }
 }

@@ -101,7 +101,9 @@ A display set:
 | Member | Meaning |
 |---|---|
 | `display.preset` | a window preset id |
-| `display.colorMap`, `display.zoomMode`, `display.position`, `display.cine` | color map, scaling, first image shown, play at once |
+| `display.colorMap`, `display.zoomMode`, `display.cine` | color map, scaling, play at once |
+| `display.position` | the image the cell starts on: `first`, `middle`, `last`, a number from 0 to 1, `auto` (first of an axial stack, middle of the other planes) or `interest` (the first key, annotated, segmented or drawn-on image of the series, else as `auto`) |
+| `loading.skip` | `true`: the series of the display set are downloaded only when a cell shows them, not ahead |
 | `display.scaleGroup` | cells of a step with the same name show the same physical scale |
 | `shared` | show the best series even when another cell of the step shows it: one series, two windows |
 | `onlyWith` | leave the cell out when that image set resolves nothing: a comparison step without a prior |
@@ -116,6 +118,9 @@ A display set:
 | `display.preset3d` | on a `VOLUME_3D` cell, the preset of the volume rendering |
 
 Run `hp:apply` with `-y` when a cell opens an MPR or 3D viewer: a volume that needs a rectification otherwise asks the user in a dialog and the command waits for the answer.
+
+`"loading": {"strategy": "PROTOCOL"}` in the `weasis` block says which series of the studies the protocol hangs are downloaded before they are shown, when the load follows the protocols (`weasis.download.strategy`, `--download`): `ALL` or `PROTOCOL_THEN_REST` (the series shown first, the others behind), `PROTOCOL` (the others wait until they are opened), `NONE` (a series is downloaded when a cell shows it).
+`order` and `sampling` are kept but not acted on.
 
 A step gets a grid other than the one of its number of cells with `layouts` in the `weasis` block, by presentation group: `"layouts": {"1": "2x2_m1.1-2x1_c3-2"}`.
 The id is `<rows>x<cols>` (`1x4` for four cells in a row), then `_m<row>.<col>-<rows>x<cols>` for each merged cell (its top left cell, from 1, and the rows and columns it covers), `_c<w>-<w>…` for the relative widths of the columns and `_r<w>-<w>…` for the relative heights of the rows.

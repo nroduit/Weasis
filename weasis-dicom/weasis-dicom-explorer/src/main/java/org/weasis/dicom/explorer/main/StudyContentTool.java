@@ -13,7 +13,6 @@ import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.beans.PropertyChangeListener;
@@ -32,7 +31,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import javax.swing.UIManager;
@@ -41,10 +39,9 @@ import org.dcm4che3.data.Tag;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WidthTrackingPanel;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
-import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.TagReadable;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -57,6 +54,8 @@ import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.exp.NewObjects;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
 import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.ExplorerItem;
@@ -71,8 +70,8 @@ import org.weasis.dicom.explorer.items.StudyContents;
  * The study content panel of the bottom slot of the explorer side: the selected item in full. For a
  * series, its attributes, the objects that reference it and the actions on it; for an object (key
  * object selection, presentation state, segmentation, RT set), its attributes, origin and the
- * series it references. The study line says how many of its series are downloaded and offers to
- * download the rest. It follows the selection of the explorer while it is shown.
+ * series it references. While series of the study are missing, a line says how many are downloaded
+ * and offers to download the rest. It follows the selection of the explorer while it is shown.
  */
 public class StudyContentTool extends PluginTool {
 
@@ -111,6 +110,9 @@ public class StudyContentTool extends PluginTool {
           refresh.restart();
         }
       };
+
+  // an object stored is not new anymore: its state line and its send button go
+  private final Runnable newObjectsListener = refresh::restart;
 
   private ExplorerItem item;
 
@@ -179,6 +181,7 @@ public class StudyContentTool extends PluginTool {
     explorer.getSelectionList().addSelectionChangeListener(selectionListener);
     explorer.addItemFocusListener(focusListener);
     model.addPropertyChangeListener(modelListener);
+    NewObjects.addListener(newObjectsListener);
     DicomSeries lead = leadOf(explorer.getSelectionList());
     if (item == null && lead != null) {
       item = SeriesItem.of(lead, model.getParent(lead, DicomModel.study));
@@ -191,6 +194,7 @@ public class StudyContentTool extends PluginTool {
     explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
     explorer.removeItemFocusListener(focusListener);
     model.removePropertyChangeListener(modelListener);
+    NewObjects.removeListener(newObjectsListener);
     refresh.stop();
     super.removeNotify();
   }
@@ -256,10 +260,11 @@ public class StudyContentTool extends PluginTool {
         case ObjectItem object -> showObject(object, contents);
       }
       DownloadSummary summary = DownloadSummary.of(contents);
-      studyLine.setText(
-          Messages.format("StudyContentTool.downloaded", summary.complete(), summary.total()));
+      studyLine.setText(ItemTexts.downloadLine(contents));
       downloadAll.setVisible(summary.hasPending());
-      footer.add(studyLine, downloadAll.isVisible() ? WrapFlowLayout.KEEP_WITH_NEXT : null);
+      if (!summary.isComplete()) {
+        footer.add(studyLine, downloadAll.isVisible() ? WrapFlowLayout.KEEP_WITH_NEXT : null);
+      }
       footer.add(downloadAll);
       actions.forEach(footer::add);
       // what the plugins offer on the selected series and on the study, one button per plugin
@@ -296,15 +301,6 @@ public class StudyContentTool extends PluginTool {
     DicomSeries dicom = series.series();
     titleIcon.setIcon(null);
     title.setText(seriesTitle(series));
-    attribute(Messages.common("modality"), series.modality());
-    attribute(
-        Messages.getString("StudyContentTool.number"),
-        series.seriesNumber() == null
-            ? null
-            : series.isSplit()
-                ? series.seriesNumber() + "." + series.splitNumber()
-                : String.valueOf(series.seriesNumber()));
-    attribute(Messages.common("description"), formatted(dicom, Tag.SeriesDescription));
     String images = series.imageCount() > 0 ? String.valueOf(series.imageCount()) : null;
     if (series.downloadState() != DownloadState.COMPLETE
         && series.expectedImageCount() > series.imageCount()) {
@@ -314,7 +310,17 @@ public class StudyContentTool extends PluginTool {
     }
     attribute(Messages.getString("StudyContentTool.images"), images);
     attribute(Messages.common("date"), dateTime(dicom, Tag.SeriesDate, series.date()));
-    attribute(Messages.getString("DicomExplorer.facet_state"), stateLabel(series.downloadState()));
+    if (series.downloadState() != DownloadState.COMPLETE) {
+      attribute(
+          Messages.getString("DicomExplorer.facet_state"),
+          FacetChipBar.stateLabel(series.downloadState()));
+    }
+    for (int tag : new int[] {Tag.BodyPartExamined, Tag.ProtocolName}) {
+      String value = ItemTexts.formatted(dicom, tag);
+      if (!title.getText().contains(value)) {
+        attribute(TagD.get(tag).getDisplayedName(), value);
+      }
+    }
     if (explorer.rejectedVisibility() != RejectedVisibility.HIDDEN) {
       int rejected = series.rejectedImageCount();
       attribute(
@@ -343,9 +349,7 @@ public class StudyContentTool extends PluginTool {
         contents.objectsReferencing(series.seriesUID()).stream()
             .filter(o -> listed || o.kind() != ObjectKind.REJECTION_NOTE)
             .toList();
-    if (referencing.isEmpty()) {
-      references.add(new JLabel(Messages.common("none")), "wmin 0"); // NON-NLS
-    }
+    referencesTitle.setVisible(!referencing.isEmpty());
     for (ObjectItem object : referencing) {
       references.add(
           link(objectTitle(object), icon(object), () -> show(object)), "wmin 0"); // NON-NLS
@@ -361,7 +365,7 @@ public class StudyContentTool extends PluginTool {
       openInterest.addActionListener(_ -> InterestOpener.open(dicom, model));
       actions.add(openInterest);
     }
-    if (series.downloadState() == DownloadState.PENDING) {
+    if (series.downloadState().isWaiting()) {
       JButton download = new JButton(Messages.getString("StudyContentTool.download"));
       download.addActionListener(_ -> ItemActions.download(List.of(series)));
       actions.add(download);
@@ -376,9 +380,6 @@ public class StudyContentTool extends PluginTool {
     ObjectDescriptor d = object.descriptor();
     titleIcon.setIcon(icon(object));
     title.setText(objectTitle(object));
-    attribute(Messages.common("type"), d.kind().getId().toUpperCase());
-    attribute(Messages.common("description"), d.label());
-    attribute(Messages.common("modality"), d.modality());
     attribute(Messages.common("date"), dateTime(object.element(), Tag.ContentDate, d.date()));
     attribute(Messages.getString("StudyContentTool.creator"), d.creator());
     attribute(
@@ -396,9 +397,7 @@ public class StudyContentTool extends PluginTool {
     }
 
     referencesTitle.setText(Messages.getString("StudyContentTool.references"));
-    if (d.referencedSeriesUIDs().isEmpty()) {
-      references.add(new JLabel(Messages.common("none")), "wmin 0"); // NON-NLS
-    }
+    referencesTitle.setVisible(!d.referencedSeriesUIDs().isEmpty());
     for (String uid : d.referencedSeriesUIDs()) {
       if (model.getSeriesNode(uid) instanceof DicomSeries series) {
         SeriesItem referenced = SeriesItem.of(series, model.getParent(series, DicomModel.study));
@@ -411,11 +410,19 @@ public class StudyContentTool extends PluginTool {
         references.add(missing, "wmin 0"); // NON-NLS
       }
     }
-    boolean openable = !ItemActions.referencedLoadedSeries(object, model).isEmpty();
+    boolean openable =
+        ItemActions.isShowable(object)
+            && !ItemActions.referencedLoadedSeries(object, model).isEmpty();
     JButton open = new JButton(openLabel(d.kind()));
     open.setEnabled(openable);
     open.addActionListener(_ -> ItemActions.open(object, model));
     actions.add(open);
+    if (NewObjects.isNew(model, object)) {
+      attribute(null, Messages.getString("NewObjects.mark_tip"));
+      JButton send = new JButton(NewObjectsSend.objectActionLabel());
+      send.addActionListener(_ -> NewObjectsSend.run(model, object));
+      actions.add(send);
+    }
   }
 
   private static String openLabel(ObjectKind kind) {
@@ -486,34 +493,6 @@ public class StudyContentTool extends PluginTool {
     return area;
   }
 
-  /** A panel that takes the width of its scroll pane, whatever its content would like. */
-  private static final class WidthTrackingPanel extends JPanel implements Scrollable {
-    @Override
-    public Dimension getPreferredScrollableViewportSize() {
-      return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
-      return GuiUtils.getScaleLength(16);
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
-      return visible.height;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-      return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-      return false;
-    }
-  }
-
   private static JComponent link(String text, javax.swing.Icon icon, Runnable action) {
     JButton button = new JButton(text, icon);
     button.putClientProperty(
@@ -542,7 +521,7 @@ public class StudyContentTool extends PluginTool {
       }
       text.append("] ");
     }
-    String description = formatted(series.series(), Tag.SeriesDescription);
+    String description = ItemTexts.describe(series.series());
     text.append(description.isEmpty() ? Messages.common("series") : description);
     return text.toString().trim();
   }
@@ -552,25 +531,9 @@ public class StudyContentTool extends PluginTool {
     return object.kind().getId().toUpperCase() + (StringUtil.hasText(label) ? " • " + label : "");
   }
 
-  private static String stateLabel(DownloadState state) {
-    return switch (state) {
-      case COMPLETE -> Messages.getString("DicomExplorer.state_complete");
-      case PENDING -> Messages.getString("DicomExplorer.state_pending");
-      case DOWNLOADING -> Messages.getString("DicomExplorer.state_downloading");
-    };
-  }
-
-  /** Masked and formatted value of a tag, empty when absent. */
-  private static String formatted(TagReadable taggable, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object masked = IdentityMask.maskValue(tag, taggable.getTagValue(tag));
-    String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
-    return StringUtil.hasText(text) ? text : "";
-  }
-
   /** The masked date of the tag with the time of the item, when known. */
   private static String dateTime(TagReadable taggable, int dateTag, LocalDateTime date) {
-    String day = formatted(taggable, dateTag);
+    String day = ItemTexts.formatted(taggable, dateTag);
     if (date == null) {
       return day;
     }

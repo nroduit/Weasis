@@ -29,6 +29,7 @@ import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.weasis.core.api.command.ScreenRole;
+import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.dicom.hp.HPDisplaySet;
@@ -59,20 +60,28 @@ public final class ImageBoxPositions {
   private static final String BOXES = "ImageBoxesSequence"; // NON-NLS
   private static final String DISPLAY_SETS = "DisplaySetsSequence"; // NON-NLS
   private static final String GROUP = "DisplaySetPresentationGroup"; // NON-NLS
-  private static final Pattern PLAIN = Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
+
+  /** A grid of equal cells, rows first: {@code 2x3}. */
+  static final Pattern PLAIN_GRID = Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   private ImageBoxPositions() {}
 
-  /** The grid of that id without components, a uniform one included; null when it is none. */
+  /** The display sets one screen of a step shows at most: a full grid of the largest size. */
+  static final int MAX_CELLS = CustomLayouts.MAX_GRID * CustomLayouts.MAX_GRID;
+
+  /**
+   * The grid of that id without components, a uniform one included; null when it is none, or when a
+   * side has more than {@value CustomLayouts#MAX_GRID} cells.
+   */
   public static ComponentGrid gridOf(String id) {
-    Matcher plain = id == null ? null : PLAIN.matcher(id);
+    Matcher plain = id == null ? null : PLAIN_GRID.matcher(id);
     if (plain == null) {
       return null;
     }
     if (plain.matches()) {
       int rows = Integer.parseInt(plain.group(1));
       int cols = Integer.parseInt(plain.group(2));
-      return rows < 1 || cols < 1 || rows > 8 || cols > 8
+      return rows < 1 || cols < 1 || rows > CustomLayouts.MAX_GRID || cols > CustomLayouts.MAX_GRID
           ? null
           : new ComponentGrid(rows, cols, Map.of());
     }
@@ -288,7 +297,7 @@ public final class ImageBoxPositions {
                   ComponentGrid grid =
                       onScreen.size() == 1
                           ? gridFor(layouts == null ? null : layouts.get(group), indexes.size())
-                          : gridOf(HangingEngine.gridFor(indexes.size()));
+                          : derivedGrid(indexes.size());
                   List<double[]> cells = positions(grid);
                   int strip = screens.indexOf(role);
                   for (int i = 0; i < indexes.size(); i++) {
@@ -464,7 +473,21 @@ public final class ImageBoxPositions {
   /** The grid a step of that many cells takes: the named one when it has room, else the derived. */
   static ComponentGrid gridFor(String named, int cells) {
     ComponentGrid grid = gridOf(named);
-    return grid != null && grid.cellCount() >= cells ? grid : gridOf(HangingEngine.gridFor(cells));
+    return grid != null && grid.cellCount() >= cells ? grid : derivedGrid(cells);
+  }
+
+  /**
+   * The grid derived from a number of display sets.
+   *
+   * @throws IllegalArgumentException when no grid holds that many
+   */
+  static ComponentGrid derivedGrid(int cells) {
+    if (cells > MAX_CELLS) {
+      throw new IllegalArgumentException(
+          "A step shows %d display sets on one screen, a grid holds %d at most"
+              .formatted(cells, MAX_CELLS));
+    }
+    return gridOf(HangingEngine.gridFor(cells));
   }
 
   private static final String SCREENS = "NominalScreenDefinitionSequence"; // NON-NLS
@@ -588,14 +611,7 @@ public final class ImageBoxPositions {
         && boxes.getFirst() instanceof JsonObject box
         && box.get(POSITION) instanceof JsonArray values
         && values.size() == 4) {
-      double[] position = new double[4];
-      for (int i = 0; i < 4; i++) {
-        if (!(values.get(i) instanceof JsonNumber number)) {
-          return null;
-        }
-        position[i] = number.doubleValue();
-      }
-      return position;
+      return doubles(values);
     }
     return null;
   }

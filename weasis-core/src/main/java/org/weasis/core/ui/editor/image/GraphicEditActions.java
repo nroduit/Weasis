@@ -176,9 +176,8 @@ public final class GraphicEditActions {
   }
 
   /**
-   * Adds at the top of the menu of a right-click on the image the graphics under the cursor, when
-   * several are stacked there. Only while a drawing action is active, as a selection is otherwise
-   * of no use.
+   * Adds to the menu of a right-click on the image the graphics under the cursor, when several are
+   * stacked there. Only while a drawing action is active, as a selection is otherwise of no use.
    */
   public static void addSelectUnderCursorMenu(
       JPopupMenu popupMenu, ViewCanvas<?> view, MouseEvent evt) {
@@ -187,8 +186,7 @@ public final class GraphicEditActions {
     }
     JMenu selectMenu = buildSelectUnderCursorMenu(popupMenu, view, evt);
     if (selectMenu != null) {
-      popupMenu.insert(selectMenu, 0);
-      popupMenu.insert(new JPopupMenu.Separator(), 1);
+      popupMenu.add(selectMenu);
     }
   }
 
@@ -421,6 +419,11 @@ public final class GraphicEditActions {
       closePath.addActionListener(
           _ -> convert(view, polyline, () -> PathConversion.close(polyline)));
       popupMenu.add(closePath);
+    } else if (PathConversion.isOutlineShape(graphic)) {
+      JMenuItem toPolygon = new JMenuItem(Messages.getString("GraphicEditActions.to_polygon"));
+      toPolygon.addActionListener(
+          _ -> convert(view, graphic, () -> PathConversion.toPolygon(graphic)));
+      popupMenu.add(toPolygon);
     }
 
     if (graphic instanceof DragGraphic dragGraphic

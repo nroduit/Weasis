@@ -10,7 +10,6 @@
 package org.weasis.core.api.util;
 
 import jakarta.json.JsonArray;
-import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -160,9 +159,8 @@ public final class SiteDocuments {
                     document.add(k, v);
                   }
                 }));
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    entries.values().forEach(array::add);
-    return Optional.of(document.add(declared.entries(), array).build());
+    return Optional.of(
+        document.add(declared.entries(), JsonUtil.createArrayBuilder(entries.values())).build());
   }
 
   private static void addFileEntries(

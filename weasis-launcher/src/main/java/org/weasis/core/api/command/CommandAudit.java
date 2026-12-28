@@ -138,6 +138,11 @@ public final class CommandAudit {
    * Runs {@code op} for a caller that named its session: the lines of a full trace written
    * meanwhile on this thread, those of the steps of a script included, carry the label.
    */
+  /** The session label bound to this thread, or an empty string: to carry it to another thread. */
+  public static String session() {
+    return SESSION.isBound() ? SESSION.get() : "";
+  }
+
   public static <T, X extends Throwable> T withSession(
       String session, ScopedValue.CallableOp<T, X> op) throws X {
     String label = sessionLabel(session);

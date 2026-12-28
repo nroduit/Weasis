@@ -45,6 +45,46 @@ class MaskingProfileTest {
   }
 
   @Test
+  @DisplayName("the bundled profiles go from display to publication, each hiding more")
+  void strictnessOrdersTheBundledProfiles() {
+    assertAll(
+        () -> assertTrue(DISPLAY.isAtLeastAsStrictAs(DISPLAY)),
+        () -> assertTrue(TEACHING.isAtLeastAsStrictAs(DISPLAY)),
+        () -> assertTrue(AI_REQUEST.isAtLeastAsStrictAs(TEACHING)),
+        () -> assertTrue(PUBLICATION.isAtLeastAsStrictAs(AI_REQUEST)),
+        () -> assertFalse(DISPLAY.isAtLeastAsStrictAs(TEACHING)),
+        () -> assertFalse(TEACHING.isAtLeastAsStrictAs(AI_REQUEST)),
+        () -> assertFalse(AI_REQUEST.isAtLeastAsStrictAs(PUBLICATION)));
+  }
+
+  @Test
+  @DisplayName("a tag rule that keeps a value makes a profile lighter than one without it")
+  void aLighterTagRuleIsNotStricter() {
+    MaskingProfile keepsName =
+        new MaskingProfile(
+            "keeps-name",
+            "Keeps name",
+            Map.of(),
+            DISPLAY.actions(),
+            Map.of("PatientName", AnonymizationAction.KEEP),
+            false);
+    MaskingProfile removesName =
+        new MaskingProfile(
+            "removes-name",
+            "Removes name",
+            Map.of(),
+            DISPLAY.actions(),
+            Map.of("PatientName", AnonymizationAction.REMOVE),
+            false);
+    assertAll(
+        () -> assertFalse(keepsName.isAtLeastAsStrictAs(DISPLAY)),
+        () -> assertTrue(DISPLAY.isAtLeastAsStrictAs(keepsName)),
+        () -> assertTrue(removesName.isAtLeastAsStrictAs(DISPLAY)),
+        () -> assertTrue(removesName.isAtLeastAsStrictAs(keepsName)),
+        () -> assertFalse(keepsName.isAtLeastAsStrictAs(removesName)));
+  }
+
+  @Test
   @DisplayName("every profile hides direct identifiers")
   void directIdentifiersAreNeverKept() {
     TagW name = tag("Name", TagCategory.DIRECT_ID);

@@ -31,6 +31,14 @@ public interface AcceptCallbackHandler
   void code(String code);
 
   /**
+   * Sets the {@code state} value sent with the authorization request (RFC 6749, section 10.12). A
+   * callback that does not return the same value is refused: it does not answer this request.
+   *
+   * @param state the expected value, or {@code null} to accept a callback without checking it
+   */
+  default void expectState(String state) {}
+
+  /**
    * @return the OAuth2 service used for authentication
    */
   OAuth2Service service();

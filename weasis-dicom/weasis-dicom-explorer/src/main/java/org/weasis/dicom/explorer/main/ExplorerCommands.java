@@ -130,7 +130,9 @@ public class ExplorerCommands implements CommandExtension {
     @Option(
         names = "--text",
         paramLabel = "<text>",
-        description = "Free text over series and study attributes, anatomy and its region group.")
+        description =
+            "Words to find, in any order, in the series and study attributes, the study date (as "
+                + "2024-03-15 or as shown), the anatomy and its region group.")
     String text;
 
     @Option(
@@ -161,7 +163,7 @@ public class ExplorerCommands implements CommandExtension {
         names = "--state",
         paramLabel = "<download-state>",
         split = ",",
-        description = "Download states to keep: complete, pending, downloading.")
+        description = "Download states to keep: complete, pending, downloading, incomplete.")
     List<String> states = new ArrayList<>();
 
     @Option(
@@ -222,7 +224,6 @@ public class ExplorerCommands implements CommandExtension {
         for (StudyUid uid : studyUids) {
           studies.add(findStudy(explorer.getDataExplorerModel(), uid.value()));
         }
-        filter.setStudy(null);
         filter.setStudies(studies);
       }
       if (!modalities.isEmpty()) {
@@ -310,9 +311,10 @@ public class ExplorerCommands implements CommandExtension {
       name = "facets",
       description =
           "The values the series filter can take for the selected patient, with the number of its "
-              + "series each value keeps: modalities, kinds of objects referencing the series, "
-              + "sources of images of interest, download states. The menu of the filter button "
-              + "shows the same; lets an agent choose a filter before 'explorer:filter'.")
+              + "series each value keeps: studies, modalities, kinds of objects referencing the series, "
+              + "sources of images of interest, download states. A value counts the series that pass "
+              + "the other facets of the current filter, 0 when none does; 'total' ignores the "
+              + "filter. The menu of the filter button shows the same; lets an agent choose a filter before 'explorer:filter'.")
   @Since("5.0")
   static class Facets extends Verb {
     @Override
@@ -321,9 +323,7 @@ public class ExplorerCommands implements CommandExtension {
           GuiExecutor.invokeAndRethrow(
               () -> {
                 DicomExplorer explorer = parent.explorer();
-                FacetCounts counts =
-                    FacetCounts.of(explorer.getDataExplorerModel(), explorer.getSelectedPatient());
-                return facetsJson(counts).build().toString();
+                return facetsJson(explorer.getFacetCounts()).build().toString();
               }));
     }
   }
@@ -331,6 +331,17 @@ public class ExplorerCommands implements CommandExtension {
   static JsonObjectBuilder facetsJson(FacetCounts counts) {
     JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     json.add("total", counts.total()); // NON-NLS
+    JsonObjectBuilder studies = JsonUtil.createObjectBuilder();
+    counts
+        .studies()
+        .forEach(
+            (study, n) -> {
+              String uid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
+              if (uid != null) {
+                studies.add(uid, n);
+              }
+            });
+    json.add("studies", studies); // NON-NLS
     JsonObjectBuilder modalities = JsonUtil.createObjectBuilder();
     counts.modalities().forEach(modalities::add);
     json.add("modalities", modalities); // NON-NLS
@@ -352,8 +363,9 @@ public class ExplorerCommands implements CommandExtension {
   @Command(
       name = "mode",
       description =
-          "Sets how the DICOM explorer draws the selected patient: 'thumbnails' (the column of "
-              + "thumbnails) or 'list' (one row per series and per object, studies as group rows). "
+          "Sets how the DICOM explorer draws the selected patient: 'cards' (a card per series), "
+              + "'studies' (a card per study), 'list' (one row per series and per object, studies "
+              + "as group rows) or 'preview' (the selected series in a large picture). "
               + "Without argument, prints the current mode.")
   @Since("5.0")
   static class Mode extends Verb {
@@ -362,7 +374,8 @@ public class ExplorerCommands implements CommandExtension {
         arity = "0..1",
         paramLabel = "<explorer-mode>",
         description =
-            "thumbnails, list, cards, studies, preview, compare, or auto (forget the choice, let the rules decide).")
+            "list, cards, studies, preview, or auto (forget the choice, back to the default mode). "
+                + "The former 'thumbnails' is read as 'cards', 'compare' as 'studies'.")
     String mode;
 
     @Override
@@ -388,7 +401,7 @@ public class ExplorerCommands implements CommandExtension {
               () -> {
                 DicomExplorer explorer = parent.explorer();
                 if (auto) {
-                  explorer.resetModeToAutomatic();
+                  explorer.resetMode();
                 } else if (target != null) {
                   explorer.setMode(target);
                 }
@@ -561,34 +574,30 @@ public class ExplorerCommands implements CommandExtension {
 
   static JsonObjectBuilder filterJson(SeriesFilter filter, int[] counts) {
     JsonObjectBuilder json = JsonUtil.createObjectBuilder();
-    json.add("mode", filter.getMode().name().toLowerCase()); // NON-NLS
     json.add("active", filter.isActive()); // NON-NLS
     put(json, "text", filter.getText().isEmpty() ? null : filter.getText()); // NON-NLS
-    MediaSeriesGroup study = filter.getStudy();
-    put(
-        json,
-        "study", // NON-NLS
-        study == null ? null : TagD.getTagValue(study, Tag.StudyInstanceUID, String.class));
-    json.add("modalities", array(filter.getModalities())); // NON-NLS
+    json.add("modalities", JsonUtil.createArrayBuilder(filter.getModalities())); // NON-NLS
     json.add(
         "studies", // NON-NLS
-        array(
+        JsonUtil.createArrayBuilder(
             filter.getStudies().stream()
                 .map(st -> TagD.getTagValue(st, Tag.StudyInstanceUID, String.class))
                 .filter(Objects::nonNull)
                 .toList()));
     json.add(
         "objects", // NON-NLS
-        array(filter.getObjectKinds().stream().map(ObjectKind::getId).toList()));
+        JsonUtil.createArrayBuilder(
+            filter.getObjectKinds().stream().map(ObjectKind::getId).toList()));
     json.add(
         "states", // NON-NLS
-        array(filter.getDownloadStates().stream().map(DownloadState::getId).toList()));
+        JsonUtil.createArrayBuilder(
+            filter.getDownloadStates().stream().map(DownloadState::getId).toList()));
     List<String> interest = new ArrayList<>();
     if (filter.isInterestAny()) {
       interest.add("any"); // NON-NLS
     }
     filter.getInterestSources().forEach(src -> interest.add(src.getId()));
-    json.add("interest", array(interest)); // NON-NLS
+    json.add("interest", JsonUtil.createArrayBuilder(interest)); // NON-NLS
     if (counts != null && counts.length == 2) {
       json.add("matching", counts[0]); // NON-NLS
       json.add("total", counts[1]); // NON-NLS
@@ -608,6 +617,8 @@ public class ExplorerCommands implements CommandExtension {
     json.add("modeSource", explorer.isModeChosenByUser() ? "user" : "auto"); // NON-NLS
     json.add("objects", explorer.isObjectsShown()); // NON-NLS
     json.add("strip", explorer.isStripShown()); // NON-NLS
+    json.add("patientCount", explorer.getPatientCount()); // NON-NLS
+    json.add("patientList", explorer.isPatientListShown()); // NON-NLS
     if (patient != null) {
       JsonObjectBuilder pt = JsonUtil.createObjectBuilder();
       put(pt, "patientID", masked(patient, Tag.PatientID)); // NON-NLS
@@ -691,12 +702,6 @@ public class ExplorerCommands implements CommandExtension {
     }
     String text = masked instanceof String s ? s : String.valueOf(masked);
     return StringUtil.hasText(text) ? text : null;
-  }
-
-  private static JsonArrayBuilder array(Iterable<String> values) {
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    values.forEach(array::add);
-    return array;
   }
 
   private static void put(JsonObjectBuilder json, String key, String value) {

@@ -24,6 +24,7 @@ import org.weasis.core.api.setting.Setting;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.pref.PreferenceDialog;
+import org.weasis.dicom.explorer.ExplorerSettings;
 import org.weasis.dicom.wsi.Messages;
 import org.weasis.dicom.wsi.WsiFactory;
 import org.weasis.dicom.wsi.WsiSettings;
@@ -47,6 +48,9 @@ public class WsiPrefView extends AbstractItemDialogPage {
   private final JCheckBox inertia = new JCheckBox(Messages.getString("WsiPrefView.inertia"));
   private final JSpinner memory = new JSpinner(new SpinnerNumberModel(0, 0, 65536, 256));
   private final JSpinner threads = new JSpinner(new SpinnerNumberModel(0, 0, 64, 1));
+  private final JCheckBox stream = new JCheckBox(Messages.getString("WsiPrefView.stream_on"));
+  private final JSpinner requests = new JSpinner(new SpinnerNumberModel(6, 1, 32, 1));
+  private final JSpinner cache = new JSpinner(new SpinnerNumberModel(1024, 0, 1 << 20, 256));
   private final JSpinner annotations =
       new JSpinner(new SpinnerNumberModel(20000, 100, 1_000_000, 1000));
 
@@ -55,6 +59,8 @@ public class WsiPrefView extends AbstractItemDialogPage {
     GuiUtils.setSpinnerWidth(step, 4);
     GuiUtils.setSpinnerWidth(memory, 6);
     GuiUtils.setSpinnerWidth(threads, 3);
+    GuiUtils.setSpinnerWidth(requests, 3);
+    GuiUtils.setSpinnerWidth(cache, 7);
     GuiUtils.setSpinnerWidth(annotations, 8);
     initGUI();
     load();
@@ -103,6 +109,23 @@ public class WsiPrefView extends AbstractItemDialogPage {
     add(tiles);
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
 
+    stream.setToolTipText(Messages.getString("WsiPrefView.stream_on_tip"));
+    cache.setToolTipText(Messages.getString("WsiPrefView.stream_cache_tip"));
+    JPanel server = GuiUtils.getVerticalBoxLayoutPanel();
+    server.setBorder(GuiUtils.getTitledBorder(Messages.getString("WsiPrefView.stream")));
+    server.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, stream));
+    server.add(
+        row(
+            new JLabel(Bundles.field(Messages.getString("WsiPrefView.stream_requests"))),
+            requests));
+    server.add(
+        row(
+            new JLabel(Bundles.field(Messages.getString("WsiPrefView.stream_cache"))),
+            cache,
+            new JLabel(Messages.getString("WsiPrefView.stream_cache_unit"))));
+    add(server);
+    add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
+
     JPanel overlay = GuiUtils.getVerticalBoxLayoutPanel();
     overlay.setBorder(GuiUtils.getTitledBorder(Messages.getString("WsiPrefView.annotations")));
     annotations.setToolTipText(Messages.getString("WsiPrefView.annotations_tip"));
@@ -136,6 +159,9 @@ public class WsiPrefView extends AbstractItemDialogPage {
     inertia.setSelected(Settings.get(WsiSettings.PAN_INERTIA));
     memory.setValue((int) Math.min(65536, Settings.get(WsiSettings.TILE_MEMORY) / MEGABYTE));
     threads.setValue(Math.clamp(Settings.get(WsiSettings.TILE_THREADS), 0, 64));
+    stream.setSelected(Settings.get(ExplorerSettings.STREAM_SLIDES));
+    requests.setValue(WsiSettings.streamRequests());
+    cache.setValue((int) Math.min(1 << 20, WsiSettings.streamCache() / MEGABYTE));
     annotations.setValue(Math.clamp(Settings.get(WsiSettings.ANNOTATIONS_MAX), 100, 1_000_000));
     for (var entry :
         List.of(
@@ -147,6 +173,9 @@ public class WsiPrefView extends AbstractItemDialogPage {
             new Object[] {WsiSettings.PAN_INERTIA, inertia},
             new Object[] {WsiSettings.TILE_MEMORY, memory},
             new Object[] {WsiSettings.TILE_THREADS, threads},
+            new Object[] {ExplorerSettings.STREAM_SLIDES, stream},
+            new Object[] {WsiSettings.STREAM_REQUESTS, requests},
+            new Object[] {WsiSettings.STREAM_CACHE, cache},
             new Object[] {WsiSettings.ANNOTATIONS_MAX, annotations})) {
       ((JComponent) entry[1]).setEnabled(!Settings.isLocked((Setting<?>) entry[0]));
     }
@@ -164,6 +193,9 @@ public class WsiPrefView extends AbstractItemDialogPage {
     Settings.set(WsiSettings.PAN_INERTIA, inertia.isSelected());
     Settings.set(WsiSettings.TILE_MEMORY, (Integer) memory.getValue() * MEGABYTE);
     Settings.set(WsiSettings.TILE_THREADS, (Integer) threads.getValue());
+    Settings.set(ExplorerSettings.STREAM_SLIDES, stream.isSelected());
+    Settings.set(WsiSettings.STREAM_REQUESTS, (Integer) requests.getValue());
+    Settings.set(WsiSettings.STREAM_CACHE, (Integer) cache.getValue() * MEGABYTE);
     Settings.set(WsiSettings.ANNOTATIONS_MAX, (Integer) annotations.getValue());
     TileCache.getInstance().applyBudget();
     GuiUtils.getUICore().saveSystemPreferences();
@@ -179,6 +211,9 @@ public class WsiPrefView extends AbstractItemDialogPage {
     Settings.reset(WsiSettings.PAN_INERTIA);
     Settings.reset(WsiSettings.TILE_MEMORY);
     Settings.reset(WsiSettings.TILE_THREADS);
+    Settings.reset(ExplorerSettings.STREAM_SLIDES);
+    Settings.reset(WsiSettings.STREAM_REQUESTS);
+    Settings.reset(WsiSettings.STREAM_CACHE);
     Settings.reset(WsiSettings.ANNOTATIONS_MAX);
     load();
   }

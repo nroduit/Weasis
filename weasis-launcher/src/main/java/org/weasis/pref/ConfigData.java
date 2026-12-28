@@ -13,7 +13,6 @@ import static java.util.stream.Collectors.*;
 
 import com.formdev.flatlaf.json.Json;
 import com.formdev.flatlaf.json.ParseException;
-import com.formdev.flatlaf.util.SystemInfo;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -117,6 +116,7 @@ public class ConfigData {
           P_WEASIS_LOG_DIR,
           LinkCommands.P_SCOPES,
           OriginPolicy.P_TRUSTED_ORIGINS,
+          FileServerPolicy.P_TRUSTED_SERVERS,
           // The log file and its line pattern: they would let a launch write any file
           "org.apache.sling.commons.log.file", // NON-NLS
           "org.apache.sling.commons.log.file.pattern", // NON-NLS
@@ -166,6 +166,8 @@ public class ConfigData {
           "weasis.commands.", // NON-NLS
           "weasis.integrity", // NON-NLS
           "weasis.config.cache", // NON-NLS
+          // The program that opens a video outside the application
+          "weasis.video.external.", // NON-NLS
           "flatlaf.", // NON-NLS
           "jogamp.", // NON-NLS
           "jnlp.", // NON-NLS
@@ -322,6 +324,26 @@ public class ConfigData {
     addProperty(key, System.getProperty(key));
   }
 
+  /**
+   * Adds the saved preferences to the values given to the application. The value of the launch
+   * configuration a preference replaces is kept under {@code def.<key>}: a reset and a setting
+   * locked by the site go back to it.
+   */
+  public static void transmitPreferences(Properties preferences, Map<String, String> values) {
+    Set<String> keys = preferences.stringPropertyNames();
+    Map<String, String> siteValues = new HashMap<>();
+    for (String key : keys) {
+      String value = values.get(key);
+      if (value != null) {
+        siteValues.put("def." + key, value); // NON-NLS
+      }
+    }
+    keys.forEach(key -> values.put(key, preferences.getProperty(key)));
+    // A logging preference has its own already, taken before its value was set
+    siteValues.forEach(values::putIfAbsent);
+    values.put("wp.list", String.join(",", keys)); // NON-NLS
+  }
+
   public Map<String, String> getSystemProps() {
     return systemProps;
   }
@@ -341,7 +363,9 @@ public class ConfigData {
     addProperty(P_WEASIS_VERSION, version);
 
     String codebase = properties.getProperty(P_WEASIS_CODEBASE_URL);
-    addProperty(P_WEASIS_SOURCE_ID, toHex((codebase + profile).hashCode()));
+    addProperty(
+        P_WEASIS_SOURCE_ID,
+        HexFormat.of().withUpperCase().toHexDigits((codebase + profile).hashCode()));
 
     String user = properties.getProperty(P_WEASIS_USER);
     if (!Utils.hasText(user)) {
@@ -603,12 +627,6 @@ public class ConfigData {
     return arguments;
   }
 
-  private void addArgument(String arg) {
-    if (arg != null) {
-      arguments.add(arg);
-    }
-  }
-
   private void addArguments(Collection<String> args) {
     if (args != null) {
       arguments.addAll(args);
@@ -855,21 +873,7 @@ public class ConfigData {
 
     if (files) {
       for (String arg : args) {
-        String val = arg;
-        // DICOM files
-        if (val.startsWith("file:")) { // NON-NLS
-          try {
-            URI u = new URI(arg);
-            if (u.getAuthority() != null && SystemInfo.isWindows) {
-              val = "\\\\" + u.getAuthority() + u.getPath();
-            } else {
-              val = Paths.get(u).toFile().getPath();
-            }
-          } catch (URISyntaxException e) {
-            LOGGER.error("Convert URI to file", e);
-          }
-        }
-        arguments.add("dicom:get -l \"" + val + "\""); // NON-NLS
+        Utils.toLoadCommand(arg).ifPresent(arguments::add);
       }
     }
   }
@@ -1147,13 +1151,7 @@ public class ConfigData {
       if (bootstrapFallback(propURI)) {
         // The bootstrap could not run the launcher set of the remote package: the embedded
         // launcher runs the installed configuration, never the remote plugins.
-        localOnly = true;
-        URI localURI = getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE);
-        applyLocalCodebase(true);
-        configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
-        configOutput.append(localURI);
-        preferences.readJson(localURI);
-        loadedConfigFiles.add(localURI);
+        readLocalConfiguration(getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE));
       } else if (!refused && readConfiguration(propURI)) {
         loadedConfigFiles.add(propURI);
       } else {
@@ -1167,12 +1165,7 @@ public class ConfigData {
               localURI);
           // Force the codebase to local so bundle locations resolve to the bundled jars, and
           // ignore a remote extended configuration: unsigned, it would change the installed one
-          localOnly = true;
-          applyLocalCodebase(true);
-          configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
-          configOutput.append(localURI);
-          preferences.readJson(localURI);
-          loadedConfigFiles.add(localURI);
+          readLocalConfiguration(localURI);
         }
       }
 
@@ -1208,6 +1201,16 @@ public class ConfigData {
     // Build a hash the properties just after reading. It will allow comparing with a new app
     // instance.
     properties.put(P_WEASIS_CONFIG_HASH, String.valueOf(preferences.hashCode()));
+  }
+
+  /** Reads the installed configuration instead of the remote one, with the local codebase. */
+  private void readLocalConfiguration(URI localURI) {
+    localOnly = true;
+    applyLocalCodebase(true);
+    configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
+    configOutput.append(localURI);
+    preferences.readJson(localURI);
+    loadedConfigFiles.add(localURI);
   }
 
   /**
@@ -1410,17 +1413,6 @@ public class ConfigData {
       }
     }
     return null;
-  }
-
-  private static String toHex(int val) {
-    final char[] hexDigit = {
-      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' // NON-NLS
-    };
-    char[] ch8 = new char[8];
-    for (int i = 8; --i >= 0; val >>= 4) {
-      ch8[i] = hexDigit[val & 0xf];
-    }
-    return String.valueOf(ch8);
   }
 
   public static File findLocalCodebase() {

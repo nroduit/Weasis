@@ -38,7 +38,7 @@ public abstract class AbstractVerb implements Callable<Integer> {
   }
 
   protected void print(String text) {
-    spec.commandLine().getOut().println(text);
+    spec.commandLine().getOut().println(output.select(text));
   }
 
   /** A usage error (exit status 2) reported with the verb's synopsis. */

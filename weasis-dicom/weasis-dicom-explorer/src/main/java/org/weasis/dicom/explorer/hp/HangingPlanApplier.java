@@ -37,6 +37,7 @@ import org.weasis.core.api.command.ScreenRole;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -59,11 +60,13 @@ import org.weasis.core.ui.editor.VolumePrefetcher;
 import org.weasis.core.ui.editor.image.ComponentGrid;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
+import org.weasis.core.ui.editor.image.Justification;
 import org.weasis.core.ui.editor.image.LayoutComponents;
 import org.weasis.core.ui.editor.image.LineProfileView;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
@@ -224,14 +227,12 @@ public final class HangingPlanApplier {
       }
       HangingLayout.Builder layout =
           HangingLayout.builder().grid(old.layout().grid()).synch(old.layout().synch());
-      layout.select(old.layout().selected()).cine(old.layout().cine());
+      layout.select(old.layout().selected());
       for (HangingLayout.Cell cell : old.layout().cells()) {
         if (cell.position() == replaced.cell() && !cell.panes().isEmpty()) {
           ViewState pane = cell.panes().getFirst();
           layout.cell(
-              new HangingLayout.Cell(
-                  cell.position(),
-                  cell.tiling(),
+              cell.withPanes(
                   List.of(
                       new ViewState(
                           new ViewState.ViewData(replaced.series(), 0, null, null),
@@ -374,6 +375,9 @@ public final class HangingPlanApplier {
   /** The synchronization command of a layout whose synchronization is off. */
   static final String NO_SYNCH = "none"; // NON-NLS
 
+  private static final String SIDE_BY_SIDE = "1x2"; // NON-NLS
+  private static final String ONE_ABOVE_THE_OTHER = "2x1"; // NON-NLS
+
   private Predicate<ScreenRole> monitors = HangingPlanApplier::hasMonitor;
   private Supplier<ExternalDisplay> otherScreen = HangingPlanApplier::anotherScreen;
   private java.util.function.Function<ScreenRole, ExternalDisplay> displayOfRole =
@@ -383,6 +387,9 @@ public final class HangingPlanApplier {
   private final BiConsumer<ViewerPlugin<?>, ViewerOpenOptions> show;
   private PromptPolicy promptPolicy = PromptPolicy.ASK;
   private Map<Integer, List<WeasisExtensions.Cell>> components = Map.of();
+
+  /** Whether the protocol names the grid of the step being hung, which is then kept as it is. */
+  private boolean gridNamed;
 
   /** Applies against the factories, viewers and workspace of the application. */
   public HangingPlanApplier() {
@@ -605,14 +612,19 @@ public final class HangingPlanApplier {
         oneWindow ? Map.of() : nominalScreens(context, plan, stepPlan, screens, warnings);
     for (CellPlan cell : stepPlan.cells()) {
       ViewerType type = cell.viewer() == null ? ViewerType.VIEWER_2D : cell.viewer();
+      if (type == ViewerType.VIDEO && DicomVideoElement.hasFrameSource()) {
+        // a video is played in a cell of the 2D viewer where this computer decodes it
+        type = ViewerType.VIEWER_2D;
+      }
       String screen = screens.getOrDefault(cell.displaySet(), "");
       switch (type) {
         case VIEWER_2D -> flatByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
         case MPR, VOLUME_3D, WAVEFORM, SR, AUDIO ->
             ownByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
         default -> {
-          // a video or an encapsulated document opens in an application of the system, which
-          // has no place in the layout; a curved reformat needs a path drawn by the reader
+          // a video without a decoder and an encapsulated document open in an application of the
+          // system, which has no place in the layout; a curved reformat needs a path drawn by the
+          // reader
           warnings.add(
               "cell "
                   + (cell.cell() + 1)
@@ -630,6 +642,10 @@ public final class HangingPlanApplier {
     Map<Integer, Dock> docks = docksOf(context, plan);
     Map<Integer, Display> displays = displaysOf(context, plan);
     components = componentsOf(context, plan);
+    gridNamed =
+        ActiveHanging.documentOf(context, plan.protocolId())
+            .map(document -> document.weasis().layouts().get(stepPlan.group()))
+            .isPresent();
     // the hanging this one replaces: its MPR and 3D viewers are kept or closed, never doubled
     Applied previous =
         placement instanceof ViewerPlacement.ReuseViewer ? previousOf(preferred, group) : null;
@@ -653,6 +669,10 @@ public final class HangingPlanApplier {
                   screenGrids.get(screen),
                   warnings);
           if (container != null) {
+            if (used.isEmpty() && flatByScreen.size() > 1) {
+              // the viewer of the first cell: the ones hung after it must not move it
+              lead(container);
+            }
             used.add(container);
             anchors.put(screen, container);
             if (onStep) {
@@ -700,6 +720,14 @@ public final class HangingPlanApplier {
             placed.add(new Placed(cell, viewer));
           }
         });
+    // several 2D viewers: the reading starts in the one of the first cell, which keeps the lead
+    // while the windows of the others gain the focus
+    if (flatByScreen.size() > 1 && !used.isEmpty() && viewers.get().contains(used.getFirst())) {
+      ViewerPlugin<?> first = used.getFirst();
+      lead(first);
+      first.setSelectedAndGetFocus();
+      EventQueue.invokeLater(first::setSelectedAndGetFocus);
+    }
     // a viewer docked beside the 2D viewer leaves the selection to it
     beside.forEach(ViewerPlugin::setSelectedAndGetFocus);
     // a new window takes the focus once it is shown, after this method
@@ -718,6 +746,15 @@ public final class HangingPlanApplier {
       }
     }
     return applied;
+  }
+
+  /** How long the viewer of the first cell keeps the lead of the linked scrolling, in ms. */
+  private static final int LEAD_MILLIS = 2000;
+
+  private static void lead(ViewerPlugin<?> viewer) {
+    if (viewer instanceof ImageViewerPlugin<?> image && image.getEventManager() != null) {
+      image.getEventManager().leadFrom(viewer, LEAD_MILLIS);
+    }
   }
 
   /**
@@ -1076,9 +1113,13 @@ public final class HangingPlanApplier {
     return this;
   }
 
+  /**
+   * Whether a monitor of its own fills the role: a role always resolves to the nearest screen, so a
+   * role nothing fills would open beside the others instead of being folded.
+   */
   private static boolean hasMonitor(ScreenRole role) {
     WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
-    return ScreenRoles.resolve(role, manager == null ? null : manager.mainWindow()).isPresent();
+    return ScreenRoles.mapping(manager == null ? null : manager.mainWindow()).isFulfilled(role);
   }
 
   private ViewerPlugin<?> hang2d(
@@ -1132,6 +1173,9 @@ public final class HangingPlanApplier {
       show.accept(container, options(placement, cells.size()));
     } else {
       container.setSelectedAndGetFocus();
+    }
+    if (!gridNamed && asked == null && isOnPortraitScreen(container, placement)) {
+      layout = stacked(layout);
     }
     boolean hung;
     try {
@@ -1315,8 +1359,9 @@ public final class HangingPlanApplier {
   /**
    * The id of the kind of component ({@link LayoutComponents}) a non-image cell of a protocol
    * names: {@code INFO} is the attributes of the image, {@code HISTOGRAM} the histogram, {@code
-   * PROFILE} the line profile, any other type the kind of that id in lower case, which a plugin
-   * declares: {@code WAVEFORM} and {@code SR_TEXT} are the ones of the waveform and report plugins.
+   * PROFILE} the line profile, {@code TIME_CURVE} the curve of a region over time, any other type
+   * the kind of that id in lower case, which a plugin declares: {@code WAVEFORM} and {@code
+   * SR_TEXT} are the ones of the waveform and report plugins.
    */
   public static String componentKind(String type) {
     if (type == null || type.isBlank()) {
@@ -1330,7 +1375,7 @@ public final class HangingPlanApplier {
     };
   }
 
-  private static final java.util.regex.Pattern PLAIN_GRID =
+  static final java.util.regex.Pattern PLAIN_GRID =
       java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /**
@@ -1408,18 +1453,46 @@ public final class HangingPlanApplier {
       return layout;
     }
     HangingLayout.Builder builder =
-        HangingLayout.builder()
-            .grid(id)
-            .synch(layout.synch())
-            .select(layout.selected())
-            .cine(layout.cine());
+        HangingLayout.builder().grid(id).synch(layout.synch()).select(layout.selected());
     for (HangingLayout.Cell cell : layout.cells()) {
-      builder.cell(new HangingLayout.Cell(moved.get(cell.position()), cell.tiling(), cell.panes()));
+      builder.cell(cell.at(moved.get(cell.position())));
     }
     return builder.build();
   }
 
   /** A grid of viewports only, uniform or with merged cells and sizes, null for another id. */
+  /** Whether the viewer is on a portrait screen, or in a window about to open on one. */
+  private static boolean isOnPortraitScreen(ViewerPlugin<?> container, ViewerPlacement placement) {
+    if (container.getGraphicsConfiguration() == null
+        && placement instanceof ViewerPlacement.External(ExternalDisplay display)) {
+      return WinUtil.isPortrait(display.screenBounds());
+    }
+    return WinUtil.isOnPortraitScreen(container);
+  }
+
+  /**
+   * The layout with its two cells one above the other instead of side by side, for a screen taller
+   * than wide, where the images are then larger. Two images that face each other, as the breasts of
+   * a mammography, stay side by side: their justification names the edge they meet on.
+   */
+  static HangingLayout stacked(HangingLayout layout) {
+    if (!SIDE_BY_SIDE.equals(layout.grid())
+        || layout.cells().stream()
+            .flatMap(c -> c.panes().stream())
+            .anyMatch(HangingPlanApplier::facesAnother)) {
+      return layout;
+    }
+    return new HangingLayout(
+        ONE_ABOVE_THE_OTHER, layout.synch(), layout.selected(), layout.cells());
+  }
+
+  private static boolean facesAnother(ViewState pane) {
+    Justification justify = pane.view().justify();
+    return justify != null
+        && (justify.horizontal() == Justification.Horizontal.LEFT
+            || justify.horizontal() == Justification.Horizontal.RIGHT);
+  }
+
   private static ComponentGrid baseGrid(String id) {
     java.util.regex.Matcher plain = id == null ? null : PLAIN_GRID.matcher(id);
     if (plain != null && plain.matches()) {
@@ -1448,15 +1521,14 @@ public final class HangingPlanApplier {
                 asked == null
                     ? HangingEngine.gridFor(cells.size())
                     : HangingEngine.fittingGrid(asked.grid(), cells.size(), asked.declared()))
-            .synch(full.synch())
-            .cine(full.cine());
+            .synch(full.synch());
     int position = 0;
     int selected = 0;
     for (CellPlan cell : cells) {
       HangingLayout.Cell source =
           full.cells().stream().filter(c -> c.position() == cell.cell()).findFirst().orElse(null);
       if (source != null) {
-        builder.cell(new HangingLayout.Cell(position, source.tiling(), source.panes()));
+        builder.cell(source.at(position));
       }
       if (full.selected() == cell.cell() + 1) {
         selected = position + 1;

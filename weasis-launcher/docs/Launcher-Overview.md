@@ -137,6 +137,14 @@ the user is asked once (Allow once, Always allow, Refuse), and a refusal starts 
 configuration. The decisions reach stage 2 as `weasis.bootstrap.origins.allowed` and
 `.refused`, so that `OriginPolicy` in the launcher, which checks the plugins, the translations,
 the resources and the remote preferences, does not ask again. Without a link nothing is checked.
+
+On Windows, a link that opens files from a **file server** (`\\server\share`, also as a `file:`
+URI or inside the manifest it loads) asks the user in the same way (`FileServerPolicy`), because
+Windows sends the credentials of the user to that server. The servers of
+`weasis.trusted.file.servers` (a Java option or a site setting, comma separated, `*.domain` or `*`
+accepted) and those the user always allows (`trusted-file-servers.properties` of the configuration
+folder) pass. This list is separate from the trusted origins: it never lets a server provide code.
+
 Before anything else, stage 1 applies the **site settings** of the administrator
 (`SiteFile`, see [Configuration Sources and Precedence](#configuration-sources-and-precedence)).
 
@@ -370,7 +378,9 @@ Picocli command model (`getCommandModel()`), whose subcommands are its verbs, or
 verbs itself in `execute`. Every execution returns a `CommandResult` (status, text body, error
 text, produced files) and runs under a `CommandContext` that carries the `CommandOrigin`
 (launch arguments, `weasis://` URI or remote) and collects the files a verb writes. Picocli
-verbs get `--help` automatically, the shared `OutputOptions` mixin provides `--json`, and verbs
+verbs get `--help` automatically, the shared `OutputOptions` mixin provides `--json` and `--fields`
+(the named fields of the JSON answer, dotted for a nested one, applied by `FieldFilter` when the
+verb prints; an answer that has none of them comes back whole), and verbs
 that write a file take `--out` and report the path; JSON output is the default for remote calls.
 
 The **command bridge** lets a local process, typically the `weasis-cli` launcher shipped next to
@@ -551,6 +561,14 @@ subcommand that parses its options, hops to the event dispatch thread and prints
 state. An agent composes such verbs and chains their handles: `dicom:list` gives series UIDs,
 `dicom:open` opens one and `workspace:list` names the view, `view2d:capture` shows the
 image, `view2d:measure` draws a region and `view2d:stats` reads its statistics.
+`weasis:state` gives the starting point in one answer (the image views, what each pane shows,
+the selection, the loaded studies and session masking). A capture is itself a handle: its result
+carries a `capture` id, and `--space capture:<id>` on the measuring verbs takes the pixels read on
+the picture (`capture:<id>:norm` for 0 to 1000 across it), which `CaptureSpaces` maps back to
+the image whatever the crop, the scale or a later zoom. `view2d:probe`, `view2d:profile` and
+`view2d:stats --bins` return pixel values without a picture, under the same pixel-data guard as
+a capture (`CaptureGuard.requireReadablePixels`). `weasis:masking` switches session masking; a
+remote caller can only raise it.
 
 ### The policy of a remote caller
 
@@ -567,6 +585,74 @@ folders a remote caller may write under, as typed settings a site may lock indiv
 change applies to the next command and is logged with its source. `weasis:info` reports the
 effective policy (`policy`, `policyLocked`, `policySource`), so the first call of an agent tells it
 what is open; a refusal keeps naming the policy key, and `help <ns>:<verb>` what a verb needs.
+
+### Dialogs without a person
+
+A caller that drives the application with commands has no eyes on the screen, and a dialog is a
+question to a person. `DialogRegistry` watches every dialog that opens (one AWT listener, installed
+with the UI core) and gives it an id, a kind and its options:
+
+| Kind | What it is | What a command can do |
+| --- | --- | --- |
+| `question` | an option pane with several answers, one of them the default | answer it, or close it, which declines |
+| `message` | an option pane with one answer | acknowledge it |
+| `input` | an option pane that asks for a value | close it |
+| `window` | a dialog that is a window of its own (preferences, print, about) | close it |
+
+`ui:dialogs` lists the open dialogs and the last ones that ended; `ui:dialog --id <n>` takes
+`--answer <option-id>`, `--accept` (the default option) or `--close`. Answering is a confirmation,
+so a remote caller needs `confirmations.assumeYes`; closing is always allowed. The option ids are
+`yes`, `no`, `ok`, `cancel` for the standard sets and `option-<n>` for the answers a dialog defines
+itself. The default option is the initial value of the pane, else its first option. The texts of a
+dialog (title, message, button labels) can name a patient: they follow the identity mask of the
+caller as free text does, and `textMasked` says they were left out. Kinds, levels, option ids and
+the class of a window are not texts.
+
+Two rules answer a dialog with nobody there:
+
+- **`-y`** on a command takes the default answer of any question, and acknowledges any message,
+  that opens while the command runs. The three verbs that ask through `PromptPolicy` decide
+  before any dialog exists; this rule covers every other option pane with no change to its code.
+- **An unattended instance** (`-Dweasis.commands.unattended=true`, reported as `unattended` by
+  `weasis:info`) declines at once a question that no `-y` covers, acknowledges a message and
+  closes an input. The disclaimer of the first start, the preview notice and the release notes go
+  to the log instead of the screen. The key is under `weasis.commands.`, which a `weasis://` link
+  or a remote configuration cannot set: the one who starts the instance decides, never the
+  caller. The container image sets it; a desktop does not, and nothing changes there.
+
+Each rule leaves a notice on the command that caused the dialog (`notices` of an error, the
+notice lines of a success), with the kind and the option ids, and publishes `weasis:ui.dialog`
+with how the dialog ended. A command whose question or input was closed this way **fails** with
+the code `declined` (exit status 1), whatever its own code made of the closed dialog: the caller
+asked for something that needed an answer and did not get it. The message says to run it with
+`-y` when a question was asked, and that what the command did before asking is kept; a script
+stops on that step as on any failure. An acknowledged message does not fail the command. A dialog
+belongs to the command bound to the thread that opens it; on an unattended instance, a dialog
+opened later on the event thread belongs to the only command running, if there is one, and to
+none once that command has returned.
+
+A `window` is never closed by a rule, since the caller asked for it (`ui:action` on *Preferences*).
+A modal one keeps its command behind it until somebody closes it, so the call does not wait: as
+soon as the command it started opens such a window, the call returns with exit status 0, a notice
+and the dialog, and the command goes on behind the window with nobody reading its result:
+
+```json
+{"waiting": true,
+ "dialog": {"id": 1, "kind": "window", "type": "PreferenceDialog", "modal": true},
+ "close": "ui:dialog --id 1 --close"}
+```
+
+Only the command of the call is watched (`CommandManager.runWithTimeout` and the `Watch` of the
+registry). A script runs each step as such a call, with or without a time limit, so a step that
+opens a window returns the same way and the script goes on to its next step. A question or a message that no
+rule answered (an attended instance, no `-y`) is left to the person: the call waits, and its
+timeout error names the dialog and the commands that deal with it:
+
+```json
+{"code": "timeout",
+ "message": "Command timed out after 5 s while a dialog is open (dialog 3, message, information, options ok*)",
+ "suggestions": ["ui:dialogs", "ui:dialog --id 3 --accept", "ui:dialog --id 3 --close"]}
+```
 
 ### Versions and compatibility
 

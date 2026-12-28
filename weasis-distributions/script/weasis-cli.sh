@@ -20,7 +20,7 @@
 #   WEASIS_JDK=/path/to/jdk-27 ./weasis-cli.sh info
 #
 # To call weasis-cli plainly before an installer has registered it, link this file from a directory
-# of the PATH (the macOS package later links /usr/local/bin/weasis-cli to the bundled launcher):
+# of the PATH (the macOS package later writes /usr/local/bin/weasis-cli, a script calling the bundled launcher):
 #   ln -s "$PWD/weasis-distributions/script/weasis-cli.sh" ~/.local/bin/weasis-cli
 
 # Path of this file, so that the repository root is still known once the function is sourced.

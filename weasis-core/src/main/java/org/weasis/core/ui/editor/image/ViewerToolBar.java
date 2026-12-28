@@ -43,6 +43,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.DropButtonIcon;
 import org.weasis.core.api.gui.util.DropDownButton;
@@ -64,6 +65,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
                   ActionW.PAN,
                   ActionW.WINLEVEL,
                   ActionW.SCROLL_SERIES,
+                  ActionW.SCROLL_TIME,
                   ActionW.ZOOM,
                   ActionW.ROTATION,
                   ActionW.MEASURE,
@@ -73,7 +75,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
                   ActionW.NO_ACTION)));
 
   protected static final Feature<?>[] actionsScroll = {
-    ActionW.SCROLL_SERIES, ActionW.ZOOM, ActionW.ROTATION, ActionW.NO_ACTION
+    ActionW.SCROLL_SERIES, ActionW.SCROLL_TIME, ActionW.ZOOM, ActionW.ROTATION, ActionW.NO_ACTION
   };
   public static final FlatSVGIcon MouseLeftIcon =
       ResourceUtil.getToolBarIcon(ActionIcon.MOUSE_LEFT);
@@ -113,7 +115,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
 
     if ((activeMouse & InputEvent.BUTTON3_DOWN_MASK) == InputEvent.BUTTON3_DOWN_MASK) {
       mouseRight = buildMouseButton(actions, MouseActions.T_RIGHT);
-      add(mouseRight);
+      addSecondary(mouseRight);
     } else {
       mouseRight = null;
     }
@@ -129,15 +131,15 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
               return getPopupMenuScroll(this);
             }
           };
-      mouseWheel.setToolTipText(Messages.getString("ViewerToolBar.change"));
-      add(mouseWheel);
+      mouseWheel.setToolTipText(Messages.getString("ViewerToolBar.change_wheel"));
+      addSecondary(mouseWheel);
     } else {
       mouseWheel = null;
     }
 
     if ((activeMouse & InputEvent.BUTTON2_DOWN_MASK) == InputEvent.BUTTON2_DOWN_MASK) {
       mouseMiddle = buildMouseButton(actions, MouseActions.T_MIDDLE);
-      add(mouseMiddle);
+      addSecondary(mouseMiddle);
     } else {
       mouseMiddle = null;
     }
@@ -186,7 +188,10 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
           }
         };
     button.setActionCommand(action);
-    button.setToolTipText(Messages.getString("ViewerToolBar.change"));
+    button.setToolTipText(
+        MouseActions.T_RIGHT.equals(actionLabel)
+            ? Messages.getString("ViewerToolBar.change_right")
+            : Messages.getString("ViewerToolBar.change_middle"));
     return button;
   }
 
@@ -424,6 +429,21 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
             // Synchronize toggle has no effect on them.
             jButtonSynch.setEnabled(!tiled);
             menu.add(jButtonSynch);
+
+            // Several views that can play: their loops can go at the same image
+            if (eventManager.cineViews(popupContainer).size() > 1) {
+              CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+              JCheckBoxMenuItem linkLoops =
+                  new JCheckBoxMenuItem(
+                      Messages.getString("Cine.link_frame"),
+                      clock.getLink() == CineClock.Link.FRAME);
+              linkLoops.setToolTipText(Messages.getString("Cine.link_frame.tooltip"));
+              linkLoops.addActionListener(
+                  _ ->
+                      clock.setLink(
+                          linkLoops.isSelected() ? CineClock.Link.FRAME : CineClock.Link.NONE));
+              menu.add(linkLoops);
+            }
             menu.addSeparator();
 
             // The series description acts as the title for the per-view sync options below it.

@@ -31,6 +31,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.AutomaticOpening;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
@@ -43,10 +44,14 @@ import org.weasis.dicom.codec.hp.HangingEngine.ProtocolScore;
 import org.weasis.dicom.codec.hp.HangingPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.PriorStudy;
+import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.StudySeries;
+import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Context;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
+import org.weasis.dicom.explorer.wado.SelectiveDownload;
 
 /**
  * Opens a study through the hanging protocol engine instead of on its first series: the series of a
@@ -66,6 +71,12 @@ public final class HangingOpener {
 
   /** The longest wait from the first series, so a slow source still gets a display. */
   public static final long MAX_WAIT_MILLIS = 2500;
+
+  /**
+   * The longest wait while one instance of each series is fetched to know what the study holds: the
+   * hanging then starts from every series, not from the first ones that answered.
+   */
+  public static final long STAGE_MAX_WAIT_MILLIS = 20_000;
 
   /** What a patient shows when its kept session was restored instead of a protocol. */
   static final String RESTORED_SESSION = "session"; // NON-NLS
@@ -88,6 +99,102 @@ public final class HangingOpener {
     Set<String> hang(HangingPlan plan, Context context, ViewerPlacement placement);
   }
 
+  /**
+   * The downloads of a load that follows the hanging protocol: which series are fetched is decided
+   * by what the study is hung with.
+   */
+  public interface Downloads {
+    /** Whether what the studies of the patient hold is still being asked for. */
+    boolean isProbing(DicomModel model, MediaSeriesGroup patient);
+
+    /** Downloads the series a hanging shows, in the order it shows them. */
+    void request(DicomModel model, MediaSeriesGroup patient, List<String> seriesUids);
+
+    /** Downloads every series of the patient: no protocol says which ones matter. */
+    void requestAll(DicomModel model, MediaSeriesGroup patient);
+
+    /** Leaves for later the series named, as far as their download has not begun. */
+    default void hold(DicomModel model, MediaSeriesGroup patient, Predicate<String> seriesUid) {
+      // nothing is held
+    }
+
+    /**
+     * Starts the series of the patient whose load brings them behind the ones a hanging shows, but
+     * for the ones left out.
+     */
+    default void releaseRest(DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+      // nothing follows
+    }
+
+    /** Downloads the series of the patient that were waiting, but for the ones left out. */
+    default void requestOthers(
+        DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+      requestAll(model, patient);
+    }
+  }
+
+  /** Looks for the priors a hung study misses. */
+  public interface Priors {
+    void lookFor(
+        DicomModel model,
+        MediaSeriesGroup patient,
+        MediaSeriesGroup study,
+        ProtocolJson.Document document);
+  }
+
+  private static final Downloads NO_DOWNLOADS =
+      new Downloads() {
+        @Override
+        public boolean isProbing(DicomModel model, MediaSeriesGroup patient) {
+          return false;
+        }
+
+        @Override
+        public void request(DicomModel model, MediaSeriesGroup patient, List<String> seriesUids) {
+          // nothing is downloaded
+        }
+
+        @Override
+        public void requestAll(DicomModel model, MediaSeriesGroup patient) {
+          // nothing is downloaded
+        }
+      };
+
+  private static final Downloads SELECTIVE =
+      new Downloads() {
+        @Override
+        public boolean isProbing(DicomModel model, MediaSeriesGroup patient) {
+          return SelectiveDownload.isProbing(model, patient);
+        }
+
+        @Override
+        public void request(DicomModel model, MediaSeriesGroup patient, List<String> seriesUids) {
+          SelectiveDownload.request(model, patient, seriesUids);
+        }
+
+        @Override
+        public void requestAll(DicomModel model, MediaSeriesGroup patient) {
+          SelectiveDownload.requestAll(model, patient);
+        }
+
+        @Override
+        public void hold(DicomModel model, MediaSeriesGroup patient, Predicate<String> seriesUid) {
+          SelectiveDownload.hold(model, patient, seriesUid);
+        }
+
+        @Override
+        public void requestOthers(
+            DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+          SelectiveDownload.requestOthers(model, patient, except);
+        }
+
+        @Override
+        public void releaseRest(
+            DicomModel model, MediaSeriesGroup patient, Predicate<String> except) {
+          SelectiveDownload.releaseRest(model, patient, except);
+        }
+      };
+
   private static final class Pending {
     final MediaSeriesGroup patient;
     final DicomModel model;
@@ -98,6 +205,7 @@ public final class HangingOpener {
     boolean evaluating;
     boolean arrivedWhileEvaluating;
     boolean legacy;
+    boolean probing;
     Set<String> shown;
 
     Pending(MediaSeriesGroup patient, DicomModel model, Series<?> first) {
@@ -119,6 +227,11 @@ public final class HangingOpener {
   private final Consumer<MediaSeriesGroup> markOpen;
   private final long quietMillis;
   private final long maxWaitMillis;
+  private final Downloads downloads;
+
+  /** Told that a study was hung by a protocol, which may miss priors that are not loaded. */
+  private Priors priors = (model, patient, study, document) -> {};
+
   private final Map<MediaSeriesGroup, Pending> pending = new HashMap<>();
   private boolean finished;
 
@@ -141,7 +254,15 @@ public final class HangingOpener {
         markOpen,
         QUIET_MILLIS,
         MAX_WAIT_MILLIS,
-        SessionActions::restoreAutomatically);
+        SessionActions::restoreAutomatically,
+        SELECTIVE);
+    this.priors = PriorLookup::afterHanging;
+  }
+
+  /** Replaces what looks for the priors of a hung study. */
+  HangingOpener withPriors(Priors priors) {
+    this.priors = Objects.requireNonNull(priors);
+    return this;
   }
 
   HangingOpener(
@@ -175,6 +296,31 @@ public final class HangingOpener {
       long quietMillis,
       long maxWaitMillis,
       BiPredicate<DicomModel, MediaSeriesGroup> restorer) {
+    this(
+        scheduler,
+        candidates,
+        hanger,
+        legacy,
+        patientOpen,
+        markOpen,
+        quietMillis,
+        maxWaitMillis,
+        restorer,
+        NO_DOWNLOADS);
+  }
+
+  HangingOpener(
+      ScheduledExecutorService scheduler,
+      Supplier<List<Candidate>> candidates,
+      Hanger hanger,
+      Legacy legacy,
+      Predicate<MediaSeriesGroup> patientOpen,
+      Consumer<MediaSeriesGroup> markOpen,
+      long quietMillis,
+      long maxWaitMillis,
+      BiPredicate<DicomModel, MediaSeriesGroup> restorer,
+      Downloads downloads) {
+    this.downloads = Objects.requireNonNull(downloads);
     this.restorer = Objects.requireNonNull(restorer);
     this.scheduler = Objects.requireNonNull(scheduler);
     this.candidates = Objects.requireNonNull(candidates);
@@ -187,15 +333,15 @@ public final class HangingOpener {
   }
 
   /**
-   * Whether the engine can hang this series: an image series the 2D viewer shows. A whole slide
-   * series has its thumbnail as image but opens in the slide viewer, and a video or an encapsulated
-   * document opens in an application of the system.
+   * Whether the engine can hang this series: an image series the 2D viewer shows, or a video where
+   * this computer decodes it. A whole slide series has its thumbnail as image but opens in the
+   * slide viewer, and an encapsulated document opens in an application of the system.
    */
   public static boolean isImageSeries(Series<?> series) {
     return series instanceof DicomSeries ds
         && !DicomModel.isHiddenModality(ds)
         && !ds.isWholeSlide()
-        && StudySeries.viewerOf(ds) == null
+        && (StudySeries.viewerOf(ds) == null || StudySeries.playsInImageView(ds))
         && ds.size(null) > 0
         && ds.getMedia(0, null, null) instanceof DicomImageElement;
   }
@@ -229,6 +375,7 @@ public final class HangingOpener {
     if (study == null) {
       return false;
     }
+    boolean probing = downloads.isProbing(model, patient);
     synchronized (this) {
       Pending p = pending.get(patient);
       if (p == null) {
@@ -244,6 +391,7 @@ public final class HangingOpener {
         p.first = series; // without a protocol the study opens on its first image series
       }
       p.studies.add(study);
+      p.probing = probing;
       if (p.evaluating) {
         p.arrivedWhileEvaluating = true;
       } else {
@@ -292,7 +440,8 @@ public final class HangingOpener {
     }
     long delay = now ? 0 : quietMillis;
     if (p.shown == null) {
-      long remaining = maxWaitMillis - (System.currentTimeMillis() - p.firstAt);
+      long longest = p.probing ? Math.max(maxWaitMillis, STAGE_MAX_WAIT_MILLIS) : maxWaitMillis;
+      long remaining = longest - (System.currentTimeMillis() - p.firstAt);
       delay = Math.max(0, Math.min(delay, remaining));
     }
     p.scheduled = scheduler.schedule(() -> evaluate(patient), delay, TimeUnit.MILLISECONDS);
@@ -318,7 +467,34 @@ public final class HangingOpener {
     return current;
   }
 
+  /**
+   * Whether the first hanging of a patient waits: one instance of each of its series is being
+   * fetched, and a series that has not answered yet may be the one a cell shows.
+   */
+  private boolean waitsForProbes(MediaSeriesGroup patient) {
+    Pending p;
+    synchronized (this) {
+      p = pending.get(patient);
+      if (p == null || p.shown != null || p.legacy || p.evaluating) {
+        return false;
+      }
+    }
+    boolean probing =
+        System.currentTimeMillis() - p.firstAt < STAGE_MAX_WAIT_MILLIS
+            && downloads.isProbing(p.model, patient);
+    synchronized (this) {
+      p.probing = probing;
+      if (probing && !p.evaluating) {
+        schedule(patient, p, false);
+      }
+    }
+    return probing;
+  }
+
   private void evaluate(MediaSeriesGroup patient) {
+    if (waitsForProbes(patient)) {
+      return;
+    }
     Pending p;
     Set<MediaSeriesGroup> arrived;
     synchronized (this) {
@@ -338,6 +514,7 @@ public final class HangingOpener {
       if (p.shown == null && restorer.test(p.model, study)) {
         p.shown = Set.of(RESTORED_SESSION);
         LOGGER.info("Study {} restored from its kept session", study);
+        downloads.releaseRest(p.model, patient, _ -> false);
         return;
       }
       List<StudySeries> series = HpCommands.studySeries(p.model, study);
@@ -345,10 +522,13 @@ public final class HangingOpener {
       List<Candidate> protocols = candidates.get();
       List<ProtocolScore> ranking = HangingEngine.select(protocols, series, priors);
       // a protocol that waits to be asked for stays in the ranking, for the protocol bar
-      Optional<HangingPlan> plan =
-          HangingEngine.automatic(ranking).map(s -> HangingEngine.plan(s, series, priors));
+      Optional<ProtocolScore> best = HangingEngine.automatic(ranking);
+      Optional<HangingPlan> plan = best.map(s -> HangingEngine.plan(s, series, priors));
       Context context = new Context(p.model, p.patient, study, protocols, ranking);
       Set<String> wanted = plan.map(HangingOpener::firstStepSeries).orElse(Set.of());
+      // before the cells are filled: the series of every step are asked for in reading order
+      plan.ifPresent(
+          h -> download(p.model, patient, h, best.orElseThrow().candidate().document().weasis()));
       if (p.shown == null) {
         Set<String> shown =
             wanted.isEmpty()
@@ -357,6 +537,7 @@ public final class HangingOpener {
         if (shown.isEmpty()) {
           LOGGER.debug("No protocol hangs study {}, opening its first series", study);
           p.legacy = true;
+          downloads.requestAll(p.model, patient);
           legacy.open(p.patient, p.model, p.first);
         } else {
           p.shown = shown;
@@ -365,6 +546,7 @@ public final class HangingOpener {
               study,
               plan.orElseThrow().protocolId(),
               shown.size());
+          this.priors.lookFor(p.model, patient, study, best.orElseThrow().candidate().document());
         }
       } else if (!p.shown.containsAll(wanted) && wanted.containsAll(p.shown)) {
         // a series the hanging was waiting for arrived: hang again, in the same viewer
@@ -384,6 +566,87 @@ public final class HangingOpener {
         }
       }
     }
+  }
+
+  /**
+   * Asks for the series of a plan as the protocol says in its {@code loading} members. Without them
+   * the series of every step are asked for in reading order and the load decides for the others. A
+   * display set marked {@code skip} leaves its series for the time it is shown. The strategy of the
+   * protocol stands in for the one of the load, for the loads that follow the protocols: {@code
+   * ALL} and {@code PROTOCOL_THEN_REST} bring the other series behind the hung ones, {@code
+   * PROTOCOL} leaves them until they are opened, {@code NONE} asks for nothing ahead (a series is
+   * downloaded when a cell shows it). The other series of a load that brings them behind the hung
+   * ones were waiting for this plan: they start now, unless the protocol keeps them back.
+   */
+  private void download(
+      DicomModel model, MediaSeriesGroup patient, HangingPlan plan, WeasisExtensions extensions) {
+    DownloadStrategy own = strategyOf(extensions);
+    List<String> hung = seriesInReadingOrder(plan);
+    List<String> ahead = own == DownloadStrategy.NONE ? List.of() : seriesAhead(plan, extensions);
+    Set<String> skipped = new HashSet<>(hung);
+    ahead.forEach(skipped::remove);
+    downloads.request(model, patient, ahead);
+    if (own == null) {
+      if (!skipped.isEmpty()) {
+        downloads.hold(model, patient, skipped::contains);
+      }
+      downloads.releaseRest(model, patient, skipped::contains);
+    } else if (own == DownloadStrategy.ALL || own == DownloadStrategy.PROTOCOL_THEN_REST) {
+      downloads.hold(model, patient, skipped::contains);
+      downloads.requestOthers(model, patient, skipped::contains);
+    } else {
+      downloads.hold(model, patient, uid -> !ahead.contains(uid));
+    }
+  }
+
+  /** The download strategy a protocol names for its studies, null when it names none. */
+  static DownloadStrategy strategyOf(WeasisExtensions extensions) {
+    if (extensions == null || extensions.loading() == null) {
+      return null;
+    }
+    return DownloadStrategy.parse(extensions.loading().strategy()).orElse(null);
+  }
+
+  /** The series of a plan asked for before they are shown: not those of a skipped display set. */
+  static List<String> seriesAhead(HangingPlan plan, WeasisExtensions extensions) {
+    return seriesInReadingOrder(plan, cell -> !isSkipped(extensions, cell.displaySet()));
+  }
+
+  private static boolean isSkipped(WeasisExtensions extensions, int displaySet) {
+    WeasisExtensions.DisplaySet set =
+        extensions == null ? null : extensions.displaySets().get(displaySet);
+    return set != null && set.loading() != null && Boolean.TRUE.equals(set.loading().skip());
+  }
+
+  /**
+   * The series a plan needs, in the order they are read: the cells of the first step, then those of
+   * the next ones; a cell computed from other series names them.
+   */
+  static List<String> seriesInReadingOrder(HangingPlan plan) {
+    return seriesInReadingOrder(plan, _ -> true);
+  }
+
+  private static List<String> seriesInReadingOrder(HangingPlan plan, Predicate<CellPlan> wanted) {
+    Set<String> series = new LinkedHashSet<>();
+    for (HangingPlan.Step step : plan.steps()) {
+      for (CellPlan cell : step.cells()) {
+        if (!wanted.test(cell)) {
+          continue;
+        }
+        if (cell.series() != null) {
+          series.add(cell.series());
+        }
+        if (cell.derivation() != null) {
+          if (cell.derivation().source() != null) {
+            series.add(cell.derivation().source());
+          }
+          if (cell.derivation().mask() != null) {
+            series.add(cell.derivation().mask());
+          }
+        }
+      }
+    }
+    return List.copyOf(series);
   }
 
   /** The series ids shown by the cells of the first step. */
@@ -406,7 +669,9 @@ public final class HangingOpener {
     HangingPlan prepared = HangingPlanApplier.prepare(plan, 0);
     HangingPlanApplier.Applied applied =
         GuiExecutor.invokeAndRethrow(
-            () -> new HangingPlanApplier().apply(prepared, 0, context, placement, null));
+            () ->
+                AutomaticOpening.get(
+                    () -> new HangingPlanApplier().apply(prepared, 0, context, placement, null)));
     if (applied.viewers().isEmpty()) {
       return Set.of();
     }

@@ -343,7 +343,9 @@ public final class ScriptRunner {
       }
       if (step.isExpectation()) {
         try {
-          ScriptExpectation.parse(withoutReferences(text));
+          if (ScriptExpectation.presence(text) == null) {
+            ScriptExpectation.parse(withoutReferences(text));
+          }
         } catch (IllegalArgumentException e) {
           problems.add("line " + step.line() + ": " + e.getMessage());
         }
@@ -904,6 +906,12 @@ public final class ScriptRunner {
   private StepResult one(
       ScriptStep step, int number, ScriptValues values, Options options, long runStart) {
     long start = System.nanoTime();
+    if (step.isExpectation()) {
+      ScriptExpectation.Presence presence = ScriptExpectation.presence(step.text());
+      if (presence != null) {
+        return expectation(step, number, step.text(), presence.failure(values), start);
+      }
+    }
     String text;
     try {
       text = values.substitute(step.text());
@@ -934,10 +942,16 @@ public final class ScriptRunner {
           number, step.line(), ScriptParser.END, CommandResult.OK, elapsed(start), "", "");
     }
     if (step.isExpectation()) {
-      return expectation(step, number, text, start);
+      String failure;
+      try {
+        failure = ScriptExpectation.parse(step.text(), values::substitute).failure();
+      } catch (IllegalArgumentException e) {
+        failure = e.getMessage();
+      }
+      return expectation(step, number, text, failure, start);
     }
     if (step.isWait()) {
-      return waitFor(step, number, text, values, start);
+      return waitFor(step, number, text, values, start, options, runStart);
     }
     List<String> argv = new ArrayList<>(tokens(text));
     if (argv.isEmpty()) {
@@ -999,18 +1013,23 @@ public final class ScriptRunner {
    * interrupted, and what it had started in the viewer may still finish.
    */
   private CommandResult command(List<String> argv, Options options, long runStart) {
+    // With no limit the step still runs on a thread of its own (a null limit waits for it): a
+    // step that opens a modal window then returns with the dialog, as a single command does,
+    // instead of holding the script behind a window nobody closes.
     Duration limit = stepLimit(options, runStart);
-    if (limit == null) {
-      return manager.run(argv, origin, options.assumeYes());
-    }
     // the step stays a step of this script on the thread that runs it
     CommandContext script = CommandContext.isBound() ? CommandContext.current() : null;
+    // and of the session of its caller, which the full trace writes with each step
+    String session = CommandAudit.session();
     return CommandManager.runWithTimeout(
         () ->
-            script == null
-                ? manager.run(argv, origin, options.assumeYes())
-                : CommandContext.runWith(
-                    script, () -> manager.run(argv, origin, options.assumeYes())),
+            CommandAudit.withSession(
+                session,
+                () ->
+                    script == null
+                        ? manager.run(argv, origin, options.assumeYes())
+                        : CommandContext.runWith(
+                            script, () -> manager.run(argv, origin, options.assumeYes()))),
         limit);
   }
 
@@ -1091,10 +1110,23 @@ public final class ScriptRunner {
    * to the step's variable.
    */
   private StepResult waitFor(
-      ScriptStep step, int number, String text, ScriptValues values, long start) {
+      ScriptStep step,
+      int number,
+      String text,
+      ScriptValues values,
+      long start,
+      Options options,
+      long runStart) {
     Wait wait;
     try {
       wait = Wait.parse(text);
+      if (options.timeoutSeconds() > 0) {
+        // the limit of the run ends a wait as it ends a command: the run then answers in time
+        Duration left = Duration.ofSeconds(options.timeoutSeconds()).minusMillis(elapsed(runStart));
+        if (left.compareTo(wait.timeout()) < 0) {
+          wait = new Wait(wait.filter(), left.isNegative() ? Duration.ZERO : left);
+        }
+      }
     } catch (IllegalArgumentException e) {
       return new StepResult(
           number,
@@ -1240,27 +1272,16 @@ public final class ScriptRunner {
     }
   }
 
-  private static StepResult expectation(ScriptStep step, int number, String text, long start) {
-    try {
-      String failure = ScriptExpectation.parse(text).failure();
-      return new StepResult(
-          number,
-          step.line(),
-          ScriptParser.EXPECT,
-          failure == null ? CommandResult.OK : CommandResult.ERROR,
-          elapsed(start),
-          text,
-          failure == null ? "" : failure);
-    } catch (IllegalArgumentException e) {
-      return new StepResult(
-          number,
-          step.line(),
-          ScriptParser.EXPECT,
-          CommandResult.ERROR,
-          elapsed(start),
-          text,
-          e.getMessage());
-    }
+  private static StepResult expectation(
+      ScriptStep step, int number, String text, String failure, long start) {
+    return new StepResult(
+        number,
+        step.line(),
+        ScriptParser.EXPECT,
+        failure == null ? CommandResult.OK : CommandResult.ERROR,
+        elapsed(start),
+        text,
+        failure == null ? "" : failure);
   }
 
   /** The text of a step with its references blanked, to parse it without running anything. */

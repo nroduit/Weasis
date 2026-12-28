@@ -117,12 +117,16 @@ public class AxesControl {
   }
 
   public Quaterniond getViewRotation(Plane plane) {
-    Quaterniond all = getGlobalRotation();
-    double offset = -getRotationOffset(plane);
+    return getViewRotation(plane, globalRotation, getRotationOffset(plane));
+  }
+
+  /** The rotation of the image of a plane: the one of the axes, turned back by its offset. */
+  static Quaterniond getViewRotation(Plane plane, Quaterniond global, double rotationOffset) {
+    Quaterniond all = new Quaterniond(global);
     return switch (plane) {
-      case AXIAL -> all.rotateZ(offset);
-      case CORONAL -> all.rotateY(-offset);
-      case SAGITTAL -> all.rotateX(offset);
+      case AXIAL -> all.rotateZ(-rotationOffset);
+      case CORONAL -> all.rotateY(rotationOffset);
+      case SAGITTAL -> all.rotateX(-rotationOffset);
     };
   }
 

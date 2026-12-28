@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
@@ -27,7 +28,6 @@ import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
-import org.weasis.dicom.codec.HiddenSeriesManager;
 import org.weasis.dicom.codec.HiddenSpecialElement;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.ObjectDescriptor;
@@ -86,7 +86,6 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
     return set == null ? 0 : set.size();
   }
 
-  /** Reads the images of interest of a series. */
   /**
    * Where the interest of a source comes from: the provenance of the first object of that kind
    * pointing at the series (a key object by its creator, a segmentation by its algorithm), or the
@@ -97,40 +96,27 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
       return Provenance.user("graphics", "drawn in Weasis"); // NON-NLS
     }
     String seriesUID = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
-    Set<String> origins =
-        seriesUID == null
-            ? null
-            : HiddenSeriesManager.getInstance().reference2Series.get(seriesUID);
-    if (origins == null) {
-      return null;
-    }
-    for (String origin : origins) {
-      Set<HiddenSpecialElement> elements =
-          HiddenSeriesManager.getInstance().series2Elements.get(origin);
-      if (elements == null) {
-        continue;
-      }
-      for (HiddenSpecialElement element : elements) {
-        boolean matches =
-            switch (source) {
-              case KEY_OBJECT ->
-                  element instanceof KOSpecialElement
-                      && !(element instanceof RejectedKOSpecialElement);
-              case PRESENTATION_STATE -> element instanceof PRSpecialElement;
-              case SEGMENTATION -> element instanceof SegSpecialElement;
-              default -> false;
-            };
-        if (matches) {
-          Provenance provenance = ObjectDescriptor.describe(element).provenance();
-          if (provenance != null) {
-            return provenance;
-          }
+    for (HiddenSpecialElement element : StudyContents.elementsReferencing(seriesUID)) {
+      boolean matches =
+          switch (source) {
+            case KEY_OBJECT ->
+                element instanceof KOSpecialElement
+                    && !(element instanceof RejectedKOSpecialElement);
+            case PRESENTATION_STATE -> element instanceof PRSpecialElement;
+            case SEGMENTATION -> element instanceof SegSpecialElement;
+            default -> false;
+          };
+      if (matches) {
+        Provenance provenance = ObjectDescriptor.describe(element).provenance();
+        if (provenance != null) {
+          return provenance;
         }
       }
     }
     return null;
   }
 
+  /** Reads the images of interest of a series. */
   public static Interest of(DicomSeries series) {
     if (series == null) {
       return NONE;
@@ -144,36 +130,22 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
 
   private static void addFromObjects(
       String seriesUID, DicomSeries series, Map<InterestSource, Set<String>> result) {
-    if (!StringUtil.hasText(seriesUID)) {
-      return;
-    }
-    Set<String> origins = HiddenSeriesManager.getInstance().reference2Series.get(seriesUID);
-    if (origins == null) {
-      return;
-    }
-    for (String origin : origins) {
-      Set<HiddenSpecialElement> elements =
-          HiddenSeriesManager.getInstance().series2Elements.get(origin);
-      if (elements == null) {
-        continue;
-      }
-      for (HiddenSpecialElement element : elements) {
-        switch (element) {
-          case RejectedKOSpecialElement _ -> {
-            // a rejection note marks images to hide, not to look at
+    for (HiddenSpecialElement element : StudyContents.elementsReferencing(seriesUID)) {
+      switch (element) {
+        case RejectedKOSpecialElement _ -> {
+          // a rejection note marks images to hide, not to look at
+        }
+        case KOSpecialElement ko ->
+            add(result, InterestSource.KEY_OBJECT, ko.getReferencedSOPInstanceUIDSet(seriesUID));
+        case PRSpecialElement pr -> addFromPresentationState(pr, seriesUID, series, result);
+        case SegSpecialElement seg -> {
+          Map<String, ?> refs = seg.getRefMap().get(seriesUID);
+          if (refs != null) {
+            add(result, InterestSource.SEGMENTATION, refs.keySet());
           }
-          case KOSpecialElement ko ->
-              add(result, InterestSource.KEY_OBJECT, ko.getReferencedSOPInstanceUIDSet(seriesUID));
-          case PRSpecialElement pr -> addFromPresentationState(pr, seriesUID, series, result);
-          case SegSpecialElement seg -> {
-            Map<String, ?> refs = seg.getRefMap().get(seriesUID);
-            if (refs != null) {
-              add(result, InterestSource.SEGMENTATION, refs.keySet());
-            }
-          }
-          default -> {
-            // other objects (RT) do not point at images of interest
-          }
+        }
+        default -> {
+          // other objects (RT) do not point at images of interest
         }
       }
     }
@@ -209,9 +181,10 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
     add(result, InterestSource.PRESENTATION_STATE, images);
   }
 
+  // A copy: a download adds images meanwhile
   private static void addFromGraphics(DicomSeries series, Map<InterestSource, Set<String>> result) {
     Set<String> images = new LinkedHashSet<>();
-    for (MediaElement media : series.getMedias(null, null)) {
+    for (MediaElement media : series.copyOfMedias(null, null)) {
       if (media.getTagValue(TagW.PresentationModel) instanceof GraphicModel model
           && hasDrawnGraphic(model)) {
         String uid = TagD.getTagValue(media, Tag.SOPInstanceUID, String.class);
@@ -225,21 +198,25 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
 
   /** Measurements, drawings, annotations and points, not the layers of DICOM objects. */
   static boolean hasDrawnGraphic(GraphicModel model) {
-    for (Graphic graphic : model.getAllGraphics()) {
-      LayerType type = graphic.getLayerType();
-      if (type == LayerType.MEASURE
-          || type == LayerType.DRAW
-          || type == LayerType.ANNOTATION
-          || type == LayerType.POINTS) {
-        return true;
-      }
-    }
-    return false;
+    return model.getAllGraphics().stream().anyMatch(Interest::isDrawn);
+  }
+
+  /** The graphics that make an image one of interest, see {@link InterestSource#GRAPHICS}. */
+  public static List<Graphic> drawnGraphics(GraphicModel model) {
+    return model.getAllGraphics().stream().filter(Interest::isDrawn).toList();
+  }
+
+  private static boolean isDrawn(Graphic graphic) {
+    LayerType type = graphic.getLayerType();
+    return type == LayerType.MEASURE
+        || type == LayerType.DRAW
+        || type == LayerType.ANNOTATION
+        || type == LayerType.POINTS;
   }
 
   private static Set<String> allImages(DicomSeries series) {
     Set<String> uids = new LinkedHashSet<>();
-    for (MediaElement media : series.getMedias(null, null)) {
+    for (MediaElement media : series.copyOfMedias(null, null)) {
       String uid = TagD.getTagValue(media, Tag.SOPInstanceUID, String.class);
       if (StringUtil.hasText(uid)) {
         uids.add(uid);

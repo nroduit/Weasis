@@ -12,6 +12,8 @@ For each image the list is:
 
 The first entry is the default.
 A configured preset flagged `default` takes the first place only when neither the image nor its presentation state carries a window or a VOI LUT.
+The presets belong to the image: while the default one is active, a 2D view selects the default of each image it shows, however it got there (scroll, synchronization, start image of a hanging protocol).
+A window set by hand or another preset is kept, and so is the window of a view of derived images (MIP, MPR, subtraction).
 
 ## Model
 

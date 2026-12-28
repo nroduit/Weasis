@@ -336,6 +336,10 @@ class UiProfilesTest {
         () -> assertEquals("sequence", bindings.get(MouseActions.T_WHEEL), "already so"));
     verify(plugin).setMouseActions(any());
 
+    bindings.put(MouseActions.T_LEFT, "pan"); // NON-NLS
+    UiProfiles.apply(context(plugin, "test.ct"));
+    assertEquals("pan", bindings.get(MouseActions.T_LEFT), "another view keeps the user's choice");
+
     UiProfiles.apply(context(plugin, null));
     assertAll(
         () -> assertEquals("winLevel", bindings.get(MouseActions.T_LEFT), "the user's again"),

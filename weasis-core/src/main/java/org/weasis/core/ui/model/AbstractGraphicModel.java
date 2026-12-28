@@ -97,6 +97,7 @@ import org.weasis.core.ui.model.utils.bean.AdvancedShape.BasicShape;
 import org.weasis.core.ui.model.utils.exceptions.InvalidShapeException;
 import org.weasis.core.ui.model.utils.imp.DefaultUUID;
 import org.weasis.core.ui.util.MouseEventDouble;
+import org.weasis.core.ui.util.WindowNotice;
 
 @XmlType(propOrder = {"referencedSeries", "layers", "serializedGraphics"})
 @XmlAccessorType(XmlAccessType.NONE)
@@ -759,9 +760,11 @@ public abstract class AbstractGraphicModel extends DefaultUUID implements Graphi
     if (list.isEmpty()) {
       return;
     }
+    // Off by default: a deletion is undone like any other change of the graphics
     int response = 0;
     WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
-    if (warningMessage && preferences.getBooleanProperty(UICore.CONFIRM_DELETE_MEASUREMENT, true)) {
+    if (warningMessage
+        && preferences.getBooleanProperty(UICore.CONFIRM_DELETE_MEASUREMENT, false)) {
       JLabel label = new JLabel(Messages.format("AbstractLayerModel.del_conf", list.size()));
       JCheckBox dontAskAgain = new JCheckBox(Messages.getString("don.t.ask.again"));
       JPanel panel = GuiUtils.getVerticalBoxLayoutPanel(label, dontAskAgain);
@@ -906,11 +909,8 @@ public abstract class AbstractGraphicModel extends DefaultUUID implements Graphi
     GraphicLayer layer = getOrBuildLayer(canvas, newGraphic.getLayerType());
 
     if (!layer.getVisible() || !(Boolean) canvas.getActionValue(ActionW.DRAWINGS.cmd())) {
-      JOptionPane.showMessageDialog(
-          canvas.getJComponent(),
-          Messages.getString("AbstractLayerModel.msg_not_vis"),
-          Messages.getString("AbstractLayerModel.draw"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(
+          canvas.getJComponent(), Messages.getString("AbstractLayerModel.msg_not_vis"));
       return null;
     } else {
       Graphic graph = newGraphic.copy();

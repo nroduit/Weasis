@@ -12,11 +12,14 @@ package org.weasis.launcher;
 import com.formdev.flatlaf.util.SystemInfo;
 import java.awt.Desktop;
 import java.io.IOException;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +27,19 @@ import org.slf4j.LoggerFactory;
 
 public class Utils {
   private static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger(Utils.class);
+
+  /**
+   * The {@code weasis://} (or {@code weasis-<profile>://}) scheme of a link. Case-insensitive,
+   * because a URI scheme is case-insensitive (RFC 3986 §3.1) and the OS or the browser may hand it
+   * over in any case: a scheme such as {@code WEASIS://} must still be recognized as a link so the
+   * origin and command rules apply to it. {@code DOTALL} lets the rest span newlines. Kept in step
+   * with {@code org.weasis.bootstrap.ConfigSource#WEASIS_URI}.
+   */
+  private static final Pattern WEASIS_URI =
+      Pattern.compile("^weasis(-\\w+)?://.*", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+  /** The scheme of a hierarchical URI; two characters at least, as one is a Windows drive. */
+  private static final Pattern URI_SCHEME = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]+)://");
 
   private Utils() {}
 
@@ -56,17 +72,129 @@ public class Utils {
   }
 
   public static Pattern getWeasisProtocolPattern() {
-    return Pattern.compile("^weasis(-.*)?://.*?");
+    return WEASIS_URI;
   }
 
   public static int getWeasisProtocolIndex(String... params) {
-    Pattern pattern = getWeasisProtocolPattern();
+    if (params == null) {
+      return -1;
+    }
     for (int i = 0; i < params.length; i++) {
-      if (pattern.matcher(params[i]).matches()) {
+      if (params[i] != null && WEASIS_URI.matcher(params[i]).matches()) {
         return i;
       }
     }
     return -1;
+  }
+
+  /**
+   * Wraps a value that comes from outside the workstation (a file path, a URI handed over by the OS
+   * or a browser) as one argument of a command string, so that {@code
+   * CommandManager.parseCommandString} reads it back as a single token whatever it contains. That
+   * parser has no escape character and only toggles on {@code "} and {@code '}: a value is wrapped
+   * in whichever quote it does not itself contain, and its only unsafe content is a bare quote of
+   * both kinds (it cannot be represented) or a control character.
+   *
+   * <p>Defense in depth: unlike the Gogo shell of the 4.x launcher, this parser expands no variable
+   * and chains no command, so an unquoted value could not run code; quoting keeps a crafted name
+   * from splitting into extra arguments or being misread.
+   *
+   * @param value the raw value, may be null
+   * @return the quoted argument, or empty when the value cannot be represented as one
+   */
+  public static Optional<String> quoteCommandArgument(String value) {
+    if (value == null || value.isEmpty()) {
+      return Optional.empty();
+    }
+    boolean hasDouble = false;
+    boolean hasSingle = false;
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (Character.isISOControl(c) || (Character.isWhitespace(c) && c != ' ')) {
+        return Optional.empty();
+      }
+      if (c == '"') {
+        hasDouble = true;
+      } else if (c == '\'') {
+        hasSingle = true;
+      }
+    }
+    if (hasDouble && hasSingle) {
+      return Optional.empty();
+    }
+    char quote = hasDouble ? '\'' : '"';
+    return Optional.of(quote + value + quote);
+  }
+
+  /**
+   * The command that loads what the OS, a browser or the command line hands over: a path, a {@code
+   * file:} URI or an {@code http(s)} URL. A {@code file:} URI is a local file whatever its form, so
+   * it is loaded by its path and never goes through the download code.
+   *
+   * @param source the raw path or URI, may be null
+   * @return the command, or empty (the reason is logged) when the source cannot be loaded
+   */
+  public static Optional<String> toLoadCommand(String source) {
+    return toLoadCommand(source, SystemInfo.isWindows);
+  }
+
+  static Optional<String> toLoadCommand(String source, boolean windows) {
+    if (!hasText(source)) {
+      return Optional.empty();
+    }
+    String option = "-l"; // NON-NLS
+    String value = source;
+    try {
+      if (source.regionMatches(true, 0, "file:", 0, 5)) { // NON-NLS
+        value = fileUriToPath(new URI(source), windows);
+      } else {
+        // Only "scheme://" is a URI: "C:\\dir" and "study:1.dcm" are paths
+        Matcher matcher = URI_SCHEME.matcher(source);
+        if (matcher.lookingAt()) {
+          String scheme = matcher.group(1);
+          if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) { // NON-NLS
+            LOGGER.warn("Ignore a URI whose scheme cannot be loaded: {}", source);
+            return Optional.empty();
+          }
+          value = new URI(source).toString();
+          option = "-r"; // NON-NLS
+        }
+      }
+    } catch (URISyntaxException | IllegalArgumentException e) {
+      LOGGER.warn("Ignore a URI that cannot be loaded: {}", source, e);
+      return Optional.empty();
+    }
+
+    Optional<String> quoted = quoteCommandArgument(value);
+    if (quoted.isEmpty()) {
+      LOGGER.warn("Ignore a file or URI that cannot be passed safely: {}", source);
+      return Optional.empty();
+    }
+    return Optional.of("dicom:get " + option + " " + quoted.get()); // NON-NLS
+  }
+
+  /**
+   * The path of a {@code file:} URI. {@code localhost} is this machine (RFC 8089); another host is
+   * a network share, which only Windows can open by name.
+   *
+   * @throws IllegalArgumentException if the URI does not name a file this system can open
+   */
+  private static String fileUriToPath(URI uri, boolean windows) throws URISyntaxException {
+    if (uri.isOpaque()) {
+      return Path.of(uri.getSchemeSpecificPart()).toString(); // file:C:/dir/a.dcm
+    }
+    String host = uri.getAuthority();
+    if (host == null) {
+      return Path.of(uri).toString();
+    }
+    if ("localhost".equalsIgnoreCase(host)) { // NON-NLS
+      return Path.of(new URI("file", null, uri.getPath(), null)).toString(); // NON-NLS
+    }
+    if (windows) {
+      return "\\\\" + host + uri.getPath();
+    }
+    throw new IllegalArgumentException(
+        "'" + host + "' is read as a host name; a local file is file:///path"); // NON-NLS
   }
 
   public static String removeEnglobingQuotes(String value) {

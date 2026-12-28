@@ -129,9 +129,7 @@ public class ConfigCommands implements CommandExtension {
                 .add("exists", Files.isRegularFile(declared.file()))); // NON-NLS
       }
       body.add("layers", layers); // NON-NLS
-      JsonArrayBuilder registries = JsonUtil.createArrayBuilder();
-      SiteDocuments.reloadHooks().forEach(registries::add);
-      body.add("registries", registries); // NON-NLS
+      body.add("registries", JsonUtil.createArrayBuilder(SiteDocuments.reloadHooks())); // NON-NLS
       print(body.build().toString());
     }
   }
@@ -143,10 +141,11 @@ public class ConfigCommands implements CommandExtension {
     @Override
     protected void run() {
       SiteDocuments.reloadAll();
-      JsonArrayBuilder registries = JsonUtil.createArrayBuilder();
-      SiteDocuments.reloadHooks().forEach(registries::add);
       print(
-          JsonUtil.createObjectBuilder().add("reloaded", registries).build().toString()); // NON-NLS
+          JsonUtil.createObjectBuilder()
+              .add("reloaded", JsonUtil.createArrayBuilder(SiteDocuments.reloadHooks())) // NON-NLS
+              .build()
+              .toString());
     }
   }
 
@@ -298,7 +297,8 @@ public class ConfigCommands implements CommandExtension {
    */
   static <T> void store(
       org.weasis.core.api.setting.Setting<T> setting, String text, boolean remote) {
-    if (remote && (setting.secret() || setting.key().startsWith(COMMANDS_PREFIX))) {
+    if (remote
+        && (setting.secret() || setting.program() || setting.key().startsWith(COMMANDS_PREFIX))) {
       throw refused(setting.key() + " is not set by a remote caller");
     }
     if (setting.scope() == org.weasis.core.api.setting.Scope.SITE) {
@@ -503,13 +503,7 @@ public class ConfigCommands implements CommandExtension {
     @Override
     protected void run() {
       Optional<LegacyInstallation.Roots> roots =
-          from == null
-              ? LegacyInstallation.find()
-              : LegacyInstallation.find(
-                  from.value(),
-                  LegacyInstallation.property(
-                      "weasis.user", System.getProperty("user.name", "")), // NON-NLS
-                  LegacyInstallation.property("weasis.profile", "default")); // NON-NLS
+          from == null ? LegacyInstallation.find() : LegacyInstallation.find(from.value());
       if (roots.isEmpty()) {
         throw new IllegalArgumentException(
             "No Weasis 4 installation at "
@@ -573,18 +567,14 @@ public class ConfigCommands implements CommandExtension {
       JsonUtil.addIfPresent(o, "note", c.note()); // NON-NLS
       changes.add(o);
     }
-    JsonArrayBuilder errors = JsonUtil.createArrayBuilder();
-    plan.errors().forEach(errors::add);
-    JsonArrayBuilder warnings = JsonUtil.createArrayBuilder();
-    plan.warnings().forEach(warnings::add);
     JsonObjectBuilder body =
         JsonUtil.createObjectBuilder()
             .add("dryRun", dryRun) // NON-NLS
             .add("mode", replace ? "replace" : "merge") // NON-NLS
             .add("layer", plan.manifest().layer()) // NON-NLS
             .add("changes", changes) // NON-NLS
-            .add("errors", errors) // NON-NLS
-            .add("warnings", warnings); // NON-NLS
+            .add("errors", JsonUtil.createArrayBuilder(plan.errors())) // NON-NLS
+            .add("warnings", JsonUtil.createArrayBuilder(plan.warnings())); // NON-NLS
     if (plan.backup() != null) {
       body.add("backup", plan.backup().toString()); // NON-NLS
     }

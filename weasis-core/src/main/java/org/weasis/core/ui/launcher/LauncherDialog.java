@@ -18,6 +18,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.launcher.Launcher.URIConfiguration;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 
 public class LauncherDialog extends JDialog {
@@ -104,10 +105,6 @@ public class LauncherDialog extends JDialog {
   }
 
   static void ShowRequiredValue(Window parent, String fieldName) {
-    JOptionPane.showMessageDialog(
-        WinUtil.getValidComponent(parent),
-        Messages.format("is.required", fieldName),
-        Messages.common("error"),
-        JOptionPane.ERROR_MESSAGE);
+    WindowNotice.show(WinUtil.getValidComponent(parent), Messages.format("is.required", fieldName));
   }
 }

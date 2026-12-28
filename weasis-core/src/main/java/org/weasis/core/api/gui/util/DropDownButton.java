@@ -9,6 +9,7 @@
  */
 package org.weasis.core.api.gui.util;
 
+import java.awt.Component;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import javax.swing.Icon;
@@ -16,6 +17,7 @@ import javax.swing.JButton;
 import javax.swing.JPopupMenu;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
+import org.weasis.core.ui.util.ToolBarContainer;
 
 public abstract class DropDownButton extends JButton implements PopupMenuListener, ActionListener {
 
@@ -52,7 +54,9 @@ public abstract class DropDownButton extends JButton implements PopupMenuListene
   public void actionPerformed(ActionEvent ae) {
     JPopupMenu popup = getPopupMenu();
     popup.addPopupMenuListener(this);
-    popup.show(this, 0, getHeight());
+    Component anchor = ToolBarContainer.anchorOf(this);
+    popup.show(anchor, 0, anchor.getHeight());
+    popup.setInvoker(this); // the listeners of the entries look for their button
   }
 
   @Override

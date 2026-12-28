@@ -36,6 +36,7 @@ Every extension point is an interface that extends `org.pf4j.ExtensionPoint`; an
 | `org.weasis.core.ui.editor.DerivedSeriesProvider` | derives series from loaded ones and rebuilds them from a small spec when a session is restored |
 | `org.weasis.core.ui.editor.VolumePrefetcher` | builds the volume of a series ahead of its use |
 | `org.weasis.core.ui.model.graphic.GraphicToolProvider` | adds graphic (measurement and annotation) tools to the registry |
+| `org.weasis.core.ui.model.graphic.SpatialOverlayProvider` | shows graphics of the patient space on every view whose plane they concern, in the 2D viewer and in MPR; they are built again for each image and never saved ([Measurement tools](../weasis-core/docs/Measurement-Tools.md#patient-space)) |
 | `org.weasis.core.ui.model.graphic.GraphicsExporter` | adds a format that `measure:export` writes the graphics of a pane to (the core gives `xml` and `csv`, the DICOM plugins `sr` and `pr`) |
 | `org.weasis.core.ui.print.PrintDestinationProvider` | adds print destinations |
 | `org.weasis.core.ui.editor.SeriesViewerFactory` | adds a viewer type: it says which media it opens and creates the viewer for a series |
@@ -47,6 +48,13 @@ Every extension point is an interface that extends `org.pf4j.ExtensionPoint`; an
 
 The purpose and the contract of each point are in its Javadoc; the concept pages of [docs/README.md](README.md) describe the models they plug into.
 A preference page is declared through the settings catalog (`weasis-core/docs/Settings.md`), with the settings of the plugin scoped by its plugin id.
+
+A plugin follows the rules of the interface:
+
+- **A result or a hint is a line, not a dialog**: `WindowNotice.show(component, text)` shows it at the bottom of the window, and it leaves by itself. A dialog is kept for a question, a security notice or a failed operation.
+- **What can be undone is not confirmed.**
+- **A toolbar shows what is used often**: `WtoolBar.addSecondary` puts a button behind the arrows at the end of the row, unless the user chose *Show every button*. Every icon button has a tooltip.
+- **A preference page gets the *Apply* button**, unless it writes each change at once and sets `PreferenceDialog.KEY_SHOW_APPLY` to `false`.
 
 A **component of a layout** is not an extension point but a registration: a Swing component that implements `org.weasis.core.ui.editor.image.LayoutComponent` takes a cell of a viewer layout next to the viewports and follows the selected view (`changingViewContentEvent`).
 Declare its kind from `start()` with `LayoutComponents.register(new LayoutComponents.Kind(id, className, title, icon, factory, accepts))`: the user then chooses it as the content of a cell in *Custom layouts…*, and the viewer creates it through the factory.

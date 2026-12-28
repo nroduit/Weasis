@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.hp;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
@@ -46,5 +47,17 @@ class HpStudiesTest {
         () -> assertTrue(Key.INTEREST.read(features) instanceof Boolean b && !b),
         () -> assertEquals(0, ((Number) Key.INTEREST_COUNT.read(features)).intValue()));
     assertTrue(FeatureSelector.match(Key.INTEREST, "TRUE") != null);
+  }
+
+  @Test
+  void theFirstImageOfInterestIsTheFirstOneInTheOrderOfTheSeries() {
+    DicomSeries stack = ExplorerFixtures.ctSeries("1.2.3", "B30f", 5, "CT"); // NON-NLS
+    assertAll(
+        () ->
+            assertEquals(
+                "1.2.3.2",
+                HpStudies.firstInStack(stack, Set.of("1.2.3.4", "1.2.3.2")), // NON-NLS
+                "the order of the stack, not the order the key object lists them"),
+        () -> assertNull(HpStudies.firstInStack(stack, Set.of("9.9")), "not in the series"));
   }
 }

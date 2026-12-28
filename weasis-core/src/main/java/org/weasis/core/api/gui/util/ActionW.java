@@ -57,6 +57,17 @@ public class ActionW {
           KeyEvent.VK_S,
           0,
           Feature.getSvgCursor("sequence.svg", Messages.getString("ActionW.scroll"), 0.5f, 0.5f));
+
+  /** The phase of a series acquired several times over the same anatomy. */
+  public static final SliderChangeListenerValue SCROLL_TIME =
+      new SliderChangeListenerValue(
+          Messages.getString("ActionW.scroll_time"),
+          "time", // NON-NLS
+          0,
+          0,
+          Feature.getSvgCursor(
+              "time.svg", Messages.getString("ActionW.scroll_time"), 0.5f, 0.5f)); // NON-NLS
+
   public static final SliderChangeListenerValue ROTATION =
       new SliderChangeListenerValue(
           Messages.getString("ActionW.rotate"),

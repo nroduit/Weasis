@@ -45,6 +45,7 @@ import org.weasis.core.api.setting.SettingsPackage.Plan;
 import org.weasis.core.api.setting.SettingsPackage.Reference;
 import org.weasis.core.api.setting.SettingsPackage.Resolved;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.launcher.integrity.Integrity;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 class SettingsPackageTest {
@@ -140,7 +141,7 @@ class SettingsPackageTest {
         () -> assertFalse(launcher.contains("sling")),
         () ->
             assertEquals(
-                SettingsPackage.sha256(files.get("documents/" + PRESETS)),
+                Integrity.sha256(files.get("documents/" + PRESETS)),
                 manifest.entries().stream()
                     .filter(e -> e.path().equals("documents/" + PRESETS))
                     .findFirst()
@@ -416,7 +417,7 @@ class SettingsPackageTest {
     String manifest =
         "{\"kind\":\"weasis.package\",\"schema\":1,\"layer\":\"user\",\"entries\":[{\"path\":"
             + "\"documents/hp.sessions.json\",\"id\":\"hp.sessions\",\"schema\":1,\"sha256\":\""
-            + SettingsPackage.sha256(sessions)
+            + Integrity.sha256(sessions)
             + "\"}]}";
     try (var out = new ZipOutputStream(Files.newOutputStream(forged))) {
       out.putNextEntry(new ZipEntry(SettingsPackage.MANIFEST));
@@ -475,6 +476,22 @@ class SettingsPackageTest {
             assertEquals(
                 "config/hanging-protocols/user.ct-chest.json#user.ct-chest",
                 manifest.references().getFirst().from()));
+  }
+
+  @Test
+  void a_manifest_saved_with_a_byte_order_mark_is_read(@TempDir Path dir) throws IOException {
+    Install a = withProtocols(dir);
+    SettingsPackage.write(dir.resolve("bom.zip"), Layer.USER, false, a.env());
+    byte[] manifest = SettingsPackage.readZip(dir.resolve("bom.zip")).get(SettingsPackage.MANIFEST);
+    byte[] marked = new byte[manifest.length + 3];
+    marked[0] = (byte) 0xEF;
+    marked[1] = (byte) 0xBB;
+    marked[2] = (byte) 0xBF;
+    System.arraycopy(manifest, 0, marked, 3, manifest.length);
+
+    assertEquals(
+        SettingsPackage.readManifest(manifest).entries(),
+        SettingsPackage.readManifest(marked).entries());
   }
 
   @Test

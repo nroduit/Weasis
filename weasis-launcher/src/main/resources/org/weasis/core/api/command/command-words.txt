@@ -26,7 +26,7 @@ explorer collapsed main birth date sex instance time description accession numbe
 profile
 root preferences data added replaced item
 category length export import details
-skipped other marked lossy
+skipped failed other marked lossy
 rate pointer duration ms sweep samples ping pong
 below bottom shown
 distance external exclude
@@ -34,3 +34,7 @@ holds reading title dim pulse guided pace section sections choices lesson lesson
 point nearest inside overlap touches assess started ended weasis score try helped done outcome failures
 setup setups part filled empty missing retrieved
 command ran status code message output exists
+same differences attributes hidden identity unread related consistent one in both keyword
+minimum maximum mean
+fields full
+bins histogram coordinate space montage

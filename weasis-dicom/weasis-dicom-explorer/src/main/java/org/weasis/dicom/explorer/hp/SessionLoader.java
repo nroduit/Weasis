@@ -209,7 +209,7 @@ final class SessionLoader {
     StringBuilder text = new StringBuilder(Messages.getString("Sessions.retrieve"));
     remote.forEach(
         (archive, uids) -> {
-          text.append("\n\n").append(archive).append(':');
+          text.append("\n\n").append(SessionsDialog.archiveName(archive)).append(':');
           appendCaptions(text, session, uids);
         });
     Object[] options = {

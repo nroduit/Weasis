@@ -35,7 +35,10 @@ import javax.swing.table.AbstractTableModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
+import org.weasis.dicom.explorer.pref.node.DicomEcho;
 
 /**
  * The sessions of the user as a list: when each was kept, its label, the studies it shows and where
@@ -60,7 +63,7 @@ public final class SessionsDialog extends JDialog {
     super(owner, Messages.getString("Sessions.title"), ModalityType.APPLICATION_MODAL);
     table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     table.setFillsViewportHeight(true);
-    int[] widths = {130, 200, 300, 100, 50};
+    int[] widths = {170, 190, 290, 100, 70};
     for (int i = 0; i < widths.length; i++) {
       table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
     }
@@ -75,7 +78,7 @@ public final class SessionsDialog extends JDialog {
           }
         });
     JScrollPane scroll = new JScrollPane(table);
-    scroll.setPreferredSize(new Dimension(760, 320));
+    scroll.setPreferredSize(new Dimension(840, 320));
 
     open.addActionListener(_ -> openSelected());
     rename.addActionListener(_ -> renameSelected());
@@ -248,9 +251,20 @@ public final class SessionsDialog extends JDialog {
   static String sourcesOf(Session session) {
     Set<String> names = new LinkedHashSet<>();
     for (Session.Source source : session.sources()) {
-      names.add(source.local() ? Messages.getString("Sessions.source.local") : source.archive());
+      names.add(
+          source.local()
+              ? Messages.getString("Sessions.source.local")
+              : archiveName(source.archive()));
     }
     return String.join(", ", names);
+  }
+
+  /** The name the user gave to an archive, its id when the node is no longer configured. */
+  static String archiveName(String archive) {
+    return DicomEcho.findNode(archive)
+        .map(DefaultDicomNode::getDescription)
+        .filter(StringUtil::hasText)
+        .orElse(archive);
   }
 
   private static final class SessionTable extends AbstractTableModel {

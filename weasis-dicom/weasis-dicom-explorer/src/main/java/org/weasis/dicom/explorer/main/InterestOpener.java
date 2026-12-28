@@ -45,14 +45,22 @@ public final class InterestOpener {
     if (interest == null || interest.isEmpty()) {
       return null;
     }
-    Set<String> uids = interest.images();
-    return new Filter<>() {
-      @Override
-      public boolean passes(DicomImageElement item) {
-        return item != null
-            && uids.contains(TagD.getTagValue(item, Tag.SOPInstanceUID, String.class));
-      }
-    };
+    return new InterestFilter(interest.images());
+  }
+
+  /** The stack filter of the images of interest, as they were when it was made. */
+  public static final class InterestFilter extends Filter<DicomImageElement> {
+    private final Set<String> uids;
+
+    InterestFilter(Set<String> uids) {
+      this.uids = Set.copyOf(uids);
+    }
+
+    @Override
+    public boolean passes(DicomImageElement item) {
+      return item != null
+          && uids.contains(TagD.getTagValue(item, Tag.SOPInstanceUID, String.class));
+    }
   }
 
   /** Opens the series in its default viewer, then keeps its images of interest only. */
@@ -99,7 +107,7 @@ public final class InterestOpener {
     }
   }
 
-  /** Sets the stack filter of a view and shows the first image that passes it. */
+  /** Sets the stack filter of a view and shows the first image that passes it, at its drawings. */
   public static boolean applyToView(
       ViewCanvas<DicomImageElement> view, DicomSeries series, Filter<DicomImageElement> filter) {
     if (view == null || series == null || filter == null || series.size(filter) == 0) {
@@ -116,6 +124,8 @@ public final class InterestOpener {
           .getEventManager()
           .getAction(ActionW.SCROLL_SERIES)
           .ifPresent(s -> s.setSliderMinMaxValue(1, series.size(filter), 1));
+      // On a large image or a slide the drawings are out of view, or a dot
+      view2d.showGraphics(Interest.drawnGraphics(view2d.getGraphicManager()));
       return true;
     }
     return false;

@@ -12,10 +12,8 @@ package org.weasis.dicom.explorer;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonReader;
 import java.beans.PropertyChangeListener;
 import java.io.IOException;
-import java.io.StringReader;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,7 +22,9 @@ import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -108,9 +108,13 @@ import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TransferSyntax;
+import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.codec.utils.DicomResource;
 import org.weasis.dicom.explorer.exp.CommandExport;
 import org.weasis.dicom.explorer.exp.LocalExport;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
+import org.weasis.dicom.explorer.exp.StoreResult;
+import org.weasis.dicom.explorer.hp.PriorLookup;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.Interest;
 import org.weasis.dicom.explorer.items.InterestSource;
@@ -119,17 +123,22 @@ import org.weasis.dicom.explorer.items.ObjectItem;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
 import org.weasis.dicom.explorer.main.InterestOpener;
+import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
 import org.weasis.dicom.explorer.pref.node.DicomEcho;
+import org.weasis.dicom.explorer.pref.node.DicomWebNode;
+import org.weasis.dicom.explorer.pref.node.StorageNodes;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DownloadManager;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.explorer.wado.SelectiveDownload;
+import org.weasis.dicom.explorer.wado.StreamedSeries;
 import org.weasis.dicom.op.CFind;
 import org.weasis.dicom.op.CGet;
 import org.weasis.dicom.op.CStore;
 import org.weasis.dicom.param.AdvancedParams;
-import org.weasis.dicom.param.ConnectOptions;
 import org.weasis.dicom.param.DicomNode;
 import org.weasis.dicom.param.DicomParam;
 import org.weasis.dicom.param.DicomProgress;
@@ -160,10 +169,15 @@ import picocli.CommandLine.TypeConversionException;
       DicomModelCommands.Export.class,
       DicomModelCommands.Send.class,
       DicomModelCommands.Retrieve.class,
+      DicomModelCommands.Priors.class,
       DicomModelCommands.ListStudies.class,
       DicomModelCommands.Open.class,
       DicomModelCommands.Info.class,
       DicomModelCommands.TagValue.class,
+      DicomCompareVerbs.Compare.class,
+      DicomCompareVerbs.Variation.class,
+      DicomCompareVerbs.CompareStudies.class,
+      DicomCompareVerbs.CheckPatient.class,
       DicomModelCommands.ListObjects.class,
       DicomModelCommands.ListInterest.class,
       DicomModelCommands.Download.class,
@@ -240,10 +254,39 @@ final class DicomModelCommands {
     }
   }
 
+  /** The option of the load verbs that says which series are downloaded by themselves. */
+  static class StrategyOption {
+    @Option(
+        names = "--download",
+        paramLabel = "<download-strategy>",
+        converter = StrategyConverter.class,
+        description =
+            "Series downloaded without being asked for: all, protocol-then-rest (the series the "
+                + "hanging protocol shows, then the others), protocol (only those; the others "
+                + "when they are opened or by 'dicom:download') or none (default: the setting "
+                + "of the user, else what the manifest names).")
+    @Since("5.0")
+    DownloadStrategy strategy;
+  }
+
+  static class StrategyConverter implements ITypeConverter<DownloadStrategy> {
+    @Override
+    public DownloadStrategy convert(String value) {
+      return DownloadStrategy.parse(value)
+          .orElseThrow(
+              () ->
+                  new TypeConversionException(
+                      "expected all, protocol-then-rest, protocol or none but got '"
+                          + value
+                          + "'"));
+    }
+  }
+
   /**
    * Describes what a load verb queued and, when asked, waits for it. A series is counted as loaded
    * when its download ends or, read locally, when the model adds it; a local source is done when
-   * its task ends.
+   * its task ends. What cannot be read is a problem of the answer, which then does not say loaded,
+   * unless the first series was all that was asked and it came.
    */
   static String loadReport(DicomModel model, List<DicomModel.QueuedLoad> queued, WaitOptions wait) {
     JsonArrayBuilder sources = JsonUtil.createArrayBuilder();
@@ -273,6 +316,7 @@ final class DicomModelCommands {
       WaitOptions wait,
       JsonObjectBuilder json) {
     List<String> series = new CopyOnWriteArrayList<>();
+    Map<String, Integer> missing = Collections.synchronizedMap(new LinkedHashMap<>());
     PropertyChangeListener listener =
         event -> {
           if (!(event instanceof ObservableEvent observable)) {
@@ -281,8 +325,16 @@ final class DicomModelCommands {
           String uid = null;
           if (observable.getActionCommand() == ObservableEvent.BasicAction.LOADING_STOP
               && observable.getNewValue() instanceof LoadSeries load
-              && !load.isCancelled()) {
+              && !load.isCancelled()
+              // the probe of a series brought one instance, not the series
+              && !load.isProbe()) {
             uid = seriesUid(load.getDicomSeries());
+            // each pass on a series tells what it missed: the last one counts
+            if (uid != null && load.getMissingImageCount() > 0) {
+              missing.put(uid, load.getMissingImageCount());
+            } else if (uid != null) {
+              missing.remove(uid);
+            }
           } else if (observable.getActionCommand() == ObservableEvent.BasicAction.ADD
               && observable.getNewValue() instanceof DicomSeries added) {
             // a series read locally: the model announces it once its thumbnail exists
@@ -297,17 +349,82 @@ final class DicomModelCommands {
     boolean loaded;
     try {
       loaded = await(queued, wait, series);
+      if (loaded) {
+        // the last events are still to come on the event thread
+        GuiExecutor.invokeAndWait(() -> {});
+      }
     } finally {
       model.removePropertyChangeListener(listener);
     }
     refuseManifests(queued);
     JsonArrayBuilder loadedSeries = JsonUtil.createArrayBuilder();
     series.forEach(loadedSeries::add);
+    List<JsonObject> problems = problems(queued, missing);
+    if (!problems.isEmpty() && (wait.level == WaitLevel.ALL || series.isEmpty())) {
+      loaded = false;
+    }
+    long held = SelectiveDownload.heldCount(model);
+    if (held > 0) {
+      // the series the hanging protocol does not show: listed, downloaded when they are opened
+      json.add("notDownloaded", held); // NON-NLS
+    }
     return json.add("loaded", loaded) // NON-NLS
         .add("series", loadedSeries) // NON-NLS
+        .add("problems", JsonUtil.createArrayBuilder(problems)) // NON-NLS
         .add("elapsedMs", Duration.ofNanos(System.nanoTime() - start).toMillis()) // NON-NLS
         .build()
         .toString();
+  }
+
+  /** The problems of the sources and of the downloads; the same one is told once, with a count. */
+  private static List<JsonObject> problems(
+      List<DicomModel.QueuedLoad> queued, Map<String, Integer> missing) {
+    Map<LoadFailure, Integer> counts = new LinkedHashMap<>();
+    for (DicomModel.QueuedLoad load : queued) {
+      for (LoadFailure failure : load.progress().failures()) {
+        counts.merge(
+            new LoadFailure(tellableSource(load, failure), failure.reason()), 1, Integer::sum);
+      }
+    }
+    List<JsonObject> problems = new ArrayList<>();
+    counts.forEach(
+        (failure, count) ->
+            problems.add(
+                problemJson(
+                    "source", // NON-NLS
+                    failure.source(),
+                    failure.reason().code(),
+                    failure.reason().message(),
+                    count)));
+    missing.forEach(
+        (uid, count) ->
+            problems.add(
+                problemJson(
+                    "series", // NON-NLS
+                    uid,
+                    "images-missing", // NON-NLS
+                    "Images of the series could not be downloaded or read",
+                    count)));
+    return problems;
+  }
+
+  /**
+   * The file is named only when the caller gave it: the name of one found in a folder may identify
+   * a patient, so the folder is named instead.
+   */
+  private static String tellableSource(DicomModel.QueuedLoad load, LoadFailure failure) {
+    boolean given = List.of(load.source().split(", ")).contains(failure.source());
+    return given ? failure.source() : load.source();
+  }
+
+  private static JsonObject problemJson(
+      String key, String value, String code, String message, int count) {
+    return JsonUtil.createObjectBuilder()
+        .add(key, value)
+        .add("code", code) // NON-NLS
+        .add("message", message) // NON-NLS
+        .add("count", count) // NON-NLS
+        .build();
   }
 
   /**
@@ -333,18 +450,30 @@ final class DicomModelCommands {
   private static boolean await(
       List<DicomModel.QueuedLoad> queued, WaitOptions wait, List<String> series) {
     long deadline = System.nanoTime() + Duration.ofSeconds(wait.timeout).toNanos();
+    long heldSince = 0;
     while (System.nanoTime() < deadline) {
-      boolean queuedDone =
-          queued.stream().allMatch(load -> load.task() == null || load.task().isDone());
+      boolean queuedDone = queued.stream().allMatch(load -> load.progress().isEnded());
       if (wait.level == WaitLevel.FIRST_SERIES && (!series.isEmpty() || queuedDone)) {
         return true;
       }
-      if (wait.level == WaitLevel.ALL
-          && queuedDone
-          && !DownloadManager.hasRunningTasks()
-          // a task left in the list is a download waiting or stopped: keep waiting for it
-          && DownloadManager.getTasks().isEmpty()) {
-        return true;
+      if (wait.level == WaitLevel.ALL && queuedDone && !DownloadManager.hasRunningTasks()) {
+        // a task left in the list is a download waiting or stopped: keep waiting for it
+        if (DownloadManager.getTasks().isEmpty()) {
+          return true;
+        }
+        // unless all that is left is what the hanging protocol does not show: the load is as far
+        // as its strategy takes it, once the hanging had the time to ask for its series
+        if (SelectiveDownload.onlyHeld(DownloadManager.getTasks())) {
+          if (heldSince == 0) {
+            heldSince = System.nanoTime();
+          } else if (System.nanoTime() - heldSince > HELD_SETTLE.toNanos()) {
+            return true;
+          }
+        } else {
+          heldSince = 0;
+        }
+      } else {
+        heldSince = 0;
       }
       try {
         TimeUnit.MILLISECONDS.sleep(POLL_INTERVAL.toMillis());
@@ -357,6 +486,9 @@ final class DicomModelCommands {
   }
 
   private static final Duration POLL_INTERVAL = Duration.ofMillis(100);
+
+  /** How long the series held for the protocol must stay the only ones left: the plan is made. */
+  private static final Duration HELD_SETTLE = Duration.ofMillis(2500);
 
   /** UCUM code of the unit every distance of the DICOM standard is expressed in. */
   private static final String MILLIMETER = "mm"; // NON-NLS
@@ -371,7 +503,7 @@ final class DicomModelCommands {
     @Option(
         names = "--path",
         paramLabel = "<input-path>",
-        description = "A DICOM file or a directory (recursive).")
+        description = "A DICOM file, a DICOMDIR or a directory (recursive).")
     @Since("5.0")
     List<InputPath> local = new ArrayList<>();
 
@@ -457,6 +589,8 @@ final class DicomModelCommands {
 
     @Mixin WaitOptions wait;
 
+    @Mixin StrategyOption download;
+
     @Override
     protected void run() {
       if (local.isEmpty()
@@ -473,8 +607,11 @@ final class DicomModelCommands {
       print(
           loadReport(
               parent.model,
-              parent.model.getCommand(
-                  text(local), text(remote), iwado, text(wado), text(zip), portable),
+              DownloadStrategy.with(
+                  download.strategy,
+                  () ->
+                      parent.model.getCommand(
+                          text(local), text(remote), iwado, text(wado), text(zip), portable)),
               wait));
     }
 
@@ -593,6 +730,8 @@ final class DicomModelCommands {
 
     @Mixin WaitOptions wait;
 
+    @Mixin StrategyOption download;
+
     @Override
     protected void run() {
       if (url == null) {
@@ -623,7 +762,12 @@ final class DicomModelCommands {
         throw invalid("--timeout must be positive");
       }
       print(
-          loadReport(parent.model, parent.model.rsCommand(props, requests, query, retrieve), wait));
+          loadReport(
+              parent.model,
+              DownloadStrategy.with(
+                  download.strategy,
+                  () -> parent.model.rsCommand(props, requests, query, retrieve)),
+              wait));
     }
 
     private static void putIfText(Properties props, String key, String value) {
@@ -823,6 +967,10 @@ final class DicomModelCommands {
           }
           json.add("markedLossy", written.markedLossy()); // NON-NLS
         }
+        int left = selected.stream().mapToInt(StreamedSeries::instancesOnServer).sum();
+        if (left > 0) {
+          json.add("skipped", left); // NON-NLS
+        }
       }
       JsonObject body = json.build();
       print(
@@ -856,6 +1004,11 @@ final class DicomModelCommands {
               long.class,
               "the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels"
                   + " changed while converted to RGB") // NON-NLS
+          .field(
+              "skipped",
+              int.class,
+              "the instances not written because their pixels are on their server only: the levels"
+                  + " of a slide read as it is shown; absent when there is none") // NON-NLS
           .build();
     }
   }
@@ -904,12 +1057,38 @@ final class DicomModelCommands {
                     "Unknown node: " + name, "the DICOM node preferences")); // NON-NLS
   }
 
+  private static JsonObjectBuilder storageNodeJson(AbstractDicomNode node) {
+    if (node instanceof DefaultDicomNode dicom) {
+      return nodeJson(dicom);
+    }
+    JsonObjectBuilder json =
+        JsonUtil.createObjectBuilder()
+            .add("id", String.valueOf(node.getId())) // NON-NLS
+            .add("description", String.valueOf(node.getDescription())); // NON-NLS
+    if (node instanceof DicomWebNode web) {
+      json.add("url", String.valueOf(web.getUrl())); // NON-NLS
+    }
+    return json;
+  }
+
+  private static String hostOf(AbstractDicomNode node) {
+    return switch (node) {
+      case DefaultDicomNode dicom -> dicom.getHostname();
+      case DicomWebNode web when web.getUrl() != null -> web.getUrl().getHost();
+      default -> null;
+    };
+  }
+
   /** Refuses a node whose host the instance does not list for a remote caller. */
   private static void allowed(DefaultDicomNode node, boolean write) {
+    allowedHost(node.getHostname(), write);
+  }
+
+  private static void allowedHost(String host, boolean write) {
     CommandContext context = CommandContext.current();
     context
         .policy()
-        .checkNode(context.origin(), node.getHostname(), write)
+        .checkNode(context.origin(), host, write)
         .ifPresent(
             refusal -> {
               throw new CommandFailure(CommandError.refused(refusal));
@@ -917,11 +1096,7 @@ final class DicomModelCommands {
   }
 
   private static AdvancedParams association(DefaultDicomNode node, int timeoutSeconds) {
-    AdvancedParams params = new AdvancedParams();
-    ConnectOptions connect = new ConnectOptions();
-    connect.setConnectTimeout(Math.max(1, timeoutSeconds) * 1000);
-    connect.setAcceptTimeout(Math.max(1, timeoutSeconds) * 1000);
-    params.setConnectOptions(connect);
+    AdvancedParams params = DicomEcho.associationParams(timeoutSeconds);
     try {
       node.applyTls(params);
     } catch (IOException e) {
@@ -939,11 +1114,13 @@ final class DicomModelCommands {
   @Command(
       name = "send",
       description =
-          "Stores loaded studies or series on a configured DICOM node (C-STORE), as the send"
-              + " page does: the files as they are, with the presentation states of the graphics"
-              + " drawn. The objects carry the identity of the patient: a remote caller needs"
-              + " the network.write policy of the instance, and a weasis:// link never sends."
-              + " Returns how many files were stored.")
+          "Stores loaded studies or series on a configured storage node (C-STORE, or STOW-RS"
+              + " for a DICOMweb node), as the send page does: the files as they are. With"
+              + " '--new', stores what was made in the session and no archive has yet: the key"
+              + " objects, and one presentation state for each series whose graphics are new, with"
+              + " the graphics of all its images; they are not new afterwards. The objects carry the identity of the patient: a remote"
+              + " caller needs the network.write policy of the instance, and a weasis:// link"
+              + " never sends. Returns how many files were stored and how many the node refused ('complete' tells whether it kept them all); a refused object stays new.")
   @Since("5.0")
   @Needs({Capability.NETWORK_WRITE, Capability.SEND_DICOM})
   static class Send extends Verb implements Returns {
@@ -963,11 +1140,19 @@ final class DicomModelCommands {
     List<SeriesUid> series = new ArrayList<>();
 
     @Option(
+        names = "--new",
+        description =
+            "Send the new objects of the patient of the selected viewer, instead of studies or"
+                + " series.")
+    @Since("5.0")
+    boolean newObjects;
+
+    @Option(
         names = "--node",
-        required = true,
         paramLabel = "<node>",
         description =
-            "The storage node: its id, its description or its AE title, from the DICOM nodes.")
+            "The storage node: its id, its description or its AE title, from the DICOM nodes"
+                + " (default: the node of weasis.send.default.node).")
     String node;
 
     @Option(
@@ -986,16 +1171,20 @@ final class DicomModelCommands {
 
     @Override
     protected void run() throws IOException {
-      if (!all && studies.isEmpty() && series.isEmpty()) {
-        throw invalid("Give --all or at least one study or series");
+      boolean chosen = all || !studies.isEmpty() || !series.isEmpty();
+      if (newObjects == chosen) {
+        throw invalid("Give --new, or --all or at least one study or series");
       }
-      DefaultDicomNode target = node(node);
-      allowed(target, true);
+      AbstractDicomNode target = storageNode();
+      allowedHost(hostOf(target), true);
       DicomModel model = parent.model;
+      String calling = aet == null ? DicomEcho.defaultCallingAet() : aet.trim();
+      if (newObjects) {
+        sendNew(model, target, calling);
+        return;
+      }
       List<MediaSeries<?>> selected =
           GuiExecutor.invokeAndRethrow(() -> selection(model, all, studies, series));
-      String calling = aet == null ? DicomEcho.defaultCallingAet() : aet.trim();
-      AdvancedParams params = association(target, timeout);
       // what the send page stores: the files written as an export would write them
       Path folder =
           FileUtil.createTempDir(
@@ -1008,41 +1197,119 @@ final class DicomModelCommands {
         CommandExport.Written written =
             CommandExport.export(model, selected, LocalExport.Format.DICOM, folder, options);
         List<String> files = filesUnder(folder).stream().map(Path::toString).toList();
-        DicomState state =
-            CStore.process(
-                params, new DicomNode(calling), target.getDicomNode(), files, new DicomProgress());
-        if (state.getStatus() != Status.Success) {
-          String message =
-              state.getMessage() == null ? state.getErrorMessage() : state.getMessage();
-          throw new CommandFailure(
-              CommandError.of(
-                  CommandError.FAILED, "Send to " + target.getAeTitle() + " failed: " + message));
+        StoreResult result;
+        if (target instanceof DefaultDicomNode dicom) {
+          // each response is kept: the state of the association only tells the last one
+          DicomProgress progress = new DicomProgress();
+          StoreResult.Collector responses = new StoreResult.Collector();
+          progress.addProgressListener(responses);
+          result =
+              responses.result(
+                  CStore.process(
+                      association(dicom, timeout),
+                      new DicomNode(calling),
+                      dicom.getDicomNode(),
+                      files,
+                      progress));
+        } else {
+          result = NewObjectsSend.store(target, files, new DicomProgress());
         }
-        JsonObject body =
-            JsonUtil.createObjectBuilder()
-                .add("node", nodeJson(target)) // NON-NLS
-                .add("aet", calling) // NON-NLS
-                .add("series", written.series()) // NON-NLS
-                .add("files", files.size()) // NON-NLS
-                .add("size", written.bytes()) // NON-NLS
-                .build();
-        print(
-            isJson()
-                ? body.toString()
-                : files.size() + " files stored on " + target.getAeTitle()); // NON-NLS
+        if (!result.anyStored()) {
+          throw sendFailure(target, result);
+        }
+        int refused = result.failed().size();
+        int stored = result.stored() == null ? files.size() - refused : result.stored().size();
+        answer(target, calling, written.series(), files.size(), stored, written.bytes(), result);
       } finally {
         FileUtil.delete(folder);
       }
     }
 
+    // The node named, else the default destination of a send
+    private AbstractDicomNode storageNode() {
+      if (node == null) {
+        return GuiExecutor.invokeAndRethrow(StorageNodes::defaultNode)
+            .orElseThrow(
+                () ->
+                    invalid(
+                        "Give --node: no default destination is set (weasis.send.default.node)"));
+      }
+      return StorageNodes.find(node)
+          .orElseThrow(
+              () ->
+                  CommandFailure.unknownHandle(
+                      "Unknown storage node: " + node, "the DICOM node preferences")); // NON-NLS
+    }
+
+    private void sendNew(DicomModel model, AbstractDicomNode target, String calling) {
+      MediaSeriesGroup patient = GuiExecutor.invokeAndRethrow(NewObjectsSend::currentPatient);
+      if (patient == null) {
+        throw new CommandFailure(
+            CommandError.of(CommandError.NOT_APPLICABLE, "No patient is open")); // NON-NLS
+      }
+      NewObjectsSend.Result result =
+          NewObjectsSend.send(model, patient, target, new DicomProgress());
+      if (result.answer() != null && result.stored() == 0) {
+        throw sendFailure(target, result.answer());
+      }
+      answer(target, calling, 0, result.objects(), result.stored(), 0, result.answer());
+    }
+
+    private static CommandFailure sendFailure(AbstractDicomNode target, StoreResult result) {
+      return new CommandFailure(
+          CommandError.of(
+              CommandError.FAILED,
+              "Send to " // NON-NLS
+                  + target.getDescription()
+                  + " failed, no object was stored: " // NON-NLS
+                  + result.message()));
+    }
+
+    // result: what the node answered, null when there was nothing to send
+    private void answer(
+        AbstractDicomNode target,
+        String calling,
+        int seriesCount,
+        int files,
+        int stored,
+        long bytes,
+        StoreResult result) {
+      boolean complete = stored == files;
+      JsonObjectBuilder body =
+          JsonUtil.createObjectBuilder()
+              .add("node", storageNodeJson(target)) // NON-NLS
+              .add("aet", calling) // NON-NLS
+              .add("series", seriesCount) // NON-NLS
+              .add("files", stored) // NON-NLS
+              .add("failed", files - stored) // NON-NLS
+              .add("complete", complete) // NON-NLS
+              .add("size", bytes); // NON-NLS
+      if (!complete && result != null && result.message() != null) {
+        body.add("message", result.message()); // NON-NLS
+      }
+      print(
+          isJson()
+              ? body.build().toString()
+              : stored
+                  + " files stored on " // NON-NLS
+                  + target.getDescription()
+                  + (complete ? "" : ", " + (files - stored) + " refused")); // NON-NLS
+    }
+
     @Override
     public ResultSchema result() {
       return ResultSchema.of()
-          .field("node", "object", "the node: id, description, aet, host, port") // NON-NLS
-          .field("aet", String.class, "the calling AE title used") // NON-NLS
-          .field("series", int.class, "series sent") // NON-NLS
+          .field(
+              "node",
+              "object",
+              "the node: id, description, and aet, host, port or, for DICOMweb, url") // NON-NLS
+          .field("aet", String.class, "the calling AE title used by a C-STORE") // NON-NLS
+          .field("series", int.class, "series sent, 0 with --new") // NON-NLS
           .field("files", int.class, "files stored") // NON-NLS
-          .field("size", long.class, "their total size in bytes") // NON-NLS
+          .field("failed", int.class, "files the node refused; they are still new") // NON-NLS
+          .field("complete", boolean.class, "whether the node stored every file sent") // NON-NLS
+          .field("message", String.class, "when not complete: what the node answered") // NON-NLS
+          .field("size", long.class, "their total size in bytes, 0 with --new") // NON-NLS
           .build();
     }
   }
@@ -1092,6 +1359,14 @@ final class DicomModelCommands {
         defaultValue = "10",
         description = "Connect and accept time-out of the association (default: ${DEFAULT-VALUE}).")
     int connectTimeout;
+
+    @Option(
+        names = "--background",
+        description =
+            "Load the study without opening a viewer nor changing the display: a prior of the "
+                + "study being read.")
+    @Since("5.0")
+    boolean background;
 
     @Mixin WaitOptions wait;
 
@@ -1181,23 +1456,170 @@ final class DicomModelCommands {
       String report =
           loadReport(
               parent.model,
-              parent.model.getCommand(
-                  List.of(folder.toString()), List.of(), List.of(), List.of(), List.of(), false),
+              background
+                  ? parent.model.loadQuietly(folder)
+                  : parent.model.getCommand(
+                      List.of(folder.toString()),
+                      List.of(),
+                      List.of(),
+                      List.of(),
+                      List.of(),
+                      false),
               wait);
-      try (JsonReader reader = JsonUtil.createReader(new StringReader(report))) {
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("node", nodeJson(target)) // NON-NLS
+              .add("callingAet", calling) // NON-NLS
+              .add("files", files.size()) // NON-NLS
+              .add("complete", complete); // NON-NLS
+      if (!complete) {
+        // some objects did not come: what came is loaded, and the caller is told
+        json.add("message", String.valueOf(message)); // NON-NLS
+      }
+      JsonUtil.readObject(report).forEach(json::add);
+      print(json.build().toString());
+    }
+  }
+
+  @Command(
+      name = "priors",
+      description =
+          "Lists the older studies of the patient of a loaded study, as the archive the study "
+              + "came from tells them: the DICOM node it was retrieved from (C-FIND at the study "
+              + "level, by Patient ID) or its DICOMweb service (QIDO-RS). Only the studies that "
+              + "share a modality with the loaded one, unless --all. 'wanted' marks the ones a "
+              + "prior image set of the hanging protocol of the study takes when no loaded study "
+              + "fills it; they are loaded by themselves under the setting weasis.hp.priors="
+              + "ARCHIVE, else with 'dicom:retrieve --background' or 'dicom:load-dicomweb'. A "
+              + "remote caller needs the network.read policy of the instance. The identity of "
+              + "the patient is not returned and the descriptions follow the masking policy.")
+  @Since("5.0")
+  @Needs(Capability.NETWORK_READ)
+  static class Priors extends Verb implements Returns {
+    @Option(
+        names = "--study",
+        required = true,
+        paramLabel = "<study-uid>",
+        description = "Study Instance UID of the loaded study.")
+    StudyUid study;
+
+    @Option(
+        names = "--node",
+        paramLabel = "<node>",
+        description =
+            "The DICOM node to ask: its id, its description or its AE title (default: the "
+                + "archive the study was loaded from).")
+    String node;
+
+    @Option(names = "--all", description = "Also the studies that share no modality.")
+    boolean all;
+
+    @Override
+    protected void run() throws IOException {
+      MediaSeriesGroup group = findStudy(parent.model, study.value());
+      PriorLookup.Source source = null;
+      if (node != null) {
+        DefaultDicomNode target = node(node);
+        allowed(target, false);
+        source = new PriorLookup.NodeSource(node, target);
+      } else {
+        source = PriorLookup.sourceOf(parent.model, group).orElse(null);
+        if (source instanceof PriorLookup.NodeSource found) {
+          allowed(found.node(), false);
+        } else if (source instanceof PriorLookup.WebSource(DicomWebOrigin origin)) {
+          CommandContext context = CommandContext.current();
+          context
+              .policy()
+              .checkLocation(context.origin(), origin.baseUrl(), false)
+              .ifPresent(
+                  refusal -> {
+                    throw new CommandFailure(CommandError.refused(refusal));
+                  });
+        } else {
+          throw new CommandFailure(
+              CommandError.of(
+                  CommandError.NOT_APPLICABLE,
+                  "The study was not loaded from an archive: name a DICOM node with --node"));
+        }
+      }
+      PriorLookup.Report report;
+      try {
+        report = PriorLookup.list(parent.model, group, source, all);
+      } catch (IOException e) {
+        throw new CommandFailure(
+            CommandError.of(
+                CommandError.FAILED, "The archive could not be asked: " + e.getMessage()));
+      }
+      print(IdentityMask.callForCommand(() -> priorsJson(report)));
+    }
+
+    private static String priorsJson(PriorLookup.Report report) {
+      JsonArrayBuilder priors = JsonUtil.createArrayBuilder();
+      int rank = 0;
+      for (PriorLookup.Listed listed : report.priors()) {
+        PriorLookup.Found found = listed.study();
         JsonObjectBuilder json =
             JsonUtil.createObjectBuilder()
-                .add("node", nodeJson(target)) // NON-NLS
-                .add("callingAet", calling) // NON-NLS
-                .add("files", files.size()) // NON-NLS
-                .add("complete", complete); // NON-NLS
-        if (!complete) {
-          // some objects did not come: what came is loaded, and the caller is told
-          json.add("message", String.valueOf(message)); // NON-NLS
+                .add("studyInstanceUID", found.uid()) // NON-NLS
+                .add("rank", ++rank); // NON-NLS
+        // as 'dicom:list' tells a study: the dates follow the masking policy of the caller
+        TagW date = TagD.get(Tag.StudyDate);
+        TagW time = TagD.get(Tag.StudyTime);
+        if (found.date() != null) {
+          put(
+              json,
+              "studyDate", // NON-NLS
+              machineValue(date, IdentityMask.maskValue(date, found.date().toLocalDate())));
+          put(
+              json,
+              "studyTime", // NON-NLS
+              machineValue(time, IdentityMask.maskValue(time, found.date().toLocalTime())));
         }
-        reader.readObject().forEach(json::add);
-        print(json.build().toString());
+        put(
+            json,
+            "studyDescription", // NON-NLS
+            IdentityMask.maskText(TagD.get(Tag.StudyDescription), found.description()));
+        if (!found.modalities().isEmpty()) {
+          json.add("modalities", String.join("\\", found.modalities())); // NON-NLS
+        }
+        if (found.series() > 0) {
+          json.add("series", found.series()); // NON-NLS
+        }
+        if (found.instances() > 0) {
+          json.add("instances", found.instances()); // NON-NLS
+        }
+        priors.add(
+            json.add("loaded", listed.loaded()) // NON-NLS
+                .add("wanted", listed.wanted())); // NON-NLS
       }
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add(
+                  "source", // NON-NLS
+                  JsonUtil.createObjectBuilder()
+                      .add("kind", report.source().kind()) // NON-NLS
+                      .add("name", report.source().name())); // NON-NLS
+      if (report.protocol() != null) {
+        json.add("protocol", report.protocol()); // NON-NLS
+      }
+      return json.add("priors", priors).build().toString(); // NON-NLS
+    }
+
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("source", "object", "the archive asked: kind (node, dicomweb), name") // NON-NLS
+          .field(
+              "protocol", // NON-NLS
+              String.class,
+              "the hanging protocol the study opens with, absent when none applies")
+          .field(
+              "priors", // NON-NLS
+              "array",
+              "the older studies, most recent first: studyInstanceUID, rank, studyDate, "
+                  + "studyTime, studyDescription, modalities, series, instances (what the archive "
+                  + "returns of them), loaded, wanted")
+          .build();
     }
   }
 
@@ -1409,10 +1831,6 @@ final class DicomModelCommands {
           "ImageComments"); // NON-NLS
 
   /**
-   * Masked value of a tag as a caller reads it: dates and times in ISO 8601, the other attributes
-   * as the DICOM value itself, so nothing depends on the language of the interface.
-   */
-  /**
    * The anatomic region of a series: the one its first image resolved when it was read (Anatomic
    * Region Sequence, else Body Part Examined), or the one read from its header now.
    */
@@ -1493,6 +1911,10 @@ final class DicomModelCommands {
                         + " Examined term (THORAX)"));
   }
 
+  /**
+   * Masked value of a tag as a caller reads it: dates and times in ISO 8601, the other attributes
+   * as the DICOM value itself, so nothing depends on the language of the interface.
+   */
   static String text(TagReadable taggable, int tagId) {
     TagW tag = TagD.get(tagId);
     return machineValue(tag, IdentityMask.maskValue(tag, taggable.getTagValue(tag)));
@@ -1552,7 +1974,6 @@ final class DicomModelCommands {
     return TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
   }
 
-  /** The series whose subseries id or Series Instance UID is {@code uid}. */
   /** The object of that SOP Instance UID among the loaded studies. */
   static ObjectItem findObject(DicomModel model, String sopInstanceUID) {
     return StudyContents.findObject(model, sopInstanceUID)
@@ -1564,16 +1985,14 @@ final class DicomModelCommands {
 
   /** The study of that Study Instance UID among the loaded patients. */
   static MediaSeriesGroup findStudy(DicomModel model, String studyUID) {
-    for (MediaSeriesGroup patient : StudyContents.patientsOf(model)) {
-      for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
-        if (studyUID.equals(TagD.getTagValue(study, Tag.StudyInstanceUID, String.class))) {
-          return study;
-        }
-      }
+    MediaSeriesGroup study = model.getStudyNode(studyUID);
+    if (study == null) {
+      throw CommandFailure.unknownHandle("Unknown study: " + studyUID, "dicom:list"); // NON-NLS
     }
-    throw CommandFailure.unknownHandle("Unknown study: " + studyUID, "dicom:list"); // NON-NLS
+    return study;
   }
 
+  /** The series whose subseries id or Series Instance UID is {@code uid}. */
   static MediaSeries<? extends MediaElement> findSeries(DicomModel model, String uid) {
     return model
         .findSeries(uid)
@@ -1591,7 +2010,10 @@ final class DicomModelCommands {
         .findView(viewId)
         .filter(ImageViewerPlugin.class::isInstance)
         .map(v -> (ImageViewerPlugin<ImageElement>) v)
-        .orElseThrow(() -> new IllegalArgumentException("Unknown image viewer id: " + viewId));
+        .orElseThrow(
+            () ->
+                CommandFailure.unknownHandle(
+                    "Unknown image viewer id: " + viewId, "workspace:list")); // NON-NLS
   }
 
   /** Exclusive series selector: a UID from 'dicom:list' or the selected pane of a viewer. */
@@ -1680,7 +2102,12 @@ final class DicomModelCommands {
           .field(
               "patients[].studies[].series[].downloadState",
               String.class,
-              "complete, partial or none, under a selective download") // NON-NLS
+              "complete, pending (not started or stopped), downloading or incomplete (ended "
+                  + "without some images)") // NON-NLS
+          .field(
+              "patients[].studies[].series[].downloadReason",
+              String.class,
+              "why the download ended without some images, when the transfer told it") // NON-NLS
           .field(
               "patients[].studies[].series[].provenance",
               "object",
@@ -1759,6 +2186,11 @@ final class DicomModelCommands {
             }
             if (se instanceof DicomSeries ds) {
               s.add("downloadState", SeriesItem.downloadStateOf(ds).getId()); // NON-NLS
+              if (ds.getSeriesLoader() instanceof LoadSeries loader
+                  && loader.isIncomplete()
+                  && StringUtil.hasText(loader.getFailureReason())) {
+                s.add("downloadReason", loader.getFailureReason()); // NON-NLS
+              }
             }
             series.add(s);
           }
@@ -1970,7 +2402,6 @@ final class DicomModelCommands {
     }
 
     /** Opens the series on the EDT and returns the id of the view showing it, or null. */
-    @SuppressWarnings("unchecked")
     private String open(PromptPolicy policy) {
       if (objectUid != null) {
         return openObject();
@@ -1992,9 +2423,18 @@ final class DicomModelCommands {
             "No referenced series of the object is loaded: " + objectUid); // NON-NLS
       }
       seriesUid = SeriesUid.parse(seriesUid(shown));
+      if (item.element() instanceof VolumetricPrSpecialElement) {
+        // the series may be open in a 2D viewer too
+        Optional<String> volume =
+            ItemActions.volumeViewOf(shown).map(WorkspaceView::viewId).filter(before::contains);
+        if (volume.isPresent()) {
+          return volume.get();
+        }
+      }
       return viewShowing(shown, before);
     }
 
+    @SuppressWarnings("unchecked")
     private String openSeries(PromptPolicy policy) {
       MediaSeries<? extends MediaElement> series = findSeries(parent.model, seriesUid.value());
       if (destination.viewId != null) {
@@ -2191,12 +2631,7 @@ final class DicomModelCommands {
 
     @Override
     protected void run() {
-      DefaultDicomNode target =
-          DicomEcho.findNode(node)
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          "Unknown node: " + node, "the DICOM node preferences")); // NON-NLS
+      DefaultDicomNode target = node(node);
       DicomEcho.Result result;
       try {
         result = DicomEcho.echo(target, aet, timeout);
@@ -2205,15 +2640,7 @@ final class DicomModelCommands {
       }
       JsonObjectBuilder json =
           JsonUtil.createObjectBuilder()
-              .add(
-                  "node", // NON-NLS
-                  JsonUtil.createObjectBuilder()
-                      .add("id", String.valueOf(target.getId())) // NON-NLS
-                      .add("description", String.valueOf(target.getDescription())) // NON-NLS
-                      .add("aet", target.getAeTitle()) // NON-NLS
-                      .add("host", String.valueOf(target.getHostname())) // NON-NLS
-                      .add("port", target.getPort()) // NON-NLS
-                      .add("tls", target.getTls().describe())) // NON-NLS
+              .add("node", nodeJson(target).add("tls", target.getTls().describe())) // NON-NLS
               .add("callingAet", aet == null ? DicomEcho.defaultCallingAet() : aet) // NON-NLS
               .add("success", result.success()) // NON-NLS
               .add("status", result.status()) // NON-NLS

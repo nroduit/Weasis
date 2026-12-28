@@ -14,8 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
@@ -64,5 +72,53 @@ class DicomDirImportTest {
     Files.createFile(media.resolve("README.TXT"));
 
     assertNull(DicomDirImport.findDicomDir(media));
+  }
+
+  @Test
+  void a_disc_is_searched_off_the_event_thread_and_once_at_a_time() throws Exception {
+    File dicomdir = media.resolve("DICOMDIR").toFile();
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<Boolean> searchedOnEventThread = new CompletableFuture<>();
+    CompletableFuture<Boolean> answeredOnEventThread = new CompletableFuture<>();
+    List<File> answers = new CopyOnWriteArrayList<>();
+    Consumer<File> then =
+        file -> {
+          answers.add(file);
+          answeredOnEventThread.complete(SwingUtilities.isEventDispatchThread());
+        };
+
+    SwingUtilities.invokeAndWait(
+        () ->
+            DicomDirImport.findDisc(
+                () -> {
+                  searchedOnEventThread.complete(SwingUtilities.isEventDispatchThread());
+                  try {
+                    release.await();
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                  return dicomdir;
+                },
+                then));
+    assertFalse(searchedOnEventThread.get(10, TimeUnit.SECONDS));
+    DicomDirImport.findDisc(() -> media.toFile(), then);
+    release.countDown();
+
+    assertTrue(answeredOnEventThread.get(10, TimeUnit.SECONDS));
+    SwingUtilities.invokeAndWait(() -> {});
+    assertEquals(List.of(dicomdir), answers, "the second search was ignored");
+  }
+
+  @Test
+  void a_search_that_fails_answers_as_no_disc() throws Exception {
+    CompletableFuture<Boolean> none = new CompletableFuture<>();
+
+    DicomDirImport.findDisc(
+        () -> {
+          throw new IllegalStateException("drive");
+        },
+        file -> none.complete(file == null));
+
+    assertTrue(none.get(10, TimeUnit.SECONDS));
   }
 }

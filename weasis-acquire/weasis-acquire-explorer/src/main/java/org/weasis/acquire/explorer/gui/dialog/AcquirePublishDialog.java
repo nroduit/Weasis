@@ -62,6 +62,7 @@ import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ThreadUtil;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.LocalPersistence;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
@@ -291,11 +292,9 @@ public class AcquirePublishDialog extends JDialog {
     List<AcquireMediaInfo> toPublish = getSelectedImages(publishTree);
 
     if (toPublish.isEmpty()) {
-      JOptionPane.showMessageDialog(
+      WindowNotice.show(
           WinUtil.getValidComponent(this),
-          Messages.getString("AcquirePublishDialog.select_one_msg"),
-          this.getTitle(),
-          JOptionPane.ERROR_MESSAGE);
+          Messages.getString("AcquirePublishDialog.select_one_msg"));
       return;
     }
 

@@ -12,6 +12,7 @@ package org.weasis.core.api.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.awt.Color;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class WPropertiesTest {
@@ -87,6 +88,31 @@ class WPropertiesTest {
     prop.putColorProperty("color", null); // NON-NLS
     // Return the previous value, null value not allow
     assertEquals(Color.GREEN, prop.getColorProperty("color")); // NON-NLS
+  }
+
+  /** What the launcher transmits when the user saved a, b and the site gives a and c. */
+  private static Map<String, String> transmitted() {
+    return Map.of("a", "user", "def.a", "site", "b", "user", "c", "site", "wp.list", "a,b");
+  }
+
+  @Test
+  void reset_goes_back_to_the_site_value_else_to_the_default() {
+    WProperties prop = new WProperties(transmitted());
+    for (String key : new String[] {"a", "b", "c"}) {
+      prop.setProperty(key, "user"); // NON-NLS
+      prop.resetProperty(key, "default"); // NON-NLS
+    }
+    assertEquals("site", prop.getProperty("a"));
+    assertEquals("default", prop.getProperty("b"), "not the value saved when Weasis started");
+    assertEquals("site", prop.getProperty("c"));
+  }
+
+  @Test
+  void a_removed_preference_leaves_the_site_value() {
+    WProperties prop = new WProperties(transmitted());
+    assertEquals("site", prop.getProperty("a"));
+    assertNull(prop.getProperty("b"));
+    assertEquals("site", prop.getProperty("c"));
   }
 
   @Test

@@ -10,6 +10,7 @@
 package org.weasis.dicom.qr;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.event.ActionListener;
 import java.awt.event.ItemEvent;
@@ -48,6 +49,7 @@ import javax.swing.JProgressBar;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
+import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
 import javax.swing.event.ChangeListener;
 import javax.swing.event.ListDataEvent;
@@ -328,11 +330,19 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private final JComboBox<AbstractDicomNode> comboCallingNode = new JComboBox<>();
   private final JComboBox<CharsetEncoding> comboCharset = new JComboBox<>(CharsetEncoding.values());
   private final DicomListener dicomListener;
+
+  /** How the objects sent to the listener open: the strategy of the C-MOVE that asked for them. */
+  private volatile PluginOpeningStrategy listenerStrategy = newListenerStrategy(); // NOSONAR
+
   private final ExecutorService executor = ThreadUtil.newFixedThreadPool(3, "DicomQueryRetrieve");
   private final JSpinner limitSpinner = new JSpinner();
   private final JSpinner pageSpinner = new JSpinner();
   private QueryProcess process;
   private AuthMethod authMethod;
+  private CollapsiblePanel criteriaFold;
+  private final JPanel textSearchPanel = wrapRow();
+  private final JPanel datePanel = wrapRow();
+  private final JButton addArchive = new JButton(Messages.getString("DicomQrView.add_archive"));
   private final SpinnerProgress progressBar = new SpinnerProgress();
   final JLabel lblCalling = new JLabel(Bundles.field(Messages.common("calling_node")));
   private final JLabel lblCharset = new JLabel(Bundles.field(Messages.getString("charset")));
@@ -350,9 +360,6 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
     DicomListener dcmListener = null;
     try {
-      PluginOpeningStrategy openingStrategy =
-          new PluginOpeningStrategy(DownloadManager.getOpeningViewer());
-      openingStrategy.setFullImportSession(false);
       DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
       if (dicomView != null && dicomView.getDataExplorerModel() instanceof DicomModel model) {
         DicomProgress progress = new DicomProgress();
@@ -365,7 +372,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
                 LoadQrSeries.applyIdentityOverrides(current, model, null);
                 LoadLocalDicom task =
                     new LoadLocalDicom(
-                        new File[] {current.toFile()}, false, model, openingStrategy);
+                        new File[] {current.toFile()}, false, model, listenerStrategy);
                 DicomModel.LOADING_EXECUTOR.execute(task);
               }
             });
@@ -390,28 +397,61 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   }
 
   /**
-   * The archive, then two folds (the DICOM options of the source and the search criteria), then the
-   * search row stay in place above the result tree, which scrolls on its own. The rows wrap when
-   * the side is narrow, and the folds keep their state across sessions.
+   * The archive, one search field and the dates, then the search row, above the result tree, which
+   * scrolls on its own. What is set once in a while is folded: the other criteria (their number in
+   * the title when some are set, so that a folded criterion is not forgotten) and the settings of
+   * the archive. The rows wrap when the side is narrow, and the folds keep their state across
+   * sessions.
    */
   public void initGUI() {
     tree.setSeriesLoader(this::loadSeriesInTree);
+    JPanel criteria = getSearchPanel();
+    criteriaFold =
+        new CollapsiblePanel(
+            Messages.getString("DicomQrView.more_criteria"), criteria, false, CRITERIA_EXPANDED);
     JPanel sourceOptions =
         GuiUtils.getVerticalBoxLayoutPanel(getCallingNodePanel(), getCharsetPanel());
     CollapsiblePanel sourceFold =
         new CollapsiblePanel(
-            Messages.getString("dicom.source"), sourceOptions, true, SOURCE_EXPANDED);
-    CollapsiblePanel criteriaFold =
-        new CollapsiblePanel(
-            Messages.getString("search.criteria"), getSearchPanel(), true, CRITERIA_EXPANDED);
+            Messages.getString("dicom.source"), sourceOptions, false, SOURCE_EXPANDED);
 
     JPanel header = new JPanel();
     header.setLayout(new BoxLayout(header, BoxLayout.PAGE_AXIS));
     header.add(getArchivePanel());
-    header.add(sourceFold);
-    header.add(criteriaFold);
+    header.add(textSearchPanel);
+    header.add(datePanel);
     header.add(getCtrlSearchPanel());
+    header.add(criteriaFold);
+    header.add(sourceFold);
     setHeaderAndList(header, tree, TREE_MIN_HEIGHT);
+    comboSex.addItemListener(_ -> updateCriteriaTitle());
+    birthDatePicker.addDateSelectionListener(_ -> updateCriteriaTitle());
+  }
+
+  /** Tells in the title of the folded criteria how many of them restrict the search. */
+  private void updateCriteriaTitle() {
+    int count = 0;
+    if (getPatientSex() != null) {
+      count++;
+    }
+    if (birthDatePicker.getSelectedDate() != null) {
+      count++;
+    }
+    if (groupMod.getModelList().stream().anyMatch(box -> !box.isSelected())) {
+      count++;
+    }
+    criteriaFold.setTitle(
+        count == 0
+            ? Messages.getString("DicomQrView.more_criteria")
+            : Messages.format("DicomQrView.more_criteria_set", count));
+  }
+
+  private void openNodeList() {
+    applyChange();
+    PreferenceDialog dialog = new PreferenceDialog(SwingUtilities.getWindowAncestor(this));
+    dialog.showPage(org.weasis.dicom.explorer.Messages.getString("DicomNodeListView.node_list"));
+    // a saved change reloads the lists through nodesChangeListener
+    GuiUtils.showCenterScreen(dialog);
   }
 
   /**
@@ -456,6 +496,9 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     sized(comboDestinationNode, 250, 120, 420);
     JPanel row = wrapRow();
     addLabeled(row, lblDest, comboDestinationNode, true);
+    // Without any archive, the only useful step is to add one
+    addArchive.addActionListener(_ -> openNodeList());
+    row.add(addArchive);
     return row;
   }
 
@@ -464,15 +507,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     AbstractDicomNode.addTooltipToComboList(comboCallingNode);
 
     final JButton btnGeneralOptions = new JButton(Messages.getString("DicomQrView.more_opt"));
-    btnGeneralOptions.addActionListener(
-        _ -> {
-          applyChange();
-          PreferenceDialog dialog = new PreferenceDialog(SwingUtilities.getWindowAncestor(this));
-          dialog.showPage(
-              org.weasis.dicom.explorer.Messages.getString("DicomNodeListView.node_list"));
-          // a saved change reloads the lists through nodesChangeListener
-          GuiUtils.showCenterScreen(dialog);
-        });
+    btnGeneralOptions.addActionListener(_ -> openNodeList());
     comboDicomRetrieveType.setToolTipText(Messages.getString("DicomQrView.msg_sel_type"));
     JPanel row = wrapRow();
     addLabeled(row, lblCalling, comboCallingNode, false);
@@ -501,11 +536,12 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     searchBtn.addActionListener(e -> dicomQuery());
 
     JPanel row = wrapRow();
+    row.add(searchBtn);
+    row.add(progressBar);
     addLabeled(row, labelLimit, limitSpinner, false);
     addLabeled(row, labelPage, pageSpinner, false);
-    row.add(progressBar);
-    row.add(searchBtn);
-    row.add(searchWarning);
+    searchWarning.setMinimumSize(new Dimension(0, searchWarning.getMinimumSize().height));
+    row.add(searchWarning, WrapFlowLayout.FILL);
     return row;
   }
 
@@ -539,11 +575,16 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     JLabel labelFrom = new JLabel(Messages.getString("DicomQrView.from"));
     JLabel labelTo = new JLabel(Messages.getString("DicomQrView.to"));
 
-    JPanel modalityAndDatePanel = wrapRow();
-    modalityAndDatePanel.add(modButton);
-    modalityAndDatePanel.add(dateButton);
-    addLabeled(modalityAndDatePanel, labelFrom, startDatePicker.getEditor(), false);
-    addLabeled(modalityAndDatePanel, labelTo, endDatePicker.getEditor(), false);
+    // The two fields start at the same place, one under the other in a narrow panel
+    Dimension from = labelFrom.getPreferredSize();
+    Dimension to = labelTo.getPreferredSize();
+    Dimension widest = new Dimension(Math.max(from.width, to.width), from.height);
+    labelFrom.setPreferredSize(widest);
+    labelTo.setPreferredSize(widest);
+
+    datePanel.add(dateButton);
+    addLabeled(datePanel, labelFrom, startDatePicker.getEditor(), false);
+    addLabeled(datePanel, labelTo, endDatePicker.getEditor(), false);
 
     comboTags.setMaximumRowCount(15);
     sized(comboTags, 180, 110, 250);
@@ -563,7 +604,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
                 Messages.getString("DicomQrView.tips_star"),
                 Messages.getString("DicomQrView.tips_question"));
     tfSearch.setToolTipText(buf);
-    tfSearch.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+    GuiUtils.addClearButton(tfSearch);
     fuzzyButton.setToolTipText(Messages.getString("DicomQrView.fuzzy_tip"));
     fuzzyButton.setFocusable(false);
     fuzzyButton.putClientProperty(
@@ -573,7 +614,6 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     comboTags.addItemListener(_ -> updateFuzzyOption());
     updateFuzzyOption();
     // the value takes the rest of the line beside its tag, or a line of its own when narrow
-    JPanel textSearchPanel = wrapRow();
     textSearchPanel.add(comboTags);
     textSearchPanel.add(tfSearch, WrapFlowLayout.FILL);
 
@@ -640,18 +680,16 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     templatePanel.add(clearBtn, WrapFlowLayout.KEEP_WITH_NEXT);
     templatePanel.add(addButton, WrapFlowLayout.KEEP_WITH_NEXT);
     templatePanel.add(deleteButton);
-    return GuiUtils.getVerticalBoxLayoutPanel(
-        modalityAndDatePanel, textSearchPanel, buildPatientPanel(), templatePanel);
+    return GuiUtils.getVerticalBoxLayoutPanel(buildPatientPanel(), templatePanel);
   }
 
   /**
-   * The patient filters, on their own line of the search criteria: the sex choices and the birth
-   * date editor, which accepts a typed date like the study dates.
+   * The modalities and the patient filters: the sex choices and the birth date editor, which
+   * accepts a typed date like the study dates.
    */
   private JPanel buildPatientPanel() {
     JTextField birthDateEditor = birthDatePicker.getEditor();
     birthDatePicker.setCloseAfterSelected(true);
-    birthDateEditor.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
     JLabel sexLabel = new JLabel(Bundles.field(Messages.getString("DicomQrView.patient_sex")));
     sexLabel.setLabelFor(comboSex);
     JLabel birthDateLabel =
@@ -661,6 +699,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     comboSex.setToolTipText(tip);
     birthDateEditor.setToolTipText(tip);
     JPanel panel = wrapRow();
+    panel.add(modButton);
     addLabeled(panel, sexLabel, comboSex, false);
     addLabeled(panel, birthDateLabel, birthDateEditor, false);
     return panel;
@@ -701,12 +740,19 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
         lines.isEmpty()
             ? null
             : lines.stream()
-                .map(DicomQrView::escapeHtml)
+                .map(GuiUtils::escapeHtml)
                 .collect(Collectors.joining("<br>", "<html>", "</html>"))); // NON-NLS
   }
 
-  private static String escapeHtml(String s) {
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
+  /** Shows why a query failed or stopped, in a line beside the search button. */
+  private void showSearchFailure(String message) {
+    progressBar.setEnabled(false);
+    progressBar.setIndeterminate(false);
+    String text =
+        StringUtil.hasText(message) ? message : Messages.getString("DicomQrView.query_failed");
+    searchWarning.setText(text.lines().findFirst().orElse(text));
+    searchWarning.setToolTipText(
+        "<html>" + GuiUtils.escapeHtml(text).replace("\n", "<br>") + "</html>");
   }
 
   /** Whether a warning of the origin server reports that fuzzy matching was not performed. */
@@ -794,6 +840,12 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
     JTextField textField = picker.getEditor();
     GuiUtils.setPreferredWidth(textField, 145);
+    GuiUtils.addClearButton(textField);
+    for (Component child : textField.getComponents()) {
+      if (child instanceof JToolBar bar && bar.getComponent(0) instanceof JButton calendar) {
+        calendar.setToolTipText(Messages.getString("DicomQrView.calendar"));
+      }
+    }
     return picker;
   }
 
@@ -831,6 +883,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private void dicomQuery() {
     stopCurrentProcess();
     showSearchWarning(false, List.of());
+    updateCriteriaTitle();
     boolean fuzzy = isFuzzyMatching();
     SearchParameters searchParams = buildCurrentSearchParameters("custom"); // NON-NLS
     List<DicomParam> p = searchParams.getParameters();
@@ -929,11 +982,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
                               ? Messages.format("query.canceled.limit", limit)
                               : state.getMessage();
                       LOGGER.error("Dicom C-FIND error: {}", message);
-                      JOptionPane.showMessageDialog(
-                          WinUtil.getValidComponent(this),
-                          message,
-                          null,
-                          JOptionPane.ERROR_MESSAGE);
+                      showSearchFailure(message);
                     }
                   });
             }
@@ -989,7 +1038,10 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
                     });
               }
             } catch (Exception e) {
-              LOGGER.error("", e);
+              LOGGER.error("QIDO-RS query failed", e);
+              if (running.get()) {
+                GuiExecutor.execute(() -> showSearchFailure(e.getMessage()));
+              }
             }
           };
       process = new QueryProcess(runnable, "QIDO-RS", running); // NON-NLS
@@ -1075,6 +1127,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     if (!Objects.equals(archive, selectionKey(comboDestinationNode))) {
       applySelectedArchive();
     }
+    addArchive.setVisible(comboDestinationNode.getItemCount() == 0);
     comboDestinationNode.addActionListener(destNodeListener);
   }
 
@@ -1117,6 +1170,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
   private void applySelectedArchive() {
     Object selectedItem = comboDestinationNode.getSelectedItem();
+    addArchive.setVisible(comboDestinationNode.getItemCount() == 0);
     boolean dcmOption = selectedItem instanceof DefaultDicomNode;
     lblCalling.setEnabled(dcmOption);
     lblRetrieve.setEnabled(dcmOption);
@@ -1433,6 +1487,17 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
   public JComboBox<AbstractDicomNode> getComboCallingNode() {
     return comboCallingNode;
+  }
+
+  private static PluginOpeningStrategy newListenerStrategy() {
+    PluginOpeningStrategy strategy = new PluginOpeningStrategy(DownloadManager.getOpeningViewer());
+    strategy.setFullImportSession(false);
+    return strategy;
+  }
+
+  /** Each C-MOVE brings its own strategy: the limit on the opened patients counts per retrieve. */
+  void setListenerStrategy(PluginOpeningStrategy strategy) {
+    this.listenerStrategy = Objects.requireNonNull(strategy);
   }
 
   public DicomListener getDicomListener() {

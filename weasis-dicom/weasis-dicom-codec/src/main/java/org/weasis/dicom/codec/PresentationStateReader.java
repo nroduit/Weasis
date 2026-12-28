@@ -21,6 +21,7 @@ import org.dcm4che3.img.data.PrDicomObject;
 import org.dcm4che3.img.util.DicomObjectUtil;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.Taggable;
+import org.weasis.core.ui.editor.image.Calibration;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 
 public class PresentationStateReader implements Taggable {
@@ -29,8 +30,24 @@ public class PresentationStateReader implements Taggable {
   public static final int PR_MODEL_PRIVATE_TAG = 0x71077001;
   public static final String PR_MODEL_ID = "weasis/model/xml/2.5"; // NON-NLS
 
+  /**
+   * Private creator of a presentation state written for several images: the same element holds one
+   * model for each image or frame. A version that does not know this id reads the standard
+   * sequences, where each annotation names its image.
+   */
+  public static final String PR_GROUP_MODEL_ID = "weasis/model/group/1.0"; // NON-NLS
+
   public static final String TAG_PR_ROTATION = "pr.rotation";
   public static final String TAG_PR_FLIP = "pr.flip";
+
+  /** Calibration description of an image whose pixel spacing comes from a presentation state. */
+  public static final String CALIBRATION_FROM_STATE = Calibration.FROM_STATE;
+
+  /**
+   * Parameter of a view: only the graphics, the shutter and the spatial transformation of the state
+   * are applied, the gray levels stay the ones of the view.
+   */
+  public static final String TAG_PR_GRAPHICS_ONLY = "pr.graphics.only";
 
   private final PRSpecialElement prSpecialElement;
   private final Attributes dicomObject;
@@ -56,6 +73,37 @@ public class PresentationStateReader implements Taggable {
 
   public Attributes getDicomObject() {
     return dicomObject;
+  }
+
+  /**
+   * Tells whether a presentation state says how the gray levels of an image are shown: a Softcopy
+   * VOI LUT item that applies to the image, a Presentation LUT or an inverse shape, a Modality LUT,
+   * a palette or a blending. A state without any of them, as the ones written for graphics only,
+   * leaves the window, the level and the presets of the image as they are.
+   */
+  public static boolean definesWindowLevel(PrDicomObject pr, DicomImageElement img) {
+    if (pr == null || img == null) {
+      return false;
+    }
+    String sopInstanceUID = TagD.getTagValue(img, Tag.SOPInstanceUID, String.class);
+    int frame = img.getKey() instanceof Integer index ? index + 1 : 1;
+    return definesWindowLevel(pr, sopInstanceUID, frame);
+  }
+
+  /** Tells whether the parameters of a view ask for the graphics of a state only. */
+  public static boolean isGraphicsOnly(Map<String, Object> params) {
+    return params != null && Boolean.TRUE.equals(params.get(TAG_PR_GRAPHICS_ONLY));
+  }
+
+  static boolean definesWindowLevel(PrDicomObject pr, String sopInstanceUID, int frame) {
+    Attributes dcm = pr.getDicomObject();
+    return pr.getVoiLUT(sopInstanceUID, frame).isPresent()
+        || pr.getPrLut().isPresent()
+        || pr.getPrLutShapeMode().filter("INVERSE"::equalsIgnoreCase).isPresent() // NON-NLS
+        || pr.getPaletteColorLut().isPresent()
+        || !pr.getBlendingLayers().isEmpty()
+        || dcm.contains(Tag.ModalityLUTSequence)
+        || dcm.contains(Tag.RescaleSlope);
   }
 
   public PrDicomObject getPrDicomObject() {

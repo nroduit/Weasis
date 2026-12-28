@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
-import org.weasis.core.util.StringUtil;
 import org.weasis.launcher.FileUtil;
 import org.weasis.launcher.Utils;
 
@@ -104,7 +103,7 @@ public class AppPreferences extends HashMap<String, Preference> {
     }
     cycleMap.put(currentKey, currentKey);
     if (val == null) {
-      return StringUtil.EMPTY_STRING;
+      return "";
     }
 
     int stopDelim = -1;

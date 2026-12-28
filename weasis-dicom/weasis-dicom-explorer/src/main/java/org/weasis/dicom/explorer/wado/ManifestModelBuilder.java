@@ -42,6 +42,7 @@ import org.weasis.dicom.explorer.pref.node.DicomWebNode.WebType;
 import org.weasis.dicom.mf.ArcParameters;
 import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.mf.WadoParameters;
+import org.weasis.pref.FileServerPolicy;
 
 /**
  * Builds the {@link DicomModel} hierarchy from manifest attributes, independently of the source
@@ -72,6 +73,13 @@ final class ManifestModelBuilder {
           Tag.SeriesDescription,
           Tag.ReferringPhysicianName);
   private static final String THUMBNAIL_MODE = "thumbnailMode"; // NON-NLS
+
+  /**
+   * Attribute of {@code arcQuery} naming the download strategy of this load ({@code all}, {@code
+   * protocol-then-rest}, {@code protocol}, {@code none}), over the setting of the user.
+   */
+  private static final String DOWNLOAD_STRATEGY = "downloadStrategy"; // NON-NLS
+
   private static final String SOP_INSTANCE_UID_KEY =
       TagD.getKeywordFromTag(Tag.SOPInstanceUID, null);
   private static final String SOP_CLASS_UID_KEY = TagD.getKeywordFromTag(Tag.SOPClassUID, null);
@@ -99,6 +107,8 @@ final class ManifestModelBuilder {
             arcID, wadoURL, onlySopUID, additionalParameters, overrideList, webLogin, wadoRs);
     params.wadoUri = getWadoUrl(wadoURL);
     params.bulkSeriesRetrieve = isBulkSeriesRetrieve(source, wadoRs);
+    DownloadStrategy.parse(TagUtil.getTagAttribute(source, DOWNLOAD_STRATEGY, null))
+        .ifPresent(strategy -> params.strategy = strategy);
     registerThumbnailService(source, wadoURL);
     return wadoParameters;
   }
@@ -116,6 +126,29 @@ final class ManifestModelBuilder {
             refusal -> {
               throw new ManifestRefusedException(refusal);
             });
+  }
+
+  /** The same for the instances and the thumbnail given as files of a file server. */
+  static void requireAllowedFiles(
+      DicomSeries dicomSeries, SeriesInstanceList instances, ReaderParams params) {
+    WadoParameters wado = (WadoParameters) dicomSeries.getTagValue(TagW.WadoParameters);
+    String base = wado == null ? "" : wado.getBaseURL();
+    // Composed as the downloads do
+    String thumbnail = (String) dicomSeries.getTagValue(TagW.DirectDownloadThumbnail);
+    if (thumbnail != null) {
+      requireAllowedFile(thumbnail.contains("://") ? thumbnail : base + thumbnail, params);
+    }
+    for (SopInstance sop : instances.getSortedList()) {
+      if (sop.getDirectDownloadFile() != null) {
+        requireAllowedFile(base + sop.getDirectDownloadFile(), params);
+      }
+    }
+  }
+
+  private static void requireAllowedFile(String location, ReaderParams params) {
+    if (FileServerPolicy.server(location).isPresent()) {
+      requireAllowed(location, params);
+    }
   }
 
   /**
@@ -342,6 +375,7 @@ final class ManifestModelBuilder {
     if (seriesInstanceList.isEmpty() && params.bulkSeriesRetrieve) {
       dicomSeries.setTag(LoadSeries.SERIES_BULK_RETRIEVE, Boolean.TRUE);
     }
+    requireAllowedFiles(dicomSeries, seriesInstanceList, params);
     dicomSeries.setTag(TagW.WadoInstanceReferenceList, seriesInstanceList);
     boolean bulkRetrieve =
         Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE));
@@ -360,6 +394,7 @@ final class ManifestModelBuilder {
               true,
               true);
       loadSeries.setPriority(new DownloadPriority(patient, study, dicomSeries, true));
+      loadSeries.setLoadStrategy(params.strategy);
       params.getSeriesMap().put(seriesUID, loadSeries);
     }
   }

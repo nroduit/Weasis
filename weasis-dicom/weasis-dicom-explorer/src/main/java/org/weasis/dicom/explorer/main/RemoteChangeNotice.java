@@ -11,7 +11,6 @@ package org.weasis.dicom.explorer.main;
 
 import java.awt.AWTEvent;
 import java.awt.Component;
-import java.awt.FlowLayout;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.InputEvent;
@@ -40,6 +39,7 @@ import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.FontItem;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.hp.Checkpoint;
 import org.weasis.dicom.explorer.hp.CheckpointService;
@@ -86,12 +86,16 @@ public final class RemoteChangeNotice extends JPanel {
     }
     restore.addActionListener(_ -> restore());
     dismiss.addActionListener(_ -> dismissNotice());
-    add(text);
-    JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 5, 0));
+    // Never wider than the explorer: a longer text is cut and stays whole in the tooltip
+    text.setToolTipText(text.getText());
+    add(text, "wmin 0"); // NON-NLS
+    JPanel buttons = new JPanel(new MigLayout("insets 0 2 0 2, gapx 5", "[][]")); // NON-NLS
     buttons.setOpaque(false);
-    buttons.add(restore);
-    buttons.add(dismiss);
-    add(buttons);
+    for (JButton button : List.of(restore, dismiss)) {
+      button.setToolTipText(button.getText());
+      buttons.add(button, "wmin 0"); // NON-NLS
+    }
+    add(buttons, "wmin 0"); // NON-NLS
     settle.setRepeats(false);
     setVisible(false);
     service.get().onRemoteBoundary(this::remoteBoundary);
@@ -208,10 +212,6 @@ public final class RemoteChangeNotice extends JPanel {
   public static void showPartial(Component parent, List<String> notRestored) {
     StringBuilder message = new StringBuilder(Messages.getString("RemoteChangeNotice.partial"));
     notRestored.forEach(line -> message.append("\n- ").append(line));
-    JOptionPane.showMessageDialog(
-        WinUtil.getValidComponent(parent),
-        message.toString(),
-        Messages.getString("RemoteChangeNotice.restore"),
-        JOptionPane.INFORMATION_MESSAGE);
+    WindowNotice.show(WinUtil.getValidComponent(parent), message.toString());
   }
 }

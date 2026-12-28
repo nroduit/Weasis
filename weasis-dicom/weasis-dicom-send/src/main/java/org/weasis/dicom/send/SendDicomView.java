@@ -10,7 +10,6 @@
 package org.weasis.dicom.send;
 
 import java.util.List;
-import java.util.Objects;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -18,32 +17,25 @@ import javax.swing.JPanel;
 import org.dcm4che3.net.Status;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
-import org.weasis.core.api.net.auth.AuthMethod;
-import org.weasis.core.api.net.auth.OAuth2ServiceFactory;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.exp.CheckTreeModel;
 import org.weasis.dicom.explorer.exp.ExportDicomView;
+import org.weasis.dicom.explorer.exp.StoreResult;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode.UsageType;
-import org.weasis.dicom.explorer.pref.node.AuthenticationPersistence;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
-import org.weasis.dicom.explorer.pref.node.DicomWebNode;
-import org.weasis.dicom.op.CStore;
-import org.weasis.dicom.param.AdvancedParams;
-import org.weasis.dicom.param.ConnectOptions;
-import org.weasis.dicom.param.DicomNode;
+import org.weasis.dicom.explorer.pref.node.DicomEcho;
+import org.weasis.dicom.explorer.pref.node.StorageNodes;
 import org.weasis.dicom.param.DicomProgress;
 import org.weasis.dicom.param.DicomState;
 import org.weasis.dicom.send.internal.Activator;
-import org.weasis.dicom.web.ContentType;
 
 public class SendDicomView extends ExportDicomView {
 
@@ -54,10 +46,20 @@ public class SendDicomView extends ExportDicomView {
 
   private final JComboBox<AbstractDicomNode> comboNode = new JComboBox<>();
   private final JComboBox<AbstractDicomNode> comboCallingNode = new JComboBox<>();
-  private AuthMethod authMethod;
+  private final AbstractDicomNode fixedNode;
 
   public SendDicomView(DicomModel dicomModel, CheckTreeModel treeModel) {
+    this(dicomModel, treeModel, null);
+  }
+
+  /**
+   * @param fixedNode the only destination offered, null for the storage nodes with the last one
+   *     used selected
+   */
+  public SendDicomView(
+      DicomModel dicomModel, CheckTreeModel treeModel, AbstractDicomNode fixedNode) {
     super(Messages.getString("SendDicomView.title"), 5, dicomModel, treeModel);
+    this.fixedNode = fixedNode;
     initialize();
   }
 
@@ -65,7 +67,7 @@ public class SendDicomView extends ExportDicomView {
   public SendDicomView initGUI() {
     final JLabel lblDest =
         new JLabel(Bundles.field(Messages.getString("SendDicomView.destination")));
-    GuiUtils.setPreferredWidth(comboNode, 210, 185);
+    GuiUtils.setPreferredWidth(comboNode, 210, 100);
     AbstractDicomNode.addTooltipToComboList(comboNode);
 
     // the calling node wraps under the destination when the side is narrow
@@ -75,13 +77,13 @@ public class SendDicomView extends ExportDicomView {
                 GuiUtils.getScaleLength(ITEM_SEPARATOR),
                 GuiUtils.getScaleLength(ITEM_SEPARATOR_SMALL)));
     row.add(lblDest, WrapFlowLayout.KEEP_WITH_NEXT);
-    row.add(comboNode);
+    row.add(comboNode, WrapFlowLayout.FILL);
     if (comboCallingNode.getItemCount() > 0) {
       AbstractDicomNode.addTooltipToComboList(comboCallingNode);
       JLabel lblCalling = new JLabel(Bundles.field(Messages.common("calling_node")));
-      GuiUtils.setPreferredWidth(comboCallingNode, 160, 120);
+      GuiUtils.setPreferredWidth(comboCallingNode, 160, 100);
       row.add(lblCalling, WrapFlowLayout.KEEP_WITH_NEXT);
-      row.add(comboCallingNode);
+      row.add(comboCallingNode, WrapFlowLayout.FILL);
     }
     addHeaderRow(row);
 
@@ -90,10 +92,17 @@ public class SendDicomView extends ExportDicomView {
   }
 
   protected void initialize() {
-    AbstractDicomNode.loadDicomNodes(comboNode, AbstractDicomNode.Type.DICOM, UsageType.STORAGE);
-    AbstractDicomNode.loadDicomNodes(comboNode, AbstractDicomNode.Type.WEB, UsageType.STORAGE);
-    String desc = Activator.EXPORT_PERSISTENCE.getProperty(LAST_SEL_NODE);
-    AbstractDicomNode.selectDicomNode(comboNode.getModel(), desc);
+    if (fixedNode == null) {
+      StorageNodes.list().forEach(comboNode::addItem);
+      // the last destination of the user, else the default one
+      String desc = Activator.EXPORT_PERSISTENCE.getProperty(LAST_SEL_NODE);
+      if (!StringUtil.hasText(desc)) {
+        desc = StorageNodes.defaultNode().map(AbstractDicomNode::getId).orElse(null);
+      }
+      AbstractDicomNode.selectDicomNode(comboNode.getModel(), desc);
+    } else {
+      comboNode.addItem(fixedNode);
+    }
 
     String weasisAet =
         GuiUtils.getUICore().getSystemPreferences().getProperty("weasis.aet"); // NON-NLS
@@ -107,7 +116,8 @@ public class SendDicomView extends ExportDicomView {
 
   public void applyChange() {
     final AbstractDicomNode node = (AbstractDicomNode) comboNode.getSelectedItem();
-    if (node != null) {
+    // a destination fixed by the site is not the choice of the user
+    if (node != null && fixedNode == null) {
       Activator.EXPORT_PERSISTENCE.setProperty(LAST_SEL_NODE, node.getDescription());
     }
     final AbstractDicomNode callingNode = (AbstractDicomNode) comboCallingNode.getSelectedItem();
@@ -122,80 +132,51 @@ public class SendDicomView extends ExportDicomView {
     super.closeAdditionalWindow();
   }
 
-  protected boolean exportAction(List<String> files, DicomProgress dicomProgress) {
-    Object selectedItem = comboNode.getSelectedItem();
-    if (selectedItem instanceof final DefaultDicomNode node) {
-      String weasisAet =
-          GuiUtils.getUICore().getSystemPreferences().getProperty("weasis.aet"); // NON-NLS
-      if (!StringUtil.hasText(weasisAet)) {
-        weasisAet =
-            comboCallingNode.getSelectedItem() == null
-                ? "WEASIS_AE" // NON-NLS
-                : ((DefaultDicomNode) comboCallingNode.getSelectedItem()).getAeTitle();
-      }
-      AdvancedParams params = new AdvancedParams();
-      ConnectOptions connectOptions = new ConnectOptions();
-      connectOptions.setConnectTimeout(3000);
-      connectOptions.setAcceptTimeout(5000);
-      params.setConnectOptions(connectOptions);
-      try {
-        node.applyTls(params);
-      } catch (java.io.IOException e) {
-        showErrorMessage(null, null, new DicomState(Status.UnableToProcess, e.getMessage(), null));
-        return false;
-      }
-      final DicomState state =
-          CStore.process(
-              params, new DicomNode(weasisAet), node.getDicomNode(), files, dicomProgress);
-      if (state.getStatus() != Status.Success && state.getStatus() != Status.Cancel) {
-        showErrorMessage(null, null, state);
-        return false;
-      } else {
-        LOGGER.info("Dicom send: {}", state.getMessage());
-      }
-    } else if (selectedItem instanceof final DicomWebNode node) {
-      AuthMethod auth = AuthenticationPersistence.getAuthMethod(node.getAuthMethodUid());
-      if (!OAuth2ServiceFactory.NO_AUTH.equals(auth)) {
-        String oldCode = auth.getCode();
-        authMethod = auth;
-        if (authMethod.getToken() == null) {
-          return false;
-        }
-        if (!Objects.equals(oldCode, authMethod.getCode())) {
-          AuthenticationPersistence.saveMethod();
-        }
-      }
-
-      try (StowRS stowRS =
-          new StowRS(
-              node.getUrl().toString(),
-              ContentType.APPLICATION_DICOM,
-              AppProperties.WEASIS_NAME,
-              node.getHeaders())) {
-        DicomState state = stowRS.uploadDicom(files, true, authMethod);
-        if (state.getStatus() != Status.Success && state.getStatus() != Status.Cancel) {
-          showErrorMessage(null, null, state);
-          return false;
-        }
-      } catch (Exception e) {
-        showErrorMessage("StowRS error: {}", e, null); // NON-NLS
-        return false;
-      }
+  @Override
+  protected StoreResult exportAction(List<String> files, DicomProgress dicomProgress) {
+    if (!(comboNode.getSelectedItem() instanceof AbstractDicomNode node)) {
+      return null;
     }
-    return true;
+    StoreResult result = DicomSender.send(node, callingAet(), files, dicomProgress);
+    if (!result.anyStored()) {
+      // a cancel before the first object is the choice of the user, not an error
+      if (result.state().getStatus() != Status.Cancel) {
+        showErrorMessage(result.state());
+      }
+      return result;
+    }
+    LOGGER.info("Dicom send: {}", result.state().getMessage());
+    if (fixedNode == null) {
+      // the side tool is not closed as a dialog is: the destination is kept once it was used
+      Activator.EXPORT_PERSISTENCE.setProperty(LAST_SEL_NODE, node.getDescription());
+    }
+    return result;
   }
 
-  private void showErrorMessage(String title, Exception e, DicomState state) {
-    if (e != null) {
-      LOGGER.error(title, e.getMessage());
+  @Override
+  protected String getDestinationName() {
+    return comboNode.getSelectedItem() instanceof AbstractDicomNode node
+        ? node.getDisplayName()
+        : null;
+  }
+
+  private String callingAet() {
+    String weasisAet =
+        GuiUtils.getUICore().getSystemPreferences().getProperty("weasis.aet"); // NON-NLS
+    if (StringUtil.hasText(weasisAet)) {
+      return weasisAet;
     }
+    return comboCallingNode.getSelectedItem() instanceof DefaultDicomNode calling
+        ? calling.getAeTitle()
+        : DicomEcho.DEFAULT_CALLING_AET;
+  }
+
+  private void showErrorMessage(DicomState state) {
     GuiExecutor.execute(
         () ->
             JOptionPane.showMessageDialog(
                 WinUtil.getValidComponent(exportTree),
-                state == null
-                    ? Objects.requireNonNull(e).getMessage()
-                    : StringUtil.getTruncatedString(state.getMessage(), 150, Suffix.THREE_PTS),
+                StringUtil.getTruncatedString(state.getMessage(), 150, Suffix.THREE_PTS),
                 getTitle(),
                 JOptionPane.ERROR_MESSAGE));
   }

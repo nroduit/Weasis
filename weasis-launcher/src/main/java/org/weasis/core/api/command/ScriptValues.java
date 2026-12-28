@@ -27,8 +27,9 @@ import org.weasis.launcher.UiOrientation;
  * under a name. A reference {@code ${name.path[0].key}} reads inside a body — handles such as a
  * view id exist only at run time, so a script names them rather than writing them down. An array is
  * indexed by position, or by the value of one of its fields ({@code [key=length]}), which is how a
- * measurement is picked out of a list. A reference that ends with {@code :n} gives a number with n
- * decimals, for a text shown to a person: {@code ${m.value:1}}.
+ * measurement is picked out of a list; {@code list.count} is the number of its elements. A
+ * reference that ends with {@code :n} gives a number with n decimals, for a text shown to a person:
+ * {@code ${m.value:1}}.
  *
  * <p>A reference that starts with {@value #LABEL} gives a label of the interface in the language
  * shown, by the key of its message: {@code ${ui:common.file > WeasisWin.open_files}} is the path of
@@ -41,6 +42,9 @@ public final class ScriptValues {
 
   /** A reference that ends with a number of decimals, outside any index: {@code a.b[k=v]:1}. */
   private static final Pattern ROUNDED = Pattern.compile("^(.*[A-Za-z0-9_\\]])\\s*:([0-6])$");
+
+  /** The field of an array that gives the number of its elements. */
+  private static final String COUNT = "count"; // NON-NLS
 
   /** What a reference to labels of the interface starts with. */
   public static final String LABEL = "ui:"; // NON-NLS
@@ -201,8 +205,17 @@ public final class ScriptValues {
     return String.valueOf(value);
   }
 
+  /** The name a reference starts with, the one a step or a parameter gave. */
+  static String nameOf(String reference) {
+    Matcher matcher = STEP.matcher(reference);
+    return matcher.find() && matcher.group(1) != null ? matcher.group(1) : reference;
+  }
+
   @SuppressWarnings("unchecked")
   private static Object field(Object value, String name) {
+    if (value instanceof List<?> list && COUNT.equals(name)) {
+      return (long) list.size();
+    }
     return value instanceof Map<?, ?> map ? ((Map<String, Object>) map).get(name) : null;
   }
 

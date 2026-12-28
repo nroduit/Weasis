@@ -50,6 +50,10 @@ weasis-cli help --json > skills/weasis/commands.json
 A namespace only appears when its plugin is loaded, so the two snapshots are the **merge of two
 profiles**: the default one holds every namespace but `acquire:`, which belongs to the Dicomizer.
 Dump the second one from a Dicomizer started with the filtered configuration of the build
-(`weasis-launcher/target/conf/dicomizer.json`, where the Maven repository is resolved), then add
+(`weasis-launcher/target/conf/dicomizer.json`, where the Maven repository is resolved; it extends
+the base configuration, so name it with `-Dweasis.extended.config.properties` beside
+`-Dweasis.config.properties` for `base.json`), then add
 its `acquire` section to the reference and its `acquire` namespace to the descriptor, both in
-alphabetical order. `SKILL.md` is written by hand: check its spellings against the new reference.
+alphabetical order, and `acquire:patient` to the verbs that use the type `remote-url` in both.
+The smoke suite compares the snapshots with a default instance, the `acquire` parts aside.
+`SKILL.md` is written by hand: check its spellings against the new reference.

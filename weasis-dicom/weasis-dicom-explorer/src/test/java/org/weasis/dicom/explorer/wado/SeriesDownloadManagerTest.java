@@ -145,4 +145,23 @@ class SeriesDownloadManagerTest {
                         dataset, new int[] {Tag.AccessionNumber}, null, studyNode())),
         () -> assertEquals("MERGED_ACC", dataset.getString(Tag.AccessionNumber)));
   }
+
+  @Test
+  void anInstanceOfADicomWebManifestIsAskedByItsWadoRsAddress() {
+    assertEquals(
+        "http://pacs/rs/studies/1.2/series/1.2.3/instances/1.2.3.4",
+        SeriesDownloadManager.wadoRsInstanceUrl("http://pacs/rs", "1.2", "1.2.3", "1.2.3.4", ""));
+    assertEquals(
+        "http://pacs/rs/studies/1.2/series/1.2.3/instances/1.2.3.4",
+        SeriesDownloadManager.wadoRsInstanceUrl(
+            "http://pacs/rs/", "1.2", "1.2.3", "1.2.3.4", null));
+  }
+
+  @Test
+  void theAdditionalParametersOfTheManifestBecomeTheQueryOfTheWadoRsAddress() {
+    assertEquals(
+        "http://pacs/rs/studies/1.2/series/1.2.3/instances/1.2.3.4?token=a&x=y",
+        SeriesDownloadManager.wadoRsInstanceUrl(
+            "http://pacs/rs", "1.2", "1.2.3", "1.2.3.4", "&token=a&x=y"));
+  }
 }

@@ -470,10 +470,7 @@ public class HpCommands implements CommandExtension {
         return study;
       }
     }
-    List<MediaSeriesGroup> studies = new ArrayList<>();
-    for (MediaSeriesGroup patient : model.getChildren(MediaSeriesGroupNode.rootNode)) {
-      studies.addAll(model.getChildren(patient));
-    }
+    List<MediaSeriesGroup> studies = ProtocolEditing.studies(model);
     if (studies.size() == 1) {
       return studies.getFirst();
     }
@@ -533,19 +530,23 @@ public class HpCommands implements CommandExtension {
           .or(() -> scores.stream().findFirst())
           .map(s -> HangingEngine.plan(s, series, priors));
     }
-    Candidate wanted =
-        candidates.stream()
-            .filter(c -> protocolId.equals(c.document().id()))
-            .findFirst()
-            .orElseThrow(
-                () ->
-                    CommandFailure.unknownHandle(
-                        "Unknown protocol id: " + protocolId, "hp:list")); // NON-NLS
+    Candidate wanted = candidateOf(candidates, protocolId);
     return scores.stream()
         .filter(s -> s.candidate() == wanted)
         .findFirst()
         .map(s -> HangingEngine.plan(s, series, priors))
         .or(() -> Optional.of(HangingEngine.plan(wanted.document(), series, priors)));
+  }
+
+  /** The protocol of that id, from 'hp:list'. */
+  static Candidate candidateOf(List<Candidate> candidates, String protocolId) {
+    return candidates.stream()
+        .filter(c -> protocolId.equals(c.document().id()))
+        .findFirst()
+        .orElseThrow(
+            () ->
+                CommandFailure.unknownHandle(
+                    "Unknown protocol id: " + protocolId, "hp:list")); // NON-NLS
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -811,19 +812,7 @@ public class HpCommands implements CommandExtension {
 
   /** The hanging of the viewer asked for, else of the selected viewer. */
   static HangingPlanApplier.Applied activeHanging(ViewId viewId) {
-    ViewerPlugin<?> viewer = null;
-    if (viewId != null) {
-      viewer =
-          GuiUtils.getUICore()
-              .getWorkspaceManager()
-              .findView(viewId.value())
-              .filter(ViewerPlugin.class::isInstance)
-              .map(v -> (ViewerPlugin<?>) v)
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          "Unknown viewer id: " + viewId, "workspace:list")); // NON-NLS
-    }
+    ViewerPlugin<?> viewer = viewId == null ? null : findViewer(viewId);
     return ActiveHanging.of(viewer)
         .orElseThrow(
             () ->
@@ -1215,14 +1204,7 @@ public class HpCommands implements CommandExtension {
 
     @Override
     protected void run() {
-      Candidate candidate =
-          parent.candidateSupplier.get().stream()
-              .filter(c -> protocolId.equals(c.document().id()))
-              .findFirst()
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          "Unknown protocol id: " + protocolId, "hp:list")); // NON-NLS
+      Candidate candidate = candidateOf(parent.candidateSupplier.get(), protocolId);
       print(
           ProtocolJson.toJson(
                   candidate.document().id(),
@@ -1359,26 +1341,26 @@ public class HpCommands implements CommandExtension {
     }
   }
 
+  private static ViewerPlugin<?> findViewer(ViewId viewId) {
+    return GuiUtils.getUICore()
+        .getWorkspaceManager()
+        .findView(viewId.value())
+        .filter(ViewerPlugin.class::isInstance)
+        .map(v -> (ViewerPlugin<?>) v)
+        .orElseThrow(
+            () ->
+                CommandFailure.unknownHandle(
+                    "Unknown viewer id: " + viewId, "workspace:list")); // NON-NLS
+  }
+
   /** The 2D viewer asked for, else the selected one. */
   static ImageViewerPlugin<?> viewerOf(ViewId viewId) {
-    ViewerPlugin<?> viewer;
-    if (viewId != null) {
-      viewer =
-          GuiUtils.getUICore()
-              .getWorkspaceManager()
-              .findView(viewId.value())
-              .filter(ViewerPlugin.class::isInstance)
-              .map(v -> (ViewerPlugin<?>) v)
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          "Unknown viewer id: " + viewId, "workspace:list")); // NON-NLS
-    } else {
-      viewer =
-          GuiUtils.getUICore()
-              .getSelectedPlugin()
-              .orElseThrow(() -> new IllegalStateException("No viewer is selected"));
-    }
+    ViewerPlugin<?> viewer =
+        viewId != null
+            ? findViewer(viewId)
+            : GuiUtils.getUICore()
+                .getSelectedPlugin()
+                .orElseThrow(() -> new IllegalStateException("No viewer is selected"));
     if (!(viewer instanceof ImageViewerPlugin<?> image) || !image.supportsViewportPanes()) {
       throw new IllegalArgumentException("The viewer is not a 2D viewer");
     }
@@ -1387,17 +1369,9 @@ public class HpCommands implements CommandExtension {
 
   /** The study of the first series a layout shows. */
   static MediaSeriesGroup studyOf(DicomModel model, HangingLayout layout) {
-    for (HangingLayout.Cell cell : layout.cells()) {
-      String uid = cell.seriesId().orElse(null);
-      if (uid != null) {
-        MediaSeriesGroup study =
-            model.findSeries(uid).map(s -> model.getParent(s, DicomModel.study)).orElse(null);
-        if (study != null) {
-          return study;
-        }
-      }
-    }
-    throw new IllegalStateException("The viewer shows no series of a loaded study");
+    return HpStudies.studyOf(model, layout)
+        .orElseThrow(
+            () -> new IllegalStateException("The viewer shows no series of a loaded study"));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1493,12 +1467,7 @@ public class HpCommands implements CommandExtension {
     }
 
     static JsonArray corpusFeatures(Path root) {
-      List<CorpusStudies.Study> studies;
-      try {
-        studies = CorpusStudies.read(root, null);
-      } catch (IOException e) {
-        throw new IllegalArgumentException("Cannot read " + root + ": " + e.getMessage());
-      }
+      List<CorpusStudies.Study> studies = readCorpus(root);
       SeriesFeatureExtractor extractor = HpStudies.extractor();
       JsonArrayBuilder array = JsonUtil.createArrayBuilder();
       try {
@@ -1788,12 +1757,7 @@ public class HpCommands implements CommandExtension {
         List<Candidate> candidates,
         Path root,
         Map<String, ValidationReport.Expectation> expectations) {
-      List<CorpusStudies.Study> studies;
-      try {
-        studies = CorpusStudies.read(root, null);
-      } catch (IOException e) {
-        throw new IllegalArgumentException("Cannot read " + root + ": " + e.getMessage());
-      }
+      List<CorpusStudies.Study> studies = readCorpus(root);
       SeriesFeatureExtractor extractor = HpStudies.extractor();
       List<ValidationReport.Input> inputs = new ArrayList<>();
       try {
@@ -1861,14 +1825,7 @@ public class HpCommands implements CommandExtension {
 
     @Override
     protected void run() throws IOException {
-      Candidate candidate =
-          parent.candidateSupplier.get().stream()
-              .filter(c -> protocolId.equals(c.document().id()))
-              .findFirst()
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          "Unknown protocol id: " + protocolId, "hp:list")); // NON-NLS
+      Candidate candidate = candidateOf(parent.candidateSupplier.get(), protocolId);
       Path target = out.value();
       boolean asDicom =
           dicom || target.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".dcm");
@@ -2148,6 +2105,15 @@ public class HpCommands implements CommandExtension {
   }
 
   /** The Study Instance UID of a study group. */
+  /** The studies of a folder of DICOM files, to close after use. */
+  private static List<CorpusStudies.Study> readCorpus(Path root) {
+    try {
+      return CorpusStudies.read(root, null);
+    } catch (IOException e) {
+      throw new IllegalArgumentException("Cannot read " + root + ": " + e.getMessage());
+    }
+  }
+
   static String uidOf(MediaSeriesGroup study) {
     return TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
   }

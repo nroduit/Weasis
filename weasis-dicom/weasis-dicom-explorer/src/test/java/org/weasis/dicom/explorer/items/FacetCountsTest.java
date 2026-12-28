@@ -15,7 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URISyntaxException;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import javax.swing.JProgressBar;
 import org.dcm4che3.data.Attributes;
@@ -36,6 +38,7 @@ import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.items.FacetCounts.Facet;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 class FacetCountsTest {
@@ -91,6 +94,30 @@ class FacetCountsTest {
                 counts.downloadStates()),
         () -> assertTrue(counts.hasTransfers()),
         () -> assertFalse(counts.isEmpty()));
+
+    // MR ticked and the KO asked: each facet ignores its own values, not those of the others
+    FacetCounts filtered =
+        FacetCounts.of(
+            model,
+            patient,
+            (series, _) -> {
+              Set<Facet> failed = EnumSet.noneOf(Facet.class);
+              if (series != mr) {
+                failed.add(Facet.MODALITY);
+              }
+              if (series != ct) {
+                failed.add(Facet.OBJECTS);
+              }
+              return failed;
+            });
+    assertAll(
+        () -> assertEquals(3, filtered.total()),
+        () -> assertEquals(Map.of("CT", 1, "MR", 0), filtered.modalities()),
+        () -> assertEquals(Map.of(ObjectKind.KEY_OBJECT, 0), filtered.objectKinds()),
+        () -> assertEquals(Map.of(study, 0), filtered.studies()),
+        () -> assertEquals(0, filtered.interestAny()),
+        () -> assertTrue(filtered.hasInterest(), "the group stays"),
+        () -> assertTrue(filtered.hasTransfers()));
   }
 
   @Test

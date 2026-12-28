@@ -20,11 +20,18 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.pf4j.Extension;
 import org.weasis.core.api.command.AbstractVerb;
+import org.weasis.core.api.command.CommandContext;
+import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandExtension;
 import org.weasis.core.api.command.CommandFailure;
+import org.weasis.core.api.command.CommandPolicy;
+import org.weasis.core.api.command.DialogRegistry;
 import org.weasis.core.api.command.Since;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.AnonymizationAction;
+import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.media.data.TagCategory;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredDocument.Entry;
@@ -34,6 +41,7 @@ import org.weasis.core.ui.docking.ShellState;
 import org.weasis.core.ui.util.ToolBarContainer;
 import org.weasis.core.ui.util.Toolbar;
 import org.weasis.launcher.SourceTexts;
+import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
@@ -46,15 +54,19 @@ import picocli.CommandLine.ParentCommand;
         "The workspace around the viewers: the UI profiles (shell slots, toolbars, menus, mouse "
             + "bindings, measurement profile) that a hanging protocol or a reading step lays over "
             + "it, the overflow of what the selected view hides, and the catalog of every action "
-            + "of the workspace (menu entries, toolbar buttons, tool panels). Profile ids come "
-            + "from 'ui:profiles', action ids from 'ui:actions'.",
+            + "of the workspace (menu entries, toolbar buttons, tool panels), and the dialogs that "
+            + "are open, which a caller with no eyes on the screen lists, answers and closes. "
+            + "Profile ids come from 'ui:profiles', action ids from 'ui:actions', dialog ids "
+            + "from 'ui:dialogs'.",
     subcommands = {
       UiCommands.Profiles.class,
       UiCommands.Profile.class,
       UiCommands.Reveal.class,
       UiCommands.Actions.class,
       UiCommands.Action.class,
-      UiCommands.Context.class
+      UiCommands.Context.class,
+      UiCommands.Dialogs.class,
+      UiCommands.DialogVerb.class
     })
 @Since("5.0")
 public class UiCommands implements CommandExtension {
@@ -409,6 +421,170 @@ public class UiCommands implements CommandExtension {
                 return json.build();
               });
       print(body.toString());
+    }
+  }
+
+  /**
+   * Whether the caller may read the texts of a dialog (title, message, labels), which can name a
+   * patient: they follow the mask of the caller as free text does.
+   */
+  static boolean textsVisible() {
+    return IdentityMask.active()
+        .map(mask -> mask.actionFor(TagCategory.FREE_TEXT) == AnonymizationAction.KEEP)
+        .orElse(true);
+  }
+
+  static JsonObject dialogJson(DialogRegistry.Entry entry, boolean texts) {
+    JsonObjectBuilder json =
+        JsonUtil.createObjectBuilder()
+            .add("id", entry.id()) // NON-NLS
+            .add("kind", entry.kind().id()) // NON-NLS
+            .add("modal", entry.modal()) // NON-NLS
+            .add("type", entry.type()); // NON-NLS
+    if (entry.level() != null) {
+      json.add("level", entry.level()); // NON-NLS
+    }
+    if (entry.command() != null) {
+      json.add("command", entry.command()); // NON-NLS
+    }
+    JsonArrayBuilder options = JsonUtil.createArrayBuilder();
+    for (DialogRegistry.Option option : entry.options()) {
+      JsonObjectBuilder o =
+          JsonUtil.createObjectBuilder()
+              .add("id", option.id()) // NON-NLS
+              .add("default", option.preferred()); // NON-NLS
+      if (texts && option.label() != null) {
+        o.add("label", option.label()); // NON-NLS
+      }
+      options.add(o);
+    }
+    json.add("options", options); // NON-NLS
+    if (texts) {
+      if (entry.title() != null && !entry.title().isBlank()) {
+        json.add("title", entry.title()); // NON-NLS
+      }
+      if (entry.message() != null) {
+        json.add("message", entry.message()); // NON-NLS
+      }
+    }
+    return json.add("textMasked", !texts).build(); // NON-NLS
+  }
+
+  @Command(
+      name = "dialogs",
+      description =
+          "The dialogs that are open, oldest first, and the last ones that ended. Each has an id, "
+              + "a kind (question, message, input, or window for a dialog that is a window of its "
+              + "own, such as the preferences), whether it is modal, and its options with the "
+              + "default one. Its texts (title, message, labels) follow the identity mask of the "
+              + "caller: 'textMasked' says they were left out. 'unattended' tells whether this "
+              + "instance answers the dialogs nobody is there for: a question is then declined "
+              + "unless the command ran with -y, which takes its default answer.")
+  @Since("5.0")
+  static class Dialogs extends Verb {
+    @Override
+    protected void run() {
+      DialogRegistry registry = DialogRegistry.global();
+      JsonObject body =
+          IdentityMask.callForCommand(
+              () -> {
+                boolean texts = textsVisible();
+                JsonArrayBuilder open = JsonUtil.createArrayBuilder();
+                registry.entries().forEach(entry -> open.add(dialogJson(entry, texts)));
+                JsonArrayBuilder recent = JsonUtil.createArrayBuilder();
+                for (DialogRegistry.Ended ended : registry.recent()) {
+                  JsonObjectBuilder json =
+                      JsonUtil.createObjectBuilder()
+                          .add("id", ended.entry().id()) // NON-NLS
+                          .add("kind", ended.entry().kind().id()) // NON-NLS
+                          .add("outcome", ended.outcome().id()); // NON-NLS
+                  if (ended.option() != null) {
+                    json.add("option", ended.option()); // NON-NLS
+                  }
+                  if (ended.entry().command() != null) {
+                    json.add("command", ended.entry().command()); // NON-NLS
+                  }
+                  recent.add(json);
+                }
+                return JsonUtil.createObjectBuilder()
+                    .add("unattended", DialogRegistry.isUnattended()) // NON-NLS
+                    .add("dialogs", open) // NON-NLS
+                    .add("recent", recent) // NON-NLS
+                    .build();
+              });
+      if (isJson()) {
+        print(body.toString());
+        return;
+      }
+      StringBuilder out = new StringBuilder();
+      for (DialogRegistry.Entry entry : registry.entries()) {
+        out.append(entry.summary()).append(entry.modal() ? ", modal" : "").append('\n');
+      }
+      print(out.isEmpty() ? "No open dialog" : out.toString().stripTrailing());
+    }
+  }
+
+  @Command(
+      name = "dialog",
+      description =
+          "Answers or closes an open dialog of 'ui:dialogs'. --answer takes one of the options of "
+              + "a question or a message, --accept its default one; --close closes any dialog as "
+              + "its close button would, which declines a question. A dialog that asks for a value "
+              + "or that is a window of its own can only be closed. Answering is a confirmation: "
+              + "a remote caller needs the instance to allow them (confirmations.assumeYes).")
+  @Since("5.0")
+  static class DialogVerb extends Verb {
+    @Option(
+        names = "--id",
+        required = true,
+        paramLabel = "<dialog-id>",
+        description = "From 'dialogs'.")
+    String id;
+
+    @ArgGroup(exclusive = true, multiplicity = "1")
+    How how;
+
+    static class How {
+      @Option(
+          names = "--answer",
+          paramLabel = "<option-id>",
+          description = "An option id of the dialog: yes, no, ok, cancel or option-<n>.")
+      String answer;
+
+      @Option(names = "--accept", description = "Takes the default option.")
+      boolean accept;
+
+      @Option(names = "--close", description = "Closes the dialog without an answer.")
+      boolean close;
+    }
+
+    @Override
+    protected void run() {
+      DialogRegistry registry = DialogRegistry.global();
+      int number;
+      try {
+        number = Integer.parseInt(id.strip());
+      } catch (NumberFormatException e) {
+        throw CommandFailure.unknownHandle("No open dialog " + id, "ui:dialogs"); // NON-NLS
+      }
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("id", number); // NON-NLS
+      if (how.close) {
+        boolean gone = GuiExecutor.invokeAndRethrow(() -> registry.close(number));
+        json.add("action", "closed").add("open", !gone); // NON-NLS
+      } else {
+        CommandContext context = CommandContext.current();
+        if (context.isRemote() && !context.policy().assumeYesAllowed()) {
+          throw new CommandFailure(
+              CommandError.refused(
+                  new CommandPolicy.Refusal(
+                      "confirmations.assumeYes", // NON-NLS
+                      "answering a dialog is closed to remote callers; --close declines it")));
+        }
+        DialogRegistry.Option taken =
+            GuiExecutor.invokeAndRethrow(() -> registry.answer(number, how.answer));
+        json.add("action", "answered").add("option", taken.id()).add("open", false); // NON-NLS
+      }
+      print(json.build().toString());
     }
   }
 }

@@ -81,6 +81,19 @@ public final class HttpUtils {
         .build();
   }
 
+  /**
+   * A request builder for an address. Over clear-text HTTP the request stays in HTTP/1.1: the
+   * client would otherwise offer an upgrade to HTTP/2 in its headers, which some servers answer
+   * with an error instead of ignoring it. Over TLS the version is negotiated as usual.
+   */
+  public static HttpRequest.Builder newRequest(URI uri) {
+    var builder = HttpRequest.newBuilder(uri);
+    if ("http".equalsIgnoreCase(uri.getScheme())) { // NON-NLS
+      builder.version(HttpClient.Version.HTTP_1_1);
+    }
+    return builder;
+  }
+
   public static HttpStream getHttpResponse(
       String url, URLParameters urlParameters, AuthMethod authMethod) throws IOException {
     return getHttpResponse(SHARED_CLIENT, url, urlParameters, authMethod, null);
@@ -142,7 +155,7 @@ public final class HttpUtils {
   private static HttpStream sendMultipartRequest(
       HttpClient client, String url, URLParameters urlParameters, MultipartBody multipart)
       throws IOException {
-    var builder = HttpRequest.newBuilder().uri(URI.create(url));
+    var builder = newRequest(URI.create(url));
     applyHeaders(urlParameters.headers(), builder::header);
     var stallGuard =
         new RequestStallGuard(
@@ -159,7 +172,7 @@ public final class HttpUtils {
       URLParameters urlParameters,
       HttpResponse.BodyHandler<S> bodyHandler)
       throws IOException {
-    var requestBuilder = HttpRequest.newBuilder().uri(URI.create(url));
+    var requestBuilder = newRequest(URI.create(url));
 
     applyHeaders(urlParameters.headers(), requestBuilder::header);
 
@@ -332,7 +345,8 @@ public final class HttpUtils {
   }
 
   private static void validateResponseStatus(int statusCode) throws IOException {
-    if (statusCode != HttpURLConnection.HTTP_OK) {
+    // 206 is the answer to a request for a range of bytes
+    if (statusCode != HttpURLConnection.HTTP_OK && statusCode != HttpURLConnection.HTTP_PARTIAL) {
       throw new HttpStatusException(statusCode);
     }
   }

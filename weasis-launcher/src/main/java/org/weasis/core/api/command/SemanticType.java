@@ -134,6 +134,11 @@ public interface SemanticType {
     return text.trim();
   }
 
+  /** The vocabulary name of a semantic type, else the normalized primitive. */
+  static String typeName(Class<?> type) {
+    return SemanticType.class.isAssignableFrom(type) ? nameOf(type) : primitiveOf(type);
+  }
+
   /** Normalized primitive of the descriptor, for a type that is not a semantic one. */
   static String primitiveOf(Class<?> type) {
     if (type == boolean.class || type == Boolean.class) {

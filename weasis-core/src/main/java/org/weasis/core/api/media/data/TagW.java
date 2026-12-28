@@ -30,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.util.StringUtil;
+import org.weasis.launcher.UiOrientation;
 
 /**
  * Common DICOM tags used by the application. The role of these tags is to provide a high level
@@ -588,6 +589,9 @@ public class TagW {
             }
           }
         }
+      }
+      if (index > 0 || format.length() > index + fmLength) {
+        str = UiOrientation.isolate(str);
       }
       str = format.substring(0, index) + str;
       if (format.length() > index + fmLength) {

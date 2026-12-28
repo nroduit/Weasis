@@ -18,6 +18,7 @@ import java.awt.event.WindowEvent;
 import java.util.List;
 import javax.swing.*;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.explorer.Messages;
 
 public abstract class AbstractListEditor<T> extends JDialog {
@@ -109,21 +110,13 @@ public abstract class AbstractListEditor<T> extends JDialog {
     if (selectedItems.size() == 1) {
       modifyItem(selectedItems.getFirst());
     } else {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("HttpHeadersEditor.msg_onlyone"),
-          this.getTitle(),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(this, Messages.getString("HttpHeadersEditor.msg_onlyone"));
     }
   }
 
   private boolean isNoItemSelected() {
     if (selectedModel.isSelectionEmpty()) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("HttpHeadersEditor.msg_noheader"),
-          this.getTitle(),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(this, Messages.getString("HttpHeadersEditor.msg_noheader"));
       return true;
     }
     return false;

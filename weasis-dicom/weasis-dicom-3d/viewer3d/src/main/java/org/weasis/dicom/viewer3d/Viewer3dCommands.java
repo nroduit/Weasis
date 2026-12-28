@@ -35,13 +35,13 @@ import org.weasis.core.ui.editor.image.export.FrameGrabber;
 import org.weasis.core.ui.editor.image.export.FrameSink;
 import org.weasis.core.ui.editor.image.export.FrameSinkFactory;
 import org.weasis.core.ui.editor.image.export.ViewCapture;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.viewer2d.AnimationVerbs;
 import org.weasis.dicom.viewer2d.CaptureGuard;
 import org.weasis.dicom.viewer3d.export.RotationFrameSource;
 import org.weasis.dicom.viewer3d.geometry.Axis;
 import org.weasis.dicom.viewer3d.gl.GlRuntime;
 import org.weasis.dicom.viewer3d.gl.GlThread;
-import org.weasis.dicom.viewer3d.vr.RenderingLayer;
 import org.weasis.dicom.viewer3d.vr.View3d;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -222,7 +222,8 @@ public class Viewer3dCommands implements CommandExtension {
         required = true,
         paramLabel = "<output-path>",
         description =
-            "File to write; the extension selects APNG (.apng, .png), GIF or DICOM (.dcm).")
+            "File to write; the extension selects APNG (.apng, .png), GIF, DICOM (.dcm), or MP4"
+                + " (.mp4) where the computer has an H.264 encoder.")
     OutputPath out;
 
     @Option(
@@ -405,9 +406,9 @@ public class Viewer3dCommands implements CommandExtension {
 
     @Override
     protected void run() {
-      OpenGLInfo info = View3DFactory.isOpenglEnable() ? View3DFactory.getOpenGLInfo() : null;
-      // Reading it after the probe: a driver that fails it turns OpenGL off on the way out.
-      boolean available = info != null && View3DFactory.isOpenglEnable();
+      // An adapter that is not sufficient is described too: it tells why 3D is not available
+      OpenGLInfo info = View3DFactory.isEnabledByUser() ? View3DFactory.getOpenGLInfo() : null;
+      boolean available = View3DFactory.isOpenglEnable();
       GlThread thread = GlRuntime.threadIfStarted();
       String context = thread == null ? null : thread.context().name();
       String description = thread == null ? null : thread.context().description();
@@ -433,14 +434,14 @@ public class Viewer3dCommands implements CommandExtension {
         return object;
       }
       return object
-          .add("vendor", nullToEmpty(info.vendor()))
-          .add("renderer", nullToEmpty(info.renderer()))
-          .add("version", nullToEmpty(info.shortVersion()))
+          .add("vendor", StringUtil.getEmptyStringIfNull(info.vendor()))
+          .add("renderer", StringUtil.getEmptyStringIfNull(info.renderer()))
+          .add("version", StringUtil.getEmptyStringIfNull(info.shortVersion()))
           .add("maxTextureSize3D", info.max3dTextureSize())
           .add("computeShaders", info.isComputeShaderCapable())
           .add("path", renderingPath(info, fboForced))
           .add("softwareRenderer", info.looksSoftware())
-          .add("sufficient", isSufficient(info));
+          .add("sufficient", info.isSufficient());
     }
 
     static String text(boolean available, String context, OpenGLInfo info, boolean fboForced) {
@@ -454,14 +455,16 @@ public class Viewer3dCommands implements CommandExtension {
             .toString();
       }
       out.append("renderer: ") // NON-NLS
-          .append(nullToEmpty(info.vendor()))
+          .append(StringUtil.getEmptyStringIfNull(info.vendor()))
           .append(", ")
-          .append(nullToEmpty(info.renderer()))
+          .append(StringUtil.getEmptyStringIfNull(info.renderer()))
           .append('\n');
-      out.append("version: ").append(nullToEmpty(info.shortVersion())).append('\n'); // NON-NLS
+      out.append("version: ") // NON-NLS
+          .append(StringUtil.getEmptyStringIfNull(info.shortVersion()))
+          .append('\n');
       out.append("path: ").append(renderingPath(info, fboForced)).append('\n'); // NON-NLS
       out.append("maxTextureSize3D: ").append(info.max3dTextureSize()); // NON-NLS
-      if (!isSufficient(info)) {
+      if (!info.isSufficient()) {
         out.append("\ncapabilities are not sufficient for volume rendering"); // NON-NLS
       }
       return out.toString();
@@ -470,16 +473,6 @@ public class Viewer3dCommands implements CommandExtension {
     /** The ray-caster the viewer selects: the compute shader, or the fragment-shader fallback. */
     private static String renderingPath(OpenGLInfo info, boolean fboForced) {
       return !fboForced && info.isComputeShaderCapable() ? "compute" : "fbo"; // NON-NLS
-    }
-
-    private static boolean isSufficient(OpenGLInfo info) {
-      return info.isVersionCompliant()
-          && !info.looksSoftware()
-          && info.max3dTextureSize() >= RenderingLayer.MIN_TEXTURE_SIZE;
-    }
-
-    private static String nullToEmpty(String value) {
-      return value == null ? "" : value;
     }
   }
 }

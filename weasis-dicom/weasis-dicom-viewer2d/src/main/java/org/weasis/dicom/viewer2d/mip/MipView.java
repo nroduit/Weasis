@@ -17,7 +17,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import javax.swing.Timer;
@@ -199,6 +198,11 @@ public class MipView extends View2d {
   }
 
   @Override
+  protected boolean followsDefaultPreset() {
+    return false;
+  }
+
+  @Override
   public void setImage(DicomImageElement img) {
     if (img == getImage()) {
       return; // No change, skip everything
@@ -285,7 +289,7 @@ public class MipView extends View2d {
 
     // Capture manual sync targets BEFORE the view is disposed so the wiring can be transferred
     // to the replacement View2d (disposeView → resetSynchState clears the per-view link).
-    List<ViewCanvas<DicomImageElement>> manualSyncTargets = collectManualSyncTargets();
+    List<ViewCanvas<DicomImageElement>> manualSyncTargets = manualSyncTargets(this);
 
     // When no explicit target image is given, restore the slab-centre position so the replacement
     // view opens at the same frame the user was looking at rather than jumping to the first image.
@@ -308,23 +312,6 @@ public class MipView extends View2d {
 
     pendingCrosslineUpdate = true;
     updateCrosslines();
-  }
-
-  /**
-   * Returns the list of views that this MIP view is currently manually synchronized with, so that
-   * the wiring can be transferred to a replacement view before this view is disposed.
-   */
-  @SuppressWarnings("unchecked")
-  private List<ViewCanvas<DicomImageElement>> collectManualSyncTargets() {
-    ViewSynchData sd = (ViewSynchData) getActionValue(ActionW.SYNCH_LINK.cmd());
-    if (sd == null || !sd.isManualSynchActivated()) {
-      return Collections.emptyList();
-    }
-    List<ViewCanvas<DicomImageElement>> targets = new ArrayList<>();
-    for (ViewSynchData.ManualSyncData msd : sd.getManualSyncDataSet()) {
-      targets.add((ViewCanvas<DicomImageElement>) msd.getTargetPane());
-    }
-    return targets;
   }
 
   /**

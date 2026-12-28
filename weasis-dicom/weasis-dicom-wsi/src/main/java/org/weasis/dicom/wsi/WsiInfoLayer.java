@@ -18,6 +18,7 @@ import java.awt.Rectangle;
 import java.awt.geom.Rectangle2D;
 import java.util.Optional;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.setting.Settings;
@@ -99,13 +100,22 @@ final class WsiInfoLayer extends InfoLayer {
     Optional<TiledImageLayer> tiles = slideView.layer();
     // The last line is the size of the slide
     drawY -= fontHeight;
-    drawY = checkAndPaintLossyImage(g2, image, drawY, fontHeight, border);
+    drawY = paintLossyImage(g2, image, drawY, fontHeight);
     if (tiles.isEmpty()) {
       return drawY;
     }
     Slide slide = tiles.get().slide();
+    if (slideView.isRendered()) {
+      paintText(
+          g2,
+          Messages.getString("WsiView.rendered"),
+          border,
+          drawY,
+          IconColor.ACTIONS_RED.getColor());
+      drawY -= fontHeight;
+    }
     if (hideMin && Settings.get(WsiSettings.RENDERING_INFO) && view2DPane == slideView) {
-      FontTools.paintFontOutline(g2, renderingInfo(tiles.get()), border, drawY);
+      paintText(g2, renderingInfo(tiles.get()), border, drawY, Color.WHITE);
       drawY -= fontHeight;
     }
     if (getDisplayPreferences(LayerItem.PIXEL) && hideMin) {
@@ -124,15 +134,28 @@ final class WsiInfoLayer extends InfoLayer {
               slideView.focalPlane() + 1,
               slide.base().focalPlanes(),
               slide.base().opticalPaths().get(slideView.opticalPath()));
-      FontTools.paintFontOutline(g2, plane, border, drawY);
+      paintText(g2, plane, border, drawY, Color.WHITE);
       drawY -= fontHeight;
     }
     Rectangle bound = view2DPane.getJComponent().getBounds();
-    if (getDisplayPreferences(LayerItem.SCALE)) {
-      paintScaleBar(g2, slide, bound);
-    }
     if (getDisplayPreferences(LayerItem.ZOOM)) {
       paintMagnification(g2, slide, bound);
+    }
+    return drawY;
+  }
+
+  @Override
+  protected void drawScales(
+      Graphics2D g2, DicomImageElement image, Rectangle bound, int fontHeight) {
+    slideView.slide().ifPresent(slide -> paintScaleBar(g2, slide, bound));
+  }
+
+  // The magnification is already drawn; a slide has neither window and level nor image number
+  @Override
+  protected float paintReducedInfo(
+      Graphics2D g2, DicomImageElement image, OpManager disOp, float drawY, int fontHeight) {
+    if (getDisplayPreferences(LayerItem.SCALE)) {
+      drawScales(g2, image, view2DPane.getJComponent().getBounds(), fontHeight);
     }
     return drawY;
   }
@@ -178,8 +201,12 @@ final class WsiInfoLayer extends InfoLayer {
         .ifPresent(
             s ->
                 text.append(" · ").append(Messages.format("WsiView.spacing", s.column() * 1000.0)));
-    FontTools.paintFontOutline(
-        g2, text.toString(), border, bound.height - border - GuiUtils.getScaleLength(1.5f));
+    paintText(
+        g2,
+        text.toString(),
+        border,
+        bound.height - border - GuiUtils.getScaleLength(1.5f),
+        Color.WHITE);
   }
 
   @Override
@@ -228,16 +255,21 @@ final class WsiInfoLayer extends InfoLayer {
     if (spacing.isEmpty()) {
       return;
     }
-    Optional<ScaleBar> bar =
-        ScaleBar.of(spacing.get().column() / viewScale(), GuiUtils.getScaleLength(SCALE_BAR_MAX));
+    FontMetrics fm = g2.getFontMetrics();
+    double height = fm.getHeight() + (double) GuiUtils.getScaleLength(8f);
+    Rectangle room = scaleRoom(g2, bound, height, height);
+    int max = Math.min(GuiUtils.getScaleLength(SCALE_BAR_MAX), room.width);
+    if (max < 2 * fm.getHeight()) {
+      return;
+    }
+    Optional<ScaleBar> bar = ScaleBar.of(spacing.get().column() / viewScale(), max);
     if (bar.isEmpty()) {
       return;
     }
-    FontMetrics fm = g2.getFontMetrics();
     double length = bar.get().lengthPx();
     double thickness = GuiUtils.getScaleLength(4f);
     double tick = thickness * 2.5;
-    double x = (bound.width - length) / 2;
+    double x = Math.max(room.x, Math.min((bound.width - length) / 2, room.x + room.width - length));
     double y = bound.height - border - GuiUtils.getScaleLength(1.5f) - thickness;
     java.awt.geom.Path2D shape = new java.awt.geom.Path2D.Double();
     shape.append(new Rectangle2D.Double(x, y, length, thickness), false);

@@ -313,16 +313,25 @@ public final class DicomColorPalette {
     ds.setString(Tag.ContentLabel, VR.CS, contentLabel(map));
     ds.setString(Tag.ContentDescription, VR.LO, description);
     ds.setString(Tag.ContentCreatorName, VR.PN, creator);
-    int[] descriptor = {ENTRIES, 0, BITS};
+    writeTable(ds, bgr);
+    IccProfileModule.write(ds, null);
+    ds.setString(PRIVATE_CREATOR, TAG_COLOR_MAP_JSON, VR.UT, json);
+    return ds;
+  }
+
+  /**
+   * Sets the palette attributes of a table of 8-bit colors whose first entry colors the value 0.
+   *
+   * @param bgr the bands in B, G, R order
+   */
+  public static void writeTable(Attributes ds, byte[][] bgr) {
+    int[] descriptor = {bgr[0].length, 0, BITS};
     ds.setInt(Tag.RedPaletteColorLookupTableDescriptor, VR.US, descriptor);
     ds.setInt(Tag.GreenPaletteColorLookupTableDescriptor, VR.US, descriptor);
     ds.setInt(Tag.BluePaletteColorLookupTableDescriptor, VR.US, descriptor);
     ds.setBytes(Tag.RedPaletteColorLookupTableData, VR.OW, bgr[2]);
     ds.setBytes(Tag.GreenPaletteColorLookupTableData, VR.OW, bgr[1]);
     ds.setBytes(Tag.BluePaletteColorLookupTableData, VR.OW, bgr[0]);
-    IccProfileModule.write(ds, null);
-    ds.setString(PRIVATE_CREATOR, TAG_COLOR_MAP_JSON, VR.UT, json);
-    return ds;
   }
 
   public static void write(Path file, ColorMap map) throws IOException {

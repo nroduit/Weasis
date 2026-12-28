@@ -140,13 +140,11 @@ public final class LoadedPlugins {
     if (json instanceof Map<?, ?> root && root.get("plugins") instanceof List<?> items) { // NON-NLS
       for (Object item : items) {
         if (item instanceof Map<?, ?> m && m.get("id") != null) { // NON-NLS
-          Object sha = m.get("sha256"); // NON-NLS
-          Object version = m.get("version"); // NON-NLS
           lines.add(
               new Line(
-                  String.valueOf(m.get("id")), // NON-NLS
-                  version == null ? null : String.valueOf(version),
-                  sha == null ? null : String.valueOf(sha)));
+                  JsonText.text(m, "id"), // NON-NLS
+                  JsonText.text(m, "version"), // NON-NLS
+                  JsonText.text(m, "sha256"))); // NON-NLS
         }
       }
     }

@@ -24,6 +24,7 @@ Every feature is a `namespace:verb` command first, and the user interface, `weas
 | `weasis-dicom/weasis-dicom-sr`, `-rt`, `-au`, `-wave`, `-wsi` | the viewers of structured reports, radiotherapy objects, audio, waveforms (ECG) and whole slide images |
 | `weasis-dicom/weasis-dicom-qr`, `-send`, `-isowriter`, `-audit` | query/retrieve, DICOM and DICOMweb send, ISO export, the audit trail (PS3.15 messages) |
 | `weasis-dicom/weasis-dicom-aiw` | AI tasks: UPS-RS workitems requested and watched from the DICOM explorer (IHE AIW-I Task Requestor), the `ups:` namespace ([AI tasks](ai-tasks.md)) |
+| `weasis-dicom/weasis-dicom-fhir` | FHIR imaging: studies found as `ImagingStudy` resources and opened from a configured DICOMweb archive, the context shared with a FHIRcast hub, the `fhir:` namespace ([FHIR imaging](fhir.md)) |
 | `weasis-acquire` | image acquisition and editing before a DICOM export |
 | `weasis-distributions` | the configuration served to the application (`etc/config/base.json`), the native distribution and the installer scripts |
 | `tests` | the scripted smoke suite ([tests/smoke](../tests/smoke/README.md)) and the coverage aggregate |
@@ -89,6 +90,7 @@ The pages describe the code as it is: purpose, main abstractions, data flow, con
 
 - [Hanging-Protocols.md](../weasis-dicom/weasis-dicom-codec/docs/Hanging-Protocols.md): protocol model and layers, series features, engine and plan, sessions, DICOM exchange, writing a protocol by hand, the visual editor; the steps an author follows are the Agent Skill [skills/weasis-hanging-protocols](../skills/weasis-hanging-protocols/SKILL.md).
 - [Segmentation.md](../weasis-dicom/weasis-dicom-codec/docs/Segmentation.md) and [Window-Presets.md](../weasis-dicom/weasis-dicom-codec/docs/Window-Presets.md).
+- [Comparing-Attributes.md](../weasis-dicom/weasis-dicom-codec/docs/Comparing-Attributes.md): comparison of the DICOM attributes of objects, series, studies and patients.
 - [Retrieve-Paths.md](../weasis-dicom/weasis-dicom-explorer/docs/Retrieve-Paths.md): download transports and the shared download layer.
 
 ### Viewers

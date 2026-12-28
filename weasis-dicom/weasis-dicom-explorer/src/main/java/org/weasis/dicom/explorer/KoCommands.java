@@ -42,6 +42,7 @@ import org.weasis.dicom.codec.DicomEncapDocElement;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
@@ -443,7 +444,9 @@ public class KoCommands implements CommandExtension {
       int[] frames = null;
       if (frame != null) {
         int count = source.getInt(Tag.NumberOfFrames, 1);
-        if (frame > count) {
+        // The header of a video does not always count its frames: the stream does
+        boolean uncounted = image instanceof DicomVideoElement && count <= 1;
+        if (frame > count && !uncounted) {
           throw invalid("--frame " + frame + " but the instance has " + count); // NON-NLS
         }
         frames = new int[] {frame};

@@ -1,0 +1,33 @@
+# compare-attributes.weasis — the DICOM attributes of two series, inside one series, of two images and of the patient.
+# Load the study first (drop the folder on the explorer, or dicom:load), read the two series
+# with dicom:list, then:
+#   weasis-cli script:run --file compare-attributes.weasis --set series=<uid> --set other=<uid> --report <file.xml>
+# The two series belong to the same study, such as a series before and after the contrast agent.
+
+# S1: two series are compared by what is constant in each of them
+$settings = dicom:compare --series ${series} --with ${other}
+@expect ${settings.scope} == series
+@expect ${settings.sameStudy} == true
+@expect ${settings.reference.series} == ${series}
+@expect ${settings.compared.series} == ${other}
+
+# S2: what varies inside a series, and the count of what does not
+$variation = dicom:variation --series ${series}
+@expect ${variation.target.series} == ${series}
+@expect ${variation.constant} >= 1
+@expect ${variation.unread} == 0
+
+# S3: an image faces an image of the other series, and the rule is told
+$image = dicom:compare --series ${series} --with ${other} --image 1
+@expect ${image.scope} == images
+@expect ${image.pairing} matches position|view|rank
+@expect ${image.reference.image} == 1
+
+# S4: an image compared with itself has no difference, even with the expected ones
+$same = dicom:compare --series ${series} --with ${series} --image 1 --with-image 1 --all
+@expect ${same.differences} == []
+
+# S5: the identity of the patient over the loaded studies
+$list = dicom:list
+$check = dicom:check-patient --patient ${list.patients[0].patientID}
+@expect ${check.studies} >= 1

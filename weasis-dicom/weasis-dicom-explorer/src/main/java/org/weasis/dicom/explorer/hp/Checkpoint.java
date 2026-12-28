@@ -12,7 +12,6 @@ package org.weasis.dicom.explorer.hp;
 import jakarta.json.JsonObjectBuilder;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -127,7 +126,7 @@ public record Checkpoint(
 
   /** The series ids the views of the workspace show. */
   public Set<String> series() {
-    return new LinkedHashSet<>(StateCommands.seriesOf(workspace));
+    return StateCommands.seriesOf(workspace);
   }
 
   /** The session this checkpoint promotes to, with its sources resolved by the caller. */

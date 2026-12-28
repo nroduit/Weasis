@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.main;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -24,28 +25,43 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.ToolTipManager;
 import javax.swing.TransferHandler;
-import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.SeriesState;
+import org.weasis.core.api.media.data.SeriesThumbnail;
+import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
+import org.weasis.core.api.util.FontTools;
 import org.weasis.core.api.util.ResourceUtil;
+import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.AbstractKOSpecialElement;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.HiddenSeriesManager;
+import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.items.ExplorerActions;
+import org.weasis.dicom.explorer.items.Interest;
 import org.weasis.dicom.explorer.items.ObjectItem;
+import org.weasis.dicom.explorer.items.SeriesBadge;
 import org.weasis.dicom.explorer.items.SeriesItem;
+import org.weasis.dicom.explorer.items.StudyContents;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.launcher.UiOrientation;
 
 /**
  * A card of the card modes: the picture of a series (or the icon of a non-image object) with its
- * facts. Upright in a grid of several columns, sideways (picture on the left) in a single column,
- * so a narrow panel reads it like a list row with a picture. A series card behaves like a
+ * facts. Upright, except in a single column at the small density: sideways there (picture on the
+ * left), so a narrow panel reads it like a list row with a picture. A series card behaves like a
  * thumbnail: same selection, context menu, keys, double click and drag onto a view.
  */
 final class SeriesCard extends JComponent implements CardGridPanel.Cell {
@@ -67,6 +83,12 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   private static final int PAD = 6;
   private static final int SIDE_PICTURE = 56;
 
+  /** How long the pointer stays on a picture before it browses the images, in milliseconds. */
+  private static final int BROWSE_DELAY = 150;
+
+  /** An icon painted over the picture and what it says. */
+  private record Mark(Rectangle bounds, String tooltip) {}
+
   private final Context context;
   private final SeriesItem series;
   private final ObjectItem object;
@@ -76,12 +98,31 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   /** The image under the pointer while it scrubs the picture, -1 when it does not. */
   private int scrub = -1;
 
+  /** Runs while the pointer has just come on the picture: crossing a card leaves it as it is. */
+  private final Timer browseDelay = new Timer(BROWSE_DELAY, _ -> startBrowsing());
+
+  private boolean browsing;
+  private Point pointer;
+
+  /** What the last painting placed: the icons, the line of the marks, a title that is cut. */
+  private final List<Mark> marks = new ArrayList<>();
+
+  private Rectangle marksLine;
+  private boolean titleCut;
+
   private BufferedImage lastFrame;
+  private int lastRevision;
+
+  /** Where the button of the transfer is painted over the picture, null while there is none. */
+  private Rectangle transferButton;
+
+  private boolean transferHover;
 
   private SeriesCard(Context context, SeriesItem series, ObjectItem object) {
     this.context = Objects.requireNonNull(context);
     this.series = series;
     this.object = object;
+    browseDelay.setRepeats(false);
     setOpaque(false);
     setFocusable(true);
     addMouseListener(
@@ -95,8 +136,8 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
           @Override
           public void mouseExited(MouseEvent e) {
             hover = false;
-            scrub = -1;
-            lastFrame = null;
+            transferHover = false;
+            stopBrowsing();
             repaint();
           }
         });
@@ -143,7 +184,8 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         new MouseAdapter() {
           @Override
           public void mousePressed(MouseEvent e) {
-            pressPoint = SwingUtilities.isLeftMouseButton(e) ? e.getPoint() : null;
+            boolean left = SwingUtilities.isLeftMouseButton(e);
+            pressPoint = left && !pressTransferButton(e.getPoint()) ? e.getPoint() : null;
           }
 
           @Override
@@ -166,26 +208,111 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         new MouseAdapter() {
           @Override
           public void mouseMoved(MouseEvent e) {
-            scrubAt(e.getPoint());
+            hoverTransfer(isOnTransferButton(e.getPoint()));
+            pointAt(e.getPoint());
           }
         });
   }
 
-  /** Scrubs the images of the series with the pointer across the picture. */
-  private void scrubAt(Point p) {
+  private boolean isOnTransferButton(Point p) {
+    return transferButton != null && transferButton.contains(p);
+  }
+
+  private void hoverTransfer(boolean over) {
+    if (over != transferHover) {
+      transferHover = over;
+      setCursor(over ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+      repaint();
+    }
+  }
+
+  /** Pauses or resumes the download when the point is on the button; false elsewhere. */
+  boolean pressTransferButton(Point p) {
+    if (!isOnTransferButton(p)) {
+      return false;
+    }
+    Transfer.toggle(series.series());
+    repaint();
+    return true;
+  }
+
+  /** The center of the button of the transfer, null while the card has none. */
+  Point transferButtonCenter() {
+    return transferButton == null
+        ? null
+        : new Point((int) transferButton.getCenterX(), (int) transferButton.getCenterY());
+  }
+
+  /** Browses the images of the series with the pointer across the picture, after a short stay. */
+  void pointAt(Point p) {
+    if (!isBrowsable(p) || isOnTransferButton(p)) {
+      stopBrowsing();
+      return;
+    }
+    if (markAt(p) != null) {
+      return; // Keeps the image shown while the icon tells what it is
+    }
+    pointer = p;
+    if (browsing) {
+      showImageAt(p);
+    } else if (!browseDelay.isRunning()) {
+      browseDelay.start();
+    }
+  }
+
+  /** The image under the pointer, -1 when the card shows its own picture. */
+  int browsedImage() {
+    return scrub;
+  }
+
+  /** The point is on a picture that has several images to show. */
+  private boolean isBrowsable(Point p) {
+    return series != null
+        && pictureBounds().contains(p)
+        && context.frames().count(series.series()) > 1;
+  }
+
+  void startBrowsing() {
+    if (pointer != null) {
+      browsing = true;
+      showImageAt(pointer);
+    }
+  }
+
+  private void stopBrowsing() {
+    browseDelay.stop();
+    browsing = false;
+    pointer = null;
+    lastFrame = null;
+    if (scrub >= 0) {
+      scrub = -1;
+      repaint(pictureBounds());
+    }
+  }
+
+  private void showImageAt(Point p) {
     Rectangle picture = pictureBounds();
     int count = context.frames().count(series.series());
-    int index = -1;
-    if (count > 1 && picture.contains(p)) {
-      index = SeriesFrames.indexAt((p.x - picture.x) / (double) picture.width, count);
-    }
+    int index = SeriesFrames.indexAt((p.x - picture.x) / (double) picture.width, count);
     if (index != scrub) {
       scrub = index;
-      if (index < 0) {
-        lastFrame = null;
-      }
       repaint(picture);
     }
+  }
+
+  @Override
+  public void removeNotify() {
+    stopBrowsing();
+    super.removeNotify();
+  }
+
+  private Mark markAt(Point p) {
+    for (Mark mark : marks) {
+      if (mark.bounds().contains(p)) {
+        return mark;
+      }
+    }
+    return null;
   }
 
   private void installObjectBehavior() {
@@ -196,6 +323,10 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
             if (SwingUtilities.isLeftMouseButton(e)) {
               requestFocusInWindow();
               context.focusObject(object);
+            } else if (SwingUtilities.isRightMouseButton(e)) {
+              context.focusObject(object);
+              ItemTexts.objectMenu(context.explorer(), object)
+                  .show(SeriesCard.this, e.getX(), e.getY());
             }
           }
 
@@ -208,16 +339,106 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         });
   }
 
+  /** The picture browses its images; the button and the icons over it and the texts explain. */
   @Override
   public String getToolTipText(MouseEvent event) {
-    return tooltip();
+    if (series == null) {
+      return objectTooltip();
+    }
+    Point p = event.getPoint();
+    Transfer transfer = isOnTransferButton(p) ? Transfer.of(series.series()) : null;
+    if (transfer != null) {
+      return TransferButton.tooltip(transfer);
+    }
+    Mark mark = markAt(p);
+    if (mark != null) {
+      return mark.tooltip();
+    }
+    if (isBrowsable(p)) {
+      return null;
+    }
+    String text = marksLine != null && marksLine.contains(p) ? marksTooltip() : "";
+    return html(text.isEmpty() ? seriesTooltip() : text);
   }
 
-  private String tooltip() {
-    if (series != null) {
-      String description = ItemTexts.formatted(series.series(), Tag.SeriesDescription);
-      return StringUtil.hasText(description) ? description : null;
+  /** Under the card, out of the way of its picture; at the pointer for what is over the picture. */
+  @Override
+  public Point getToolTipLocation(MouseEvent event) {
+    Point p = event.getPoint();
+    // A location without text would keep the last tooltip open over the picture
+    if (isOnTransferButton(p) || markAt(p) != null || getToolTipText(event) == null) {
+      return null;
     }
+    Rectangle visible = getVisibleRect();
+    int x = getComponentOrientation().isLeftToRight() ? 0 : getWidth();
+    return new Point(x, visible.y + visible.height + GuiUtils.getScaleLength(2));
+  }
+
+  private static String html(String lines) {
+    return lines.isEmpty() ? null : GuiUtils.HTML_START + lines + GuiUtils.HTML_END;
+  }
+
+  private static String line(String text) {
+    return text + GuiUtils.HTML_BR;
+  }
+
+  /** What the card does not show: a title that is cut, the date, the size, the missing images. */
+  private String seriesTooltip() {
+    StringBuilder tip = new StringBuilder();
+    if (titleCut) {
+      tip.append(line("<b>" + GuiUtils.escapeHtml(title()) + "</b>")); // NON-NLS
+    }
+    series.series().addFactsToolTips(tip);
+    if (series.series().getSeriesLoader() instanceof LoadSeries loader
+        && loader.getMissingImageCount() > 0) {
+      tip.append(
+          line(
+              Bundles.labeled(
+                  Messages.getString("DicomExplorer.transfer_missing"),
+                  loader.getMissingImageCount())));
+    }
+    return tip.append(marksTooltip()).toString();
+  }
+
+  /** What the last line of the card stands for: images of interest, derivation, objects. */
+  private String marksTooltip() {
+    StringBuilder tip = new StringBuilder();
+    SeriesThumbnail.Badge badge =
+        InterestBadge.of(
+            Interest.of(series.series()),
+            series.series().getTagValue(TagW.Derivation) instanceof String derivation
+                ? derivation
+                : null);
+    if (badge != null) {
+      tip.append(line(badge.tooltip()));
+    }
+    Set<ObjectKind> kinds = StudyContents.kindsReferencing(series.seriesUID());
+    if (!kinds.isEmpty()) {
+      tip.append(line(referencedBy(kinds)));
+    }
+    return tip.toString();
+  }
+
+  private static String referencedBy(Set<ObjectKind> kinds) {
+    return Bundles.labeled(
+        Messages.getString("DicomExplorer.facet_objects"),
+        kinds.stream().map(FacetChipBar::kindLabel).collect(Collectors.joining(", ")));
+  }
+
+  /** What an icon over the picture stands for: the objects behind it, or the badge of a plugin. */
+  private String iconTooltip(ResourceIconPath icon) {
+    Set<ObjectKind> kinds = StudyContents.kindsOfIcon(series.seriesUID(), icon);
+    if (!kinds.isEmpty()) {
+      return referencedBy(kinds);
+    }
+    return ExplorerActions.badges(series.series()).stream()
+        .filter(badge -> icon.equals(badge.icon()) && StringUtil.hasText(badge.label()))
+        .map(SeriesBadge::label)
+        .findFirst()
+        .orElse(null);
+  }
+
+  private String objectTooltip() {
     if (object.element() instanceof AbstractKOSpecialElement ko) {
       return ko.getDocumentTitle();
     }
@@ -225,6 +446,10 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         object.descriptor().provenance() == null
             ? object.descriptor().creator()
             : object.descriptor().provenance().describe();
+    String state = ItemTexts.objectNewTip(context.explorer(), object);
+    if (state != null) {
+      tip = StringUtil.hasText(tip) ? tip + " · " + state : state;
+    }
     return StringUtil.hasText(tip) ? tip : null;
   }
 
@@ -238,7 +463,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
 
   private String title() {
     if (series != null) {
-      String description = ItemTexts.formatted(series.series(), Tag.SeriesDescription);
+      String description = ItemTexts.describe(series.series());
       return description.isEmpty() ? ItemTexts.number(series) : description; // NOSONAR never null
     }
     return StringUtil.getEmptyStringIfNull(object.label());
@@ -248,10 +473,11 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
     List<String> parts = new ArrayList<>();
     if (series != null) {
       String number = ItemTexts.number(series);
-      if (!number.isEmpty()) {
+      if (!number.isEmpty() && !number.equals(title())) {
         parts.add("#" + number);
       }
-      if (series.imageCount() > 0) {
+      // While the images arrive, their number is over the picture
+      if (series.imageCount() > 0 && Transfer.of(series.series()) == null) {
         parts.add(Messages.format("DicomExplorer.card_images", series.imageCount()));
       }
       String time = ItemTexts.time(series.date());
@@ -268,20 +494,24 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         parts.add(time);
       }
     }
-    return String.join(" · ", parts);
+    return UiOrientation.join(" · ", parts);
   }
 
   private String badges() {
     if (series != null) {
       return String.join(" · ", ItemTexts.flags(context.explorer(), series));
     }
-    return StringUtil.getEmptyStringIfNull(object.descriptor().creator());
+    return ItemTexts.objectMarks(context.explorer(), object);
   }
 
   // ----- geometry
 
   private boolean isSideways() {
-    return getParent() instanceof CardGridPanel grid && grid.columns() == 1;
+    return getParent() instanceof CardGridPanel grid && isSideways(grid.columns());
+  }
+
+  private boolean isSideways(int columns) {
+    return columns == 1 && context.explorer().getListDensity() == ListDensity.SMALL;
   }
 
   private int textHeight() {
@@ -299,7 +529,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   @Override
   public int cellHeight(int width, int columns) {
     int pad = GuiUtils.getScaleLength(PAD);
-    if (columns == 1) {
+    if (isSideways(columns)) {
       return Math.max(GuiUtils.getScaleLength(SIDE_PICTURE), textHeight()) + 2 * pad;
     }
     return pad + pictureHeight(width) + pad + textHeight() + pad;
@@ -352,7 +582,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
     g.fillRoundRect(0, 0, w, h, arc, arc);
     if (isRelated()) {
       float stroke = GuiUtils.getScaleLength(2);
-      g.setColor(SeriesPane.relatedColor());
+      g.setColor(CardThumbnails.relatedColor());
       g.setStroke(new BasicStroke(stroke));
       g.drawRoundRect(1, 1, w - 3, h - 3, arc, arc);
     } else if (isFocusOwner()) {
@@ -390,8 +620,12 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
       BufferedImage image = null;
       if (scrub >= 0) {
         BufferedImage frame = context.frames().get(series.series(), scrub, size);
+        int revision = SeriesFrames.revisionOf(series.series());
         if (frame != null) {
           lastFrame = frame;
+          lastRevision = revision;
+        } else if (revision != lastRevision) {
+          lastFrame = null; // its regions to hide may have changed
         }
         image = lastFrame;
       }
@@ -406,6 +640,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         drawScrubPosition(
             g, scrub, context.frames().count(series.series()), new Rectangle(x, y, w, h));
       }
+      paintMarks(g, new Rectangle(x, y, w, h));
       return;
     }
     int arc = GuiUtils.getScaleLength(6);
@@ -418,6 +653,85 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
           this, g, x + (w - icon.getIconWidth()) / 2, y + (h - icon.getIconHeight()) / 2);
     } else {
       drawCentered(g, tag(), x, y, w, h, Color.GRAY);
+    }
+  }
+
+  /**
+   * What the thumbnail draws over the picture: open or active, part of a split series, images
+   * present and announced, then the running transfer or the objects that reference the series.
+   */
+  private void paintMarks(Graphics2D g, Rectangle r) {
+    int inset = GuiUtils.getScaleLength(3);
+    marks.clear();
+    SeriesState state = SeriesState.of(series.series());
+    state.paintOpenMark(g, r.x + inset, r.y + inset, GuiUtils.getScaleLength(10));
+    if (scrub < 0) {
+      g.setFont((isSideways() ? FontItem.MICRO_SEMIBOLD : FontItem.MINI_SEMIBOLD).getFont());
+      FontMetrics fm = g.getFontMetrics();
+      String split = state.splitLabel();
+      if (split != null) {
+        FontTools.paintColorFontOutline(
+            g,
+            split,
+            r.x + (float) r.width - inset - fm.stringWidth(split),
+            r.y + (float) inset + fm.getAscent(),
+            GuiUtils.IconColor.ACTIONS_BLUE.getColor());
+      }
+      // A small picture keeps its room: the line beside it gives the count of a complete series
+      String count = isSideways() && !state.isPartial() ? null : state.countLabel();
+      if (count != null) {
+        FontTools.paintColorFontOutline(
+            g,
+            count,
+            r.x + (float) inset,
+            r.y + (float) r.height - inset - fm.getDescent(),
+            state.countColor());
+      }
+    }
+    if (!paintTransfer(g, r, inset)) {
+      paintIcons(g, r, inset);
+    }
+  }
+
+  /** The button of a running, waiting or stopped transfer. */
+  private boolean paintTransfer(Graphics2D g, Rectangle r, int inset) {
+    Transfer transfer = placeTransfer(r, inset);
+    if (transfer == null) {
+      return false;
+    }
+    TransferButton.paint(g, transferButton, transfer, transferHover);
+    return true;
+  }
+
+  /** Places the button in the picture and returns the transfer, null without one. */
+  Transfer placeTransfer(Rectangle r, int inset) {
+    Transfer transfer = Transfer.of(series.series());
+    transferButton = transfer == null ? null : TransferButton.inPicture(r, inset);
+    return transfer;
+  }
+
+  /** The icons of the objects that reference the series and of the plugins, from the bottom. */
+  private void paintIcons(Graphics2D g, Rectangle r, int inset) {
+    Set<ResourceIconPath> paths =
+        ExplorerActions.withBadgeIcons(
+            HiddenSeriesManager.getRelatedIcons(series.seriesUID()), series.series());
+    if (paths == null) {
+      return;
+    }
+    int y = r.y + r.height;
+    for (ResourceIconPath path : paths) {
+      Icon icon = ResourceUtil.getIcon(path);
+      y -= icon.getIconHeight() + inset;
+      if (y < r.y) {
+        return;
+      }
+      int x = r.x + r.width - icon.getIconWidth() - inset;
+      icon.paintIcon(this, g, x, y);
+      String tooltip = iconTooltip(path);
+      if (tooltip != null) {
+        marks.add(
+            new Mark(new Rectangle(x, y, icon.getIconWidth(), icon.getIconHeight()), tooltip));
+      }
     }
   }
 
@@ -480,15 +794,19 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
     }
     g.setFont(titleFont);
     g.setColor(text);
-    g.drawString(fit(title(), tfm, x + width - cx), cx, y + tfm.getAscent());
+    String title = title();
+    titleCut = tfm.stringWidth(title) > x + width - cx;
+    g.drawString(fit(title, tfm, x + width - cx), cx, y + tfm.getAscent());
     int line = y + tfm.getHeight() + GuiUtils.getScaleLength(2);
     g.setFont(mini);
     g.setColor(muted);
     g.drawString(fit(meta(), mfm, width), x, line + mfm.getAscent());
     line += mfm.getHeight();
     String badges = badges();
+    marksLine =
+        series == null || badges.isEmpty() ? null : new Rectangle(x, line, width, mfm.getHeight());
     if (!badges.isEmpty()) {
-      g.setColor(series != null ? SeriesPane.relatedColor() : muted);
+      g.setColor(series != null ? CardThumbnails.relatedColor() : muted);
       g.drawString(fit(badges, mfm, width), x, line + mfm.getAscent());
     }
   }

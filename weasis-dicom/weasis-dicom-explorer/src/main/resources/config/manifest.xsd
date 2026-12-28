@@ -118,6 +118,20 @@
     </xsd:restriction>
   </xsd:simpleType>
 
+  <!-- Series downloaded without being asked for, over the setting of the user
+       (weasis.download.strategy). The two protocol values fetch one instance of each series first,
+       then download what the hanging protocol of the study shows; the other series stay listed and
+       are downloaded when they are opened (protocol) or behind the shown ones
+       (protocol-then-rest). -->
+  <xsd:simpleType name="downloadStrategy">
+    <xsd:restriction base="xsd:string">
+      <xsd:enumeration value="all"/>
+      <xsd:enumeration value="protocol-then-rest"/>
+      <xsd:enumeration value="protocol"/>
+      <xsd:enumeration value="none"/>
+    </xsd:restriction>
+  </xsd:simpleType>
+
   <!-- DESCRIPTION OF MANIFEST XML DOCUMENT -->
 
   <xsd:element name="manifest" type="manifest"/>
@@ -154,6 +168,7 @@
     <xsd:attribute name="queryMode" type="connectorType"/>
     <xsd:attribute name="seriesRetrieve" type="xsd:boolean"/>
     <xsd:attribute name="thumbnailMode" type="thumbnailMode"/>
+    <xsd:attribute name="downloadStrategy" type="downloadStrategy"/>
   </xsd:complexType>
 
   <xsd:complexType name="Patient">

@@ -43,6 +43,7 @@ final class InfoValueEditors {
   static final String ZOOM = "zoom";
   static final String ROTATION = "rotation";
   static final String FRAME = "frame";
+  static final String PHASE = "phase";
 
   private InfoValueEditors() {}
 
@@ -172,6 +173,28 @@ final class InfoValueEditors {
    * The position in the stack: type a number to go to that image, or go to the first, the middle or
    * the last.
    */
+  /** The phase of a dynamic series: a field, and the first and last time points. */
+  static ShowPopup phase(View2d view) {
+    return (invoker, x, y) -> {
+      if (!(view.getEventManager() instanceof EventManager manager) || view.getTimeAxis() == null) {
+        return;
+      }
+      int count = view.getTimeAxis().size();
+      Field phase =
+          new Field(Messages.getString("InfoValue.phase"), view.getPhase(), 1, count, 1.0);
+      InfoValueEditor editor =
+          new InfoValueEditor(
+              List.of(phase),
+              values -> manager.stepPhase(view, (int) Math.round(values[0]) - view.getPhase()));
+      JMenuItem first = new JMenuItem(Messages.getString("InfoValue.first_phase"));
+      first.addActionListener(_ -> manager.stepPhase(view, 1 - view.getPhase()));
+      JMenuItem last = new JMenuItem(Messages.getString("InfoValue.last_phase"));
+      last.addActionListener(_ -> manager.stepPhase(view, count - view.getPhase()));
+      editor.addItems(List.of(first, last));
+      editor.show(invoker, x, y);
+    };
+  }
+
   static ShowPopup frame(View2d view) {
     return (invoker, x, y) -> {
       Optional<SliderCineListener> scroll = view.getEventManager().getAction(ActionW.SCROLL_SERIES);

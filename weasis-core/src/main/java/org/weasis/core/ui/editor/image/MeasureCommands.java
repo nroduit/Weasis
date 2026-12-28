@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.pf4j.Extension;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.CommandContext;
@@ -444,8 +445,7 @@ public class MeasureCommands implements CommandExtension {
       GraphicsExporter.Written written =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                ViewCanvas<?> view =
-                    target.resolve().orElseThrow(() -> invalid("No view is selected: give --view"));
+                ViewCanvas<?> view = viewOf(target, this::invalid);
                 List<Graphic> graphics = graphicsOf(view, layer);
                 if (graphics.isEmpty()) {
                   throw new IllegalStateException("The pane has no graphic to export");
@@ -470,6 +470,12 @@ public class MeasureCommands implements CommandExtension {
               .build()
               .toString());
     }
+  }
+
+  /** The pane a verb names, or the selected one; a usage error when there is none. */
+  static ViewCanvas<?> viewOf(
+      PaneOptions target, Function<String, ? extends RuntimeException> invalid) {
+    return target.resolve().orElseThrow(() -> invalid.apply("No view is selected: give --view"));
   }
 
   /** The graphics of the measurement and drawing layers of a pane, or of one layer by name. */
@@ -566,7 +572,7 @@ public class MeasureCommands implements CommandExtension {
               .append(',')
               .append(Double.toString(n.doubleValue()))
               .append(',')
-              .append(cell(item.getUnit() == null ? "" : item.getUnit()))
+              .append(cell(item.getUnit()))
               .append('\n');
         }
       }
@@ -575,9 +581,6 @@ public class MeasureCommands implements CommandExtension {
     }
 
     private static String cell(String text) {
-      if (text == null) {
-        return "";
-      }
       return org.weasis.core.ui.util.CsvExporter.field(text);
     }
   }
@@ -638,8 +641,7 @@ public class MeasureCommands implements CommandExtension {
       String body =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                ViewCanvas<?> view =
-                    target.resolve().orElseThrow(() -> invalid("No view is selected: give --view"));
+                ViewCanvas<?> view = viewOf(target, this::invalid);
                 ImageElement image = view.getImage();
                 if (image == null) {
                   throw new IllegalStateException("The pane shows no image");
@@ -749,8 +751,7 @@ public class MeasureCommands implements CommandExtension {
       int copied =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                ViewCanvas<?> view =
-                    target.resolve().orElseThrow(() -> invalid("No view is selected: give --view"));
+                ViewCanvas<?> view = viewOf(target, this::invalid);
                 List<Graphic> chosen = chosen(view, graphics);
                 if (chosen.isEmpty()) {
                   throw invalid("No graphic is selected: give --graphic");
@@ -794,8 +795,7 @@ public class MeasureCommands implements CommandExtension {
       int[] counts =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                ViewCanvas<?> view =
-                    target.resolve().orElseThrow(() -> invalid("No view is selected: give --view"));
+                ViewCanvas<?> view = viewOf(target, this::invalid);
                 List<Graphic> chosen = chosen(view, graphics);
                 if (chosen.isEmpty()) {
                   throw invalid("No graphic is selected: give --graphic");
@@ -858,8 +858,7 @@ public class MeasureCommands implements CommandExtension {
       String body =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                ViewCanvas<?> view =
-                    target.resolve().orElseThrow(() -> invalid("No view is selected: give --view"));
+                ViewCanvas<?> view = viewOf(target, this::invalid);
                 if (view.getImage() == null) {
                   throw new IllegalStateException("The pane shows no image");
                 }
@@ -999,8 +998,7 @@ public class MeasureCommands implements CommandExtension {
       String body =
           GuiExecutor.invokeAndRethrow(
               () -> {
-                ViewCanvas<?> view =
-                    target.resolve().orElseThrow(() -> invalid("No view is selected: give --view"));
+                ViewCanvas<?> view = viewOf(target, this::invalid);
                 Graphic found = chosen(view, List.of(graphic)).getFirst();
                 if (!GraphicClipboard.isEditable(found)) {
                   throw new IllegalStateException(

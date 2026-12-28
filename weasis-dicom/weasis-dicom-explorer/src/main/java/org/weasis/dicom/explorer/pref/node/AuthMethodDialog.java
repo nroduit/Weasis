@@ -33,6 +33,7 @@ import org.weasis.core.api.net.auth.AuthRegistration;
 import org.weasis.core.api.net.auth.DefaultAuthMethod;
 import org.weasis.core.api.net.auth.OAuth2ServiceFactory;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 
@@ -231,11 +232,7 @@ public class AuthMethodDialog extends JDialog {
         || !NetworkUtil.isValidUrlLikeUri(authURI)
         || !NetworkUtil.isValidUrlLikeUri(tURI)
         || !NetworkUtil.isValidUrlLikeUri(tURI)) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("missing.fields"),
-          Messages.common("error"),
-          JOptionPane.ERROR_MESSAGE);
+      WindowNotice.show(WinUtil.getValidComponent(this), Messages.getString("missing.fields"));
       return;
     }
 

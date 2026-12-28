@@ -37,7 +37,11 @@ public class KOSpecialElement extends AbstractKOSpecialElement {
     return setKeyObjectReference(selectedState, new Reference(dicomImage));
   }
 
-  private boolean setKeyObjectReference(boolean selectedState, Reference ref) {
+  /**
+   * Adds or removes a reference, which may name frames of the object: the frame of a video that is
+   * a key image, as for a frame of a multi-frame image.
+   */
+  public boolean setKeyObjectReference(boolean selectedState, Reference ref) {
     if (selectedState) {
       return addKeyObject(ref);
     } else {

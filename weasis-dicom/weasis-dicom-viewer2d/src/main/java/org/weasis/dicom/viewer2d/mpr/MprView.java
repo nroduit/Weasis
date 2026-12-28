@@ -50,6 +50,7 @@ import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.ShortcutManager;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -61,6 +62,7 @@ import org.weasis.core.ui.editor.image.SynchEvent;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewProgress;
 import org.weasis.core.ui.model.AbstractGraphicModel;
+import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.imp.line.PolylineGraphic;
 import org.weasis.core.ui.model.graphic.imp.seg.SegContour;
@@ -77,6 +79,7 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.geometry.GeometryOfSlice;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.codec.geometry.ImageOrientation.Plan;
@@ -162,10 +165,48 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     getViewButtons().clear();
   }
 
+  /** The slices of a plane come from the controls of the selected view. */
+  @Override
+  protected boolean navigatesTime() {
+    // The planes come from one volume: the phase of a volume is not a filter of the series
+    return false;
+  }
+
+  private MprContainer container() {
+    return WinUtil.getParentOfClass(this, MprContainer.class);
+  }
+
+  /** The time axis of the dynamic series whose phase is the volume of the viewer. */
+  @Override
+  public TimeAxis getTimeAxis() {
+    MprContainer container = container();
+    return container == null ? null : container.getTimeAxis();
+  }
+
+  @Override
+  public int getPhase() {
+    MprContainer container = container();
+    return container == null ? 0 : container.getPhase();
+  }
+
+  /** The viewer changes volume: every plane shows the phase. */
+  @Override
+  public boolean showPhase(int phase) {
+    MprContainer container = container();
+    return container != null && container.showPhase(phase);
+  }
+
+  @Override
+  public boolean playsUnselected() {
+    return false;
+  }
+
   @Override
   protected void initActionWState() {
     super.initActionWState();
     actionsInView.put("weasis.contextmenu.close", false);
+    // a computed slice is not an image a key object can refer to
+    actionsInView.put("weasis.contextmenu.keyImage", false);
     /*
      * The volume requires an anatomical sorting. This option may not be changed. Sorting stack must be
      * disabled from menu in UI. The scroll direction is defined by View2d.P_MPR_SCROLL_NEURO.
@@ -196,11 +237,24 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     return mprController;
   }
 
+  @Override
+  protected void graphicsRestored(GraphicModel replaced, GraphicModel restored) {
+    MprAxis axis = getMprAxis();
+    if (axis != null) {
+      axis.graphicsRestored(replaced, restored);
+    }
+  }
+
   public MprAxis getMprAxis() {
     if (mprController == null) {
       return null;
     }
     return mprController.getMprAxis(plane);
+  }
+
+  @Override
+  protected boolean followsDefaultPreset() {
+    return false;
   }
 
   @Override
@@ -431,91 +485,42 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
   public JPopupMenu buildContextMenu(final MouseEvent evt) {
     ComboItemListener<SeriesComparator<?>> action =
         eventManager.getAction(ActionW.SORT_STACK).orElse(null);
-    JPopupMenu ctx;
-    if (action != null && action.isActionEnabled()) {
-      // Force to disable sort stack menu
-      action.enableAction(false);
-      ctx = super.buildContextMenu(evt);
-      action.enableAction(true);
-    } else {
-      ctx = super.buildContextMenu(evt);
+    if (action == null || !action.isActionEnabled()) {
+      return super.buildContextMenu(evt);
     }
-
-    // The settings of the MPR, formerly behind a button in the corner of the view
-    ctx.addSeparator();
-    ctx.add(buildMprMenu());
-
-    // Add "Generate Curved MPR" option if a polyline is under the cursor
-    addCurvedMprMenuItem(ctx, evt);
+    // Force to disable sort stack menu
+    action.enableAction(false);
+    JPopupMenu ctx = super.buildContextMenu(evt);
+    action.enableAction(true);
     return ctx;
   }
 
-  private void addCurvedMprMenuItem(JPopupMenu popupMenu, MouseEvent evt) {
-    LOGGER.info("addCurvedMprMenuItem called");
-    if (popupMenu == null) {
-      LOGGER.warn("popupMenu is null");
-      return;
-    }
-    if (mprController == null) {
-      LOGGER.warn("mprController is null");
-      return;
-    }
-    if (mprController.getVolume() == null) {
-      LOGGER.warn("volume is null");
-      return;
-    }
+  /** The settings of the MPR, formerly behind a button in the corner of the view. */
+  @Override
+  protected List<JMenuItem> viewItems() {
+    return List.of(buildMprMenu());
+  }
 
-    // Log all graphics in the manager
-    List<Graphic> allGraphics = getGraphicManager().getAllGraphics();
-    LOGGER.info("Total graphics in manager: {}", allGraphics.size());
-    for (Graphic g : allGraphics) {
-      LOGGER.info(
-          "  Graphic: {} complete={} class={}",
-          g,
-          g.isGraphicComplete(),
-          g.getClass().getSimpleName());
+  /** The views that can be built along the polyline under the pointer. */
+  @Override
+  protected List<JMenuItem> pointerItems(MouseEvent evt) {
+    if (mprController == null || mprController.getVolume() == null) {
+      return List.of();
     }
-
-    // Try to find graphic under the cursor (like "Remove this point" does)
-    PolylineGraphic polyline = null;
-    Point2D imageCoords = getImageCoordinatesFromMouse(evt.getX(), evt.getY());
-    LOGGER.info("Mouse at screen ({}, {}), image coords: {}", evt.getX(), evt.getY(), imageCoords);
-
     MouseEventDouble mouseEvt =
         new MouseEventDouble(
             this, MouseEvent.MOUSE_RELEASED, evt.getWhen(), 16, 0, 0, 0, 0, 1, true, 1);
     mouseEvt.setSource(this);
-    mouseEvt.setImageCoordinates(imageCoords);
-
-    java.util.Optional<Graphic> graphicUnderCursor =
-        getGraphicManager().getFirstGraphicIntersecting(mouseEvt);
-    LOGGER.info("Graphic under cursor: {}", graphicUnderCursor.orElse(null));
-
-    if (graphicUnderCursor.isPresent()) {
-      Graphic g = graphicUnderCursor.get();
-      LOGGER.info(
-          "Found graphic: {} isPolyline={} isComplete={}",
-          g.getClass().getSimpleName(),
-          g instanceof PolylineGraphic,
-          g.isGraphicComplete());
-      if (g instanceof PolylineGraphic pl && pl.isGraphicComplete()) {
-        polyline = pl;
-      }
+    mouseEvt.setImageCoordinates(getImageCoordinatesFromMouse(evt.getX(), evt.getY()));
+    Graphic graphic = getGraphicManager().getFirstGraphicIntersecting(mouseEvt).orElse(null);
+    if (!(graphic instanceof PolylineGraphic polyline) || !polyline.isGraphicComplete()) {
+      return List.of();
     }
-
-    if (polyline != null) {
-      LOGGER.info(
-          "Adding Curved MPR menu item for polyline with {} points",
-          polyline.getHandlePointList().size());
-      final PolylineGraphic finalPolyline = polyline;
-      popupMenu.addSeparator();
-      JMenuItem curvedMprItem = new JMenuItem(Messages.getString("build.panoramic.view"));
-      curvedMprItem.addActionListener(e -> openCurvedMprFromPolyline(finalPolyline));
-      popupMenu.add(curvedMprItem);
-      JMenuItem crossSectionsItem = new JMenuItem(Messages.getString("build.cross.sectional"));
-      crossSectionsItem.addActionListener(e -> openCrossSectionsFromPolyline(finalPolyline));
-      popupMenu.add(crossSectionsItem);
-    }
+    JMenuItem curvedMpr = new JMenuItem(Messages.getString("build.panoramic.view"));
+    curvedMpr.addActionListener(e -> openCurvedMprFromPolyline(polyline));
+    JMenuItem crossSections = new JMenuItem(Messages.getString("build.cross.sectional"));
+    crossSections.addActionListener(e -> openCrossSectionsFromPolyline(polyline));
+    return List.of(curvedMpr, crossSections);
   }
 
   private void openCurvedMprFromPolyline(PolylineGraphic polyline) {
@@ -897,11 +902,24 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     JMenuItem item = new JMenuItem(Messages.getString("build.series.from.current.view"));
     item.addActionListener(_ -> rebuildView(false));
     popupMenu.add(item);
+    MprContainer container = getMprContainer();
+    boolean saving =
+        container != null && MprPresentations.isSavingEnabled(MprPresentations.systemPreferences());
+    if (saving) {
+      popupMenu.add(
+          MprPresentationMenu.saveItem(
+              container, List.of(plane), Messages.getString("mpr.pr.save_view")));
+    }
 
     menu.addSeparator();
     item = new JMenuItem(Messages.getString("build.series.from.all.views"));
     item.addActionListener(_ -> rebuildView(true));
     menu.add(item);
+    if (saving) {
+      menu.add(
+          MprPresentationMenu.saveItem(
+              container, MprPresentationMenu.allPlanes(), Messages.getString("mpr.pr.save_views")));
+    }
 
     menu.addSeparator();
     item = new JMenuItem(Messages.getString("change.mpr.pref"));
@@ -923,6 +941,12 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     popupMenu.addSeparator();
     popupMenu.add(menu);
     return popupMenu;
+  }
+
+  private MprContainer getMprContainer() {
+    return SwingUtilities.getAncestorOfClass(MprContainer.class, this) instanceof MprContainer c
+        ? c
+        : null;
   }
 
   public boolean getAllViewsProperty(String key) {

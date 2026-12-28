@@ -22,7 +22,6 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.event.PopupMenuEvent;
@@ -45,6 +44,7 @@ import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicArea;
 import org.weasis.core.ui.util.TitleMenuItem;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.ui.util.WtoolBar;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.PixelMaskMatcher;
@@ -92,6 +92,9 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
             this::applySelection));
     scopeCombo.setRenderer(labelRenderer(v -> v instanceof Scope scope ? scopeLabel(scope) : v));
     scopeCombo.setToolTipText(Messages.getString("RedactionToolBar.scope.tip"));
+    scopeCombo
+        .getAccessibleContext()
+        .setAccessibleName(Messages.getString("RedactionToolBar.scope"));
     // As wide as its longest label, up to a cap that keeps a long translation from crowding the bar
     Dimension size = scopeCombo.getPreferredSize();
     size.width = Math.min(size.width, GuiUtils.getScaleLength(SCOPE_MAX_WIDTH));
@@ -170,11 +173,7 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
       }
     }
     if (used.isEmpty()) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("RedactionToolBar.no.selection"),
-          Messages.getString("RedactionToolBar.title"),
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(this, Messages.getString("RedactionToolBar.no.selection"));
       return;
     }
 
@@ -325,11 +324,7 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
     }
     Mask mask = Redaction.of(entry, view.getImage());
     if (mask == null) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.format("RedactionToolBar.library.empty", entry.name()),
-          Messages.getString("RedactionToolBar.title"),
-          JOptionPane.WARNING_MESSAGE);
+      WindowNotice.show(this, Messages.format("RedactionToolBar.library.empty", entry.name()));
       return;
     }
     Redaction.apply(view.getImage(), view.getSeries(), selectedScope(), mask);
@@ -348,11 +343,7 @@ public class RedactionToolBar extends WtoolBar implements SeriesViewerListener {
     Mask mask = Redaction.effective(view.getImage(), view.getSeries());
     List<Shape> shapes = mask == null ? List.of() : mask.shapes();
     if (shapes.isEmpty()) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("RedactionToolBar.save.none"),
-          Messages.getString("RedactionToolBar.title"),
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(this, Messages.getString("RedactionToolBar.save.none"));
       return;
     }
     MediaSeries<DicomImageElement> series = view.getSeries();

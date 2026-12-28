@@ -150,6 +150,17 @@ public class WinUtil {
     return new Rectangle(x, y, w, h);
   }
 
+  /** Whether the component is on a screen taller than wide; false while it is on none. */
+  public static boolean isOnPortraitScreen(Component c) {
+    GraphicsConfiguration config = c == null ? null : c.getGraphicsConfiguration();
+    return config != null && isPortrait(config.getBounds());
+  }
+
+  /** Whether an area is taller than wide. */
+  public static boolean isPortrait(Rectangle area) {
+    return area != null && area.height > area.width;
+  }
+
   public static Rectangle getClosedScreenBound(Rectangle bound) {
     Toolkit toolkit = Toolkit.getDefaultToolkit();
     GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();

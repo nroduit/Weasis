@@ -30,6 +30,7 @@ import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -40,11 +41,15 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import javax.swing.Action;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JComponent;
+import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.img.data.PrDicomObject;
 import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.joml.Vector3d;
 import org.slf4j.Logger;
@@ -55,6 +60,7 @@ import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.KeyBinding;
 import org.weasis.core.api.gui.util.MouseActionAdapter;
 import org.weasis.core.api.image.AffineTransformOp;
 import org.weasis.core.api.image.ColorProfileOp;
@@ -71,11 +77,17 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.AuditLog;
+import org.weasis.core.api.setting.CoreSettings;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.FontTools;
+import org.weasis.core.api.util.ResourceUtil;
+import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.Relevance;
 import org.weasis.core.ui.editor.ViewContexts;
+import org.weasis.core.ui.editor.image.Calibration;
 import org.weasis.core.ui.editor.image.CaptureAction;
 import org.weasis.core.ui.editor.image.ContextMenuHandler;
 import org.weasis.core.ui.editor.image.DefaultView2d;
@@ -91,11 +103,14 @@ import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewStateAdapter;
 import org.weasis.core.ui.editor.image.ViewSynchData;
+import org.weasis.core.ui.editor.image.ViewportPane;
 import org.weasis.core.ui.editor.image.export.AnimationExportDialog;
 import org.weasis.core.ui.editor.image.export.CineSourceBuilder;
 import org.weasis.core.ui.editor.image.export.FrameSourceBuilder;
 import org.weasis.core.ui.editor.image.export.RecorderSourceBuilder;
 import org.weasis.core.ui.model.AbstractGraphicModel;
+import org.weasis.core.ui.model.FrameGraphics;
+import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.imp.area.PolygonGraphic;
 import org.weasis.core.ui.model.graphic.imp.area.RectangleGraphic;
@@ -114,11 +129,14 @@ import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.HiddenSeriesManager;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.PRSpecialElement;
+import org.weasis.dicom.codec.PhaseFilter;
 import org.weasis.dicom.codec.PresentationStateReader;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.SpecialElementOverlay;
 import org.weasis.dicom.codec.SpecialElementRegion;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
+import org.weasis.dicom.codec.TimeMaps;
 import org.weasis.dicom.codec.display.OverlayOp;
 import org.weasis.dicom.codec.display.RedactionOp;
 import org.weasis.dicom.codec.display.ShutterOp;
@@ -132,6 +150,7 @@ import org.weasis.dicom.codec.seg.LazyContourLoader;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.pr.PrGraphicUtil;
+import org.weasis.dicom.explorer.tag.DicomInformationTool;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton.eState;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
@@ -145,7 +164,8 @@ import org.weasis.opencv.data.PlanarImage;
 import org.weasis.opencv.op.lut.ByteLut;
 import org.weasis.opencv.op.lut.WlPresentation;
 
-public class View2d extends DefaultView2d<DicomImageElement> {
+public class View2d extends DefaultView2d<DicomImageElement>
+    implements org.weasis.core.ui.editor.image.PlayableView {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(View2d.class);
 
@@ -169,6 +189,8 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   protected Vector3d lastCrosshairPosition;
 
   protected final KOViewButton koStarButton;
+  private SeriesPlaybackProvider.Playback playback;
+  private MediaSeries<DicomImageElement> playbackSeries;
 
   /** How long the slab is shown on the image after a change, when the corner text hides it. */
   private static final int SLAB_FLASH_MS = 1500;
@@ -177,6 +199,11 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   private boolean slabSummaryKnown;
   private long slabFlashUntil;
   private Timer slabFlashTimer;
+  private int graphicHoldFrame;
+  private boolean graphicsSeenPlaying;
+  private String noticeText;
+  private long noticeUntil;
+  private Timer noticeTimer;
 
   public View2d(ImageViewerEventManager<DicomImageElement> eventManager) {
     super(eventManager);
@@ -216,7 +243,27 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     // After the focus handler (which selects the view), before the mouse actions it must preempt.
     addMouseListener(fusionScaleHandler);
     addMouseMotionListener(fusionScaleHandler);
+    addMouseWheelListener(
+        e -> {
+          SeriesPlaybackProvider.Playback current = playback;
+          if (current != null) {
+            current.mouseWheelMoved(e);
+          }
+        });
+    addMouseWheelListener(timeWheel);
   }
+
+  /** Shift + wheel moves through time on the current slice, whatever the wheel action is. */
+  private final transient java.awt.event.MouseWheelListener timeWheel =
+      e -> {
+        if (e.isShiftDown()
+            && !e.isConsumed()
+            && getTimeAxis() != null
+            && eventManager instanceof EventManager manager) {
+          manager.stepPhase(this, e.getWheelRotation());
+          e.consume();
+        }
+      };
 
   private List<MeasurableLayer> getFusionStatsLayers() {
     Optional<ImageOpNode> node = imageLayer.getDisplayOpManager().getNode(FusionOp.OP_NAME);
@@ -258,6 +305,22 @@ public class View2d extends DefaultView2d<DicomImageElement> {
         && getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr
         && PresentationStateReader.isImageApplicable(pr, dicomImage)) {
       PRManager.applyPixelSpacing(this, new PresentationStateReader(pr), dicomImage);
+    }
+  }
+
+  @Override
+  public boolean hasStateCalibration(ImageElement image) {
+    return image == getImage()
+        && image instanceof DicomImageElement dicomImage
+        && getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr
+        && PRManager.hasPixelSpacing(pr, dicomImage);
+  }
+
+  @Override
+  public void applyStateCalibration(ImageElement image) {
+    if (hasStateCalibration(image)
+        && getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr) {
+      PRManager.applyPixelSpacing(this, new PresentationStateReader(pr), (DicomImageElement) image);
     }
   }
 
@@ -329,6 +392,8 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   protected void initActionWState() {
     super.initActionWState();
     actionsInView.put(ActionW.SORT_STACK.cmd(), SortSeriesStack.instanceNumber);
+    // A series acquired several times is shown one phase at a time
+    actionsInView.put(ActionW.FILTERED_SERIES.cmd(), initialPhaseFilter());
 
     // Preprocessing
     actionsInView.put(ActionW.CROP.cmd(), null);
@@ -574,8 +639,17 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     if (!newImage && Objects.equals(old, val)) {
       return;
     }
+    if (newImage
+        && !(val instanceof PRSpecialElement)
+        && actionsInView.get(PRManager.TAG_PR_APPLIED) == null) {
+      // No state is shown and none comes with the image: the display is already the one of the
+      // view, and its zoom, its pan and its window are kept from one image to the next
+      actionsInView.put(ActionW.PR_STATE.cmd(), val);
+      return;
+    }
 
     actionsInView.put(ActionW.PR_STATE.cmd(), val);
+    actionsInView.put(PRManager.TAG_PR_APPLIED, val instanceof PRSpecialElement ? val : null);
     PresentationStateReader pr =
         val instanceof PRSpecialElement prSpecialElement
             ? new PresentationStateReader(prSpecialElement)
@@ -589,6 +663,17 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     // Reset display parameter
     ((DefaultViewModel) getViewModel()).setEnableViewModelChangeListeners(false);
     imageLayer.setEnableDispOperations(false);
+    // A state that says nothing about the gray levels keeps the window and the level of the view
+    PrDicomObject windowState =
+        pr != null
+            ? pr.getPrDicomObject()
+            : old instanceof PRSpecialElement previous ? previous.getPrDicomObject() : null;
+    Map<String, Object> keptWindow =
+        windowState != null
+                && (PresentationStateReader.isGraphicsOnly(actionsInView)
+                    || !PresentationStateReader.definesWindowLevel(windowState, m))
+            ? currentWindow()
+            : null;
     imageLayer.fireOpEvent(new ImageOpEvent(ImageOpEvent.OpEvent.RESET_DISPLAY, series, m, null));
 
     boolean changePixConfig =
@@ -597,7 +682,8 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       // Restore the original image pixel size
       if (changePixConfig) {
         Unit oldUnit = m.getPixelSpacingUnit();
-        m.initPixelConfiguration();
+        // the calibration of the file, or the one the user chose instead
+        Calibration.resetToChoice(m);
         Unit newUnit = m.getPixelSpacingUnit();
         if (oldUnit != null && newUnit != null) {
           if (oldUnit.equals(newUnit)) {
@@ -647,6 +733,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       disOp.setParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd(), preset);
       resetZoom();
       resetPan();
+      restoreWindow(keptWindow);
     } else {
       PRManager.applyPresentationState(this, pr, m);
     }
@@ -671,6 +758,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     if (pr != null) {
       imageLayer.fireOpEvent(
           new ImageOpEvent(ImageOpEvent.OpEvent.APPLY_PR, series, m, actionsInView));
+      restoreWindow(keptWindow);
       actionsInView.put(
           ActionW.ROTATION.cmd(), actionsInView.get(PresentationStateReader.TAG_PR_ROTATION));
       actionsInView.put(ActionW.FLIP.cmd(), actionsInView.get(PresentationStateReader.TAG_PR_FLIP));
@@ -695,9 +783,44 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     eventManager.updateComponentsListener(this);
   }
 
+  private static final List<String> WINDOW_PARAMS =
+      List.of(
+          ActionW.WINDOW.cmd(),
+          ActionW.LEVEL.cmd(),
+          ActionW.LUT_SHAPE.cmd(),
+          ActionW.PRESET.cmd(),
+          ActionW.DEFAULT_PRESET.cmd());
+
+  /** The window, the level, the shape and the preset the view shows, null before any window. */
+  private Map<String, Object> currentWindow() {
+    ImageOpNode node = getDisplayOpManager().getNode(WindowOp.OP_NAME).orElse(null);
+    if (node == null || node.getParam(ActionW.WINDOW.cmd()) == null) {
+      return null;
+    }
+    Map<String, Object> values = new HashMap<>();
+    WINDOW_PARAMS.forEach(key -> values.put(key, node.getParam(key)));
+    return values;
+  }
+
+  private void restoreWindow(Map<String, Object> values) {
+    if (values != null) {
+      getDisplayOpManager()
+          .getNode(WindowOp.OP_NAME)
+          .ifPresent(node -> WINDOW_PARAMS.forEach(key -> node.setParam(key, values.get(key))));
+      WINDOW_PARAMS.forEach(key -> actionsInView.put(key, values.get(key)));
+    }
+  }
+
   @Override
   public void setActionsInView(String action, Object value, Boolean repaint) {
-    super.setActionsInView(action, value, repaint);
+    Object applied = value;
+    if (ActionW.FILTERED_SERIES.cmd().equals(action)
+        && !(value instanceof PhaseFilter)
+        && actionsInView.get(action) instanceof PhaseFilter phase) {
+      // The filter of a Key Object selection holds inside the phase the view shows
+      applied = phase.with(PhaseFilter.innerOf(value));
+    }
+    super.setActionsInView(action, applied, repaint);
     if (ActionW.KO_SELECTION.cmd().equals(action) && series != null) {
       // The star of the view tells whether its image is in the selected KO
       updateKOButtonVisibleState();
@@ -762,6 +885,11 @@ public class View2d extends DefaultView2d<DicomImageElement> {
 
       if (sopInstanceUID != null && seriesInstanceUID != null) {
         Integer frame = TagD.getTagValue(img, Tag.InstanceNumber, Integer.class);
+        if (playback != null) {
+          // A video is one object: the frame its player is on is the one a key object names
+          int shown = playbackFrame();
+          frame = shown > 0 ? shown : null;
+        }
         if (selectedKO instanceof KOSpecialElement koElement) {
           if (koElement.containsSopInstanceUIDReference(seriesInstanceUID, sopInstanceUID, frame)) {
             newSelectionState = eState.SELECTED;
@@ -788,9 +916,259 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   }
 
   @Override
+  public void disposeView() {
+    detachPlayback();
+    super.disposeView();
+    FusionController.release(this);
+  }
+
+  @Override
+  public void keyPressed(java.awt.event.KeyEvent e) {
+    SeriesPlaybackProvider.Playback current = playback;
+    if (current != null && current.keyPressed(e)) {
+      e.consume();
+      return;
+    }
+    super.keyPressed(e);
+  }
+
+  @Override
+  public boolean isPlayable() {
+    return playback != null;
+  }
+
+  /** What plays the object shown, null for a view of still images. */
+  public SeriesPlaybackProvider.Playback getPlayback() {
+    return playback;
+  }
+
+  @Override
+  public void setPlaying(boolean playing) {
+    SeriesPlaybackProvider.Playback current = playback;
+    if (current != null) {
+      current.setPlaying(playing);
+    }
+  }
+
+  /** The frame of the video shown, from 1; 0 for a view of images or when it cannot be told. */
+  public int playbackFrame() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? 0 : Math.max(0, current.frameNumber());
+  }
+
+  /** The time of the frame shown from the start of the video, in seconds; negative if unknown. */
+  public double playbackSeconds() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? -1 : current.positionSeconds();
+  }
+
+  /**
+   * Keeps the frame shown as an image of the study, see {@link FrameCapture}; the view tells it for
+   * a moment, and tells why when it cannot be done.
+   *
+   * @return the capture, null when there is none
+   */
+  public FrameCapture.Captured captureFrame() {
+    FrameCapture.Captured captured = null;
+    String message;
+    try {
+      captured = FrameCapture.capture(this);
+      message =
+          Messages.format(
+              captured.added() ? "FrameCapture.done" : "FrameCapture.known",
+              String.valueOf(captured.frame()));
+    } catch (java.io.IOException | RuntimeException e) {
+      LOGGER.error("Capturing the frame of a video", e);
+      message = Messages.getString("FrameCapture.failed");
+    }
+    showNotice(message);
+    return captured;
+  }
+
+  /** Tells something for a moment in the middle of the view, as the result of an action on it. */
+  public void showNotice(String message) {
+    noticeText = message;
+    noticeUntil = System.currentTimeMillis() + SLAB_FLASH_MS;
+    if (noticeTimer == null) {
+      noticeTimer = new Timer(SLAB_FLASH_MS + 50, _ -> repaint());
+      noticeTimer.setRepeats(false);
+    }
+    noticeTimer.restart();
+    repaint();
+  }
+
+  /** The message of {@link #captureFrame()}, for a moment in the middle of the view. */
+  private void drawNotice(Graphics2D g2d) {
+    if (noticeText == null || System.currentTimeMillis() >= noticeUntil) {
+      return;
+    }
+    g2d.setFont(getLayerFont());
+    FontMetrics fm = g2d.getFontMetrics();
+    int pad = GuiUtils.getScaleLength(6);
+    int w = fm.stringWidth(noticeText) + 2 * pad;
+    int h = fm.getHeight() + pad;
+    int x = (getWidth() - w) / 2;
+    int y = (getHeight() - h) / 2;
+    Color old = g2d.getColor();
+    g2d.setColor(new Color(0, 0, 0, 160));
+    int arc = GuiUtils.getScaleLength(10);
+    g2d.fillRoundRect(x, y, w, h, arc, arc);
+    g2d.setColor(old);
+    FontTools.paintFontOutline(g2d, noticeText, (float) x + pad, y + pad / 2f + fm.getAscent());
+  }
+
+  /**
+   * The drawings of a video belong to the frame they were made on: the view shows those of the
+   * frame displayed. A drawing started on a video that plays stops the video on its frame.
+   */
+  private void showGraphicsOfFrame() {
+    DicomImageElement img = getImage();
+    SeriesPlaybackProvider.Playback current = playback;
+    int frame = playbackFrame();
+    if (img == null || current == null || frame <= 0) {
+      return;
+    }
+    FrameGraphics frames = FrameGraphics.of(img);
+    GraphicModel shown =
+        img.getTagValue(TagW.PresentationModel) instanceof GraphicModel model ? model : null;
+    int held = frames.shownFrame();
+    if (graphicHoldFrame > 0) {
+      if (frame != graphicHoldFrame) {
+        return;
+      }
+      graphicHoldFrame = 0;
+    } else if (held > 0
+        && frame != held
+        && graphicsSeenPlaying
+        && current.isPlaying()
+        && frames.changedSinceShown(shown)) {
+      // Drawn while the video plays: the video comes back to the frame of the drawing
+      graphicHoldFrame = held;
+      graphicsSeenPlaying = false;
+      current.showFrame(held);
+      return;
+    }
+    // What was drawn on a frame the video stayed on is not drawn while it plays
+    graphicsSeenPlaying = current.isPlaying();
+    GraphicModel next = frames.show(frame, img, shown);
+    if (next != shown) {
+      img.setTag(TagW.PresentationModel, next);
+    }
+    if (next != null && getGraphicManager() != next) {
+      updateGraphicManager(img, true);
+    }
+  }
+
+  /** The video went to another frame: the star tells whether that frame is a key image. */
+  public void playbackFrameChanged() {
+    showGraphicsOfFrame();
+    if (koStarButton.isVisible() && updateKOSelectedState(getImage())) {
+      if (eventManager.getSelectedViewPane() == this
+          && eventManager instanceof EventManager manager) {
+        manager.updateKeyObjectComponentsListener(this);
+      }
+      repaint();
+    }
+  }
+
+  /**
+   * The frames of the video shown that are key images, in increasing order: those of the selected
+   * key object, or of every key object of the series when none is selected.
+   */
+  public int[] playbackKeyFrames() {
+    DicomImageElement img = getImage();
+    if (playback == null || img == null) {
+      return new int[0];
+    }
+    String sop = TagD.getTagValue(img, Tag.SOPInstanceUID, String.class);
+    String seriesUid = TagD.getTagValue(img, Tag.SeriesInstanceUID, String.class);
+    Collection<KOSpecialElement> documents =
+        getActionValue(ActionW.KO_SELECTION.cmd()) instanceof KOSpecialElement selected
+            ? List.of(selected)
+            : DicomModel.getKoSpecialElements(getSeries());
+    return documents.stream()
+        .flatMapToInt(ko -> java.util.Arrays.stream(ko.getReferencedFrames(seriesUid, sop)))
+        .distinct()
+        .sorted()
+        .toArray();
+  }
+
+  /** The height kept free at the bottom of the view for the controls of what it plays. */
+  public int playbackInset() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? 0 : Math.max(0, current.bottomInset());
+  }
+
+  /** The corner lines of what the view plays, empty for a view of images. */
+  public List<String> playbackInfo() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? List.of() : current.infoLines();
+  }
+
+  private void detachPlayback() {
+    if (playback != null) {
+      SeriesPlaybackProvider.Playback old = playback;
+      playback = null;
+      try {
+        old.detach();
+      } catch (RuntimeException e) {
+        LOGGER.error("Detaching the playback of a view", e);
+      }
+    }
+  }
+
+  /** Gives the view to the plugin that plays its series, when the series is a video. */
+  private void attachPlayback(MediaSeries<DicomImageElement> series) {
+    if (series == null || playbackSeries == series && playback != null) {
+      return;
+    }
+    detachPlayback();
+    playbackSeries = series;
+    SeriesPlaybackProvider provider = playbackProvider(series);
+    if (provider != null) {
+      try {
+        playback = provider.attach(this, series);
+      } catch (RuntimeException e) {
+        LOGGER.error("Attaching the playback of a series", e);
+      }
+    }
+  }
+
+  /** The plugin that plays this series in a view, or null for a series of images. */
+  public static SeriesPlaybackProvider playbackProvider(MediaSeries<?> series) {
+    if (!(series instanceof org.weasis.dicom.codec.DicomVideoSeries)) {
+      return null;
+    }
+    try {
+      for (SeriesPlaybackProvider provider :
+          GuiUtils.getUICore().getPluginManager().getExtensions(SeriesPlaybackProvider.class)) {
+        if (provider.accepts(series)) {
+          return provider;
+        }
+      }
+    } catch (RuntimeException e) {
+      LOGGER.error("Looking for a playback provider", e);
+    }
+    return null;
+  }
+
+  @Override
   public void setSeries(MediaSeries<DicomImageElement> series, DicomImageElement selectedDicom) {
     overlayElements = null;
-    super.setSeries(series, selectedDicom);
+    if (series != getSeries()) {
+      detachPlayback();
+      playbackSeries = null;
+      // The choice of the graphics only is made for the states of a series
+      actionsInView.remove(PresentationStateReader.TAG_PR_GRAPHICS_ONLY);
+    }
+    phaseAnchor = selectedDicom;
+    try {
+      super.setSeries(series, selectedDicom);
+    } finally {
+      phaseAnchor = null;
+    }
+    attachPlayback(series);
+    updateTimeBar();
 
     // TODO
     // JFrame frame = new JFrame();
@@ -827,6 +1205,277 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     return slice;
   }
 
+  /** False for a view of derived images, which keeps its window from one image to the next. */
+  protected boolean followsDefaultPreset() {
+    // One window for all the phases: an automatic window per phase would hide the enhancement
+    return !phaseChange;
+  }
+
+  // ---- time axis: the view shows one phase of a dynamic series ----
+
+  /** The image the series is opened on: its phase is the one the view starts with. */
+  private DicomImageElement phaseAnchor;
+
+  /** True while a view changes phase (event thread only): the window is kept. */
+  private static boolean phaseChange;
+
+  /** False for a view that does not show the images of its series as they are (MPR). */
+  protected boolean navigatesTime() {
+    return true;
+  }
+
+  private PhaseFilter initialPhaseFilter() {
+    if (series == null || !navigatesTime()) {
+      return null;
+    }
+    try {
+      TimeAxis axis = TimeAxis.of(series);
+      if (!axis.isNavigable()) {
+        return null;
+      }
+      int phase = axis.phaseOf(phaseAnchor != null ? phaseAnchor : getImage());
+      return new PhaseFilter(axis, Math.max(phase, 1), null);
+    } catch (RuntimeException e) {
+      LOGGER.warn("Cannot read the time axis of the series", e);
+      return null;
+    }
+  }
+
+  @Override
+  public void describeContent(jakarta.json.JsonObjectBuilder json) {
+    TimeAxis axis = getTimeAxis();
+    if (axis == null) {
+      return;
+    }
+    json.add("phase", getPhase()).add("phaseCount", axis.size()); // NON-NLS
+    Double offset = axis.phase(getPhase()).offset();
+    if (offset != null && axis.hasTimes()) {
+      json.add("time", Math.round(offset * 1000.0) / 1000.0) // NON-NLS
+          .add("timeUnit", axis.kind() == TimeAxis.Kind.CARDIAC ? "ms" : "s"); // NON-NLS
+    }
+    json.add(
+        "cineAxis", // NON-NLS
+        eventManager instanceof EventManager manager && !manager.playsOverTime(this)
+            ? EventManager.CINE_AXIS_SPACE
+            : EventManager.CINE_AXIS_TIME);
+  }
+
+  /** The time axis the view is navigated along, null when its series is a plain stack. */
+  public TimeAxis getTimeAxis() {
+    return actionsInView.get(ActionW.FILTERED_SERIES.cmd()) instanceof PhaseFilter filter
+        ? filter.axis()
+        : null;
+  }
+
+  /** The 1-based phase the view shows, {@code 0} when its series has no time axis. */
+  public int getPhase() {
+    return actionsInView.get(ActionW.FILTERED_SERIES.cmd()) instanceof PhaseFilter filter
+        ? filter.phase()
+        : 0;
+  }
+
+  /**
+   * Takes the time axis of the series again after its images changed (a download going on): the
+   * view goes on with the phase of its image, or becomes a plain stack again.
+   *
+   * @return true when the axis of the view changed
+   */
+  public boolean refreshTimeAxis() {
+    if (series == null || !navigatesTime()) {
+      return false;
+    }
+    Object current = actionsInView.get(ActionW.FILTERED_SERIES.cmd());
+    TimeAxis axis = TimeAxis.of(series);
+    TimeAxis shown = current instanceof PhaseFilter filter ? filter.axis() : null;
+    if (shown == axis || (shown == null && !axis.isNavigable())) {
+      return false;
+    }
+    PhaseFilter next = null;
+    if (axis.isNavigable()) {
+      int phase = axis.phaseOf(getImage());
+      next = new PhaseFilter(axis, Math.max(phase, 1), PhaseFilter.innerOf(current));
+    }
+    for (ViewCanvas<DicomImageElement> canvas : paneCanvases()) {
+      canvas
+          .getActionsInView()
+          .put(ActionW.FILTERED_SERIES.cmd(), next != null ? next : PhaseFilter.innerOf(current));
+    }
+    return true;
+  }
+
+  /** Shows the time axis under the views of the pane when its series has one, removes it else. */
+  @SuppressWarnings("unchecked")
+  void updateTimeBar() {
+    if (!(ViewportPane.getOwner(this) instanceof ViewportPane<?> owner)) {
+      return;
+    }
+    ViewportPane<DicomImageElement> pane = (ViewportPane<DicomImageElement>) owner;
+    boolean wanted = false;
+    for (ViewCanvas<DicomImageElement> canvas : pane.getAllViewCanvases()) {
+      wanted |= canvas instanceof View2d view && view.getTimeAxis() != null;
+    }
+    if (wanted && !(pane.getFooter() instanceof TimeAxisBar)) {
+      pane.setFooter(new TimeAxisBar(pane));
+    } else if (!wanted && pane.getFooter() instanceof TimeAxisBar) {
+      pane.setFooter(null);
+    } else if (pane.getFooter() != null) {
+      pane.getFooter().repaint();
+    }
+  }
+
+  /** The views that share the phase of this one: the tiles of its viewport, or itself. */
+  @SuppressWarnings("unchecked")
+  private List<ViewCanvas<DicomImageElement>> paneCanvases() {
+    if (ViewportPane.isTile(this) && ViewportPane.getOwner(this) instanceof ViewportPane<?> pane) {
+      return ((ViewportPane<DicomImageElement>) pane).getAllViewCanvases();
+    }
+    return List.of(this);
+  }
+
+  /**
+   * Shows another phase at the slice the view is on. The window, the zoom and the graphics are
+   * kept; the tiles of a tiled viewport change together.
+   *
+   * @param phase the 1-based phase, clamped to the axis
+   * @return true when the view changed phase
+   */
+  @SuppressWarnings("unchecked")
+  public boolean showPhase(int phase) {
+    if (!(actionsInView.get(ActionW.FILTERED_SERIES.cmd()) instanceof PhaseFilter current)
+        || !(series instanceof Series)) {
+      return false;
+    }
+    TimeAxis axis = current.axis();
+    int target = Math.clamp(phase, 1, axis.size());
+    if (target == current.phase()) {
+      return false;
+    }
+    PhaseFilter next = new PhaseFilter(axis, target, current.inner());
+    if (series.size(next) == 0) {
+      // Nothing of the Key Object selection in that phase
+      return false;
+    }
+    ViewportPane<DicomImageElement> pane =
+        ViewportPane.isTile(this) && ViewportPane.getOwner(this) instanceof ViewportPane<?> owner
+            ? (ViewportPane<DicomImageElement>) owner
+            : null;
+    ViewCanvas<DicomImageElement> anchor = pane == null ? this : pane.getAnchorCanvas();
+    DicomImageElement anchorImage = anchor.getImage();
+    int index = pane == null ? getFrameIndex() : pane.getTileScrollIndex();
+    for (ViewCanvas<DicomImageElement> canvas : paneCanvases()) {
+      canvas.getActionsInView().put(ActionW.FILTERED_SERIES.cmd(), next);
+    }
+    // The same slice in the other phase: the phases hold their images in the same slice order
+    int slice =
+        anchorImage == null ? -1 : axis.phase(current.phase()).images().indexOf(anchorImage);
+    List<DicomImageElement> images = axis.phase(target).images();
+    if (slice >= 0 && slice < images.size()) {
+      int found =
+          ((Series<DicomImageElement>) series)
+              .getImageIndex(images.get(slice), next, getCurrentSortComparator());
+      if (found >= 0) {
+        index = pane == null ? found : Math.max(found - Math.max(anchor.getTileOffset(), 0), 0);
+      }
+    }
+    index = Math.clamp(index, 0, series.size(next) - 1);
+    boolean old = phaseChange;
+    phaseChange = true;
+    try {
+      if (pane == null) {
+        showCineFrame(index);
+      } else {
+        pane.scrollTilesTo(index);
+      }
+    } finally {
+      phaseChange = old;
+    }
+    return true;
+  }
+
+  /**
+   * Shows a slice of the phase the view is on.
+   *
+   * @param slice the 0-based rank of the slice in the phase
+   */
+  @SuppressWarnings("unchecked")
+  public void showSlice(int slice) {
+    if (!(actionsInView.get(ActionW.FILTERED_SERIES.cmd()) instanceof PhaseFilter filter)
+        || !(series instanceof Series)
+        || ViewportPane.isTile(this)) {
+      return;
+    }
+    List<DicomImageElement> images = filter.axis().phase(filter.phase()).images();
+    if (slice < 0 || slice >= images.size()) {
+      return;
+    }
+    int index =
+        ((Series<DicomImageElement>) series)
+            .getImageIndex(images.get(slice), filter, getCurrentSortComparator());
+    if (index >= 0 && index != getFrameIndex()) {
+      boolean old = phaseChange;
+      phaseChange = true;
+      try {
+        showCineFrame(index);
+      } finally {
+        phaseChange = old;
+      }
+    }
+  }
+
+  @Override
+  public void updateGraphicManager(DicomImageElement img, boolean updateGraphics) {
+    boolean shared = updateGraphics && shareGraphicsOverTime(img);
+    super.updateGraphicManager(img, updateGraphics);
+    if (shared) {
+      // The values of a region are the ones of the phase on screen
+      graphicManager.updateLabels(Boolean.TRUE, this);
+    }
+  }
+
+  /**
+   * A region is compared over time: the graphics of a slice are the same at every phase. The image
+   * takes the graphics of its slice at another phase when it has none of its own.
+   *
+   * @return true when the image shows graphics that other phases show too
+   */
+  private boolean shareGraphicsOverTime(DicomImageElement img) {
+    if (img == null
+        || !(actionsInView.get(ActionW.FILTERED_SERIES.cmd()) instanceof PhaseFilter filter)
+        || !Settings.get(CoreSettings.TIME_GRAPHICS_SHARED)) {
+      return false;
+    }
+    TimeAxis axis = filter.axis();
+    int phase = axis.phaseOf(img);
+    if (phase < 1) {
+      return false;
+    }
+    int slice = axis.phase(phase).images().indexOf(img);
+    Object own = img.getTagValue(TagW.PresentationModel);
+    for (TimeAxis.Phase other : axis.phases()) {
+      if (other.index() == phase || slice < 0 || slice >= other.count()) {
+        continue;
+      }
+      Object model = other.images().get(slice).getTagValue(TagW.PresentationModel);
+      if (model != null) {
+        if (own == null) {
+          img.setTag(TagW.PresentationModel, model);
+          return true;
+        }
+        return own == model;
+      }
+    }
+    return false;
+  }
+
+  private boolean followDefaultPreset(DicomImageElement img) {
+    return getDisplayOpManager()
+        .getNode(WindowOp.OP_NAME)
+        .filter(WindowAndPresetsOp.class::isInstance)
+        .map(WindowAndPresetsOp.class::cast)
+        .map(op -> op.followDefaultPreset(img))
+        .orElse(false);
+  }
+
   @Override
   public void setImage(DicomImageElement img) {
     boolean newImg = img != null && !img.equals(imageLayer.getSourceImage());
@@ -834,7 +1483,17 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       deletePrLayers();
       PrGraphicUtil.applyPresentationModel(img);
     }
+    boolean newWindow = newImg && followsDefaultPreset() && followDefaultPreset(img);
     super.setImage(img);
+    if (newWindow
+        && eventManager instanceof EventManager manager
+        && manager.getSelectedViewPane() == this) {
+      manager.updateWindowLevelComponentsListener(img, this);
+    }
+    if (newImg && eventManager instanceof EventManager manager) {
+      // a drawing or a key image made since the last image is one more mark
+      manager.updateInterestMarks(this);
+    }
 
     if (img == null) {
       // An emptied view (a tile past the end of the series) has no image in a KO
@@ -853,6 +1512,51 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     super.reset();
     if (getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr) {
       setPresentationState(pr, true);
+    }
+  }
+
+  /** Whether only the graphics of the presentation states are applied to this view. */
+  boolean isPresentationGraphicsOnly() {
+    return PresentationStateReader.isGraphicsOnly(actionsInView);
+  }
+
+  /**
+   * Applies the whole presentation states, or their graphics, shutter and spatial transformation
+   * only: the window, the level and the color map then stay the ones of the view.
+   */
+  void setPresentationGraphicsOnly(boolean graphicsOnly) {
+    if (graphicsOnly == isPresentationGraphicsOnly()) {
+      return;
+    }
+    Object current = actionsInView.get(ActionW.PR_STATE.cmd());
+    boolean shown =
+        current instanceof PRSpecialElement && actionsInView.get(PRManager.TAG_PR_APPLIED) != null;
+    if (shown) {
+      // Leaves the state with the old rule: its window goes with it, the one of the user stays
+      setPresentationState(null, true);
+    }
+    actionsInView.put(PresentationStateReader.TAG_PR_GRAPHICS_ONLY, graphicsOnly);
+    if (shown) {
+      setPresentationState(current, true);
+    }
+  }
+
+  /** Shows an image of the series, through the scroll action when the view is the selected one. */
+  void showImage(DicomImageElement image) {
+    if (image == null || !(series instanceof Series<DicomImageElement> stack)) {
+      return;
+    }
+    @SuppressWarnings("unchecked")
+    Filter<DicomImageElement> filter =
+        (Filter<DicomImageElement>) actionsInView.get(ActionW.FILTERED_SERIES.cmd());
+    int index = stack.getImageIndex(image, filter, getCurrentSortComparator());
+    if (index < 0) {
+      return;
+    }
+    if (this == eventManager.getSelectedViewPane()) {
+      eventManager.getAction(ActionW.SCROLL_SERIES).ifPresent(s -> s.setSliderValue(index + 1));
+    } else {
+      setImage(image);
     }
   }
 
@@ -1079,6 +1783,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     }
     drawLoadingMessages(g2d);
     drawSlabFlash(g2d);
+    drawNotice(g2d);
   }
 
   /**
@@ -1459,12 +2164,19 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     JPopupMenu popupMenu = buildLeftMouseActionMenu();
     int count = popupMenu.getComponentCount();
 
+    // What is under the pointer comes first, then the image, then the view
+    GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
+    count = addGroup(popupMenu, count, SegmentMenu.items(this, findSegRegionAt(evt)));
+    count = addGroup(popupMenu, count, pointerItems(evt));
+    SeriesPlaybackProvider.Playback played = playback;
+    if (played != null) {
+      count = addGroup(popupMenu, count, played.contextItems());
+    }
     GraphicEditActions.addPasteItems(popupMenu, this, evt);
     count = addSeparatorToPopupMenu(popupMenu, count);
-    GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
-    count = popupMenu.getComponentCount();
 
     if (eventManager instanceof EventManager manager) {
+      count = addGroup(popupMenu, count, imageItems(manager));
       List<List<JMenuItem>> groups =
           displayMenus(
               manager, this, name -> "weasis.contextmenu." + name, true, evt.getX(), evt.getY());
@@ -1482,6 +2194,94 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       popupMenu.add(close);
     }
     return popupMenu;
+  }
+
+  /** Adds the entries between two separators; nothing when there are none. */
+  private int addGroup(JPopupMenu popupMenu, int count, List<? extends JComponent> items) {
+    if (items.isEmpty()) {
+      return count;
+    }
+    int start = addSeparatorToPopupMenu(popupMenu, count);
+    items.forEach(popupMenu::add);
+    return addSeparatorToPopupMenu(popupMenu, start);
+  }
+
+  /** The entries of the context menu about what a subclass shows under the pointer. */
+  protected List<JMenuItem> pointerItems(MouseEvent evt) {
+    return List.of();
+  }
+
+  /** The entries of the context menu about the settings a subclass adds to the view. */
+  protected List<JMenuItem> viewItems() {
+    return List.of();
+  }
+
+  /** The key image mark and the DICOM information of the image shown. */
+  private List<JMenuItem> imageItems(EventManager manager) {
+    List<JMenuItem> items = new ArrayList<>();
+    if (getImage() == null) {
+      return items;
+    }
+    String keyImage = "weasis.contextmenu.keyImage";
+    boolean offered =
+        LangUtil.nullToTrue((Boolean) actionsInView.get(keyImage))
+            && EventManager.isMenuEnabled(keyImage);
+    manager
+        .getAction(ActionW.KO_TOGGLE_STATE)
+        .filter(a -> offered && a.isActionEnabled())
+        .ifPresent(
+            action -> {
+              boolean marked = eState.SELECTED.equals(koStarButton.getState());
+              JCheckBoxMenuItem item =
+                  new JCheckBoxMenuItem(Messages.getString("key.image"), marked);
+              item.setAccelerator(
+                  new KeyBinding(
+                          ActionW.KO_TOGGLE_STATE.getKeyCode(),
+                          ActionW.KO_TOGGLE_STATE.getModifier())
+                      .toKeyStroke());
+              item.addActionListener(e -> action.setSelected(!marked));
+              items.add(item);
+            });
+    if (EventManager.isMenuEnabled("weasis.contextmenu.information")) {
+      JMenuItem item =
+          new JMenuItem(ActionW.SHOW_HEADER.getTitle(), ResourceUtil.getIcon(ActionIcon.METADATA));
+      GuiUtils.applySelectedIconEffect(item);
+      item.addActionListener(_ -> DicomInformationTool.open());
+      items.add(item);
+    }
+    if (TimeCurveSampler.axisOf(getSeries()) != null) {
+      JMenuItem item = new JMenuItem(Messages.getString("TimeCurveView.component"));
+      item.addActionListener(_ -> TimeCurveView.open(manager.getSelectedView2dContainer()));
+      items.add(item);
+    }
+    if (TimeMapService.accepts(getSeries())) {
+      JMenu maps = new JMenu(Messages.getString("TimeMap.menu"));
+      MediaSeries<DicomImageElement> source = getSeries();
+      for (TimeMaps.Kind kind : TimeMaps.Kind.values()) {
+        JMenuItem item = new JMenuItem(Messages.getString("TimeMap." + kind.id())); // NON-NLS
+        item.addActionListener(_ -> TimeMapService.createAndOpen(source, kind));
+        maps.add(item);
+      }
+      items.add(maps);
+    }
+    return items;
+  }
+
+  /**
+   * The views that view is manually synchronized with, to give the wiring to the view that replaces
+   * it before it is disposed.
+   */
+  @SuppressWarnings("unchecked")
+  public static List<ViewCanvas<DicomImageElement>> manualSyncTargets(
+      ViewCanvas<DicomImageElement> view) {
+    List<ViewCanvas<DicomImageElement>> targets = new ArrayList<>();
+    if (view.getActionsInView().get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData data
+        && data.isManualSynchActivated()) {
+      for (ViewSynchData.ManualSyncData msd : data.getManualSyncDataSet()) {
+        targets.add((ViewCanvas<DicomImageElement>) msd.getTargetPane());
+      }
+    }
+    return targets;
   }
 
   /**
@@ -1529,9 +2329,20 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       stack.add(manager.getCineMenu(prop.apply("cine"))); // NON-NLS
     }
     stack.add(manager.getSortStackMenu(prop.apply("sortstack"))); // NON-NLS
+    if (view != null) {
+      stack.add(InterestNavigator.menu(view));
+    }
 
     List<JMenuItem> viewport = new ArrayList<>();
     viewport.add(manager.getViewportLayoutMenu(prop.apply("viewport"))); // NON-NLS
+    if (view != null && view.navigatesTime() && EventManager.timeAxisOf(view) != null) {
+      JMenuItem tiles = new JMenuItem(Messages.getString("TimeAxis.tile_over_time"));
+      tiles.addActionListener(_ -> manager.tileOverTime(view, 4, EventManager.phaseOf(view), 1));
+      viewport.add(tiles);
+    }
+    if (contextual && view != null) {
+      viewport.addAll(view.viewItems());
+    }
     List<JMenuItem> reset = new ArrayList<>();
     reset.add(manager.getResetMenu(prop.apply("reset"))); // NON-NLS
 
@@ -1548,6 +2359,14 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   @Override
   public List<Action> getExportActions() {
     List<Action> actions = new ArrayList<>(super.getExportActions());
+    if (playback != null) {
+      actions.add(
+          new org.weasis.core.ui.util.DefaultAction(
+              Messages.getString("FrameCapture.action"),
+              ResourceUtil.getIcon(ActionIcon.CAPTURE),
+              _ -> captureFrame()));
+      actions.addAll(playback.exportActions());
+    }
     eventManager
         .getAction(ActionW.SCROLL_SERIES)
         .filter(cine -> cine.getSliderMax() > cine.getSliderMin())

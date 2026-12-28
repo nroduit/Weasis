@@ -130,7 +130,7 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
 
     JPanel openglPanel = GuiUtils.getVerticalBoxLayoutPanel();
     openglPanel.setBorder(GuiUtils.getTitledBorder(Messages.getString("opengl.support")));
-    enableOpenGL.setSelected(View3DFactory.isOpenglEnable());
+    enableOpenGL.setSelected(View3DFactory.isEnabledByUser());
     openglPanel.add(
         GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, enableOpenGL));
 
@@ -169,7 +169,7 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
       boolean versionIssue = !info.isVersionCompliant();
       boolean software = info.looksSoftware();
 
-      if (versionIssue || software || info.max3dTextureSize() < RenderingLayer.MIN_TEXTURE_SIZE) {
+      if (!info.isSufficient()) {
         String alert =
             GuiUtils.HTML_COLOR_PATTERN.formatted(
                 IconColor.ACTIONS_RED.getHtmlCode(),
@@ -329,12 +329,9 @@ public class Viewer3dPrefView extends AbstractItemDialogPage {
         RenderingLayer.P_MAX_TEX_Z,
         spinnerMaxZ.getValue() instanceof Integer val ? val : View3DFactory.getMax3dTextureSize());
     boolean openglEnabled = enableOpenGL.isSelected();
-    if (openglEnabled && !View3DFactory.isOpenglEnable()) {
-      localPersistence.putBooleanProperty(View3DFactory.P_OPENGL_PREV_INIT, true);
-      localPersistence.putBooleanProperty(View3DFactory.P_OPENGL_ENABLE, true);
-    } else if (!openglEnabled) {
-      localPersistence.putBooleanProperty(View3DFactory.P_OPENGL_PREV_INIT, false);
-      localPersistence.putBooleanProperty(View3DFactory.P_OPENGL_ENABLE, false);
+    if (openglEnabled != View3DFactory.isEnabledByUser()
+        || (openglEnabled && !View3DFactory.isOpenglEnable())) {
+      View3DFactory.setEnabledByUser(openglEnabled);
     }
     GuiUtils.getUICore().saveSystemPreferences();
   }

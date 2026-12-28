@@ -32,6 +32,8 @@ import org.weasis.plugin.SingletonExtension;
 @SingletonExtension
 public class MimeSystemAppFactory implements SeriesViewerFactory {
 
+  private static final String TYPE_ID = "system-app"; // NON-NLS
+
   public static final String NAME = Messages.getString("MimeSystemAppViewer.app");
 
   public static final MimeSystemAppViewer mimeSystemViewer =
@@ -47,15 +49,23 @@ public class MimeSystemAppFactory implements SeriesViewerFactory {
           if (series instanceof FilesExtractor extractor) {
             // Linux KDE session not supported
             // https://bugs.java.com/bugdatabase/view_bug.do?bug_id=6486393
+            boolean opened = false;
             for (File file : extractor.getExtractFiles()) {
+              if (file == null) {
+                // A video left on its server has no file here
+                continue;
+              }
               if (SystemInfo.isLinux) {
-                startAssociatedProgramFromLinux(file.toPath());
+                opened |= startAssociatedProgramFromLinux(file.toPath());
               } else if (Desktop.isDesktopSupported()) {
                 final Desktop desktop = Desktop.getDesktop();
                 if (desktop.isSupported(Desktop.Action.OPEN)) {
-                  startAssociatedProgramFromDesktop(desktop, file.toPath());
+                  opened |= startAssociatedProgramFromDesktop(desktop, file.toPath());
                 }
               }
+            }
+            if (opened) {
+              DicomEventBridge.openedExternally(series, TYPE_ID);
             }
           }
         }
@@ -73,7 +83,7 @@ public class MimeSystemAppFactory implements SeriesViewerFactory {
 
   @Override
   public String getViewerTypeId() {
-    return "system-app"; // NON-NLS
+    return TYPE_ID;
   }
 
   @Override

@@ -17,6 +17,7 @@ import com.formdev.flatlaf.icons.FlatTreeCollapsedIcon;
 import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.SystemInfo;
 import com.formdev.flatlaf.util.UIScale;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.ComponentOrientation;
@@ -39,6 +40,8 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
@@ -68,20 +71,24 @@ import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
 import javax.swing.JFormattedTextField.AbstractFormatterFactory;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
+import javax.swing.JViewport;
 import javax.swing.KeyStroke;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.Border;
 import javax.swing.border.EmptyBorder;
@@ -91,7 +98,9 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
+import javax.swing.plaf.basic.BasicSplitPaneUI;
 import javax.swing.text.DefaultFormatterFactory;
+import javax.swing.text.JTextComponent;
 import javax.swing.text.NumberFormatter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,7 +114,7 @@ import org.weasis.launcher.UiOrientation;
 public class GuiUtils {
 
   /** The width a combo made {@link #shrinkable(JComboBox)} can shrink to. */
-  public static final int MIN_SHRUNK_COMBO_WIDTH = 100;
+  public static final int MIN_SHRUNK_COMBO_WIDTH = 75;
 
   /** The width a check box made {@link #shrinkable(JCheckBox)} can shrink to. */
   public static final int MIN_SHRUNK_CHECK_BOX_WIDTH = 60;
@@ -292,7 +301,7 @@ public class GuiUtils {
                 if (split.getWidth() > 0) {
                   split.removeComponentListener(this);
                   split.setDividerLocation(
-                      Math.max(0, split.getWidth() - width - split.getDividerSize()));
+                      Math.max(0, split.getWidth() - width - getDividerSize(split)));
                 }
               }
             });
@@ -301,6 +310,17 @@ public class GuiUtils {
       }
     }
     return split;
+  }
+
+  /**
+   * The size the divider takes on screen. The look and feel scales it with the display, whereas
+   * {@link JSplitPane#getDividerSize()} tells the unscaled size: a width computed with that one is
+   * wrong by the difference at a scale other than 1.
+   */
+  public static int getDividerSize(JSplitPane split) {
+    return split.getUI() instanceof BasicSplitPaneUI ui && ui.getDivider() != null
+        ? ui.getDivider().getDividerSize()
+        : split.getDividerSize();
   }
 
   /** True when the interface is right to left (Arabic, Persian, Hebrew, Urdu...). */
@@ -373,6 +393,14 @@ public class GuiUtils {
   /** {@code color} as an HTML hex triplet, for inline styling of component text. */
   public static String toHtmlColor(Color color) {
     return "#%06x".formatted(color.getRGB() & 0xFFFFFF); // NON-NLS
+  }
+
+  /**
+   * Escapes {@code &}, {@code <} and {@code >} only, for a value shown as text in the HTML of a
+   * Swing component (EscapeChars.forHTML also converts quotes and accented characters).
+   */
+  public static String escapeHtml(String text) {
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
   }
 
   public static JPanel getFlowLayoutPanel(JComponent... items) {
@@ -461,14 +489,56 @@ public class GuiUtils {
   }
 
   /**
+   * Whether the scroll pane around a view is at least as wide as the minimum width of the view, for
+   * {@link javax.swing.Scrollable#getScrollableTracksViewportWidth()}. The width a vertical bar
+   * takes does not count: when the bar decides whether the view follows the width, and so its
+   * height, the bar can come and go forever.
+   */
+  public static boolean fitsScrollPaneWidth(Component view) {
+    if (!(view.getParent() instanceof JViewport viewport)) {
+      return true;
+    }
+    int width =
+        viewport.getParent() instanceof JScrollPane pane
+            ? SwingUtilities.calculateInnerArea(pane, null).width
+            : viewport.getWidth();
+    return width >= view.getMinimumSize().width;
+  }
+
+  /**
    * Lets a combo of a side tool shrink with the side, down to its arrow and the first characters of
-   * the item, instead of imposing its preferred width.
+   * the item, instead of imposing its preferred width. The tooltip gives the item that is cut.
    */
   public static <C extends JComboBox<?>> C shrinkable(C combo) {
     combo.setMinimumSize(
         new Dimension(getScaleLength(MIN_SHRUNK_COMBO_WIDTH), combo.getMinimumSize().height));
     combo.setMaximumSize(new Dimension(Short.MAX_VALUE, combo.getPreferredSize().height));
+    if (combo.getToolTipText() == null) {
+      combo.addMouseListener(
+          new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+              combo.setToolTipText(cutItem((JComboBox<?>) combo));
+            }
+          });
+    }
     return combo;
+  }
+
+  /** The selected item of a combo as it is drawn, null when the combo shows it whole. */
+  static <T> String cutItem(JComboBox<T> combo) {
+    @SuppressWarnings("unchecked")
+    T item = (T) combo.getSelectedItem();
+    if (item == null || combo.getRenderer() == null) {
+      return null;
+    }
+    Component cell =
+        combo.getRenderer().getListCellRendererComponent(new JList<>(), item, -1, false, false);
+    // the arrow takes a square at the end
+    int room = combo.getWidth() - combo.getHeight();
+    return cell instanceof JLabel label && label.getPreferredSize().width > room
+        ? label.getText()
+        : null;
   }
 
   /**
@@ -1121,6 +1191,26 @@ public class GuiUtils {
     return jTextPane1;
   }
 
+  /**
+   * A text that wraps at a fixed width and is always whole: its height is read again at each
+   * layout, as the font and the direction are only known once it is in its window.
+   *
+   * @param width the width in pixels, already scaled
+   */
+  public static JPanel getWrappedText(JTextComponent text, int width) {
+    JPanel panel =
+        new JPanel(new BorderLayout()) {
+          @Override
+          public Dimension getPreferredSize() {
+            text.setSize(width, Short.MAX_VALUE);
+            return new Dimension(width, text.getPreferredSize().height);
+          }
+        };
+    panel.setOpaque(false);
+    panel.add(text);
+    return panel;
+  }
+
   public static void addItemToMenu(JMenu menu, JMenuItem item) {
     if (menu != null && item != null) {
       menu.add(item);
@@ -1197,5 +1287,34 @@ public class GuiUtils {
       }
     }
     return 0;
+  }
+
+  /** Gives a text field the button that empties it, with its tooltip. */
+  public static void addClearButton(JTextField field) {
+    field.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+    Runnable tooltip =
+        () -> {
+          for (Component child : field.getComponents()) {
+            if (child instanceof JComponent c && "TextField.clearButton".equals(c.getName())) {
+              c.setToolTipText(Messages.getString("GuiUtils.clear_field"));
+            }
+          }
+        };
+    tooltip.run();
+    // a new theme builds the button again
+    field.addPropertyChangeListener("UI", _ -> SwingUtilities.invokeLater(tooltip)); // NON-NLS
+  }
+
+  /** A text shown like a small label that wraps to the width it is given. */
+  public static JTextArea wrappingHint(String text) {
+    JTextArea area = new JTextArea(text);
+    area.setEditable(false);
+    area.setFocusable(false);
+    area.setOpaque(false);
+    area.setLineWrap(true);
+    area.setWrapStyleWord(true);
+    area.setBorder(null);
+    area.setFont(UIManager.getFont("small.font")); // NON-NLS
+    return area;
   }
 }

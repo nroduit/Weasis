@@ -425,6 +425,32 @@ public class GraphicClipboard {
   }
 
   /**
+   * Puts editable copies of graphics on the draw layers of the view that shows them, at the same
+   * place: what makes the graphics of a locked layer (those of a presentation state) editable. The
+   * clipboard and the selection are left as they are.
+   *
+   * @return the copies added to the view
+   */
+  public static List<Graphic> editableCopies(ViewCanvas<?> view, List<? extends Graphic> sources) {
+    if (view == null || sources == null) {
+      return List.of();
+    }
+    List<Graphic> copies = new ArrayList<>(sources.size());
+    for (Graphic source : sources) {
+      if (source == null) {
+        continue;
+      }
+      Graphic graphic = source.copy();
+      graphic.setLayerType(editableLayerType(source));
+      AbstractGraphicModel.addGraphicToModel(view, graphic);
+      graphic.setAnchor(null);
+      graphic.anchorOn(view);
+      copies.add(graphic);
+    }
+    return copies;
+  }
+
+  /**
    * Pastes a copy of the selection at once, offset so it does not hide the original. The paste
    * takes the copies itself, so what the user had copied stays on the clipboard.
    */

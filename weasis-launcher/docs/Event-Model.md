@@ -69,11 +69,12 @@ events, so the whole application is observable before any publisher is rewritten
 | Family | Bridge | Events |
 |---|---|---|
 | `ObservableEvent` on `DicomModel` | `DicomEventBridge` (DICOM explorer) | `dicom:patient.*`, `study.added` / `removed`, `series.*`, `object.added`, `loading.*`, `workspace:panel.changed`; the model fires `ADD` for series only, so a study and a patient are announced with their first series |
-| the panes (`DefaultView2d.setSeries`) | `ViewerEventBridge`, then `DicomEventBridge` subscribing to the bus | `view2d:series.changed` from the pane; `dicom:study.opened` / `study.closed` derived from the studies the panes show, whatever opened them (hanging protocol, drop, explorer, verb) |
+| the panes (`DefaultView2d.setSeries`, `WaveView`, `SRView`, `AuView`, `View3DContainer`) | `ViewerEventBridge`, then `DicomEventBridge` subscribing to the bus | `view2d:series.changed` from the pane; `dicom:study.opened` / `study.closed` derived from the studies the panes show, whatever opened them (hanging protocol, drop, explorer, verb); a new kind of view must call `ViewerEventBridge.seriesChanged`, or its studies are neither announced nor audited. A PDF or a video handed to an application of the system raises `dicom:study.opened` at each opening, with `system-app` as its view, and no `study.closed` |
 | `WorkspaceListener` and the engine | `WorkspaceManager` itself | `workspace:view.opened`, `view.closed`, `view.selected`, `window.opened`, `window.closed`, `window.activated` |
 | `SeriesViewerEvent` | `ViewerEventBridge` from `ImageViewerEventManager` | `view2d:image.changed`, `windowLevel.changing` / `changed`, `workspace:layout.changed` |
 | Graphic model | `GraphicEventBridge` from `AbstractGraphicModel`, `GraphicsPane` and `DefaultDragSequence` | `graphic:added`, `removed`, `changed`, `completed`, `selection.changed` |
 | AWT | `UiActivityBridge` (UI core) | `weasis:ui.modal`, `weasis:user.active` |
+| AWT | `DialogRegistry` (launcher) | `weasis:ui.dialog`: every dialog, modal or not, with its id, kind and how it ended |
 
 A bridge converts the model object to handles on the publishing thread, before any hop, so a
 subscriber sees what was true when the event happened; a consumer that needs the current state

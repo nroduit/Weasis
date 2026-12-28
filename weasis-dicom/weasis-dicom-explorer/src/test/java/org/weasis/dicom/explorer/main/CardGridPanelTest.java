@@ -12,9 +12,16 @@ package org.weasis.dicom.explorer.main;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
+import java.util.HashSet;
+import java.util.Set;
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.api.gui.util.GuiUtils;
 
@@ -25,6 +32,14 @@ class CardGridPanelTest {
     @Override
     public int cellHeight(int width, int columns) {
       return 50;
+    }
+  }
+
+  /** A card whose picture grows with its width. */
+  private static final class Picture extends JComponent implements CardGridPanel.Cell {
+    @Override
+    public int cellHeight(int width, int columns) {
+      return width * 3 / 4;
     }
   }
 
@@ -84,5 +99,44 @@ class CardGridPanelTest {
     assertEquals(grid.getWidth(), header.getWidth());
     assertEquals(header.getY() + header.getHeight() + gap, grid.getComponent(2).getY());
     assertEquals(0, grid.getComponent(2).getX());
+  }
+
+  private static void layOut(Component component) {
+    if (component instanceof Container container) {
+      container.doLayout();
+      for (Component child : container.getComponents()) {
+        layOut(child);
+      }
+    }
+  }
+
+  @Test
+  void the_vertical_bar_does_not_come_and_go_with_cards_as_tall_as_they_are_wide() {
+    int width = 2 * GuiUtils.getScaleLength(100) + GuiUtils.getScaleLength(40);
+    CardGridPanel grid = new CardGridPanel(100);
+    for (int i = 0; i < 6; i++) {
+      grid.add(new Picture());
+    }
+    JScrollPane pane = new JScrollPane(grid);
+    pane.setBorder(BorderFactory.createEmptyBorder());
+    pane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    int tall = 3 * width / 2; // more than the three rows take
+    boolean shown = false;
+    boolean hidden = false;
+    for (int height = tall; height > tall / 2; height--) {
+      pane.setSize(width, height);
+      Set<Boolean> states = new HashSet<>();
+      for (int i = 0; i < 8; i++) {
+        grid.invalidate();
+        layOut(pane);
+        if (i > 1) {
+          states.add(pane.getVerticalScrollBar().isVisible());
+        }
+      }
+      assertEquals(1, states.size(), "height " + height);
+      shown |= states.contains(true);
+      hidden |= states.contains(false);
+    }
+    assertTrue(shown && hidden);
   }
 }

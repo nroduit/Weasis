@@ -10,26 +10,29 @@
 package org.weasis.base.ui.gui;
 
 import jakarta.json.JsonArrayBuilder;
+import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonReader;
 import java.awt.Frame;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.pf4j.Extension;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.Capability;
 import org.weasis.core.api.command.CommandContext;
+import org.weasis.core.api.command.CommandError;
 import org.weasis.core.api.command.CommandExtension;
+import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.CommandManager;
 import org.weasis.core.api.command.CommandPolicy;
+import org.weasis.core.api.command.CommandResult;
 import org.weasis.core.api.command.Needs;
 import org.weasis.core.api.command.OutputPath;
 import org.weasis.core.api.command.Renamed;
@@ -41,16 +44,21 @@ import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.util.JsonUtil;
+import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.core.ui.editor.image.export.AnimatedImageSink;
 import org.weasis.core.ui.editor.image.export.AnimationFormat;
 import org.weasis.core.ui.editor.image.export.AnimationRecorder;
 import org.weasis.core.ui.editor.image.export.CaptureScope;
 import org.weasis.core.ui.editor.image.export.FrameGrabber;
 import org.weasis.core.ui.editor.image.export.FrameSink;
+import org.weasis.core.ui.editor.image.export.FrameSinkFactory;
+import org.weasis.core.ui.editor.image.export.FrameSinks;
 import org.weasis.core.ui.editor.image.export.RecordingState;
 import org.weasis.launcher.CommandProtocol;
 import org.weasis.launcher.Prerelease;
@@ -71,7 +79,9 @@ import picocli.CommandLine.Parameters;
       WeasisCommands.Minimize.class,
       WeasisCommands.Quit.class,
       WeasisCommands.Feedback.class,
-      WeasisCommands.Record.class
+      WeasisCommands.Record.class,
+      WeasisCommands.State.class,
+      WeasisCommands.Masking.class
     })
 public class WeasisCommands implements CommandExtension {
 
@@ -178,10 +188,12 @@ public class WeasisCommands implements CommandExtension {
         CommandPolicy policy = CommandContext.current().policy();
         org.weasis.core.api.command.JsonWriter out = new org.weasis.core.api.command.JsonWriter();
         policy.write(out);
-        try (JsonReader reader = JsonUtil.createReader(new StringReader(out.toString()))) {
-          json.add("policy", reader.readObject()); // NON-NLS
-        }
+        json.add("policy", JsonUtil.readObject(out.toString())); // NON-NLS
         json.add("policyLocked", policy.locked()); // NON-NLS
+        // whether a question nobody answers is declined: see ui:dialogs
+        json.add(
+            "unattended", // NON-NLS
+            org.weasis.core.api.command.DialogRegistry.isUnattended());
         CommandManager manager = CommandManager.current();
         if (manager != null) {
           json.add("policySource", manager.policySource()); // NON-NLS
@@ -465,7 +477,9 @@ public class WeasisCommands implements CommandExtension {
     @Option(
         names = "--out",
         paramLabel = "<output-path>",
-        description = "File to write (start); the extension selects APNG (.apng, .png) or GIF.")
+        description =
+            "File to write (start); the extension selects APNG (.apng, .png), GIF, or MP4"
+                + " (.mp4) where the computer has an H.264 encoder.")
     OutputPath out;
 
     @Option(
@@ -545,12 +559,19 @@ public class WeasisCommands implements CommandExtension {
           };
       Path file = out.value();
       String extension = extensionOf(file);
-      AnimationFormat format =
+      FrameSinkFactory format =
           switch (extension) {
-            case "apng", "png" -> AnimationFormat.APNG; // NON-NLS
-            case "gif" -> AnimationFormat.GIF; // NON-NLS
-            default -> throw invalid("--out must end with .apng, .png or .gif");
+            case "apng", "png" -> AnimatedImageSink.factory(AnimationFormat.APNG); // NON-NLS
+            case "gif" -> AnimatedImageSink.factory(AnimationFormat.GIF); // NON-NLS
+            default -> FrameSinks.forExtension(extension);
           };
+      if (format == null) {
+        String formats = FrameSinks.extensions(List.of(".apng", ".png", ".gif")); // NON-NLS
+        throw invalid(
+            "mp4".equals(extension) // NON-NLS
+                ? "No H.264 encoder was found on this computer: --out must end with " + formats
+                : "--out must end with " + formats);
+      }
       if (Files.exists(file) && !force && !CommandContext.wasWritten(file)) {
         throw invalid("The file exists: " + file + " (--force replaces it)");
       }
@@ -584,7 +605,7 @@ public class WeasisCommands implements CommandExtension {
                 grabber.prepare();
                 FrameSink sink;
                 try {
-                  sink = AnimatedImageSink.factory(format).create(file, profile);
+                  sink = format.create(file, profile);
                 } catch (IOException e) {
                   grabber.release();
                   throw new IllegalStateException(
@@ -606,7 +627,7 @@ public class WeasisCommands implements CommandExtension {
                     new Recording(
                         recorder,
                         file,
-                        format.getExtension(),
+                        format.extension(),
                         captureScope == CaptureScope.CONTAINER ? "layout" : "window", // NON-NLS
                         System.currentTimeMillis());
                 RECORDING.set(started);
@@ -662,6 +683,282 @@ public class WeasisCommands implements CommandExtension {
       String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
       int dot = name.lastIndexOf('.');
       return dot < 0 ? "" : name.substring(dot + 1);
+    }
+  }
+
+  /** An on/off switch given as a value. */
+  enum Toggle {
+    ON,
+    OFF;
+
+    @Override
+    public String toString() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+  }
+
+  /** Session masking as a result reports it: whether it is on, and with which profile. */
+  private static JsonObjectBuilder maskingJson() {
+    return JsonUtil.createObjectBuilder()
+        .add("session", IdentityMask.isSessionMasking()) // NON-NLS
+        .add("profile", IdentityMask.sessionProfile().id()); // NON-NLS
+  }
+
+  @Command(
+      name = "state",
+      description =
+          "What a task starts from, in one call: the image views with what each pane shows"
+              + " (series, image, zoom, window/level), the selected view and pane, the loaded"
+              + " patients, studies and series, and whether session masking is on. Replaces"
+              + " workspace:list and dicom:list at the start of a task.")
+  @Since("5.0")
+  static class State extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("version", String.class, "the version of the application") // NON-NLS
+          .field("masking", "object", "session masking: session (on or not) and profile") // NON-NLS
+          .field("selected", "object", "the selected view and its selected pane") // NON-NLS
+          .field("views", "array", "the image views") // NON-NLS
+          .field("views[].view", "view-id", "the view id") // NON-NLS
+          .field("views[].viewerType", String.class, "the viewer type id") // NON-NLS
+          .field("views[].selected", boolean.class, "true for the selected view") // NON-NLS
+          .field("views[].grid", "grid-id", "the grid of the view") // NON-NLS
+          .field("views[].sync", String.class, "the synchronization mode") // NON-NLS
+          .field("views[].panes", "array", "the panes of the view") // NON-NLS
+          .field("views[].panes[].pane", "pane-index", "the pane index") // NON-NLS
+          .field("views[].panes[].selected", boolean.class, "true for the selected pane") // NON-NLS
+          .field("views[].panes[].series", "series-uid", "the series shown") // NON-NLS
+          .field("views[].panes[].image", "image-index", "the image shown, from 1") // NON-NLS
+          .field("views[].panes[].imageCount", int.class, "images of the series") // NON-NLS
+          .field("views[].panes[].zoom", double.class, "the zoom factor") // NON-NLS
+          .field("views[].panes[].windowLevel", "object", "the window and level applied") // NON-NLS
+          .field(
+              "patients",
+              "array",
+              "the loaded patients with their studies and series, as dicom:list") // NON-NLS
+          .field(
+              "windows",
+              "array",
+              "with --full: windows, tab groups and every view, as workspace:list") // NON-NLS
+          .build();
+    }
+
+    @Option(
+        names = "--full",
+        description =
+            "Also the rotation, flip, pan, sort and blend of each pane, and the windows with their"
+                + " tab groups and tools.")
+    boolean full;
+
+    @Override
+    protected void run() {
+      JsonObject live =
+          GuiExecutor.invokeAndRethrow(() -> IdentityMask.callForCommand(() -> views(full)));
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("version", String.valueOf(AppProperties.WEASIS_VERSION)) // NON-NLS
+              .add("masking", maskingJson()); // NON-NLS
+      if (live.containsKey("selected")) { // NON-NLS
+        json.add("selected", live.get("selected")); // NON-NLS
+      }
+      json.add("views", live.get("views")); // NON-NLS
+      JsonObject data = answerOf("dicom:list"); // NON-NLS
+      if (data != null && data.containsKey("patients")) { // NON-NLS
+        json.add("patients", data.get("patients")); // NON-NLS
+      }
+      if (full) {
+        JsonObject workspace = answerOf("workspace:list"); // NON-NLS
+        if (workspace != null && workspace.containsKey("windows")) { // NON-NLS
+          json.add("windows", workspace.get("windows")); // NON-NLS
+        }
+      }
+      print(json.build().toString());
+    }
+
+    /** The answer of another verb for the same caller, or null when it is not here or fails. */
+    private static JsonObject answerOf(String verb) {
+      CommandManager manager = CommandManager.current();
+      if (manager == null || !manager.knows(verb)) {
+        return null;
+      }
+      CommandResult result =
+          manager.run(List.of(verb, "--json"), CommandContext.current().origin()); // NON-NLS
+      if (result.status() != CommandResult.OK || !result.body().strip().startsWith("{")) {
+        return null;
+      }
+      return JsonUtil.readObject(result.body());
+    }
+
+    private static JsonObject views(boolean full) {
+      Object selectedPlugin = GuiUtils.getUICore().getSelectedPlugin().orElse(null);
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder();
+      JsonArrayBuilder views = JsonUtil.createArrayBuilder();
+      for (Object plugin : GuiUtils.getUICore().getViewerPlugins()) {
+        if (!(plugin instanceof ImageViewerPlugin<?> container)
+            || !(plugin instanceof WorkspaceView workspaceView)) {
+          continue;
+        }
+        ViewCanvas<?> selectedPane = container.getSelectedViewCanvas();
+        JsonObject viewer = ViewDisplayState.ofViewer(container);
+        JsonObjectBuilder view =
+            JsonUtil.createObjectBuilder().add("view", workspaceView.viewId()); // NON-NLS
+        String type = ViewDisplayState.viewerTypeId(container);
+        if (type != null) {
+          view.add("viewerType", type); // NON-NLS
+        }
+        view.add("selected", plugin == selectedPlugin) // NON-NLS
+            .add("grid", viewer.getString("grid")) // NON-NLS
+            .add("sync", viewer.getString("sync")); // NON-NLS
+        JsonArrayBuilder panes = JsonUtil.createArrayBuilder();
+        if (container.getImagePanels().isEmpty()) {
+          // no image canvas (waveforms): the panes as the viewer lists them
+          viewer.getJsonArray("panes").forEach(panes::add); // NON-NLS
+        }
+        for (ViewCanvas<?> pane : container.getImagePanels()) {
+          panes.add(pane(container, pane, pane == selectedPane, full));
+        }
+        view.add("panes", panes); // NON-NLS
+        views.add(view);
+        if (plugin == selectedPlugin) {
+          JsonObjectBuilder selected =
+              JsonUtil.createObjectBuilder().add("view", workspaceView.viewId()); // NON-NLS
+          if (selectedPane != null) {
+            selected.add("pane", ViewDisplayState.paneIndex(container, selectedPane)); // NON-NLS
+          }
+          json.add("selected", selected); // NON-NLS
+        }
+      }
+      return json.add("views", views).build(); // NON-NLS
+    }
+
+    private static JsonObjectBuilder pane(
+        ImageViewerPlugin<?> container, ViewCanvas<?> pane, boolean selected, boolean full) {
+      JsonObject state = ViewDisplayState.of(container, pane);
+      JsonObject target = state.getJsonObject("target"); // NON-NLS
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("pane", target.getInt("pane")) // NON-NLS
+              .add("selected", selected); // NON-NLS
+      for (String key : List.of("series", "image", "imageCount")) { // NON-NLS
+        if (target.containsKey(key)) {
+          json.add(key, target.get(key));
+        }
+      }
+      List<String> keys =
+          full
+              ? List.of(
+                  "zoom", // NON-NLS
+                  "windowLevel", // NON-NLS
+                  "rotation", // NON-NLS
+                  "flip", // NON-NLS
+                  "pan", // NON-NLS
+                  "sort", // NON-NLS
+                  "inverseStack", // NON-NLS
+                  "blend") // NON-NLS
+              : List.of("zoom", "windowLevel"); // NON-NLS
+      for (String key : keys) {
+        if (state.containsKey(key)) {
+          json.add(key, state.get(key));
+        }
+      }
+      return json;
+    }
+  }
+
+  @Command(
+      name = "masking",
+      description =
+          "Session masking, which hides who the patient is everywhere on screen: its state with"
+              + " no option, or switched on, off or to another profile. A remote caller may only"
+              + " raise it: switch it on, or to a profile that hides at least as much; what a"
+              + " remote caller reads is masked whatever this says.")
+  @Since("5.0")
+  static class Masking extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("session", boolean.class, "true when session masking is on") // NON-NLS
+          .field("profile", String.class, "id of the profile of session masking") // NON-NLS
+          .field("changed", boolean.class, "true when the call changed the state") // NON-NLS
+          .field("profiles", "array", "ids of the profiles there are") // NON-NLS
+          .build();
+    }
+
+    @Option(
+        names = "--session",
+        paramLabel = "<on|off>",
+        description = "Switch session masking on or off.")
+    Toggle session;
+
+    @Option(
+        names = "--profile",
+        paramLabel = "<profile-id>",
+        description =
+            "The masking profile to apply, one of the ids of 'profiles'; switches session masking"
+                + " on.")
+    String profile;
+
+    @Override
+    protected void run() {
+      if (session == Toggle.OFF && profile != null) {
+        throw invalid("--profile switches session masking on: it does not go with --session off");
+      }
+      boolean remote = CommandContext.current().isRemote();
+      print(GuiExecutor.invokeAndRethrow(() -> apply(remote)));
+    }
+
+    private String apply(boolean remote) {
+      MaskingModelRegistry registry = MaskingModelRegistry.getInstance();
+      boolean wasOn = IdentityMask.isSessionMasking();
+      MaskingProfile was = IdentityMask.sessionProfile();
+      if (session == Toggle.OFF) {
+        if (remote && wasOn) {
+          throw refused("A remote caller may not switch session masking off");
+        }
+        IdentityMask.setSessionMasking(false);
+      } else if (session == Toggle.ON || profile != null) {
+        MaskingProfile next = was;
+        if (profile != null) {
+          next =
+              registry
+                  .profile(profile)
+                  .orElseThrow(
+                      () ->
+                          new IllegalArgumentException(
+                              "Unknown masking profile '"
+                                  + profile
+                                  + "'; the profiles: "
+                                  + String.join(", ", profileIds(registry))));
+          if (remote && wasOn && !next.isAtLeastAsStrictAs(was)) {
+            throw refused(
+                "A remote caller may not lower session masking: profile '"
+                    + next.id()
+                    + "' hides less than '"
+                    + was.id()
+                    + "'");
+          }
+        }
+        IdentityMask.setSessionMasking(true, profile == null && !wasOn ? null : next);
+      }
+      boolean changed =
+          wasOn != IdentityMask.isSessionMasking()
+              || (wasOn && !was.id().equals(IdentityMask.sessionProfile().id()));
+      JsonArrayBuilder profiles = JsonUtil.createArrayBuilder();
+      profileIds(registry).forEach(profiles::add);
+      return maskingJson()
+          .add("changed", changed) // NON-NLS
+          .add("profiles", profiles) // NON-NLS
+          .build()
+          .toString();
+    }
+
+    private static List<String> profileIds(MaskingModelRegistry registry) {
+      return registry.profiles().entries().stream().map(MaskingProfile::id).toList();
+    }
+
+    private static CommandFailure refused(String message) {
+      return new CommandFailure(CommandError.of(CommandError.REFUSED_BY_POLICY, message));
     }
   }
 

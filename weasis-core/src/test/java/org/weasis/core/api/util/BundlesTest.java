@@ -15,11 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.ComponentOrientation;
+import java.util.List;
 import java.util.ListResourceBundle;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.Messages;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.launcher.UiOrientation;
 
 class BundlesTest {
@@ -64,8 +66,16 @@ class BundlesTest {
     try {
       UiOrientation.install(ComponentOrientation.LEFT_TO_RIGHT);
       assertEquals("Zoom: 50 %", Bundles.labeled("Zoom", "50 %"));
+      assertEquals("a · b", UiOrientation.join(" · ", List.of("a", "", "b")));
+      assertEquals("Acq.: 1/2", TagW.PatientPseudoUID.getFormattedTagValue("1/2", "Acq.: $V"));
       UiOrientation.install(ComponentOrientation.RIGHT_TO_LEFT);
       assertEquals("Zoom: \u206850 %\u2069", Bundles.labeled("Zoom", "50 %"));
+      assertEquals(
+          "\u200F\u2068a\u2069 · \u2068b\u2069", UiOrientation.join(" · ", List.of("a", "", "b")));
+      assertEquals("", UiOrientation.join(" · ", List.of("", "")));
+      assertEquals(
+          "Acq.: \u20681/2\u2069", TagW.PatientPseudoUID.getFormattedTagValue("1/2", "Acq.: $V"));
+      assertEquals("1/2", TagW.PatientPseudoUID.getFormattedTagValue("1/2", "$V"));
       assertEquals("Zoom: ", Bundles.labeled("Zoom", ""));
     } finally {
       UiOrientation.install(before);

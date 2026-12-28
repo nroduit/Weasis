@@ -64,6 +64,8 @@ public class ScreenPrefView extends AbstractItemDialogPage {
 
   public ScreenPrefView() {
     super(Messages.getString("ScreenPrefView.monitors"), 108);
+    // Every change is written when it is made
+    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.FALSE.toString());
     getProperties()
         .setProperty(
             PreferenceDialog.KEY_HELP,

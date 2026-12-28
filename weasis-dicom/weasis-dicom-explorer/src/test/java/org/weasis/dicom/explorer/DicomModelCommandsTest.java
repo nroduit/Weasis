@@ -57,6 +57,25 @@ class DicomModelCommandsTest {
                         "dicom:echo --node pacs --aet WEASIS --timeout 5 --json")));
   }
 
+  @Test
+  void aSendTakesTheNewObjectsOrASelectionAndTheNodeIsOptional() {
+    assertAll(
+        () -> assertEquals(CommandResult.USAGE, run("send").status()),
+        () -> assertEquals(CommandResult.USAGE, run("send", "--new", "--all").status()),
+        () -> assertEquals(CommandResult.USAGE, run("send", "--new", "--series", "1.2.3").status()),
+        () ->
+            assertDoesNotThrow(
+                () ->
+                    CommandModel.parse(
+                        new DicomModelCommands(new DicomModel()), "dicom:send --new --json")),
+        () ->
+            assertDoesNotThrow(
+                () ->
+                    CommandModel.parse(
+                        new DicomModelCommands(new DicomModel()),
+                        "dicom:send --series 1.2.3 --node pacs --aet WEASIS --timeout 5")));
+  }
+
   /** {@code dicom:select} became {@code dicom:open} and, unlike the loading verbs, was dropped. */
   @Test
   void theEarlierNameOfOpenIsGone() {
@@ -270,7 +289,9 @@ class DicomModelCommandsTest {
   void theLoadReportNamesEverySourceAndSaysHowFarItWent() {
     DicomModel model = new DicomModel();
     List<DicomModel.QueuedLoad> queued =
-        List.of(new DicomModel.QueuedLoad("path", "/tmp/a", null)); // NON-NLS
+        List.of(
+            new DicomModel.QueuedLoad(
+                "path", "/tmp/a", null, new LoadingQueue("test").executeLoad(() -> {}))); // NON-NLS
     DicomModelCommands.WaitOptions none = waitOptions(DicomModelCommands.WaitLevel.NONE);
     DicomModelCommands.WaitOptions first = waitOptions(DicomModelCommands.WaitLevel.FIRST_SERIES);
 

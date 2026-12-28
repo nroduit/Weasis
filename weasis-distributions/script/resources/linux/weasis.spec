@@ -1,5 +1,6 @@
-# jpackage spec template of JDK 25/26 (jdk.jpackage/internal/resources/template.spec) with the
-# weasis-cli symlink added to %post and %preun. Re-diff against the JDK template on a JDK upgrade.
+# jpackage spec template of JDK 25 to 27 (jdk.jpackage/internal/resources/template.spec) with the
+# weasis-cli symlink added to %post and %preun, and the GStreamer packages of the video player as
+# weak dependencies. Re-diff against the JDK template on a JDK upgrade.
 Summary: APPLICATION_SUMMARY
 Name: APPLICATION_PACKAGE
 Version: APPLICATION_VERSION
@@ -26,6 +27,22 @@ Autoreq: 0
 %if "xPACKAGE_DEFAULT_DEPENDENCIES" != "x" || "xPACKAGE_CUSTOM_DEPENDENCIES" != "x"
 Requires: PACKAGE_DEFAULT_DEPENDENCIES PACKAGE_CUSTOM_DEPENDENCIES
 %endif
+
+# The video player decodes with the GStreamer of the system and ships no decoder. These packages
+# bring the decoders, the stream readers and the reader of addresses; a weak dependency is installed
+# by default and a name the distribution does not have is left out, so one package serves Fedora,
+# RHEL and openSUSE. The same list is in the control file of the DEB package and in LinuxPackages.
+# Fedora and RHEL
+Recommends: gstreamer1-plugins-good
+Recommends: gstreamer1-plugins-bad-free
+Recommends: gstreamer1-plugins-ugly-free
+Recommends: gstreamer1-plugin-libav
+Recommends: gstreamer1-plugin-openh264
+# openSUSE
+Recommends: gstreamer-plugins-good
+Recommends: gstreamer-plugins-bad
+Recommends: gstreamer-plugins-libav
+Recommends: gstreamer-plugin-openh264
 
 #comment line below to enable effective jar compression
 #it could easily get your package size from 40 to 15Mb but
@@ -105,8 +122,10 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 DESKTOP_COMMANDS_UNINSTALL
 LAUNCHER_AS_SERVICE_COMMANDS_UNINSTALL
 
-# remove the weasis-cli symlink created at install time
-if [ -L /usr/bin/weasis-cli ]; then
+# remove the weasis-cli symlink created at install time, on an uninstall only ($1 = 0): on an
+# upgrade this scriptlet of the old package runs after the %post of the new one, and would remove
+# the link the new package has just made
+if [ "$1" = 0 ] && [ -L /usr/bin/weasis-cli ]; then
     rm -f /usr/bin/weasis-cli
 fi
 

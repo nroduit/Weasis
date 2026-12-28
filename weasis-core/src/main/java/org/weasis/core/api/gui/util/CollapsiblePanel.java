@@ -110,6 +110,12 @@ public class CollapsiblePanel extends JPanel {
     return dim;
   }
 
+  /** Changes the title of the header, which follows what the section shows. */
+  public void setTitle(String title) {
+    header.setText(title);
+    header.setToolTipText(title);
+  }
+
   public boolean isExpanded() {
     return expanded;
   }

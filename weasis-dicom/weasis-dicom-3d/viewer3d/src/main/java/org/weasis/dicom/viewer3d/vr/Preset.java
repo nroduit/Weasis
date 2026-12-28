@@ -66,6 +66,11 @@ public class Preset extends TextureData {
 
   public static final String BUILTIN_RESOURCE = "/volumeColorMaps.json"; // NON-NLS
   public static final String LEGACY_CUSTOM_PRESETS_FILENAME = "customVolumePresets.json"; // NON-NLS
+
+  // Before basicPresets, whose loading sorts with it
+  private static final Comparator<Preset> BY_MODALITY_AND_NAME =
+      Comparator.comparing(p -> String.format("%03d", p.modality.ordinal()) + p.name);
+
   public static final List<Preset> basicPresets = loadPresets();
 
   /** Texels of the color texture at most: a wider intensity span is sampled, not enumerated. */
@@ -400,7 +405,7 @@ public class Preset extends TextureData {
         .query(CUSTOM_VOLUME_MAPS)
         .forEach(map -> byId.put(map.id(), of(map, true)));
     List<Preset> all = new ArrayList<>(byId.values());
-    all.sort(Comparator.comparing(p -> String.format("%03d", p.modality.ordinal()) + p.name));
+    all.sort(BY_MODALITY_AND_NAME);
     return all;
   }
 
@@ -451,7 +456,7 @@ public class Preset extends TextureData {
                 map, "Preset.name." + map.id(), c -> "Preset.category." + c, Messages::getString);
         presets.add(of(translated, false));
       }
-      presets.sort(Comparator.comparing(p -> String.format("%03d", p.modality.ordinal()) + p.name));
+      presets.sort(BY_MODALITY_AND_NAME);
       return presets;
     } catch (IOException | RuntimeException e) {
       LOGGER.error("Cannot read the volume presets", e);

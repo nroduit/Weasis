@@ -9,9 +9,9 @@
  */
 package org.weasis.dicom.explorer.main;
 
-import java.awt.Color;
-import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -19,33 +19,30 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
+import java.util.Set;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableColumn;
-import javax.swing.table.TableColumnModel;
 import net.miginfocom.swing.MigLayout;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
-import org.weasis.core.api.media.data.SeriesThumbnail;
-import org.weasis.core.api.media.data.TagW;
-import org.weasis.core.api.util.FontItem;
-import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.util.StringUtil;
-import org.weasis.dicom.codec.AbstractKOSpecialElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.TagD;
@@ -58,17 +55,19 @@ import org.weasis.dicom.explorer.wado.LoadSeries;
 
 /**
  * The compact list mode of the DICOM explorer: one row per series and per non-image object of the
- * selected patient, the studies as group rows, read from {@link StudyContents} with the series
- * filter applied. Selection is shared with the thumbnails through the {@link SeriesSelectionModel};
- * a double click or Enter opens, a right click shows the series context menu, and a series row is
- * dragged onto a view like a thumbnail.
+ * selected patient, the studies as foldable group rows, painted by {@link SeriesListRenderer} and
+ * read from {@link StudyContents} with the series filter applied. Selection is shared with the
+ * other modes through the {@link SeriesSelectionModel}; a double click or Enter opens, a right
+ * click shows the series context menu, and a series row is dragged onto a view like a thumbnail.
  */
 public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
 
   /** One row of the table. */
   sealed interface Row permits StudyRow, SeriesRow, ObjectRow {}
 
-  record StudyRow(MediaSeriesGroup study, StudyContents contents) implements Row {}
+  /** A study with the series the filter lets through. */
+  record StudyRow(MediaSeriesGroup study, StudyContents contents, List<SeriesItem> visible)
+      implements Row {}
 
   record SeriesRow(SeriesItem item) implements Row {}
 
@@ -76,24 +75,34 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
 
   private final DicomExplorer explorer;
   private final ListModel tableModel = new ListModel();
-  private final JTable table = new JTable(tableModel);
+  private final JTable table =
+      new JTable(tableModel) {
+        @Override
+        public String getToolTipText(MouseEvent e) {
+          Transfer transfer = transferAt(e.getPoint());
+          return transfer == null ? super.getToolTipText(e) : TransferButton.tooltip(transfer);
+        }
+      };
   private final SeriesSelectionModel.SelectionChangeListener selectionListener =
       _ -> syncFromSelection();
-  private final java.util.Map<Integer, TableColumn> optionalColumns = new java.util.HashMap<>();
-  private final java.util.Set<String> collapsed = new java.util.HashSet<>();
-  private final java.util.Map<DicomSeries, ImageIcon> thumbnailCache = new java.util.HashMap<>();
-  private final javax.swing.Timer thumbnailPoll = new javax.swing.Timer(400, _ -> table.repaint());
+  private final Set<String> collapsed = new HashSet<>();
+  private final CardThumbnails images = new CardThumbnails(table::repaint);
+  private final SeriesFollower follower = new SeriesFollower(_ -> table.repaint());
+  private final SeriesListRenderer renderer;
   private ListDensity density = ListDensity.MEDIUM;
   private List<Row> rows = List.of();
   private boolean syncing;
   private int pressedRow = -1;
+  private int hoverRow = -1;
+  private boolean twoLines = true;
+  private boolean transfers;
+  private int transferHoverRow = -1;
 
   public SeriesListPane(DicomExplorer explorer) {
-    super(new MigLayout("fill, ins 0, gap 0", "[grow,fill]", "[]0[grow,fill]")); // NON-NLS
+    super(new MigLayout("fill, ins 0, gap 0", "[grow,fill]", "[grow,fill]")); // NON-NLS
     this.explorer = Objects.requireNonNull(explorer);
+    this.renderer = new SeriesListRenderer(explorer, this);
     setupTable();
-    // The header is only automatic when the table itself is the viewport view
-    add(table.getTableHeader(), "growx, wrap"); // NON-NLS
     add(table, "grow"); // NON-NLS
     explorer.getSelectionList().addSelectionChangeListener(selectionListener);
   }
@@ -103,38 +112,19 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
     table.setFillsViewportHeight(true);
     table.setShowGrid(false);
     table.setIntercellSpacing(new Dimension(0, 0));
-    thumbnailPoll.setRepeats(false);
+    table.setTableHeader(null);
+    table.setDefaultRenderer(Object.class, renderer);
     applyDensity(explorer.getListDensity());
-    table.setFont(FontItem.SMALL.getFont());
-    table.getTableHeader().setFont(FontItem.SMALL_SEMIBOLD.getFont());
-    table.getTableHeader().setReorderingAllowed(false);
-    table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-    table.setDefaultRenderer(Object.class, new RowRenderer());
     table.setBorder(BorderFactory.createEmptyBorder());
     // A series row is dragged like a thumbnail; files dropped on the list are imported
     table.setDragEnabled(true);
     table.setTransferHandler(
-        new SeriesDragHandler(this::draggedSeries, this::microThumbnail, () -> pressedRow = -1));
-    TableColumnModel columns = table.getColumnModel();
-    columns.getColumn(0).setPreferredWidth(GuiUtils.getScaleLength(44));
-    columns.getColumn(0).setMaxWidth(GuiUtils.getScaleLength(70));
-    columns.getColumn(1).setPreferredWidth(GuiUtils.getScaleLength(44));
-    columns.getColumn(1).setMaxWidth(GuiUtils.getScaleLength(80));
-    columns.getColumn(2).setPreferredWidth(GuiUtils.getScaleLength(160));
-    columns.getColumn(3).setPreferredWidth(GuiUtils.getScaleLength(40));
-    columns.getColumn(3).setMaxWidth(GuiUtils.getScaleLength(70));
-    columns.getColumn(4).setPreferredWidth(GuiUtils.getScaleLength(44));
-    columns.getColumn(4).setMaxWidth(GuiUtils.getScaleLength(70));
-    columns.getColumn(5).setPreferredWidth(GuiUtils.getScaleLength(60));
-    columns.getColumn(5).setMaxWidth(GuiUtils.getScaleLength(110));
-    optionalColumns.put(5, columns.getColumn(5));
-    optionalColumns.put(4, columns.getColumn(4));
-    optionalColumns.put(3, columns.getColumn(3));
+        new SeriesDragHandler(this::draggedSeries, this::dragIcon, () -> pressedRow = -1));
     addComponentListener(
         new ComponentAdapter() {
           @Override
           public void componentResized(ComponentEvent e) {
-            updateColumnsForWidth();
+            updateLines();
           }
         });
 
@@ -157,12 +147,28 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
               return;
             }
             Row row = rows.get(viewRow);
-            if (SwingUtilities.isRightMouseButton(e) && row instanceof SeriesRow s) {
+            if (SwingUtilities.isLeftMouseButton(e) && transferAt(e.getPoint()) != null) {
+              pressedRow = -1; // the button is not a handle to drag the series
+              Transfer.toggle(((SeriesRow) row).item().series());
+              table.repaint();
+              return;
+            }
+            if (SwingUtilities.isRightMouseButton(e) && row instanceof StudyRow) {
+              showStudyMenu(e);
+            } else if (SwingUtilities.isRightMouseButton(e) && row instanceof SeriesRow s) {
               if (!table.isRowSelected(viewRow)) {
                 table.setRowSelectionInterval(viewRow, viewRow);
               }
               showContextMenu(e, s.item().series());
+            } else if (SwingUtilities.isRightMouseButton(e) && row instanceof ObjectRow o) {
+              ItemTexts.objectMenu(explorer, o.item()).show(table, e.getX(), e.getY());
             }
+          }
+
+          @Override
+          public void mouseExited(MouseEvent e) {
+            hover(-1);
+            transferHoverRow = -1;
           }
 
           @Override
@@ -175,16 +181,26 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
             if (row instanceof StudyRow st) {
               // A click on a group row folds or unfolds it
               toggleCollapsed(st.contents().studyUID());
-            } else if (e.getClickCount() == 2) {
+            } else if (e.getClickCount() == 2 && transferAt(e.getPoint()) == null) {
               open(row);
             }
+          }
+        });
+    table.addMouseMotionListener(
+        new MouseAdapter() {
+          @Override
+          public void mouseMoved(MouseEvent e) {
+            hover(table.rowAtPoint(e.getPoint()));
+            hoverTransfer(e.getPoint());
           }
         });
     table.addKeyListener(
         new KeyAdapter() {
           @Override
           public void keyPressed(KeyEvent e) {
-            if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+            if (e.getModifiersEx() == 0 && foldWithKey(e.getKeyCode())) {
+              e.consume();
+            } else if (e.getKeyCode() == KeyEvent.VK_ENTER) {
               explorer.getSelectionList().openSelectedSeries(explorer.getDataExplorerModel());
               e.consume();
             }
@@ -192,47 +208,25 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
         });
   }
 
-  /**
-   * Shows the optional columns (images, time, objects) from the right as the width allows, so a
-   * narrow panel keeps the modality, the number and a readable description.
-   */
-  private void updateColumnsForWidth() {
-    int width = getWidth();
-    if (width <= 0) {
-      return;
+  /** One line or two by row, as the width asks. */
+  private void updateLines() {
+    if (getWidth() > 0 && twoLines != SeriesListRenderer.isTwoLines(density, getWidth())) {
+      twoLines = !twoLines;
+      updateRowHeights();
     }
-    // Widths below which a column leaves, from the rightmost one
-    boolean showObjects = width >= GuiUtils.getScaleLength(360);
-    boolean showTime = width >= GuiUtils.getScaleLength(300);
-    boolean showImages = width >= GuiUtils.getScaleLength(240);
-    setColumnVisible(5, showObjects);
-    setColumnVisible(4, showTime);
-    setColumnVisible(3, showImages);
   }
 
-  private void setColumnVisible(int modelIndex, boolean visible) {
-    TableColumn column = optionalColumns.get(modelIndex);
-    TableColumnModel columns = table.getColumnModel();
-    boolean shown = false;
-    for (int i = 0; i < columns.getColumnCount(); i++) {
-      if (columns.getColumn(i) == column) {
-        shown = true;
-        break;
+  private void updateRowHeights() {
+    int item = renderer.itemHeight(density, twoLines);
+    int study = renderer.studyHeight(density);
+    table.setRowHeight(item);
+    for (int i = 0; i < rows.size(); i++) {
+      if (rows.get(i) instanceof StudyRow) {
+        table.setRowHeight(i, study);
       }
     }
-    if (visible && !shown) {
-      columns.addColumn(column);
-      // keep the model order: move the column back before any later one already shown
-      int target = 0;
-      for (int i = 0; i < columns.getColumnCount(); i++) {
-        if (columns.getColumn(i) != column && columns.getColumn(i).getModelIndex() < modelIndex) {
-          target = i + 1;
-        }
-      }
-      columns.moveColumn(columns.getColumnCount() - 1, target);
-    } else if (!visible && shown) {
-      columns.removeColumn(column);
-    }
+    revalidate();
+    table.repaint();
   }
 
   @Override
@@ -246,16 +240,17 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
     DicomModel model = explorer.getDataExplorerModel();
     MediaSeriesGroup patient = explorer.getSelectedPatient();
     SeriesFilter filter = explorer.getSeriesFilter();
+    String leadStudy = leadStudy();
     List<Row> list = new ArrayList<>();
     if (patient != null) {
       for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
         StudyContents contents = StudyContents.of(model, study);
         List<SeriesItem> visible =
             contents.series().stream().filter(s -> filter.test(s.series(), study)).toList();
-        if (visible.isEmpty() && !contents.hasObjects()) {
+        if (!filter.keepsStudy(study, !visible.isEmpty(), contents.hasObjects())) {
           continue;
         }
-        list.add(new StudyRow(study, contents));
+        list.add(new StudyRow(study, contents, visible));
         if (collapsed.contains(contents.studyUID())) {
           continue;
         }
@@ -268,20 +263,45 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
       }
     }
     rows = List.copyOf(list);
-    thumbnailCache
-        .keySet()
-        .retainAll(
-            list.stream()
-                .filter(SeriesRow.class::isInstance)
-                .map(r -> ((SeriesRow) r).item().series())
-                .collect(Collectors.toSet()));
+    List<DicomSeries> shown =
+        list.stream()
+            .filter(SeriesRow.class::isInstance)
+            .map(r -> ((SeriesRow) r).item().series())
+            .toList();
+    transfers = shown.stream().anyMatch(s -> Transfer.of(s) != null);
+    images.retain(shown);
+    follower.follow(shown);
     syncing = true;
     try {
       tableModel.fireTableDataChanged();
     } finally {
       syncing = false;
     }
+    updateRowHeights();
     syncFromSelection();
+    selectStudyRow(leadStudy);
+  }
+
+  /** The study whose row has the keyboard, null when it is another row. */
+  private String leadStudy() {
+    int lead = table.getSelectionModel().getLeadSelectionIndex();
+    return table.isRowSelected(lead) && rowAt(lead) instanceof StudyRow st
+        ? st.contents().studyUID()
+        : null;
+  }
+
+  private void selectStudyRow(String studyUID) {
+    for (int i = 0; studyUID != null && i < rows.size(); i++) {
+      if (rows.get(i) instanceof StudyRow st && studyUID.equals(st.contents().studyUID())) {
+        syncing = true;
+        try {
+          table.addRowSelectionInterval(i, i);
+        } finally {
+          syncing = false;
+        }
+        return;
+      }
+    }
   }
 
   // --- Scrollable: the pane is as wide as the viewport (the columns share that width) and as
@@ -315,45 +335,76 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
   /** Applies the row height and the thumbnail size of a density. */
   public void applyDensity(ListDensity newDensity) {
     density = Objects.requireNonNull(newDensity);
-    thumbnailCache.clear();
-    table.setRowHeight(GuiUtils.getScaleLength(density.getRowHeight()));
-    int first =
-        GuiUtils.getScaleLength(
-            density.getThumbnailSize() > 0 ? density.getThumbnailSize() + 44 : 44);
-    // Fixed columns keep their width under the shared resize; the description absorbs the rest
-    table.getColumnModel().getColumn(0).setMinWidth(first);
-    table.getColumnModel().getColumn(0).setPreferredWidth(first);
-    table.getColumnModel().getColumn(0).setMaxWidth(first + GuiUtils.getScaleLength(26));
-    table.getColumnModel().getColumn(1).setMinWidth(GuiUtils.getScaleLength(40));
-    table.repaint();
+    twoLines = SeriesListRenderer.isTwoLines(density, getWidth());
+    updateRowHeights();
   }
 
-  /**
-   * The micro-thumbnail of a series from the thumbnail cache, null while it is being built (the
-   * table polls until it is); nothing is decoded that the thumbnails would not decode.
-   */
-  private ImageIcon microThumbnail(DicomSeries series) {
-    int size = GuiUtils.getScaleLength(density.getThumbnailSize());
-    if (size <= 0) {
+  /** What follows the pointer while the thumbnail of the series is not built. */
+  private Icon dragIcon(DicomSeries series) {
+    BufferedImage image = images.get(series, GuiUtils.getScaleLength(64));
+    return image == null ? null : new ImageIcon(image);
+  }
+
+  // ----- read by the renderer
+
+  Row rowAt(int index) {
+    return index >= 0 && index < rows.size() ? rows.get(index) : null;
+  }
+
+  /** Whether a row has a transfer: all of them keep the room of its button at their end. */
+  boolean hasTransfers() {
+    return transfers;
+  }
+
+  boolean isTransferHovered(int index) {
+    return index == transferHoverRow;
+  }
+
+  /** The transfer whose button is under the point, null elsewhere. */
+  private Transfer transferAt(Point p) {
+    if (!transfers || !(rowAt(table.rowAtPoint(p)) instanceof SeriesRow s)) {
       return null;
     }
-    ImageIcon cached = thumbnailCache.get(series);
-    if (cached != null) {
-      return cached;
-    }
-    if (series.getTagValue(TagW.Thumbnail) instanceof SeriesThumbnail thumbnail) {
-      java.awt.image.BufferedImage image = thumbnail.getScaledImage(size);
-      if (image != null) {
-        ImageIcon icon = new ImageIcon(image);
-        thumbnailCache.put(series, icon);
-        return icon;
-      }
-      thumbnailPoll.restart();
-    }
-    return null;
+    int width = SeriesListRenderer.transferWidth();
+    boolean ltr = table.getComponentOrientation().isLeftToRight();
+    boolean over = ltr ? p.x >= table.getWidth() - width : p.x < width;
+    return over ? Transfer.of(s.item().series()) : null;
   }
 
-  /** Folds or unfolds the rows of a study under its group row. */
+  private void hoverTransfer(Point p) {
+    int row = transferAt(p) == null ? -1 : table.rowAtPoint(p);
+    if (row != transferHoverRow) {
+      transferHoverRow = row;
+      table.repaint();
+      table.setCursor(
+          row >= 0 || rowAt(hoverRow) instanceof StudyRow
+              ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+              : null);
+    }
+  }
+
+  boolean isHovered(int index) {
+    return index == hoverRow;
+  }
+
+  boolean isTwoLines() {
+    return twoLines;
+  }
+
+  CardThumbnails images() {
+    return images;
+  }
+
+  /** Side in pixels of the picture of a row: its height when it has two lines, 0 for none. */
+  int pictureSize() {
+    if (density.getThumbnailSize() <= 0) {
+      return 0;
+    }
+    return twoLines
+        ? table.getRowHeight() - GuiUtils.getScaleLength(4)
+        : GuiUtils.getScaleLength(density.getThumbnailSize());
+  }
+
   /** Unfolds the study of the series if needed, scrolls its row into view and selects it. */
   public void reveal(DicomSeries series) {
     MediaSeriesGroup study = explorer.getDataExplorerModel().getParent(series, DicomModel.study);
@@ -376,6 +427,25 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
     }
   }
 
+  @Override
+  public void scrollTo(DicomSeries series) {
+    for (int i = 0; i < rows.size(); i++) {
+      if (rows.get(i) instanceof SeriesRow s && s.item().series() == series) {
+        table.scrollRectToVisible(table.getCellRect(i, 0, true));
+        return;
+      }
+    }
+    // Folded: show at least the study it is in
+    MediaSeriesGroup study = explorer.getDataExplorerModel().getParent(series, DicomModel.study);
+    for (int i = 0; i < rows.size(); i++) {
+      if (rows.get(i) instanceof StudyRow st && st.study().equals(study)) {
+        table.scrollRectToVisible(table.getCellRect(i, 0, true));
+        return;
+      }
+    }
+  }
+
+  /** Folds or unfolds the rows of a study under its group row. */
   public void toggleCollapsed(String studyUID) {
     if (studyUID == null) {
       return;
@@ -384,6 +454,75 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
       collapsed.add(studyUID);
     }
     refresh();
+  }
+
+  /** Folds or unfolds every study of the patient. */
+  void foldAll(boolean folded) {
+    if (folded) {
+      rows.stream()
+          .filter(StudyRow.class::isInstance)
+          .map(r -> ((StudyRow) r).contents().studyUID())
+          .filter(Objects::nonNull)
+          .forEach(collapsed::add);
+    } else {
+      collapsed.clear();
+    }
+    refresh();
+  }
+
+  private void showStudyMenu(MouseEvent e) {
+    JPopupMenu menu = new JPopupMenu();
+    JMenuItem fold = new JMenuItem(Messages.getString("DicomExplorer.fold_all"));
+    fold.addActionListener(_ -> foldAll(true));
+    menu.add(fold);
+    JMenuItem unfold = new JMenuItem(Messages.getString("DicomExplorer.unfold_all"));
+    unfold.addActionListener(_ -> foldAll(false));
+    menu.add(unfold);
+    menu.show(table, e.getX(), e.getY());
+  }
+
+  /**
+   * The arrow toward the trailing side unfolds a study, the other one folds it, or goes from a
+   * series to its study; returns whether the key was for that.
+   */
+  private boolean foldWithKey(int keyCode) {
+    int lead = table.getSelectionModel().getLeadSelectionIndex();
+    Row row = rowAt(lead);
+    boolean ltr = table.getComponentOrientation().isLeftToRight();
+    boolean open = keyCode == (ltr ? KeyEvent.VK_RIGHT : KeyEvent.VK_LEFT);
+    boolean close = keyCode == (ltr ? KeyEvent.VK_LEFT : KeyEvent.VK_RIGHT);
+    boolean toggle = keyCode == KeyEvent.VK_ENTER || keyCode == KeyEvent.VK_SPACE;
+    if (row instanceof StudyRow st) {
+      boolean folded = isCollapsed(st.contents().studyUID());
+      if (toggle || (open && folded) || (close && !folded)) {
+        toggleCollapsed(st.contents().studyUID());
+      }
+      return toggle || open || close;
+    }
+    if (close) {
+      for (int i = lead - 1; i >= 0; i--) {
+        if (rows.get(i) instanceof StudyRow) {
+          table.setRowSelectionInterval(i, i);
+          table.scrollRectToVisible(table.getCellRect(i, 0, true));
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private void hover(int row) {
+    if (row != hoverRow) {
+      int previous = hoverRow;
+      hoverRow = row;
+      for (int i : new int[] {previous, row}) {
+        if (i >= 0 && i < rows.size()) {
+          table.repaint(table.getCellRect(i, 0, true));
+        }
+      }
+      table.setCursor(
+          rowAt(row) instanceof StudyRow ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+    }
   }
 
   boolean isCollapsed(String studyUID) {
@@ -396,14 +535,18 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
   }
 
   public void dispose() {
-    thumbnailPoll.stop();
-    thumbnailCache.clear();
+    images.dispose();
+    follower.dispose();
     explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
   }
 
   private void syncToSelection() {
     if (syncing) {
       return;
+    }
+    if (table.getSelectedRowCount() == 1 && leadStudy() != null) {
+      table.repaint();
+      return; // pointing at a study leaves the selection as it is
     }
     syncing = true;
     try {
@@ -447,6 +590,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
     } finally {
       syncing = false;
     }
+    table.repaint();
   }
 
   private void showContextMenu(MouseEvent e, DicomSeries series) {
@@ -498,15 +642,6 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
   // ---------------------------------------------------------------------------------------------
 
   private final class ListModel extends AbstractTableModel {
-    private final String[] columns = {
-      Messages.getString("DicomExplorer.col_modality"),
-      Messages.getString("DicomExplorer.col_number"),
-      Messages.common("description"),
-      Messages.getString("DicomExplorer.col_images"),
-      Messages.getString("DicomExplorer.col_time"),
-      Messages.getString("DicomExplorer.col_objects")
-    };
-
     @Override
     public int getRowCount() {
       return rows.size();
@@ -514,12 +649,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
 
     @Override
     public int getColumnCount() {
-      return columns.length;
-    }
-
-    @Override
-    public String getColumnName(int column) {
-      return columns[column];
+      return 1;
     }
 
     @Override
@@ -527,105 +657,23 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
       return false;
     }
 
+    /** The main text of the row, for assistive tools: the renderer reads the row itself. */
     @Override
     public Object getValueAt(int rowIndex, int columnIndex) {
-      Row row = rows.get(rowIndex);
-      return switch (row) {
-        case StudyRow st ->
-            columnIndex == 2
-                ? (collapsed.contains(st.contents().studyUID()) ? "\u25B8 " : "\u25BE ")
-                    + ItemTexts.studyText(explorer, st.study(), st.contents())
-                : "";
-        case SeriesRow s -> seriesValue(s.item(), columnIndex);
-        case ObjectRow o -> objectValue(o.item(), columnIndex);
+      return switch (rows.get(rowIndex)) {
+        case StudyRow st -> ItemTexts.studyText(explorer, st.study(), st.contents());
+        case SeriesRow s -> SeriesListRenderer.title(s.item());
+        case ObjectRow o -> StringUtil.getEmptyStringIfNull(o.item().label());
       };
     }
   }
 
-  private String seriesValue(SeriesItem item, int column) {
-    return switch (column) {
-      case 0 -> StringUtil.getEmptyStringIfNull(item.modality());
-      case 1 -> ItemTexts.number(item);
-      case 2 -> ItemTexts.formatted(item.series(), Tag.SeriesDescription);
-      case 3 -> item.imageCount() > 0 ? String.valueOf(item.imageCount()) : "";
-      case 4 -> ItemTexts.time(item.date());
-      case 5 -> String.join(" ", ItemTexts.flags(explorer, item));
-      default -> "";
-    };
-  }
-
-  private static String objectValue(ObjectItem item, int column) {
-    return switch (column) {
-      case 0 -> item.kind().getId().toUpperCase();
-      case 2 -> StringUtil.getEmptyStringIfNull(item.label());
-      case 3 -> {
-        int n = item.descriptor().referencedImages();
-        yield n > 0 ? String.valueOf(n) : "";
-      }
-      case 4 -> ItemTexts.time(item.date());
-      case 5 -> StringUtil.getEmptyStringIfNull(item.descriptor().creator());
-      default -> "";
-    };
-  }
-
-  private boolean isRelated(Row row) {
+  boolean isRelated(Row row) {
     return switch (row) {
       case SeriesRow s -> explorer.isRelatedSeries(s.item().seriesUID());
       case ObjectRow o -> explorer.isRelatedObject(o.item().descriptor().sopInstanceUID());
       case StudyRow _ -> false;
       case null -> false;
     };
-  }
-
-  /** The accent blended into the background of the table: a tint, not a selection. */
-  private static Color relatedBackground(JTable table) {
-    Color accent = SeriesPane.relatedColor();
-    Color back = table.getBackground();
-    return new Color(
-        (accent.getRed() + 3 * back.getRed()) / 4,
-        (accent.getGreen() + 3 * back.getGreen()) / 4,
-        (accent.getBlue() + 3 * back.getBlue()) / 4);
-  }
-
-  private final class RowRenderer extends DefaultTableCellRenderer {
-    @Override
-    public Component getTableCellRendererComponent(
-        JTable t, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-      Row r = row < rows.size() ? rows.get(row) : null;
-      boolean group = r instanceof StudyRow;
-      // The renderer keeps the last unselected background it was given: forget the tint of the
-      // previous cell before the default colors are applied
-      setBackground(null);
-      super.getTableCellRendererComponent(t, value, isSelected && !group, false, row, column);
-      if (!isSelected && isRelated(r)) {
-        // Reverse highlighting: the series the focused object references, the objects referencing
-        // the selected series
-        setBackground(relatedBackground(t));
-      }
-      setFont(group ? FontItem.SMALL_SEMIBOLD.getFont() : FontItem.SMALL.getFont());
-      setHorizontalAlignment(column == 1 || column == 3 ? RIGHT : LEFT);
-      setIcon(null);
-      if (r instanceof ObjectRow o && column == 0 && o.item().icon() != null) {
-        setIcon(ResourceUtil.getIcon(o.item().icon(), 16, 16));
-        setText("");
-      } else if (r instanceof SeriesRow sr && column == 0) {
-        setIcon(microThumbnail(sr.item().series()));
-        setIconTextGap(GuiUtils.getScaleLength(4));
-      }
-      String tip = null;
-      if (r instanceof SeriesRow s) {
-        tip = ItemTexts.formatted(s.item().series(), Tag.SeriesDescription);
-      } else if (r instanceof ObjectRow o) {
-        tip =
-            o.item().descriptor().provenance() == null
-                ? o.item().descriptor().creator()
-                : o.item().descriptor().provenance().describe();
-        if (o.item().element() instanceof AbstractKOSpecialElement ko) {
-          tip = ko.getDocumentTitle();
-        }
-      }
-      setToolTipText(StringUtil.hasText(tip) ? tip : null);
-      return this;
-    }
   }
 }

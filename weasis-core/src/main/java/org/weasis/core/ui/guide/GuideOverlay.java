@@ -37,6 +37,7 @@ import javax.swing.RootPaneContainer;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.ui.util.ColorLayerUI;
 
 /**
@@ -133,7 +134,7 @@ final class GuideOverlay extends JComponent {
 
   /** The overlay of the window a component is shown in. */
   static GuideOverlay of(Component component) {
-    Window window = component instanceof Window w ? w : SwingUtilities.getWindowAncestor(component);
+    Window window = WinUtil.getParentWindow(component);
     // an open menu can be a small window of its own: what is drawn for it goes in the window that
     // owns it, next to the menu
     while (window != null

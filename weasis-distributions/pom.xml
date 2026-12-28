@@ -402,6 +402,12 @@
                 </artifactItem>
                 <artifactItem>
                   <groupId>org.weasis.dicom</groupId>
+                  <artifactId>weasis-dicom-video</artifactId>
+                  <version>${app.version}</version>
+                  <outputDirectory>${tmp.bundle.dir}</outputDirectory>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.weasis.dicom</groupId>
                   <artifactId>weasis-dicom-send</artifactId>
                   <version>${app.version}</version>
                   <outputDirectory>${tmp.bundle.dir}</outputDirectory>
@@ -427,6 +433,12 @@
                 <artifactItem>
                   <groupId>org.weasis.dicom</groupId>
                   <artifactId>weasis-dicom-aiw</artifactId>
+                  <version>${app.version}</version>
+                  <outputDirectory>${tmp.bundle.dir}</outputDirectory>
+                </artifactItem>
+                <artifactItem>
+                  <groupId>org.weasis.dicom</groupId>
+                  <artifactId>weasis-dicom-fhir</artifactId>
                   <version>${app.version}</version>
                   <outputDirectory>${tmp.bundle.dir}</outputDirectory>
                 </artifactItem>

@@ -23,7 +23,10 @@ import org.opencv.core.Point3;
 import org.weasis.core.api.image.measure.PlaneGeometry;
 import org.weasis.core.ui.model.graphic.SpatialAnchor;
 import org.weasis.core.ui.model.graphic.imp.line.LineGraphic;
+import org.weasis.core.ui.model.imp.XmlGraphicModel;
+import org.weasis.core.ui.model.layer.GraphicLayer;
 import org.weasis.core.ui.model.layer.LayerType;
+import org.weasis.core.ui.model.layer.imp.DefaultLayer;
 import org.weasis.dicom.viewer2d.mpr.MprGraphicStore.Placement;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
@@ -91,6 +94,41 @@ class MprGraphicStoreTest {
         () -> assertTrue(open.stream().allMatch(p -> p.z == 10)));
   }
 
+  private static LineGraphic anchoredLine(double x) throws Exception {
+    LineGraphic line = new LineGraphic();
+    line.setLayerType(LayerType.MEASURE);
+    line.buildGraphic(List.of(new Point2D.Double(x, 0), new Point2D.Double(x + 3, 4)));
+    line.anchor(axial(10));
+    return line;
+  }
+
+  @Test
+  void a_model_put_back_by_an_undo_takes_the_place_of_the_one_it_replaces() throws Exception {
+    MprGraphicStore store = new MprGraphicStore();
+    LineGraphic kept = anchoredLine(0);
+    LineGraphic undone = anchoredLine(50);
+    LineGraphic elsewhere = anchoredLine(100);
+    XmlGraphicModel shown = new XmlGraphicModel();
+    shown.addGraphic(kept);
+    shown.addGraphic(undone);
+    store.adopt(shown);
+    store.adopt(elsewhere); // drawn on another plane: not in the model that is replaced
+
+    // what an undo reads back: the same graphic under another object, without the undone one
+    LineGraphic keptAgain = (LineGraphic) kept.copy();
+    keptAgain.setUuid(kept.getUuid());
+    keptAgain.setAnchor(kept.getAnchor().copy());
+    XmlGraphicModel restored = new XmlGraphicModel();
+    restored.addGraphic(keptAgain);
+    store.replace(shown, restored);
+
+    assertAll(
+        () -> assertEquals(2, store.graphics().size()),
+        () -> assertTrue(store.graphics().contains(elsewhere)),
+        () -> assertTrue(store.graphics().stream().anyMatch(g -> g == keptAgain)),
+        () -> assertFalse(store.graphics().contains(undone)));
+  }
+
   @Test
   void store_keeps_anchored_complete_graphics_and_reports_anchor_changes() throws Exception {
     MprGraphicStore store = new MprGraphicStore();
@@ -107,5 +145,17 @@ class MprGraphicStoreTest {
     assertTrue(store.adopt(line));
     line.fireRemoveAction();
     assertTrue(store.graphics().isEmpty());
+  }
+
+  @Test
+  void a_graphic_of_a_layer_that_is_not_saved_is_left_out() throws Exception {
+    MprGraphicStore store = new MprGraphicStore();
+    LineGraphic line = new LineGraphic();
+    GraphicLayer overlay = new DefaultLayer(LayerType.ANNOTATION);
+    overlay.setSerializable(false);
+    line.setLayer(overlay);
+    line.buildGraphic(List.of(new Point2D.Double(0, 0), new Point2D.Double(3, 4)));
+    line.anchor(axial(10));
+    assertFalse(store.adopt(line));
   }
 }

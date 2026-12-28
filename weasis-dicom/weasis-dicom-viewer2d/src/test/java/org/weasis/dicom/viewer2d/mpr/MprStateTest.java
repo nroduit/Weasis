@@ -36,7 +36,7 @@ class MprStateTest {
             "max", // NON-NLS
             20.0,
             Map.of(
-                Plane.AXIAL, new PlaneState(3, ViewPresentation.DEFAULT),
+                Plane.AXIAL, new PlaneState(3, 0.35, ViewPresentation.DEFAULT),
                 Plane.CORONAL, new PlaneState(0, ViewPresentation.DEFAULT)));
     JsonObject base =
         Json.createObjectBuilder()
@@ -57,7 +57,9 @@ class MprStateTest {
         () -> assertEquals(10, MprState.extentOf(20, 1), "21 voxels of 1 mm"),
         () -> assertEquals(1, MprState.extentOf(0.5, 1), "never thinner than a slab"),
         () -> assertEquals(3, read.planes().get(Plane.AXIAL).thickness()),
+        () -> assertEquals(0.35, read.planes().get(Plane.AXIAL).offset()),
         () -> assertEquals(0, read.planes().get(Plane.CORONAL).thickness()),
+        () -> assertEquals(0, read.planes().get(Plane.CORONAL).offset()),
         () -> assertTrue(!read.planes().containsKey(Plane.SAGITTAL)),
         () -> assertEquals(ViewPresentation.DEFAULT, read.planes().get(Plane.AXIAL).view()));
   }

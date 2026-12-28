@@ -80,13 +80,18 @@ public final class LocalFrameStore implements FrameStore {
     return new LocalFrameStore(instances, SlideBuilder.build(headers));
   }
 
-  /** The slides of the files, the largest first. */
+  @Override
   public List<Slide> slides() {
     return slides;
   }
 
   @Override
-  public BytesWithImageDescriptor frames(String sopInstanceUID) throws IOException {
+  public BytesWithImageDescriptor frame(String sopInstanceUID, int frameNumber) throws IOException {
+    return frames(sopInstanceUID);
+  }
+
+  /** Every frame of an instance. */
+  BytesWithImageDescriptor frames(String sopInstanceUID) throws IOException {
     LocalInstanceFrames frames = instances.get(sopInstanceUID);
     if (frames == null) {
       throw new IOException("No local file for instance " + sopInstanceUID);

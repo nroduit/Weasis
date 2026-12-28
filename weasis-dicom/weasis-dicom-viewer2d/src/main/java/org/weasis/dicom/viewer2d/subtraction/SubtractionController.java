@@ -20,11 +20,12 @@ import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.ToggleButtonListener;
 import org.weasis.core.api.media.data.MediaSeries;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
+import org.weasis.dicom.viewer2d.DerivedSeries;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.View2dContainer;
@@ -243,8 +244,8 @@ public final class SubtractionController {
             : new SubtractionSpec(
                 SubtractionCommands.uidOf(series),
                 SubtractionCommands.uidOf(mask),
-                PhaseGrouper.phaseOf(series).map(PhaseGrouper.Phase::index).orElse(null),
-                PhaseGrouper.phaseOf(mask).map(PhaseGrouper.Phase::index).orElse(null),
+                TimeAxis.phaseOf(series).map(TimeAxis.Phase::index).orElse(null),
+                TimeAxis.phaseOf(mask).map(TimeAxis.Phase::index).orElse(null),
                 factor,
                 0.0,
                 false,
@@ -252,8 +253,7 @@ public final class SubtractionController {
     SubtractionSpec spec = plain.withMotionCorrection(motionCorrection);
     MediaSeries<DicomImageElement> parent = SubtractionService.parentOf(series);
     MediaSeries<DicomImageElement> maskParent = SubtractionService.parentOf(mask);
-    DataExplorerModel model =
-        parent.getTagValue(TagW.ExplorerModel) instanceof DataExplorerModel m ? m : null;
+    DataExplorerModel model = DerivedSeries.modelOf(parent);
     ExplorerTask<Derived, Void> task =
         new ExplorerTask<>(Messages.getString("SubtractionTool.build"), false) {
           @Override

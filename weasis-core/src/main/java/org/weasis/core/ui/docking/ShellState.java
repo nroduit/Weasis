@@ -138,31 +138,16 @@ public record ShellState(ShellSide explorer, ShellSide tools, String strip) {
       JsonArray array = json.getJsonArray(SLOTS);
       if (array != null) {
         for (JsonValue value : array) {
-          ids.add(
-              value.getValueType() == JsonValue.ValueType.STRING
-                  ? ((JsonString) value).getString()
-                  : null);
+          ids.add(value instanceof JsonString text ? text.getString() : null);
         }
       }
-      List<String> views = new ArrayList<>();
-      JsonArray viewArray = json.getJsonArray(VIEWS);
-      if (viewArray != null) {
-        for (JsonValue value : viewArray) {
-          if (value.getValueType() == JsonValue.ValueType.STRING) {
-            views.add(((JsonString) value).getString());
-          }
-        }
-      }
+      List<String> views = JsonUtil.getStringList(json, VIEWS);
       Map<String, String> bottoms = new LinkedHashMap<>();
       JsonObject bottomMap = json.getJsonObject(BOTTOMS);
       if (bottomMap != null) {
         bottomMap.forEach(
             (head, value) ->
-                bottoms.put(
-                    head,
-                    value.getValueType() == JsonValue.ValueType.STRING
-                        ? ((JsonString) value).getString()
-                        : null));
+                bottoms.put(head, value instanceof JsonString text ? text.getString() : null));
       }
       return new ShellSide(
           ids,

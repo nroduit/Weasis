@@ -39,7 +39,7 @@ that does not resolve leaves the acquired series in the cell, with the reason. W
 derivation happens only when the display set's own image set resolves nothing, an acquired series
 being preferred to a computed one: the built-in *CT* protocol fills its coronal and sagittal
 cells with reformats of the axial soft-tissue series when the study has none (the cell indicator
-shows *fallback*). A display set may also project its series through a slab instead of
+shows *second choice*). A display set may also project its series through a slab instead of
 showing its images: a `SLAB` Reformatting Operation Type with its Reformatting Thickness, or the
 Weasis extension `projection` (mode `MIP`, `MINIP` or `MEAN`), gives the cell a
 `ViewState.Projection` the 2D viewer realizes as a MIP pane. The built-in *MR breast* protocol
@@ -108,6 +108,22 @@ fallback, shared, nothing), why, and the alternatives. The plan is a pure value 
 any view exists: `hp:match` returns it, the applier hangs it, the *why* panel explains it and the
 tests assert on it. `DisplayOrientation` turns a Display Set Patient Orientation into the rotation
 and flip of a cell.
+
+The priors are the other loaded studies of the patient. With the setting `weasis.hp.priors=ARCHIVE`
+(default `LOADED`), a prior image set that no loaded study fills is looked for where the study came
+from (`PriorLookup`, explorer): the DICOM node it was retrieved from is asked with a C-FIND at the
+study level, its DICOMweb service with QIDO-RS, by Patient ID. The older studies that share a
+modality with the current one are ranked together with the loaded priors (`PriorStudy.withKnown`),
+`HangingEngine.priorsToFetch` names the most recent study each empty set accepts, and at most
+`weasis.hp.priors.max` of them are loaded without opening a viewer (`dicom:retrieve --background`
+for a node, a DICOMweb load that follows the download strategy otherwise). The active hanging is
+then planned again: the step being read is hung again only when its cells change, otherwise the
+plan is replaced under the display and the comparison step shows the prior when it is reached.
+`dicom:priors --study` lists what the archive holds, with `wanted` on the studies the protocol
+takes.
+
+A cell starts on the image its display names (`position`): a relative place in the stack, the choice by plane of `auto`, or the first image of interest of the series (`interest`).
+The codec does not see the key objects, the presentation states and the drawings that make an image interesting: the explorer gives them through `InterestProvider`, with the first one in the order of the series, and the plan names that instance for the pane to start on.
 
 `ValidationReport` runs the matching over a folder of studies (`hp:validate --corpus`), the
 regression test of a library, and `ProtocolLint` checks a protocol file without any study.
@@ -197,6 +213,9 @@ they arrive and, once they stop for a quiet period, the best protocol is matched
 recent study and its first step hung; a series arriving later fills a cell left empty, never
 replaces one shown. Hanging publishes the view context, so the tools, toolbars and UI profile of
 the workspace follow it (see `weasis-core/docs/Workspace-Docking.md`).
+
+When the load follows the protocols, the opener also asks for the downloads the plan needs, as the `loading` members of the protocol say (see `weasis-dicom-explorer/docs/Retrieve-Paths.md`).
+The reading steps of the active hanging answer three keyboard actions of the DICOM viewer, next step, previous step and hang again (`ShortcutManager.ID_DICOM_HP_*`), which go through the protocol bar.
 
 The non-image cells of a display set (`cells`: the attributes of the image, the histogram, the line profile, the ECG and the report of the study) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
 The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), after the merged cells and the sizes a step may name, so a kept session and `view2d:grid` name it as any other grid.

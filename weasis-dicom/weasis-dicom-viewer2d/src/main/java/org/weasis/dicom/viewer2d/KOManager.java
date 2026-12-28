@@ -40,6 +40,7 @@ import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.KOSpecialElement;
+import org.weasis.dicom.codec.PhaseFilter;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.explorer.DicomModel;
@@ -312,8 +313,12 @@ public final class KOManager {
     if (validKOSelection == currentSelectedKO || currentSelectedKO == null) {
       // KO Toggle State is changed only if KO Selection remains the same,
       // or if there was no previous KO Selection
+      int videoFrame = view2d instanceof View2d live ? live.playbackFrame() : 0;
       hasKeyObjectReferenceChanged =
-          validKOSelection.setKeyObjectReference(selectedState, currentImage);
+          videoFrame > 0
+              ? validKOSelection.setKeyObjectReference(
+                  selectedState, frameReference(currentImage, videoFrame))
+              : validKOSelection.setKeyObjectReference(selectedState, currentImage);
 
       if (hasKeyObjectReferenceChanged) {
         DicomModel dicomModel = (DicomModel) view2d.getSeries().getTagValue(TagW.ExplorerModel);
@@ -342,6 +347,17 @@ public final class KOManager {
     }
 
     return hasKeyObjectReferenceChanged;
+  }
+
+  /** The reference to one frame of a video object, counted from 1. */
+  static AbstractKOSpecialElement.Reference frameReference(DicomImageElement video, int frame) {
+    return new AbstractKOSpecialElement.Reference(
+        TagD.getTagValue(video, Tag.StudyInstanceUID, String.class),
+        TagD.getTagValue(video, Tag.SeriesInstanceUID, String.class),
+        TagD.getTagValue(video, Tag.SOPInstanceUID, String.class),
+        TagD.getTagValue(video, Tag.SOPClassUID, String.class),
+        TagD.getTagValue(video, Tag.InstanceNumber, Integer.class),
+        new int[] {frame});
   }
 
   public static boolean setKeyObjectReferenceAllSeries(
@@ -537,7 +553,8 @@ public final class KOManager {
     }
 
     DicomImageElement anchorImage = anchor.getImage();
-    boolean wasFiltered = anchor.getActionValue(ActionW.FILTERED_SERIES.cmd()) != null;
+    boolean wasFiltered =
+        PhaseFilter.innerOf(anchor.getActionValue(ActionW.FILTERED_SERIES.cmd())) != null;
     int position = pane.getTileScrollIndex();
 
     for (ViewCanvas<DicomImageElement> tile : tiles) {

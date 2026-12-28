@@ -79,6 +79,7 @@ The lines before the first section and after `@end` belong to no section: they r
 | `${name.a.b}` | a field inside the answer |
 | `${name.list[2]}` | an element of an array, counted from 0 |
 | `${name.list[key=length]}` | the element of an array whose field `key` is `length` |
+| `${name.list.count}` | the number of elements of an array |
 | `${name.path:1}` | a number rounded to 1 decimal (0 to 6), for a text a person reads |
 | `${event.field}` | the payload of the last event a `@wait` received |
 | `${ui:key}` | a label of the interface, in the language shown, by its message key |
@@ -91,6 +92,8 @@ A measurement is read by its stable key, never by its position: `${m.measurement
 
 The operators are `==`, `!=`, `<`, `<=`, `>`, `>=`, `matches <regex>` and `~ <n> +- <tolerance>`.
 A number is compared as a number, anything else as text; an expected word is written without quotes (`@expect ${a.text} == import`).
+`@expect ${l.series[uid=1.2.3]} is absent` (or `is present`) checks whether an answer holds something; a name no step gave fails it.
+The line is split at its first operator before its references are read, so a value may contain one.
 A measured value is checked with a tolerance: `@expect ${g.measurements[key=length].value} ~ 50 +- 1`.
 
 ### Opening comments

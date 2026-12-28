@@ -113,27 +113,13 @@ public class ImageTool extends PluginTool {
               JSpinner speedSpinner = new JSpinner(sliderItem.getSpeedModel());
               GuiUtils.formatCheckAction(speedSpinner);
 
-              JButton startButton = new JButton();
-              startButton.setActionCommand(ActionW.CINESTART.cmd());
-              startButton.setToolTipText(Messages.getString("ImageTool.cine_start"));
-              startButton.setIcon(ResourceUtil.getIcon(ActionIcon.EXECUTE));
-              startButton.addActionListener(EventManager.getInstance());
-              sliderItem.registerActionState(startButton);
-
-              JButton stopButton = new JButton();
-              stopButton.setActionCommand(ActionW.CINESTOP.cmd());
-              stopButton.setToolTipText(Messages.getString("ImageTool.cine_stop"));
-              stopButton.setIcon(ResourceUtil.getIcon(ActionIcon.SUSPEND));
-              stopButton.addActionListener(EventManager.getInstance());
-              sliderItem.registerActionState(stopButton);
               framePanel.add(frameSlider);
               int gap = GuiUtils.getScaleLength(3);
-              // the buttons go under the speed when the side is narrow
+              // the button goes under the speed when the side is narrow
               JPanel cinePanel = new JPanel(new WrapFlowLayout(gap, gap));
               cinePanel.add(speedLabel, WrapFlowLayout.KEEP_WITH_NEXT);
               cinePanel.add(speedSpinner);
-              cinePanel.add(startButton);
-              cinePanel.add(stopButton);
+              cinePanel.add(sliderItem.createCineButton(false));
               framePanel.add(cinePanel);
             });
     return framePanel;

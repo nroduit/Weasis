@@ -237,7 +237,7 @@ public class ImageRegionStatistics {
    * neighbouring entries are interpolated instead, which is exact for a rescale slope and intercept
    * and the nearest reading for a table.
    */
-  static double realValue(MeasurableLayer layer, double stored) {
+  public static double realValue(MeasurableLayer layer, double stored) {
     double floor = Math.floor(stored);
     double lo = layer.pixelToRealValue(floor);
     if (stored == floor) {

@@ -10,6 +10,8 @@
 package org.weasis.core.ui.editor.image;
 
 import java.awt.event.InputEvent;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.prefs.Preferences;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -27,12 +29,25 @@ public class MouseActions {
   public static final String P_MOUSE_RIGHT = "mouse_right"; // NON-NLS
   public static final String P_MOUSE_WHEEL = "mouse_wheel"; // NON-NLS
 
+  /**
+   * After a graphic drawn with <i>Draw only once</i>, the left button goes back to the action it
+   * had before the drawing ones.
+   */
+  public static final String P_BACK_AFTER_DRAWING = "weasis.draw.once.back"; // NON-NLS
+
   public static final String T_LEFT = "left"; // NON-NLS
   public static final String T_MIDDLE = "middle"; // NON-NLS
   public static final String T_RIGHT = "right"; // NON-NLS
   public static final String T_WHEEL = "wheel"; // NON-NLS
 
   private String left;
+
+  /** The action the left button had before, or null. */
+  private String formerLeft;
+
+  /** The last action of the left button that does not draw, or null. */
+  private String leftBeforeDrawing;
+
   private String middle;
   private String right;
   private String wheel;
@@ -82,6 +97,27 @@ public class MouseActions {
     this.left = left;
   }
 
+  /** The action the left button had before the current one, or null when it never changed. */
+  public String getFormerLeft() {
+    return formerLeft;
+  }
+
+  /**
+   * The action the left button goes back to after a drawing; empty when it does not draw, or when
+   * it never did anything else.
+   */
+  Optional<String> getLeftAfterDrawing() {
+    return isDrawing(left) ? Optional.ofNullable(leftBeforeDrawing) : Optional.empty();
+  }
+
+  private static boolean isDrawing(String action) {
+    return ActionW.MEASURE.cmd().equals(action) || ActionW.DRAW.cmd().equals(action);
+  }
+
+  void setFormerLeft(String formerLeft) {
+    this.formerLeft = formerLeft;
+  }
+
   public String getRight() {
     return right;
   }
@@ -121,6 +157,12 @@ public class MouseActions {
 
   public void setAction(String type, String action) {
     if (MouseActions.T_LEFT.equals(type)) {
+      if (!Objects.equals(left, action)) {
+        formerLeft = left;
+        if (!isDrawing(left)) {
+          leftBeforeDrawing = left;
+        }
+      }
       setLeft(action);
     } else if (MouseActions.T_MIDDLE.equals(type)) {
       setMiddle(action);

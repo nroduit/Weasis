@@ -258,7 +258,8 @@ grid, shown this way"); `restoreState` is that call on the JSON, `captureLayout`
 the `view2d:hang` and `view2d:viewport` verbs expose both. A hanging plan produces the same
 object. The MPR and volume rendering containers store their own part instead (`MprState`:
 source series, crosshair, rotation, MIP mode, thickness and presentation per plane;
-`VolumeState`: series, preset id, camera, rendering); they build the volume again from the
+`VolumeState`: series, preset id, camera, rendering, lighting, cut with the crosshair it goes
+through, and the color map of a preset that is not a built-in one); they build the volume again from the
 series and apply that part once the build is ready.
 `ViewerRestorer` (`org.weasis.core.ui.editor`) is the restorer of the application: it reuses
 an open view by id, otherwise asks the factory of the type for a new viewer, finds the series

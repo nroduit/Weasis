@@ -20,6 +20,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileChannel.MapMode;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +31,7 @@ import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.BulkData;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.img.data.CIELab;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.dicom.wsi.model.PyramidLevel;
@@ -361,33 +363,13 @@ public final class BulkAnnotations {
     return id == null ? null : id.getString(Tag.AlgorithmName);
   }
 
-  /** The sRGB colour of a DICOM CIELab value (PS3.3 C.10.7.1.1), D65 white. */
+  /** The sRGB color of a DICOM CIELab value (PS3.3 C.10.7.1.1), D65 white. */
   static Optional<Color> color(int[] lab) {
     if (lab == null || lab.length < 3) {
       return Optional.empty();
     }
-    double l = lab[0] * 100.0 / 65535.0;
-    double a = lab[1] * 255.0 / 65535.0 - 128.0;
-    double b = lab[2] * 255.0 / 65535.0 - 128.0;
-    double fy = (l + 16.0) / 116.0;
-    double fx = fy + a / 500.0;
-    double fz = fy - b / 200.0;
-    double x = 0.95047 * labInverse(fx);
-    double y = labInverse(fy);
-    double z = 1.08883 * labInverse(fz);
-    double r = 3.2406 * x - 1.5372 * y - 0.4986 * z;
-    double g = -0.9689 * x + 1.8758 * y + 0.0415 * z;
-    double bl = 0.0557 * x - 0.2040 * y + 1.0570 * z;
-    return Optional.of(new Color(gamma(r), gamma(g), gamma(bl)));
-  }
-
-  private static double labInverse(double t) {
-    return t > 6.0 / 29.0 ? t * t * t : 3.0 * (6.0 / 29.0) * (6.0 / 29.0) * (t - 4.0 / 29.0);
-  }
-
-  private static int gamma(double linear) {
-    double c = linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.pow(linear, 1 / 2.4) - 0.055;
-    return (int) Math.round(Math.clamp(c, 0.0, 1.0) * 255);
+    int[] rgb = CIELab.dicomLab2rgb(lab.length == 3 ? lab : Arrays.copyOf(lab, 3));
+    return Optional.of(new Color(rgb[0], rgb[1], rgb[2]));
   }
 
   private record FloatPoints(FloatBuffer values) implements Points {

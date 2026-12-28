@@ -14,23 +14,39 @@ import java.util.ArrayList;
 import javax.swing.BoxLayout;
 import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.GuiExecutor;
-import org.weasis.core.api.util.FontItem;
+import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.LoadProblem;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
+import org.weasis.dicom.explorer.wado.LoadSeries;
 
 public class LoadingPanel extends JPanel {
 
   private final ArrayList<ExplorerTask<?, ?>> tasks = new ArrayList<>();
-  private final LoadingTaskPanel globalDownloadTask = new LoadingTaskPanel(true);
+  private final DownloadBar downloadBar;
+  private final WaitingBar waitingBar = new WaitingBar(DicomModel.LOADING_EXECUTOR);
+  private final ProblemBar problemBar = new ProblemBar();
 
-  public LoadingPanel() {
+  LoadingPanel(DicomExplorer explorer) {
+    this.downloadBar = new DownloadBar(explorer, this::removeIdleBar);
     this.setLayout(new BoxLayout(this, BoxLayout.PAGE_AXIS));
     this.setAlignmentX(LEFT_ALIGNMENT);
     this.setAlignmentY(TOP_ALIGNMENT);
-    globalDownloadTask.setFont(FontItem.MICRO_SEMIBOLD.getFont());
+    this.add(waitingBar);
+    this.add(problemBar);
   }
 
-  public void setGlobalMessage(String msg) {
-    GuiExecutor.execute(() -> globalDownloadTask.setMessage(msg));
+  /** What is running comes before what waits and what went wrong. */
+  private void addActivity(Component component) {
+    add(component, getComponentZOrder(waitingBar));
+  }
+
+  void addProblem(LoadProblem problem) {
+    problemBar.addProblem(problem);
+  }
+
+  /** The downloads started, stopped or ended. */
+  void refreshDownloads() {
+    GuiExecutor.execute(downloadBar::refresh);
   }
 
   public boolean addTask(ExplorerTask<?, ?> task) {
@@ -38,14 +54,14 @@ public class LoadingPanel extends JPanel {
     if (task != null && !tasks.contains(task)) {
       tasks.add(task);
       if (task.isSubTask()) {
-        if (getComponentZOrder(globalDownloadTask) == -1) {
-          this.add(globalDownloadTask);
+        if (getComponentZOrder(downloadBar) == -1) {
+          this.addActivity(downloadBar);
           update = true;
         }
-        setGlobalMessage(task.getMessage());
+        downloadBar.refresh();
       } else {
         JPanel taskPanel = new LoadingTaskPanel(task);
-        this.add(taskPanel);
+        this.addActivity(taskPanel);
         update = true;
       }
     }
@@ -57,10 +73,11 @@ public class LoadingPanel extends JPanel {
     if (task != null) {
       tasks.remove(task);
       if (task.isSubTask()) {
-        if (getDownloadTaskNumber() == 0) {
-          this.remove(globalDownloadTask);
-          update = true;
+        if (task instanceof LoadSeries series) {
+          downloadBar.ended(series);
         }
+        update = true;
+        removeIdleBar();
       } else {
         for (Component c : getComponents()) {
           if (c instanceof LoadingTaskPanel loadingTaskPanel
@@ -73,6 +90,15 @@ public class LoadingPanel extends JPanel {
       }
     }
     return update;
+  }
+
+  /** The bar stays after the last download while images are missing. */
+  private void removeIdleBar() {
+    if (getDownloadTaskNumber() == 0 && !downloadBar.hasMissing()) {
+      remove(downloadBar);
+      revalidate();
+      repaint();
+    }
   }
 
   public int getDownloadTaskNumber() {

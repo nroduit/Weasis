@@ -19,7 +19,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextPane;
@@ -48,10 +47,12 @@ import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.core.ui.editor.image.SequenceHandler;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.core.ui.event.ViewerEventBridge;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.ui.model.imp.XmlGraphicModel;
 import org.weasis.core.ui.model.layer.LayerType;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.codec.AbstractKOSpecialElement.Reference;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
@@ -144,6 +145,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     if (oldSequence != null && oldSequence.equals(newSeries)) {
       return;
     }
+    ViewerEventBridge.seriesChanged(this, newSeries);
 
     closingSeries(oldSequence);
 
@@ -190,6 +192,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     if (series != null) {
       closingSeries(series);
       series = null;
+      ViewerEventBridge.seriesChanged(this, null);
     }
   }
 
@@ -431,11 +434,7 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
   }
 
   private void showNotFound(String messageKey) {
-    JOptionPane.showMessageDialog(
-        WinUtil.getValidComponent(this),
-        Messages.getString(messageKey),
-        Messages.getString("SRView.open"),
-        JOptionPane.WARNING_MESSAGE);
+    WindowNotice.show(WinUtil.getValidComponent(this), Messages.getString(messageKey));
   }
 
   private void openImage(

@@ -24,9 +24,9 @@ import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
-import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.util.UIDUtils;
 import org.weasis.core.ui.util.CsvExporter;
+import org.weasis.dicom.explorer.sr.MeasurementReport;
 
 /**
  * The measurements of an ECG outside the viewer: a CSV table of the interval summary and of every
@@ -43,7 +43,7 @@ public final class WaveMeasurements {
   private static final String CONTAINS = "CONTAINS"; // NON-NLS
 
   /** The device observer of the reports written by Weasis (as the measurement reports). */
-  static final String DEVICE_OBSERVER_UID = "1.2.826.0.1.3680043.10.1497.1"; // NON-NLS
+  static final String DEVICE_OBSERVER_UID = MeasurementReport.DEVICE_OBSERVER_UID;
 
   static final Code REPORT = new Code("28010-7", "LN", null, "ECG Report"); // NON-NLS
   static final Code LANGUAGE =
@@ -166,12 +166,12 @@ public final class WaveMeasurements {
       String section, String lead, String label, String measure, Double value, String unit) {
     return String.join(
         ",",
-        quote(section),
-        quote(lead),
-        quote(label),
-        quote(measure),
+        CsvExporter.field(section),
+        CsvExporter.field(lead),
+        CsvExporter.field(label),
+        CsvExporter.field(measure),
         value == null ? "" : number(value),
-        quote(unit));
+        CsvExporter.field(unit));
   }
 
   private static String number(double value) {
@@ -188,10 +188,6 @@ public final class WaveMeasurements {
       end--;
     }
     return text.substring(0, end);
-  }
-
-  private static String quote(String text) {
-    return CsvExporter.field(text);
   }
 
   /** Writes the interval summary and the calipers of the view as a CSV table (UTF-8). */
@@ -401,13 +397,7 @@ public final class WaveMeasurements {
 
   /** Writes a report as an Explicit VR Little Endian file. */
   public static void writeReport(Attributes report, Path file) throws IOException {
-    if (file.getParent() != null) {
-      Files.createDirectories(file.getParent());
-    }
-    try (DicomOutputStream out =
-        new DicomOutputStream(Files.newOutputStream(file), UID.ExplicitVRLittleEndian)) {
-      out.writeDataset(report.createFileMetaInformation(UID.ExplicitVRLittleEndian), report);
-    }
+    MeasurementReport.write(report, file);
   }
 
   /** Writes the ECG report of the intervals of the view; returns the report. */

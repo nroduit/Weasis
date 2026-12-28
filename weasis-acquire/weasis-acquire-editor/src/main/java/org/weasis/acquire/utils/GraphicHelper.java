@@ -45,7 +45,7 @@ public class GraphicHelper {
     int width = sourceImage.width();
     int height = sourceImage.height();
 
-    double diagonal = Math.sqrt(Math.pow(width, 2) + Math.pow(width, 2));
+    double diagonal = Math.hypot(width, height);
 
     double hOffset = diagonal - width / 2.0;
     double vOffset = diagonal - height / 2.0;

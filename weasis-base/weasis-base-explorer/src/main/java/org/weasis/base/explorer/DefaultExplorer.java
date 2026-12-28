@@ -12,7 +12,6 @@ package org.weasis.base.explorer;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
@@ -65,6 +64,9 @@ public class DefaultExplorer extends PluginTool implements DataExplorerView {
   public static final String NAME = Messages.getString("DefaultExplorer.name");
   public static final String P_LAST_DIR = "default.explorer.last.dir";
 
+  /** Share of the extra height given to the folder tree, the thumbnail list takes the rest. */
+  private static final double TREE_RESIZE_WEIGHT = 0.35;
+
   protected FileTreeModel model;
   protected TreePath clickedPath;
   protected final JIThumbnailListPane<?> jilist;
@@ -105,11 +107,11 @@ public class DefaultExplorer extends PluginTool implements DataExplorerView {
     JScrollPane treePane = new JScrollPane(tree);
     JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, treePane, jilist);
     splitPane.setOneTouchExpandable(true);
-    splitPane.setDividerLocation(GuiUtils.getScaleLength(200));
-    // Provide minimum sizes for the two components in the split pane
-    Dimension minimumSize = GuiUtils.getDimension(150, 150);
-    treePane.setMinimumSize(minimumSize);
-    treePane.setPreferredSize(minimumSize);
+    // No fixed divider location: the tree starts at its preferred height plus its share of the
+    // remaining height, and keeps that share when the panel is resized
+    splitPane.setResizeWeight(TREE_RESIZE_WEIGHT);
+    treePane.setMinimumSize(GuiUtils.getDimension(150, 150));
+    treePane.setPreferredSize(GuiUtils.getDimension(150, 200));
 
     jRootPanel.setLayout(new BorderLayout());
     jRootPanel.add(splitPane, BorderLayout.CENTER);

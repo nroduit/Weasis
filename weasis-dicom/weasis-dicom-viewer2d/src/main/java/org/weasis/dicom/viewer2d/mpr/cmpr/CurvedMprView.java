@@ -43,6 +43,7 @@ public class CurvedMprView extends View2d {
 
   public CurvedMprView(ImageViewerEventManager<DicomImageElement> eventManager) {
     super(eventManager);
+    actionsInView.put("weasis.contextmenu.keyImage", false); // a computed image
     removeRedaction();
     getViewButtons().clear();
     ViewButton settings =
@@ -245,7 +246,7 @@ public class CurvedMprView extends View2d {
   }
 
   /** Fall back to 1.0 if the volume reports a degenerate (0 or negative) pixel spacing. */
-  private static double sanitizePixelMm(double pixelMm) {
+  static double sanitizePixelMm(double pixelMm) {
     return pixelMm > 0 ? pixelMm : 1.0;
   }
 }

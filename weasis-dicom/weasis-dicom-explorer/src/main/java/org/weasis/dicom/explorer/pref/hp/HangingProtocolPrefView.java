@@ -19,10 +19,8 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
@@ -30,7 +28,6 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.UIManager;
 import javax.swing.table.AbstractTableModel;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
@@ -38,11 +35,13 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.gui.util.WrapFlowLayout;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.pref.PreferenceDialog;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.ProtocolExchange;
 import org.weasis.dicom.codec.hp.ProtocolJson;
@@ -127,22 +126,11 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     importButton.addActionListener(e -> importProtocols());
     JButton export = new JButton(Messages.getString("HangingProtocolPrefView.export"));
     export.addActionListener(e -> selected(view).ifPresent(this::export));
-    protocols.add(
-        GuiUtils.getFlowLayoutPanel(
-            0,
-            0,
-            create,
-            gap(),
-            edit,
-            gap(),
-            duplicate,
-            gap(),
-            delete,
-            gap(),
-            importButton,
-            gap(),
-            export),
-        "span"); // NON-NLS
+    JPanel actions = new JPanel(new WrapFlowLayout(8, 4));
+    for (JButton button : List.of(create, edit, duplicate, delete, importButton, export)) {
+      actions.add(button);
+    }
+    protocols.add(actions, HINT);
     add(protocols);
 
     JPanel sessions = section("HangingProtocolPrefView.sessions"); // NON-NLS
@@ -173,7 +161,6 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     add(remote);
 
     load();
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
     getProperties().setProperty(PreferenceDialog.KEY_SHOW_RESTORE, Boolean.TRUE.toString());
     getProperties()
         .setProperty(
@@ -193,21 +180,9 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
-  private static JComponent gap() {
-    return GuiUtils.boxHorizontalStrut(8);
-  }
-
   /** What an item does, in small text that wraps to the width it is given. */
   private static JTextArea hint(String key) {
-    JTextArea area = new JTextArea(Messages.getString(key));
-    area.setEditable(false);
-    area.setFocusable(false);
-    area.setOpaque(false);
-    area.setLineWrap(true);
-    area.setWrapStyleWord(true);
-    area.setBorder(null);
-    area.setFont(UIManager.getFont("small.font")); // NON-NLS
-    return area;
+    return GuiUtils.wrappingHint(Messages.getString(key));
   }
 
   private void load() {
@@ -255,11 +230,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
 
   private void delete(Row row) {
     if (row.origin() != Origin.USER) {
-      JOptionPane.showMessageDialog(
-          this,
-          Messages.getString("HangingProtocolPrefView.not_user"),
-          getTitle(),
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(this, Messages.getString("HangingProtocolPrefView.not_user"));
       return;
     }
     try {

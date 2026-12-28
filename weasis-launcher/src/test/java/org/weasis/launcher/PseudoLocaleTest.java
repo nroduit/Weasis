@@ -50,6 +50,18 @@ class PseudoLocaleTest {
   }
 
   @Test
+  void aChoiceKeepsItsPatternSoThatItStillFills() {
+    String text = "{0,choice,0#{0} images|1#1 image|1<{0} images} left";
+    for (String pseudo :
+        new String[] {PseudoLocale.transform(text), PseudoLocale.transformRtl(text)}) {
+      String filled = new MessageFormat(pseudo, Locale.ROOT).format(new Object[] {9});
+      assertAll(
+          () -> assertTrue(filled.contains("9 images"), filled),
+          () -> assertFalse(filled.contains("|"), filled));
+    }
+  }
+
+  @Test
   void aStringWithoutLettersAndTheLocaleTestAreUnchanged() {
     assertAll(
         () -> assertEquals("{0} %", PseudoLocale.transform("{0} %")),

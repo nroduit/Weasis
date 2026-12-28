@@ -46,7 +46,12 @@ class LegacyCommandsTest {
           "dicom:objects --series 1.2.4 --type seg",
           "dicom:interest",
           "dicom:interest --study 1.2.3 --images",
-          "dicom:interest --series 1.2.4");
+          "dicom:interest --series 1.2.4",
+          "dicom:compare --series 1.2.3 --with 1.2.4 --all --json",
+          "dicom:compare --series 1.2.3 --with 1.2.4 --image 3 --with-image 5",
+          "dicom:variation --series 1.2.3 --all",
+          "dicom:compare-studies --study 1.2 --with-study 1.3",
+          "dicom:check-patient --patient P1");
 
   @Test
   void documentedCommandLinesStillParse() {

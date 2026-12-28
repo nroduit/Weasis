@@ -18,13 +18,11 @@ import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -166,17 +164,7 @@ public final class IntegrityTool {
   /** The digest and the size of the content of an xz file, as the launcher decompresses it. */
   static Integrity.Entry digestXz(Path file) throws IOException {
     try (InputStream in = new XZInputStream(Files.newInputStream(file))) {
-      MessageDigest digest = MessageDigest.getInstance("SHA-256"); // NON-NLS
-      byte[] buffer = new byte[65536];
-      long size = 0;
-      int read;
-      while ((read = in.read(buffer)) > 0) {
-        digest.update(buffer, 0, read);
-        size += read;
-      }
-      return new Integrity.Entry(HexFormat.of().formatHex(digest.digest()), size);
-    } catch (GeneralSecurityException e) {
-      throw new IOException(e);
+      return Integrity.digest(in);
     }
   }
 
@@ -270,6 +258,14 @@ public final class IntegrityTool {
       throws IOException, GeneralSecurityException {
     String name = keyFile.getFileName().toString();
     String id = name.endsWith(".key") ? name.substring(0, name.length() - 4) : name; // NON-NLS
+    Path sig = baseJson.resolveSibling(baseJson.getFileName() + Integrity.SIG_SUFFIX);
+    Files.writeString(sig, id + ":" + signature(Files.readAllBytes(baseJson), keyFile) + "\n");
+    return sig;
+  }
+
+  /** The base64 signature of the bytes with the private key file (PKCS#8, base64). */
+  public static String signature(byte[] bytes, Path keyFile)
+      throws IOException, GeneralSecurityException {
     PrivateKey key =
         KeyFactory.getInstance(Integrity.ALGORITHM)
             .generatePrivate(
@@ -277,10 +273,8 @@ public final class IntegrityTool {
                     Base64.getDecoder().decode(Files.readString(keyFile).strip())));
     Signature signer = Signature.getInstance(Integrity.ALGORITHM);
     signer.initSign(key);
-    signer.update(Files.readAllBytes(baseJson));
-    Path sig = baseJson.resolveSibling(baseJson.getFileName() + Integrity.SIG_SUFFIX);
-    Files.writeString(sig, id + ":" + Base64.getEncoder().encodeToString(signer.sign()) + "\n");
-    return sig;
+    signer.update(bytes);
+    return Base64.getEncoder().encodeToString(signer.sign());
   }
 
   /** Verifies {@code base.json.sig} with one public key file; the key when it verifies. */

@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,8 +31,8 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * <p>The parts a translator does not touch keep their text: {@code {0}} arguments of {@code
- * MessageFormat}, HTML tags and entities, the {@code $V} value patterns of the DICOM display
- * formats.
+ * MessageFormat} (a choice stays in English), HTML tags and entities, the {@code $V} value patterns
+ * of the DICOM display formats.
  */
 public final class PseudoLocale {
 
@@ -45,7 +46,8 @@ public final class PseudoLocale {
   private static final char PDF = '\u202C';
 
   private static final Pattern KEPT =
-      Pattern.compile("\\{[^{}]*}|<[^<>]*>|&[a-zA-Z#0-9]+;|\\$V(?::[a-z]\\$[^$]*\\$)?");
+      Pattern.compile(
+          "\\{(?:[^{}]|\\{[^{}]*})*}|<[^<>]*>|&[a-zA-Z#0-9]+;|\\$V(?::[a-z]\\$[^$]*\\$)?");
   private static final String FROM = "aeiouycnAEIOUYCN";
   private static final String TO = "åéïöüÿçñÅÉÏÖÜŸÇÑ";
 
@@ -111,6 +113,11 @@ public final class PseudoLocale {
    * string keeps its root tag outside the frame so that Swing still renders it as HTML.
    */
   public static String transform(String text) {
+    return transform(text, PseudoLocale::frame);
+  }
+
+  /** Applies the form to the text, or to the body of an HTML string. */
+  private static String transform(String text, UnaryOperator<String> form) {
     if (text == null || text.chars().noneMatch(Character::isLetter)) {
       return text;
     }
@@ -118,9 +125,9 @@ public final class PseudoLocale {
     if (lower.startsWith("<html>")) { // NON-NLS
       int end = lower.lastIndexOf("</html>"); // NON-NLS
       String body = end < 0 ? text.substring(6) : text.substring(6, end);
-      return text.substring(0, 6) + frame(body) + (end < 0 ? "" : text.substring(end));
+      return text.substring(0, 6) + form.apply(body) + (end < 0 ? "" : text.substring(end));
     }
-    return frame(text);
+    return form.apply(text);
   }
 
   private static String frame(String text) {
@@ -146,16 +153,7 @@ public final class PseudoLocale {
    * is; an HTML string keeps its root tag first so that Swing still renders it as HTML.
    */
   public static String transformRtl(String text) {
-    if (text == null || text.chars().noneMatch(Character::isLetter)) {
-      return text;
-    }
-    String lower = text.toLowerCase(Locale.ROOT);
-    if (lower.startsWith("<html>")) { // NON-NLS
-      int end = lower.lastIndexOf("</html>"); // NON-NLS
-      String body = end < 0 ? text.substring(6) : text.substring(6, end);
-      return text.substring(0, 6) + overridden(body) + (end < 0 ? "" : text.substring(end));
-    }
-    return overridden(text);
+    return transform(text, PseudoLocale::overridden);
   }
 
   private static String overridden(String text) {

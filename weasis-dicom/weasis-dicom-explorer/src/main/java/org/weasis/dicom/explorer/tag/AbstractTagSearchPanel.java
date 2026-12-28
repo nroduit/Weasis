@@ -55,7 +55,7 @@ public abstract class AbstractTagSearchPanel extends JPanel implements KeyListen
               }
             });
     add(textFieldSearch);
-    textFieldSearch.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+    GuiUtils.addClearButton(textFieldSearch);
 
     JButton up = new JButton(GuiUtils.getUpArrowIcon());
     up.setToolTipText(Messages.getString("DicomFieldsView.previous"));

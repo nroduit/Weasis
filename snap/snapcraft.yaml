@@ -1,7 +1,7 @@
 name: weasis
 title: Weasis
 base: core24
-version: '4.8.2'
+version: '5.0.0-beta.1'
 summary: A free/libre/open medical DICOM viewer
 description: |
   Weasis is a multipurpose standalone and web-based DICOM viewer with 
@@ -23,8 +23,10 @@ description: |
   - DICOM Send (storeSCU and STOW-RS)
   - DICOM Query/Retrieve (C-GET, C-MOVE and WADO-URI) and DICOMweb (QUERY and RETRIEVE)
   - Dicomizer module (allow importing standard images and convert them in DICOM)
+  - DICOM video (MPEG-2, H.264, HEVC) played in the view, with the decoders of the GNOME platform snap
 license: Apache-2.0
-grade: stable
+# A preview: 'devel' keeps it out of the candidate and stable channels. Back to 'stable' for 5.0.0.
+grade: devel
 confinement: strict
 platforms:
   amd64:
@@ -84,8 +86,10 @@ parts:
       - libstdc++6
       - libgcc-s1
     #source: weasis-distributions/target/native-dist/weasis-native.zip
-    source: https://github.com/nroduit/Weasis/releases/download/v4.8.2/weasis-native.zip
-    source-checksum: sha256/688c292a4b5c41b16d1a7ff534d509f8053d63b4ece42a8720285b8da4a2d7bc
+    # Set the tag and the checksum when the version is published; until then build from the local
+    # archive of the line above.
+    source: https://github.com/nroduit/Weasis/releases/download/v5.0.0-beta.1/weasis-native.zip
+    source-checksum: sha256/0000000000000000000000000000000000000000000000000000000000000000
     organize:
       '*': weasis-native/
     override-stage: 'true'
@@ -107,6 +111,43 @@ parts:
       rm -rf ${CRAFT_PART_INSTALL}/Weasis
       craftctl default
 
+  # GStreamer plugins of the video player. The GStreamer of the GNOME platform snap has no decoder
+  # plugin, but the platform holds the libraries that decode (FFmpeg, x264, x265): only the plugins
+  # that call them are added here, so that no codec is distributed in this snap.
+  #   libgstlibav          decoders of FFmpeg: H.264, HEVC, MPEG-2
+  #   libgstvideoparsersbad, libgstmpegpsdemux   readers of bare H.264 and MPEG-2 program streams
+  #   libgstx264           H.264 encoder of the MP4 recording
+  # The plugin of FFmpeg also needs libavfilter, which the platform lacks: it comes with the package
+  # and its own dependencies. Every file that the base, the platform or the graphics snap already
+  # has is then removed, FFmpeg itself first.
+  video-plugins:
+    plugin: nil
+    build-snaps: [core24, gnome-46-2404, mesa-2404]
+    stage-packages:
+      - gstreamer1.0-libav
+    override-build: |
+      craftctl default
+      LIBS=usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}
+      cd ${CRAFT_PART_BUILD}
+      apt-get download gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+      for deb in gstreamer1.0-plugins-*.deb; do dpkg -x $deb extracted; done
+      for plugin in libgstvideoparsersbad libgstmpegpsdemux libgstx264; do
+        install -D -t ${CRAFT_PART_INSTALL}/${LIBS}/gstreamer-1.0 extracted/${LIBS}/gstreamer-1.0/${plugin}.so
+      done
+      cd ${CRAFT_PART_INSTALL}
+      # BLAS and LAPACK are reached through the alternatives of Debian, which a snap does not have
+      for lib in blas/libblas.so.3 lapack/liblapack.so.3; do
+        if [ -e ${LIBS}/${lib} ]; then cp -L ${LIBS}/${lib} ${LIBS}/; fi
+      done
+      for snap in core24 gnome-46-2404 mesa-2404; do
+        (cd /snap/${snap}/current && find . -type f -o -type l) | while read -r file; do
+          if [ ! -d "${file}" ]; then rm -f "${file}"; fi
+        done
+      done
+      find . -type d -empty -delete
+      test -f ${LIBS}/gstreamer-1.0/libgstlibav.so
+      if ls ${LIBS}/libavcodec.so* >/dev/null 2>&1; then echo "FFmpeg must come from the platform snap"; exit 1; fi
+
 apps:
   weasis:
     extensions: [gnome]
@@ -117,6 +158,7 @@ apps:
       - network
       - desktop
       - x11
+      - audio-playback
       - home
       - network-bind
       - gsettings
@@ -143,3 +185,17 @@ apps:
       - mount-observe
       - removable-media
       - cups-control
+
+  # Command-line client of the running instance: `weasis.weasis-cli weasis:info`. The launcher is
+  # in the image from Weasis 5 (the 4.x package has no bin/weasis-cli, and snapcraft refuses a
+  # command that is missing). Same user home as the viewer, where the file naming the running
+  # instance is; the connection is on the loopback interface. No desktop extension: the client
+  # shows nothing, so `--launch` is not served here, start `weasis` first.
+  weasis-cli:
+    command: bin/weasis-cli
+    environment:
+      _JAVA_OPTIONS: -Duser.home=$SNAP_USER_DATA
+    plugs:
+      - network
+      - home
+      - removable-media

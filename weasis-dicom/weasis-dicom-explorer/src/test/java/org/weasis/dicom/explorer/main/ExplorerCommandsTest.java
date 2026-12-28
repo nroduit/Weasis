@@ -148,8 +148,8 @@ class ExplorerCommandsTest {
     CommandResult mode = CommandModel.execute(commands, "mode", new String[] {"thumbnails"});
     CommandResult badMode = CommandModel.execute(commands, "mode", new String[] {"tiles"});
     CommandResult auto = CommandModel.execute(commands, "mode", new String[] {"auto"});
-    verify(explorer).setMode(ExplorerMode.THUMBNAILS);
-    verify(explorer).resetModeToAutomatic();
+    verify(explorer).setMode(ExplorerMode.CARDS);
+    verify(explorer).resetMode();
     assertAll(
         () -> assertEquals(CommandResult.OK, result.status(), result.error()),
         () -> assertEquals(CommandResult.OK, mode.status(), mode.error()),
@@ -166,6 +166,15 @@ class ExplorerCommandsTest {
   }
 
   @Test
+  void the_former_thumbnails_mode_is_read_as_the_series_cards() {
+    assertEquals(ExplorerMode.CARDS, ExplorerMode.fromId("Thumbnails"));
+    assertEquals(ExplorerMode.STUDIES, ExplorerMode.fromId("compare"));
+    for (ExplorerMode mode : ExplorerMode.values()) {
+      assertEquals(mode, ExplorerMode.fromId(mode.getId()));
+    }
+  }
+
+  @Test
   void verbs_fail_cleanly_without_an_explorer() {
     Object commands = new ExplorerCommands().withExplorer(() -> null);
     CommandResult result = CommandModel.execute(commands, "state", new String[0]);
@@ -175,8 +184,7 @@ class ExplorerCommandsTest {
   @Test
   void facets_verb_reports_the_values_the_filter_can_take_with_their_counts() {
     DicomExplorer explorer = mock(DicomExplorer.class);
-    when(explorer.getDataExplorerModel()).thenReturn(new DicomModel());
-    when(explorer.getSelectedPatient()).thenReturn(null);
+    when(explorer.getFacetCounts()).thenReturn(FacetCounts.EMPTY);
     Object commands = new ExplorerCommands().withExplorer(() -> explorer);
 
     CommandResult result = CommandModel.execute(commands, "facets", new String[0]);
@@ -185,10 +193,13 @@ class ExplorerCommandsTest {
         () -> assertTrue(result.body().contains("\"total\":0"), result.body()),
         () -> assertTrue(result.body().contains("\"interest\":{\"any\":0}"), result.body()));
 
+    MediaSeriesGroup study =
+        new MediaSeriesGroupNode(TagD.getUID(Level.STUDY), "1.2.3.4", DicomModel.study.tagView());
     String json =
         ExplorerCommands.facetsJson(
                 new FacetCounts(
                     3,
+                    Map.of(study, 3),
                     Map.of("CT", 2, "MR", 1),
                     Map.of(ObjectKind.KEY_OBJECT, 1),
                     1,
@@ -197,6 +208,7 @@ class ExplorerCommandsTest {
             .build()
             .toString();
     assertAll(
+        () -> assertTrue(json.contains("\"studies\":{\"1.2.3.4\":3}"), json),
         () -> assertTrue(json.contains("\"modalities\":{\"CT\":2,\"MR\":1}"), json),
         () -> assertTrue(json.contains("\"objects\":{\"ko\":1}"), json),
         () -> assertTrue(json.contains("\"interest\":{\"any\":1,\"ko\":1}"), json),

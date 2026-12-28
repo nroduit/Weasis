@@ -10,6 +10,7 @@
 package org.weasis.dicom.explorer.main;
 
 import com.formdev.flatlaf.FlatClientProperties;
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -20,6 +21,8 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.InputEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.time.LocalDate;
@@ -38,16 +41,15 @@ import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
 import javax.swing.JViewport;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import net.miginfocom.swing.MigLayout;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagUtil;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.TagD;
@@ -66,11 +68,17 @@ import org.weasis.dicom.explorer.items.StudyContents;
  * <p>A click keeps that study only in the body (the {@code studies} facet of the filter), a
  * control-click adds or removes one for a comparison, a click on the only selected card shows all
  * again. The strip hides itself when the patient has fewer than two studies.
+ *
+ * <p>The other criteria of the filter dim the studies that have no series for them, whichever study
+ * is selected: no card leaves, or the time between the studies would be wrong.
  */
 public class StudyStripPane extends JPanel {
 
   /** Month and day in the order of the locale, the year being on the axis. */
   private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofLocalizedPattern("MMMd");
+
+  /** The distance of a pinned year to the start of the view. */
+  private static final int PIN_PAD = 6;
 
   private final DicomExplorer explorer;
   private final Timeline cards = new Timeline();
@@ -80,6 +88,7 @@ public class StudyStripPane extends JPanel {
           ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
           ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
   private final Set<MediaSeriesGroup> selected = new LinkedHashSet<>();
+  private List<MediaSeriesGroup> lastStudies = List.of();
 
   public StudyStripPane(DicomExplorer explorer) {
     super(new MigLayout("fill, ins 0", "[grow,fill]", "[]")); // NON-NLS
@@ -87,6 +96,16 @@ public class StudyStripPane extends JPanel {
     // A time axis reads left to right in every language, the oldest study first
     GuiUtils.fixOrientation(this);
     scroll.setBorder(BorderFactory.createEmptyBorder());
+    scroll
+        .getViewport()
+        .addComponentListener(
+            new ComponentAdapter() {
+              @Override
+              public void componentResized(ComponentEvent e) {
+                cards.placeCards();
+                cards.revalidate();
+              }
+            });
     // The year pinned at the start of the view is painted for the visible part: no blitting
     scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
     scroll.getHorizontalScrollBar().setUnitIncrement(GuiUtils.getScaleLength(24));
@@ -148,7 +167,10 @@ public class StudyStripPane extends JPanel {
     }
     revalidate();
     repaint();
-    if (shown && selected.isEmpty()) {
+    // A change of the filter leaves the strip where the user scrolled it
+    boolean changed = !studies.equals(lastStudies);
+    lastStudies = List.copyOf(studies);
+    if (shown && changed && selected.isEmpty()) {
       // The most recent study is the one being read: start there, as the body does
       SwingUtilities.invokeLater(
           () -> {
@@ -160,7 +182,13 @@ public class StudyStripPane extends JPanel {
 
   private JToggleButton card(
       MediaSeriesGroup study, StudyContents contents, LocalDate date, Interval interval) {
-    List<SeriesItem> visible = contents.series();
+    SeriesFilter filter = explorer.getSeriesFilter();
+    int total = contents.series().size();
+    List<SeriesItem> matching =
+        contents.series().stream().filter(s -> filter.testSeries(s.series(), study)).toList();
+    boolean dimmed = matching.isEmpty() && filter.hasSeriesCriteria();
+    // A dimmed card keeps its usual text: it tells what the study holds
+    List<SeriesItem> visible = dimmed ? contents.series() : matching;
     Set<String> modalities = new TreeSet<>();
     for (SeriesItem item : visible) {
       if (StringUtil.hasText(item.modality())) {
@@ -172,7 +200,7 @@ public class StudyStripPane extends JPanel {
     text.append("</b><br>"); // NON-NLS
     text.append(String.join(" ", modalities));
     if (!visible.isEmpty()) {
-      text.append(modalities.isEmpty() ? "" : " · ").append(visible.size());
+      text.append(modalities.isEmpty() ? "" : " · ").append(countText(visible.size(), total));
     }
     if (contents.hasObjects()) {
       text.append("<br><small>"); // NON-NLS
@@ -182,14 +210,20 @@ public class StudyStripPane extends JPanel {
     }
     text.append("</html>"); // NON-NLS
 
-    JToggleButton button = new JToggleButton(text.toString());
+    JToggleButton button = new StudyButton(text.toString(), dimmed);
     button.setFont(FontItem.SMALL.getFont());
     button.setFocusable(false);
     button.setHorizontalAlignment(SwingConstants.LEADING);
     button.setMargin(new Insets(2, 6, 2, 6));
     button.putClientProperty(FlatClientProperties.STYLE, "arc: 10"); // NON-NLS
     button.setSelected(selected.contains(study));
-    button.setToolTipText(tooltip(study, date, interval));
+    String match = null;
+    if (dimmed) {
+      match = Messages.getString("StudyStripPane.no_match");
+    } else if (matching.size() < total) {
+      match = Messages.format("StudyStripPane.match", matching.size(), total);
+    }
+    button.setToolTipText(tooltip(study, date, interval, match));
     button.addActionListener(
         e -> {
           boolean multi = (e.getModifiers() & InputEvent.CTRL_MASK) != 0;
@@ -200,24 +234,29 @@ public class StudyStripPane extends JPanel {
     return button;
   }
 
-  /** The full date, the description and the time since the previous study. */
-  private static String tooltip(MediaSeriesGroup study, LocalDate date, Interval interval) {
+  /** "6", or "2/6" when the filter keeps a part of the series. */
+  static String countText(int visible, int total) {
+    return visible == total ? String.valueOf(total) : visible + "/" + total;
+  }
+
+  /** The full date, the description, the time since the previous study and what matches. */
+  private static String tooltip(
+      MediaSeriesGroup study, LocalDate date, Interval interval, String match) {
     List<String> lines = new ArrayList<>();
     if (date != null) {
       lines.add("<b>" + TagUtil.formatDateTime(date) + "</b>"); // NON-NLS
     }
-    String description = masked(study, Tag.StudyDescription);
+    String description = ItemTexts.formatted(study, Tag.StudyDescription);
     if (!description.isEmpty()) {
-      lines.add(escape(description));
+      lines.add(GuiUtils.escapeHtml(description));
     }
     if (interval != null && interval.days() > 0) {
       lines.add(Messages.format("StudyStripPane.after", interval.text())); // NON-NLS
     }
+    if (match != null) {
+      lines.add(match);
+    }
     return lines.isEmpty() ? null : "<html>" + String.join("<br>", lines) + "</html>"; // NON-NLS
-  }
-
-  private static String escape(String text) {
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
   }
 
   /** Applies a card click: one study, one more or one less with control, or all again. */
@@ -266,14 +305,6 @@ public class StudyStripPane extends JPanel {
     return IdentityMask.maskValue(TagD.get(Tag.StudyDate), date) instanceof LocalDate d ? d : null;
   }
 
-  /** Masked and formatted value of a tag, empty when absent. */
-  private static String masked(MediaSeriesGroup group, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object value = IdentityMask.maskValue(tag, group.getTagValue(tag));
-    String text = value == null ? null : tag.getFormattedTagValue(value, null);
-    return StringUtil.hasText(text) ? text : "";
-  }
-
   /**
    * The width in pixels, before scaling, of the gap standing for {@code days} between two studies:
    * it grows with the logarithm of the time, so a week, a month, a year and ten years stay apart
@@ -281,6 +312,26 @@ public class StudyStripPane extends JPanel {
    */
   static int gapForDays(long days) {
     return (int) Math.round(6 + 10 * Math.log1p(Math.max(0, days) / 7.0) / Math.log(2));
+  }
+
+  /**
+   * The share kept of the room between the least and the wanted gaps: all of it when it fits, or
+   * when even the least gaps need to scroll; what fits in between.
+   */
+  static double squeeze(int room, int least, int wanted) {
+    if (room >= wanted || room < least) {
+      return 1;
+    }
+    return (double) (room - least) / (wanted - least);
+  }
+
+  /**
+   * Whether a label is whole in the view and past the place, {@code pad} after its start, where a
+   * year is pinned: a year before that place is drawn there instead, never twice.
+   */
+  static boolean isInside(int center, int width, int from, int to, int pad, boolean ltr) {
+    int half = width / 2;
+    return center - half >= from + (ltr ? pad : 0) && center + half <= to - (ltr ? 0 : pad);
   }
 
   /**
@@ -314,9 +365,43 @@ public class StudyStripPane extends JPanel {
    */
   private record Entry(JToggleButton card, String year, Interval interval) {}
 
+  /** The card of a study, faded when the filter keeps none of its series; it still works. */
+  static final class StudyButton extends JToggleButton {
+    private static final float DIMMED = 0.4f;
+
+    private final boolean dimmed;
+
+    StudyButton(String text, boolean dimmed) {
+      super(text);
+      this.dimmed = dimmed;
+      setOpaque(false);
+    }
+
+    boolean isDimmed() {
+      return dimmed;
+    }
+
+    @Override
+    public void paint(Graphics g) {
+      if (!dimmed) {
+        super.paint(g);
+        return;
+      }
+      Graphics2D g2 = (Graphics2D) g.create();
+      try {
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, DIMMED));
+        super.paint(g2);
+      } finally {
+        g2.dispose();
+      }
+    }
+  }
+
   /** The row of cards and the time axis painted under them. */
-  private static final class Timeline extends JPanel {
+  private static final class Timeline extends JPanel implements Scrollable {
     private final List<Entry> entries = new ArrayList<>();
+    // the least and the wanted gap before each card
+    private final List<int[]> gaps = new ArrayList<>();
 
     Timeline() {
       updateLayout();
@@ -340,29 +425,82 @@ public class StudyStripPane extends JPanel {
               "nogrid, gap 0, ins %dpx 0 %dpx %dpx".formatted(pad, axis, pad),
               "",
               "[top]")); // NON-NLS
+      placeCards();
     }
 
     void clear() {
       entries.clear();
+      gaps.clear();
       removeAll();
     }
 
     void add(Entry entry) {
-      int gap = GuiUtils.getScaleLength(entries.isEmpty() ? 4 : 6);
+      int wanted = GuiUtils.getScaleLength(entries.isEmpty() ? 4 : 6);
+      int least = wanted; // room for the labels: the time between the studies may be squeezed
       Interval interval = entry.interval();
       if (interval != null) {
-        gap = GuiUtils.getScaleLength(gapForDays(interval.days()));
+        wanted = GuiUtils.getScaleLength(gapForDays(interval.days()));
         if (interval.days() > 0) {
           int label = getFontMetrics(gapFont()).stringWidth(interval.text());
-          gap = Math.max(gap, label + GuiUtils.getScaleLength(8));
+          least = Math.max(least, label + GuiUtils.getScaleLength(4));
+          wanted = Math.max(wanted, label + GuiUtils.getScaleLength(8));
         }
       }
       if (entry.year() != null) {
         int label = getFontMetrics(yearFont()).stringWidth(entry.year());
-        gap = Math.max(gap, label + GuiUtils.getScaleLength(12));
+        // The label may run under the cards, from the pin of the previous study to this one
+        int under = entry.card().getPreferredSize().width / 2;
+        if (!entries.isEmpty()) {
+          under += entries.getLast().card().getPreferredSize().width / 2;
+        }
+        least = Math.max(least, label + GuiUtils.getScaleLength(12) - under);
+        wanted = Math.max(wanted, label + GuiUtils.getScaleLength(12));
       }
       entries.add(entry);
-      add(entry.card(), "gapbefore " + gap + "px"); // NON-NLS
+      gaps.add(new int[] {least, Math.max(least, wanted)});
+      add(entry.card());
+      placeCards();
+    }
+
+    /** Brings the cards closer when that is enough to show them all without scrolling. */
+    private void placeCards() {
+      int width = getParent() == null ? 0 : getParent().getWidth();
+      int cards = entries.stream().mapToInt(e -> e.card().getPreferredSize().width).sum();
+      int least = gaps.stream().mapToInt(g -> g[0]).sum();
+      int wanted = gaps.stream().mapToInt(g -> g[1]).sum();
+      int room = width - getInsets().right - GuiUtils.getScaleLength(4) - cards;
+      double share = squeeze(room, least, wanted);
+      MigLayout layout = (MigLayout) getLayout();
+      for (int i = 0; i < entries.size(); i++) {
+        int gap = gaps.get(i)[0] + (int) (share * (gaps.get(i)[1] - gaps.get(i)[0]));
+        layout.setComponentConstraints(
+            entries.get(i).card(), "shrink 0, gapbefore " + gap + "px"); // NON-NLS
+      }
+    }
+
+    @Override
+    public Dimension getPreferredScrollableViewportSize() {
+      return getPreferredSize();
+    }
+
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+      return GuiUtils.getScaleLength(24);
+    }
+
+    @Override
+    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+      return visible.width;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportWidth() {
+      return getParent() != null && getParent().getWidth() >= getPreferredSize().width;
+    }
+
+    @Override
+    public boolean getScrollableTracksViewportHeight() {
+      return true;
     }
 
     private static Font yearFont() {
@@ -397,7 +535,7 @@ public class StudyStripPane extends JPanel {
       Graphics2D g2 = (Graphics2D) g.create();
       try {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setColor(color("Component.accentColor", Color.BLUE)); // NON-NLS
+        g2.setColor(CardThumbnails.color("Component.accentColor", Color.BLUE)); // NON-NLS
         float width = GuiUtils.getScaleLength(2f);
         g2.setStroke(new BasicStroke(width));
         int arc = GuiUtils.getScaleLength(10);
@@ -417,10 +555,10 @@ public class StudyStripPane extends JPanel {
 
     private void paintAxis(Graphics2D g2) {
       boolean ltr = getComponentOrientation().isLeftToRight();
-      Color line = color("Separator.foreground", Color.GRAY); // NON-NLS
-      Color faint = color("Label.disabledForeground", Color.GRAY); // NON-NLS
-      Color accent = color("Component.accentColor", faint); // NON-NLS
-      Color text = color("Label.foreground", Color.BLACK); // NON-NLS
+      Color line = CardThumbnails.color("Separator.foreground", Color.GRAY); // NON-NLS
+      Color faint = CardThumbnails.color("Label.disabledForeground", Color.GRAY); // NON-NLS
+      Color accent = CardThumbnails.color("Component.accentColor", faint); // NON-NLS
+      Color text = CardThumbnails.color("Label.foreground", Color.BLACK); // NON-NLS
 
       FontMetrics yearMetrics = g2.getFontMetrics(yearFont());
       FontMetrics gapMetrics = g2.getFontMetrics(gapFont());
@@ -463,8 +601,16 @@ public class StudyStripPane extends JPanel {
 
         // The year where it changes, on the axis, cutting the line
         if (entry.year() != null) {
-          paintYear(g2, entry.year(), gapCenter, axisY, text);
-          years.add(new int[] {i, gapCenter});
+          int yearCenter = gapCenter;
+          if (i == 0) {
+            int half = yearMetrics.stringWidth(entry.year()) / 2 + GuiUtils.getScaleLength(3);
+            yearCenter =
+                ltr ? Math.max(gapCenter, start + half) : Math.min(gapCenter, start - half);
+          }
+          if (isYearVisible(entry.year(), yearCenter, yearMetrics)) {
+            paintYear(g2, entry.year(), yearCenter, axisY, text);
+          }
+          years.add(new int[] {i, yearCenter});
         }
 
         // The pin of the study: a stem from the card to a dot on the axis
@@ -481,9 +627,24 @@ public class StudyStripPane extends JPanel {
       paintPinnedYear(g2, years, axisY, text);
     }
 
+    /** Whether a year is drawn: not one that the end of the view cuts, nor one that is pinned. */
+    private boolean isYearVisible(String year, int center, FontMetrics metrics) {
+      Rectangle view = getVisibleRect();
+      if (view.width >= getWidth()) {
+        return true;
+      }
+      return isInside(
+          center,
+          metrics.stringWidth(year),
+          view.x,
+          view.x + view.width,
+          GuiUtils.getScaleLength(PIN_PAD),
+          getComponentOrientation().isLeftToRight());
+    }
+
     /**
      * Keeps the year of the first visible studies at the start of the view when its label has
-     * scrolled out, pushed away by the label of the next year as it comes in, like a sticky header.
+     * scrolled out, until the label of the next year takes its place.
      */
     private void paintPinnedYear(Graphics2D g2, List<int[]> years, int axisY, Color text) {
       Rectangle view = getVisibleRect();
@@ -494,7 +655,7 @@ public class StudyStripPane extends JPanel {
       int sign = getComponentOrientation().isLeftToRight() ? 1 : -1;
       int viewStart = sign > 0 ? view.x : -(view.x + view.width);
       FontMetrics metrics = g2.getFontMetrics(yearFont());
-      int pad = GuiUtils.getScaleLength(6);
+      int pad = GuiUtils.getScaleLength(PIN_PAD);
       int current = -1;
       for (int k = 0; k < years.size(); k++) {
         String year = entries.get(years.get(k)[0]).year();
@@ -514,7 +675,9 @@ public class StudyStripPane extends JPanel {
         int nextStart = sign * years.get(current + 1)[1] - metrics.stringWidth(next) / 2;
         center = Math.min(center, nextStart - pad - (width + 1) / 2);
       }
-      paintYear(g2, year, sign * center, axisY, text);
+      if (isYearVisible(year, sign * center, metrics)) {
+        paintYear(g2, year, sign * center, axisY, text);
+      }
     }
 
     /** A year label centered on the axis, on a background that cuts the line. */
@@ -528,11 +691,6 @@ public class StudyStripPane extends JPanel {
       g2.setFont(yearFont());
       g2.setColor(text);
       g2.drawString(year, center - w / 2, top + metrics.getAscent());
-    }
-
-    private static Color color(String key, Color fallback) {
-      Color c = UIManager.getColor(key);
-      return c == null ? fallback : c;
     }
   }
 }

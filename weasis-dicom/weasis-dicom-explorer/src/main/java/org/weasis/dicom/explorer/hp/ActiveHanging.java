@@ -226,7 +226,8 @@ public final class ActiveHanging {
                         new ViewState(
                             new ViewState.ViewData(seriesUid, 0, null, null),
                             pane.view(),
-                            pane.blend()))))
+                            pane.blend())),
+                    layoutCell == null ? null : layoutCell.cine()))
             .build();
     if (!container.restoreState(one.toJson(), SeriesResolver.ofModels(List.of(model)))) {
       throw new IllegalStateException("The viewer did not take the series");

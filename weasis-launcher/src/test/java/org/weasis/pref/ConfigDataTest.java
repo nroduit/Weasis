@@ -21,8 +21,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -152,6 +155,7 @@ class ConfigDataTest {
             "weasis.integrity", // NON-NLS
             "weasis.integrity.keys.dir", // NON-NLS
             "weasis.config.cache", // NON-NLS
+            "weasis.video.external.player", // NON-NLS
             OriginPolicy.P_BOOTSTRAP_ALLOWED);
     refused.forEach(System::clearProperty);
 
@@ -422,5 +426,38 @@ class ConfigDataTest {
         List.of("dicom:get -l \"/tmp/b.dcm\""), // NON-NLS
         ConfigData.commandsOf(List.of("/tmp/b.dcm"))); // NON-NLS
     assertTrue(ConfigData.commandsOf(List.of()).isEmpty());
+  }
+
+  /** A URL on the command line is downloaded, and a bad URI does not stop the launch. */
+  @Test
+  void aLaunchArgumentIsLoadedByItsKind() {
+    assertEquals(
+        List.of(
+            "dicom:get -r \"https://pacs.org/a.dcm\"", // NON-NLS
+            "dicom:get -l \"/tmp/b.dcm\""), // NON-NLS
+        ConfigData.commandsOf(
+            List.of("https://pacs.org/a.dcm", "ftp://pacs.org/a.dcm", "/tmp/b.dcm")));
+    assertTrue(ConfigData.commandsOf(List.of("file:///tmp/a%00.dcm")).isEmpty());
+  }
+
+  @Test
+  void a_saved_preference_keeps_the_site_value_it_replaces() {
+    Properties saved = new Properties();
+    saved.setProperty("both", "user");
+    saved.setProperty("mine", "user");
+    saved.setProperty("level", "DEBUG");
+    Map<String, String> values = new HashMap<>();
+    values.put("both", "site");
+    values.put("theirs", "site");
+    values.put("level", "DEBUG");
+    values.put("def.level", "INFO");
+    ConfigData.transmitPreferences(saved, values);
+    assertEquals("user", values.get("both"));
+    assertEquals("site", values.get("def.both"));
+    assertEquals("user", values.get("mine"));
+    assertFalse(values.containsKey("def.mine"));
+    assertEquals("site", values.get("theirs"));
+    assertEquals("INFO", values.get("def.level"));
+    assertEquals(Set.of("both", "mine", "level"), Set.of(values.get("wp.list").split(",")));
   }
 }

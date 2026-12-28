@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Dialog;
 import java.awt.Window;
@@ -69,6 +68,7 @@ import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.VolumeDrawings;
 
 /**
  * The checkpoints of this instance: a bounded stack of {@link Checkpoint}s taken at the boundaries
@@ -254,11 +254,7 @@ public final class CheckpointService implements StateBoundary {
       WorkspaceManager manager,
       long seq,
       boolean automatic) {
-    WorkspaceSnapshot snapshot = manager.capture();
-    Shell shell = Shell.current();
-    if (shell != null) {
-      snapshot = snapshot.withShell(ShellState.capture(shell));
-    }
+    WorkspaceSnapshot snapshot = snapshotOf(manager);
     String selected = manager.selectedView().map(WorkspaceView::viewId).orElse(null);
     String protocol = null;
     int step = 0;
@@ -292,6 +288,13 @@ public final class CheckpointService implements StateBoundary {
         automatic);
   }
 
+  /** The workspace as it is, with the state of the shell when there is one. */
+  static WorkspaceSnapshot snapshotOf(WorkspaceManager manager) {
+    WorkspaceSnapshot snapshot = manager.capture();
+    Shell shell = Shell.current();
+    return shell == null ? snapshot : snapshot.withShell(ShellState.capture(shell));
+  }
+
   /** The graphic model of every image a pane shows, as the XML the model persists. */
   static Map<String, String> graphicsOf(WorkspaceManager manager) {
     Map<String, String> graphics = new LinkedHashMap<>();
@@ -305,14 +308,40 @@ public final class CheckpointService implements StateBoundary {
         }
       }
     }
+    volumeDrawings(manager)
+        .forEach((key, viewer) -> viewer.getDrawings().ifPresent(xml -> graphics.put(key, xml)));
     return graphics;
   }
 
-  /** The images the panes of the 2D viewers show, by key. */
+  /** The viewers of computed images, by the key of their volume: two of the same one differ. */
+  static Map<String, VolumeDrawings> volumeDrawings(WorkspaceManager manager) {
+    Map<String, VolumeDrawings> viewers = new LinkedHashMap<>();
+    for (WorkspaceView view : manager.getViews()) {
+      if (view instanceof VolumeDrawings viewer) {
+        viewer
+            .getDrawingsKey()
+            .ifPresent(
+                key -> {
+                  int n = 1;
+                  String unique = key;
+                  while (viewers.putIfAbsent(unique, viewer) != null) {
+                    unique = key + "#" + ++n;
+                  }
+                });
+      }
+    }
+    return viewers;
+  }
+
+  private static boolean hasVolumeDrawings(WorkspaceView view) {
+    return view instanceof VolumeDrawings viewer && viewer.getDrawingsKey().isPresent();
+  }
+
+  /** The images the panes of the 2D viewers show, by key; not the ones computed from a volume. */
   static Map<String, ImageElement> displayedImages(WorkspaceManager manager) {
     Map<String, ImageElement> images = new LinkedHashMap<>();
     for (WorkspaceView view : manager.getViews()) {
-      if (view instanceof ImageViewerPlugin<?> plugin) {
+      if (view instanceof ImageViewerPlugin<?> plugin && !hasVolumeDrawings(view)) {
         for (ViewCanvas<?> pane : plugin.getImagePanels()) {
           if (pane instanceof DefaultView2d<?> view2d
               && view2d.getImage() instanceof ImageElement image) {
@@ -398,15 +427,15 @@ public final class CheckpointService implements StateBoundary {
     public JsonObjectBuilder toJson() {
       return JsonUtil.createObjectBuilder()
           .add("empty", isEmpty()) // NON-NLS
-          .add("viewsAdded", array(viewsAdded)) // NON-NLS
-          .add("viewsRemoved", array(viewsRemoved)) // NON-NLS
-          .add("viewsChanged", array(viewsChanged)) // NON-NLS
-          .add("graphicsChanged", array(graphicsChanged)) // NON-NLS
-          .add("studiesLoaded", array(studiesLoaded)) // NON-NLS
-          .add("studiesClosed", array(studiesClosed)) // NON-NLS
+          .add("viewsAdded", JsonUtil.createArrayBuilder(viewsAdded)) // NON-NLS
+          .add("viewsRemoved", JsonUtil.createArrayBuilder(viewsRemoved)) // NON-NLS
+          .add("viewsChanged", JsonUtil.createArrayBuilder(viewsChanged)) // NON-NLS
+          .add("graphicsChanged", JsonUtil.createArrayBuilder(graphicsChanged)) // NON-NLS
+          .add("studiesLoaded", JsonUtil.createArrayBuilder(studiesLoaded)) // NON-NLS
+          .add("studiesClosed", JsonUtil.createArrayBuilder(studiesClosed)) // NON-NLS
           .add("selectionChanged", selectionChanged) // NON-NLS
           .add("shellChanged", shellChanged) // NON-NLS
-          .add("documentsChanged", array(documentsChanged)); // NON-NLS
+          .add("documentsChanged", JsonUtil.createArrayBuilder(documentsChanged)); // NON-NLS
     }
   }
 
@@ -481,11 +510,11 @@ public final class CheckpointService implements StateBoundary {
       return checkpoint
           .summary()
           .add("restored", true) // NON-NLS
-          .add("views", array(views)) // NON-NLS
-          .add("notRestored", array(notRestored)) // NON-NLS
-          .add("closedStudies", array(closedStudies)) // NON-NLS
-          .add("documents", array(documents)) // NON-NLS
-          .add("notCaptured", array(Checkpoint.NOT_CAPTURED)); // NON-NLS
+          .add("views", JsonUtil.createArrayBuilder(views)) // NON-NLS
+          .add("notRestored", JsonUtil.createArrayBuilder(notRestored)) // NON-NLS
+          .add("closedStudies", JsonUtil.createArrayBuilder(closedStudies)) // NON-NLS
+          .add("documents", JsonUtil.createArrayBuilder(documents)) // NON-NLS
+          .add("notCaptured", JsonUtil.createArrayBuilder(Checkpoint.NOT_CAPTURED)); // NON-NLS
     }
   }
 
@@ -660,6 +689,13 @@ public final class CheckpointService implements StateBoundary {
       WorkspaceManager manager,
       boolean exact) {
     List<String> problems = new ArrayList<>();
+    Map<String, VolumeDrawings> volumes = volumeDrawings(manager);
+    volumes.forEach(
+        (key, viewer) -> {
+          if (exact || graphics.containsKey(key)) {
+            viewer.restoreDrawings(graphics.get(key));
+          }
+        });
     if (graphics.isEmpty() && (!exact || displayedImages(manager).isEmpty())) {
       return problems;
     }
@@ -669,6 +705,7 @@ public final class CheckpointService implements StateBoundary {
       // the images shown now that had no graphics at the checkpoint lose the ones drawn since
       keys.addAll(images.keySet());
     }
+    keys.removeAll(volumes.keySet());
     for (String key : keys) {
       ImageElement image = images.get(key);
       if (image == null) {
@@ -782,12 +819,6 @@ public final class CheckpointService implements StateBoundary {
             what + " cannot run while the dialog '" + dialog.getTitle() + "' is open");
       }
     }
-  }
-
-  static JsonArrayBuilder array(List<String> values) {
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    values.forEach(array::add);
-    return array;
   }
 
   public static List<EventType> eventTypes() {

@@ -14,6 +14,7 @@ import jakarta.json.JsonObjectBuilder;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.weasis.core.api.provenance.Provenance;
@@ -35,7 +36,38 @@ public final class ReasonProvenance {
       Pattern.compile(
           "^(?:not )?(?:match|exclude|prefer) (?:smallest |largest )?([a-zA-Z.]+)"); // NON-NLS
 
+  /** The notation of a feature rule, read back: usage, end of the scale, feature, values. */
+  private static final Pattern SELECTOR =
+      Pattern.compile(
+          "^(match|exclude|prefer) (?:(smallest|largest) )?([a-zA-Z.]+)(?: in \\[(.*)])?"); // NON-NLS
+
   private ReasonProvenance() {}
+
+  /** The rule a reason words, without its weight; empty for a reason that is not a feature rule. */
+  public static Optional<FeatureSelector> selectorOf(String reason) {
+    Matcher m = reason == null ? null : SELECTOR.matcher(reason);
+    if (m == null || !m.find()) {
+      return Optional.empty();
+    }
+    FeatureSelector.Usage usage =
+        switch (m.group(1)) {
+          case "match" -> FeatureSelector.Usage.MATCH; // NON-NLS
+          case "exclude" -> FeatureSelector.Usage.NO_MATCH; // NON-NLS
+          default -> FeatureSelector.Usage.PREFER;
+        };
+    FeatureSelector.Extreme extreme =
+        m.group(2) == null
+            ? null
+            : "smallest".equals(m.group(2)) // NON-NLS
+                ? FeatureSelector.Extreme.MIN
+                : FeatureSelector.Extreme.MAX;
+    Set<String> values =
+        m.group(4) == null || m.group(4).isBlank() ? Set.of() : Set.of(m.group(4).split(", "));
+    return Key.of(m.group(3))
+        .map(
+            key ->
+                new FeatureSelector(key, values, usage, FeatureSelector.DEFAULT_WEIGHT, extreme));
+  }
 
   /** The feature a rule tests, or empty for a reason that is not a feature rule. */
   public static Optional<Key> keyOf(String reason) {

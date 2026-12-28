@@ -10,14 +10,20 @@
 package org.weasis.core.ui.util;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
@@ -115,5 +121,95 @@ class ToolBarContainerFitTest {
     layout(row, 2000);
     Component[] now = row.getComponents();
     assertFalse(now[now.length - 1].isVisible(), "nothing left out, everything fits");
+  }
+
+  @Test
+  void aSecondaryButtonWaitsBehindTheChevronHoweverWideTheRow() throws Exception {
+    ToolBarContainer row = new ToolBarContainer();
+    WtoolBar bar = bar("bar", 10, 2);
+    JButton rare = new JButton();
+    rare.setPreferredSize(new Dimension(30, 30));
+    bar.addSecondary(rare);
+    JButton last = new JButton();
+    last.setPreferredSize(new Dimension(30, 30));
+    bar.add(last);
+    SwingUtilities.invokeAndWait(() -> row.registerToolBar(List.of(bar)));
+    layout(row, 2000);
+    Component[] all = row.getComponents();
+    assertAll(
+        () -> assertFalse(rare.isVisible()),
+        () -> assertTrue(last.isVisible(), "the buttons after it stay"),
+        () -> assertTrue(all[all.length - 1].isVisible(), "the chevron offers it"));
+  }
+
+  private static List<JMenuItem> entries(Container menu) {
+    return Arrays.stream(menu instanceof JMenu sub ? sub.getMenuComponents() : menu.getComponents())
+        .filter(JMenuItem.class::isInstance)
+        .map(JMenuItem.class::cast)
+        .toList();
+  }
+
+  @Test
+  void theMenuNamesTheHiddenButtonsAndLeavesThemInTheirToolbar() throws Exception {
+    ToolBarContainer row = new ToolBarContainer();
+    WtoolBar bar = bar("bar", 10, 2);
+    int[] clicks = new int[1];
+    JButton rare = new JButton();
+    rare.setToolTipText("Rare");
+    rare.addActionListener(_ -> clicks[0]++);
+    bar.addSecondary(rare);
+    JToggleButton lens = new JToggleButton();
+    lens.setToolTipText("Lens");
+    lens.setEnabled(false);
+    lens.setSelected(true);
+    bar.addSecondary(lens);
+    WtoolBar off = bar("off", 20, 0);
+    off.setComponentEnabled(false);
+    JComboBox<String> scope = new JComboBox<>(new String[] {"Image", "Series"});
+    scope.setToolTipText("A whole sentence about the scope");
+    scope.getAccessibleContext().setAccessibleName("Scope");
+    off.add(scope);
+    JButton other = new JButton("Other");
+    off.add(other);
+    List<Component> before = List.of(bar.getComponents());
+    SwingUtilities.invokeAndWait(() -> row.registerToolBar(List.of(bar, off)));
+    layout(row, 2000);
+
+    SwingUtilities.invokeAndWait(
+        () -> {
+          List<JMenuItem> items = entries(row.overflowMenu());
+          assertEquals(
+              List.of("Rare", "Lens", "off"),
+              items.stream().limit(3).map(JMenuItem::getText).toList());
+          assertTrue(items.get(1).isSelected());
+          assertFalse(items.get(1).isEnabled());
+          items.getFirst().doClick(0);
+
+          List<JMenuItem> toolbar = entries(items.get(2));
+          assertEquals(
+              List.of("Scope", "Other"), toolbar.stream().map(JMenuItem::getText).toList());
+          entries(toolbar.getFirst()).get(1).doClick(0);
+        });
+    layout(row, 2000);
+    assertAll(
+        () -> assertEquals(1, clicks[0]),
+        () -> assertEquals("Series", scope.getSelectedItem()),
+        () -> assertEquals(before, List.of(bar.getComponents())),
+        () -> assertFalse(rare.isVisible(), "still out of the row after its menu"));
+  }
+
+  @Test
+  void aToolbarOutOfANarrowRowIsASubMenu() throws Exception {
+    ToolBarContainer row = new ToolBarContainer();
+    WtoolBar first = bar("first", 10, 3);
+    WtoolBar second = bar("second", 20, 3);
+    SwingUtilities.invokeAndWait(() -> row.registerToolBar(List.of(first, second)));
+    layout(row, first.getPreferredSize().width + menus(row) + 10);
+    SwingUtilities.invokeAndWait(
+        () -> {
+          JMenuItem item = entries(row.overflowMenu()).getFirst();
+          assertEquals("second", item.getText());
+          assertEquals(3, entries(item).size());
+        });
   }
 }

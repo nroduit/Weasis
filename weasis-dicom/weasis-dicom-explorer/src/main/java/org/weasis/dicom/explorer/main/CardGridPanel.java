@@ -21,8 +21,11 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JViewport;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import org.weasis.core.api.gui.util.GuiUtils;
 
 /**
@@ -70,6 +73,38 @@ class CardGridPanel extends JPanel implements Scrollable {
     return ((GridLayout) getLayout()).columnsFor(innerWidth(this));
   }
 
+  @Override
+  public Dimension getPreferredSize() {
+    return steadySize(this, super.getPreferredSize(), this);
+  }
+
+  /**
+   * The preferred size of a view that holds a grid, with a height that makes the scroll pane decide
+   * on its vertical bar as if the bar took no width. The cards are taller when they are wider: with
+   * the real height, cards that need the bar only when it is not there make it come and go forever.
+   */
+  static Dimension steadySize(Component view, Dimension size, CardGridPanel grid) {
+    if (view.getWidth() <= 0
+        || !(view.getParent() instanceof JViewport viewport
+            && viewport.getParent() instanceof JScrollPane pane)) {
+      return size;
+    }
+    Rectangle area = SwingUtilities.calculateInnerArea(pane, null);
+    int width = innerWidth(grid);
+    int fullWidth = width + area.width - view.getWidth();
+    if (area.height <= 0 || width <= 0 || fullWidth <= 0) {
+      return size;
+    }
+    GridLayout layout = (GridLayout) grid.getLayout();
+    int fullHeight =
+        size.height + layout.place(grid, fullWidth, false) - layout.place(grid, width, false);
+    int height =
+        fullHeight > area.height
+            ? Math.max(size.height, area.height + 1)
+            : Math.min(size.height, area.height);
+    return new Dimension(size.width, height);
+  }
+
   static void markFullRow(JComponent c) {
     c.putClientProperty(FULL_ROW, Boolean.TRUE);
   }
@@ -106,6 +141,8 @@ class CardGridPanel extends JPanel implements Scrollable {
 
   /** The grid itself; full rows break the flow of the cells. */
   static final class GridLayout implements LayoutManager {
+    static final int GAP = 6; // logical pixels
+
     int minCellWidth;
 
     GridLayout(int minCellWidth) {
@@ -113,7 +150,7 @@ class CardGridPanel extends JPanel implements Scrollable {
     }
 
     int gap() {
-      return GuiUtils.getScaleLength(6);
+      return GuiUtils.getScaleLength(GAP);
     }
 
     int columnsFor(int width) {

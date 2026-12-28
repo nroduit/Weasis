@@ -253,6 +253,32 @@ class ProtocolDeriverTest {
   }
 
   @Test
+  void theTimePointOfACellIsRecordedAndHungAgain() {
+    ViewState shown = pane("B", false, null); // NON-NLS
+    ViewState atThree =
+        new ViewState(
+            shown.data(),
+            shown.view().withPosition(new ViewState.Position(0.5, null, "3"))); // NON-NLS
+    HangingLayout layout =
+        HangingLayout.builder()
+            .grid("1x2") // NON-NLS
+            .select(1)
+            .cell(new HangingLayout.Cell(0, null, List.of(atThree)))
+            .cell(new HangingLayout.Cell(1, null, List.of(pane("C", false, null)))) // NON-NLS
+            .build();
+    Document back = ProtocolJson.fromJson(ProtocolJson.toJson(derived(layout)));
+    List<HangingLayout.Cell> cells =
+        HangingEngine.plan(back, HangingEngineTest.STUDY).steps().getFirst().layout().cells();
+    assertAll(
+        () -> assertEquals("3", cells.get(0).panes().getFirst().view().position().phase()),
+        () ->
+            assertTrue(
+                cells.get(1).panes().getFirst().view().position() == null
+                    || cells.get(1).panes().getFirst().view().position().phase() == null,
+                "a cell without a time point asks none"));
+  }
+
+  @Test
   void theGridOfTheDisplayIsRecordedWhenTheProtocolHasToNameIt() {
     String merged = "2x2_m1.1-2x1_c3-2"; // NON-NLS
     Document custom = derived(display(merged, "B", "C", "A")); // NON-NLS

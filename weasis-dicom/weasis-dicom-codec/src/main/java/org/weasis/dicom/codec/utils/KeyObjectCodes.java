@@ -159,8 +159,7 @@ public final class KeyObjectCodes {
   }
 
   private static List<JsonObject> objects(JsonObject parent, String name) {
-    JsonArray array = parent.getJsonArray(name);
-    return array == null ? List.of() : JsonUtil.objects(array);
+    return JsonUtil.objects(parent.getJsonArray(name));
   }
 
   /** The codes of a context group and of the groups it includes, in the order of the resource. */

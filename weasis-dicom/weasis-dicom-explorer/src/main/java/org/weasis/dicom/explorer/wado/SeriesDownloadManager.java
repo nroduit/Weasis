@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,11 +49,13 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.Thumbnail;
+import org.weasis.core.api.net.HttpStatusException;
 import org.weasis.core.api.net.HttpStream;
 import org.weasis.core.api.net.HttpUtils;
 import org.weasis.core.api.net.URIUtils;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.net.auth.AuthMethod;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ThreadUtil;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.util.FileUtil;
@@ -63,10 +67,13 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomMediaIO.Reading;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.DicomSpecialElement;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.DicomWebOrigin;
+import org.weasis.dicom.explorer.ExplorerSettings;
 import org.weasis.dicom.explorer.rs.RsQueryResult;
 import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.mf.WadoParameters;
@@ -94,8 +101,18 @@ public class SeriesDownloadManager {
   private final AuthMethod authMethod;
   private final boolean writeInCache;
   private final AtomicInteger errors;
+
+  /** The instances this pass could not get, whereas {@link #errors} adds up all the passes. */
+  private final AtomicInteger failures = new AtomicInteger();
+
+  /** The addresses the server answered with an error status: asking again changes nothing. */
+  private final Set<String> refused = ConcurrentHashMap.newKeySet();
+
   private final AtomicBoolean seriesInitialized;
   private final Semaphore downloadSemaphore;
+
+  /** The viewer opens once the slide is known as a whole, not at its first instance. */
+  private volatile boolean openingHeld;
 
   public SeriesDownloadManager(
       LoadSeries loadSeries,
@@ -120,6 +137,11 @@ public class SeriesDownloadManager {
     this.downloadSemaphore = new Semaphore(concurrentDownloads);
   }
 
+  /** The number of instances this pass failed to get, at least 1 when it is unknown. */
+  int getFailures() {
+    return failures.get();
+  }
+
   /**
    * Starts the download process for the series.
    *
@@ -133,32 +155,320 @@ public class SeriesDownloadManager {
     if (wado == null) {
       return false;
     }
+    if (streamSlide(wado) || streamVideo(wado)) {
+      return true;
+    }
 
     if (Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE))) {
       // First pass on an empty series uses the single bulk stream. On resume, or when that stream
       // is truncated (some DICOMweb servers cap a retrieve), complete the missing instances one by
       // one rather than re-fetching the whole series.
-      if (dicomSeries.size(null) == 0 && startBulkSeriesDownload(wado)) {
+      // The instance a probe fetched does not count: the stream skips what is stored
+      boolean probedOnly = dicomSeries.getTagValue(LoadSeries.PROBED) != null;
+      dicomSeries.setTag(LoadSeries.PROBED, null);
+      if ((dicomSeries.size(null) == 0 || probedOnly) && startBulkSeriesDownload(wado)) {
         return true;
       }
+      // What the stream missed is asked again
+      failures.set(0);
+      loadSeries.setHasError(false);
       if (!completeMissingInstances(wado)) {
         return startBulkSeriesDownload(wado);
       }
     }
 
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    int asked = downloadInstances(wado);
+    int lost = failures.get() - refused.size();
+    // When every image is lost the archive is not reachable: the manifest asks once more for the
+    // whole series, then the user does
+    if (lost > 0 && lost < asked && !loadSeries.isCancelled()) {
+      LOGGER.info("Asking again for {} images of the series {}", lost, dicomSeries);
+      failures.set(refused.size());
+      loadSeries.setHasError(false);
+      downloadInstances(wado);
+    }
+    return true;
+  }
+
+  /** Asks for the instances the series does not hold yet and returns how many they were. */
+  private int downloadInstances(WadoParameters wado) {
     SeriesInstanceList seriesInstanceList = loadSeries.getSeriesInstanceList();
     List<SopInstance> sopList = seriesInstanceList.getSortedList();
 
     try (ExecutorService imageDownloader =
         ThreadUtil.newVirtualThreadPerTaskExecutor("Image Downloader")) {
       List<Callable<Boolean>> tasks = createDownloadTasks(sopList, seriesInstanceList, wado);
-
-      dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
       imageDownloader.invokeAll(tasks);
+      return tasks.size();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      return 0;
     }
-    return true;
+  }
+
+  /**
+   * Fetches one instance of the series, the middle one, so that what the series is can be told
+   * before it is downloaded: its headers give the features the hanging protocols match on.
+   *
+   * @return true when the series holds an object afterwards
+   */
+  public Boolean probe() {
+    WadoParameters wado = (WadoParameters) dicomSeries.getTagValue(TagW.WadoParameters);
+    if (wado == null) {
+      return false;
+    }
+    if (!isEmptySeries()) {
+      return true;
+    }
+    if (streamSlide(wado) || streamVideo(wado)) {
+      return true; // one level of a slide, or a video, can weigh gigabytes
+    }
+    if (Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE))
+        && !completeMissingInstances(wado)) {
+      return false;
+    }
+    List<SopInstance> sopList = loadSeries.getSeriesInstanceList().getSortedList();
+    if (sopList.isEmpty() || loadSeries.isCancelled()) {
+      return false;
+    }
+    MediaSeriesGroup study = dicomModel.getParent(dicomSeries, DicomModel.study);
+    SopInstance middle = sopList.get(sopList.size() / 2);
+    initializeProgressBar(sopList.size());
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    String url = buildDownloadUrl(wado, middle, study);
+    LOGGER.debug("Probe of the series {} with the instance {}", dicomSeries, url);
+    new Download(url).call();
+    return !isEmptySeries();
+  }
+
+  /**
+   * Fills a whole slide series of a DICOMweb server from its headers, leaving the pixel data on the
+   * server: the slide viewer asks for the tiles it shows ({@link StreamedSeries}). The thumbnail of
+   * the slide is downloaded, being the image of the series.
+   *
+   * @return false when the series is not such a slide, or when its headers cannot be read: it is
+   *     then downloaded
+   */
+  private boolean streamSlide(WadoParameters wado) {
+    if (dicomSeries.getTagValue(StreamedSeries.TAG) != null && !isEmptySeries()) {
+      return true; // nothing left to fetch
+    }
+    StreamedSeries streamed = streamedSeries(wado);
+    if (streamed == null || !isEmptySeries()) {
+      return false;
+    }
+    SeriesInstanceList listed = loadSeries.getSeriesInstanceList();
+    int[] overrideList = wado.getOverrideDicomTagIDList();
+    SlideHeaders reader =
+        new SlideHeaders(
+            streamed,
+            DicomMediaIO.DICOM_EXPORT_DIR,
+            uid -> listed.isEmpty() || listed.getSopInstance(uid) != null,
+            dataset -> applyOverrides(dataset, overrideList),
+            loadSeries::isCancelled);
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    GuiExecutor.execute(() -> progressBar.setIndeterminate(true));
+    try {
+      List<SlideHeaders.Header> headers = reader.read();
+      if (headers.stream().allMatch(h -> h.file() == null)) {
+        return false;
+      }
+      LOGGER.info("The tiles of the slide {} are read from the server on demand", dicomSeries);
+      dicomSeries.setTag(StreamedSeries.TAG, streamed);
+      addSlide(headers, streamed);
+      return true;
+    } catch (IOException | RuntimeException e) {
+      if (loadSeries.isCancelled()) {
+        return true;
+      }
+      LOGGER.warn("Cannot read the headers of the slide {}, downloading it", dicomSeries, e);
+      return false;
+    } finally {
+      GuiExecutor.execute(() -> progressBar.setIndeterminate(false));
+    }
+  }
+
+  /**
+   * Fills a series of videos of a DICOMweb server from its headers, leaving the streams on the
+   * server: the player reads the part it plays, by range requests ({@link StreamedSeries}).
+   *
+   * <p>The series is one of videos when its server lists only video transfer syntaxes for it, and
+   * its videos are left there when the server answers a range request on each of them.
+   *
+   * @return false when the series is not read that way: it is then downloaded
+   */
+  private boolean streamVideo(WadoParameters wado) {
+    if (dicomSeries.getTagValue(StreamedSeries.TAG) != null && !isEmptySeries()) {
+      return true; // nothing left to fetch
+    }
+    String syntax = videoSyntax();
+    if (syntax == null
+        || !wado.isWadoRS()
+        || !DicomVideoElement.canStream(syntax)
+        || !Settings.get(ExplorerSettings.STREAM_VIDEOS)) {
+      return false;
+    }
+    StreamedSeries streamed = streamedLocation(wado);
+    if (streamed == null || !isEmptySeries()) {
+      return false;
+    }
+    SeriesInstanceList listed = loadSeries.getSeriesInstanceList();
+    int[] overrideList = wado.getOverrideDicomTagIDList();
+    SlideHeaders reader =
+        new SlideHeaders(
+            streamed,
+            DicomMediaIO.DICOM_EXPORT_DIR,
+            uid -> listed.isEmpty() || listed.getSopInstance(uid) != null,
+            dataset -> applyOverrides(dataset, overrideList),
+            loadSeries::isCancelled,
+            syntax);
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    GuiExecutor.execute(() -> progressBar.setIndeterminate(true));
+    try {
+      List<SlideHeaders.Header> headers = reader.read();
+      if (headers.isEmpty()) {
+        return false;
+      }
+      String type = StreamedSeries.videoType(syntax);
+      for (SlideHeaders.Header header : headers) {
+        if (!streamed.answersRanges(streamed.videoUrl(header.sopInstanceUID()), type)) {
+          LOGGER.info("No range requests on the videos of {}, downloading them", dicomSeries);
+          reader.discard();
+          return false;
+        }
+      }
+      LOGGER.info("The videos of {} are read from the server while they play", dicomSeries);
+      dicomSeries.setTag(StreamedSeries.TAG, streamed);
+      initializeProgressBar(headers.size());
+      for (SlideHeaders.Header header : headers) {
+        addVideoHeader(header, streamed);
+      }
+      return true;
+    } catch (IOException | RuntimeException e) {
+      if (loadSeries.isCancelled()) {
+        return true;
+      }
+      LOGGER.warn("Cannot read the headers of the videos of {}, downloading it", dicomSeries, e);
+      return false;
+    } finally {
+      GuiExecutor.execute(() -> progressBar.setIndeterminate(false));
+    }
+  }
+
+  /** The video transfer syntax of the series, null when its server tells another or none. */
+  private String videoSyntax() {
+    if (!(dicomSeries.getTagValue(StreamedSeries.STORED_SYNTAXES) instanceof String[] syntaxes)
+        || syntaxes.length == 0) {
+      return null;
+    }
+    for (String syntax : syntaxes) {
+      if (!StreamedSeries.isVideoSyntax(syntax)) {
+        return null;
+      }
+    }
+    return syntaxes[0];
+  }
+
+  private void addVideoHeader(SlideHeaders.Header header, StreamedSeries streamed) {
+    DicomMediaIO reader = DicomMediaIO.ofVideoHeader(header.file());
+    if (!reader.isReadableDicom()) {
+      markAsError();
+      return;
+    }
+    // The player finds there where the stream is, with the credentials to ask for it
+    reader.setTag(StreamedSeries.TAG, streamed);
+    boolean first = seriesInitialized.compareAndSet(false, true);
+    if (first) {
+      updateSeriesMetadata(reader);
+    }
+    if (handleReadableFile(reader, header.file(), first)) {
+      incrementProgressBarValue();
+    }
+  }
+
+  /** How to read the series on demand, null when it is not a slide of a DICOMweb server. */
+  private StreamedSeries streamedSeries(WadoParameters wado) {
+    if (!wado.isWadoRS()
+        || !"SM".equals(TagD.getTagValue(dicomSeries, Tag.Modality, String.class))
+        || !Settings.get(ExplorerSettings.STREAM_SLIDES)) {
+      return null;
+    }
+    return streamedLocation(wado);
+  }
+
+  /** Where the series is on its DICOMweb server, null when its address is not known. */
+  private StreamedSeries streamedLocation(WadoParameters wado) {
+    MediaSeriesGroup study = dicomModel.getParent(dicomSeries, DicomModel.study);
+    String studyUID = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
+    String seriesUID = TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class);
+    String baseUrl = DicomWebOrigin.normalize(LoadSeries.dicomWebBaseUrl(wado, dicomSeries));
+    if (!StringUtil.hasText(baseUrl)
+        || !baseUrl.toLowerCase().startsWith("http") // NON-NLS
+        || !StringUtil.hasText(studyUID)
+        || !StringUtil.hasText(seriesUID)) {
+      return null;
+    }
+    return new StreamedSeries(
+        baseUrl + "/studies/" + studyUID + "/series/" + seriesUID, // NON-NLS
+        urlParams,
+        authMethod);
+  }
+
+  private void addSlide(List<SlideHeaders.Header> headers, StreamedSeries streamed) {
+    initializeProgressBar(headers.size());
+    openingHeld = true;
+    try {
+      // The measurements of a slide belong to its thumbnail, which must be there when it opens
+      for (SlideHeaders.Header header : headers) {
+        if (header.file() == null) {
+          new Download(streamed.instanceUrl(header.sopInstanceUID())).call();
+        } else if (header.thumbnail()) {
+          addThumbnail(header, streamed);
+        }
+      }
+      for (SlideHeaders.Header header : headers) {
+        if (header.file() != null && !header.thumbnail()) {
+          addSlideHeader(header);
+        }
+      }
+    } finally {
+      openingHeld = false;
+    }
+    openViewerIfNeeded();
+  }
+
+  // A slide without its thumbnail is still a slide: nothing is missing for the user
+  private void addThumbnail(SlideHeaders.Header header, StreamedSeries streamed) {
+    int before = failures.get();
+    new Download(streamed.instanceUrl(header.sopInstanceUID())).call();
+    if (failures.get() == before) {
+      FileUtil.delete(header.file());
+      return;
+    }
+    failures.set(before);
+    loadSeries.setHasError(false);
+    addSlideHeader(header);
+  }
+
+  private void addSlideHeader(SlideHeaders.Header header) {
+    DicomMediaIO reader = DicomMediaIO.ofSlideHeader(header.file());
+    if (!reader.isReadableDicom()) {
+      markAsError();
+      return;
+    }
+    boolean first = seriesInitialized.compareAndSet(false, true);
+    if (first) {
+      updateSeriesMetadata(reader);
+    }
+    if (handleReadableFile(reader, header.file(), first)) {
+      incrementProgressBarValue();
+    }
+  }
+
+  private boolean isEmptySeries() {
+    return dicomSeries.size(null) == 0
+        && dicomSeries.getTagValue(TagW.DicomSpecialElementList) == null;
   }
 
   private List<Callable<Boolean>> createDownloadTasks(
@@ -180,6 +490,9 @@ public class SeriesDownloadManager {
       }
 
       String url = buildDownloadUrl(wado, instance, study);
+      if (refused.contains(url)) {
+        continue;
+      }
       LOGGER.debug("Download DICOM instance {} index {}.", url, k);
       tasks.add(new Download(url));
     }
@@ -208,11 +521,50 @@ public class SeriesDownloadManager {
 
     if (instance.getDirectDownloadFile() != null) {
       url.append(instance.getDirectDownloadFile());
+    } else if (wado.isWadoRS()) {
+      // a DICOMweb manifest that lists its instances without an address for each
+      return wadoRsInstanceUrl(
+          wado.getBaseURL(),
+          TagD.getTagValue(study, Tag.StudyInstanceUID, String.class),
+          TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class),
+          instance.getSopInstanceUID(),
+          wado.getAdditionalParameters());
     } else {
       appendWadoQueryParameters(url, wado, instance, study);
     }
 
     url.append(wado.getAdditionalParameters());
+    return url.toString();
+  }
+
+  /**
+   * The WADO-RS address of one instance, {@code {base}/studies/{study}/series/{series}/instances/
+   * {instance}}: what a {@code DICOM_WEB} archive answers, where the {@code requestType=WADO} query
+   * of WADO-URI is refused. The transfer syntax goes in the Accept header. The additional
+   * parameters of the manifest are written for a WADO-URI query ({@code &name=value}) and become
+   * the query of this address.
+   */
+  static String wadoRsInstanceUrl(
+      String baseUrl, String studyUID, String seriesUID, String sopUID, String additional) {
+    StringBuilder url = new StringBuilder(baseUrl == null ? "" : baseUrl);
+    while (!url.isEmpty() && url.charAt(url.length() - 1) == '/') {
+      url.setLength(url.length() - 1);
+    }
+    url.append("/studies/") // NON-NLS
+        .append(studyUID)
+        .append("/series/") // NON-NLS
+        .append(seriesUID)
+        .append("/instances/") // NON-NLS
+        .append(sopUID);
+    if (StringUtil.hasText(additional)) {
+      String query = additional.strip();
+      while (query.startsWith("&") || query.startsWith("?")) {
+        query = query.substring(1);
+      }
+      if (!query.isEmpty()) {
+        url.append('?').append(query);
+      }
+    }
     return url.toString();
   }
 
@@ -448,13 +800,13 @@ public class SeriesDownloadManager {
     } catch (StreamIOException e) {
       if (!loadSeries.isCancelled()) {
         loadSeries.setHasError(true);
-        dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+        markAsError();
         LOGGER.error("Bulk series download failed: {}", url, e);
       }
     } catch (IOException e) {
       // A cancel closes the stream, which surfaces here as an IOException: not a real error.
       if (!loadSeries.isCancelled()) {
-        dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+        markAsError();
         LOGGER.error("Bulk series download failed: {}", url, e);
       }
     } finally {
@@ -468,6 +820,7 @@ public class SeriesDownloadManager {
     // servers cap a retrieve); the caller then completes the remaining instances individually.
     boolean complete = loadSeries.isCancelled() || count == null || parts >= count;
     if (!complete) {
+      failures.updateAndGet(n -> Math.max(n, 1));
       LOGGER.info(
           "Bulk retrieve returned {}/{} instances for series {}; completing per-instance",
           parts,
@@ -507,6 +860,12 @@ public class SeriesDownloadManager {
     return n > 0 ? n : null;
   }
 
+  /** The buffer is as large as the copy to the file, which would else read by 4 KB. */
+  private static MultipartReader newMultipartReader(HttpStream response, byte[] boundary)
+      throws IOException {
+    return new MultipartReader(response.getInputStream(), boundary, StreamUtil.DEFAULT_BUFFER_SIZE);
+  }
+
   private int downloadSeriesMultipart(HttpStream httpStream) throws IOException {
     String contentType = httpStream.getHeaderField("Content-Type"); // NON-NLS
     byte[] boundary =
@@ -521,7 +880,7 @@ public class SeriesDownloadManager {
             .orElse(null);
 
     int parts = 0;
-    try (MultipartReader reader = new MultipartReader(httpStream.getInputStream(), boundary)) {
+    try (MultipartReader reader = newMultipartReader(httpStream, boundary)) {
       reader.skipFirstBoundary();
       do {
         if (loadSeries.isCancelled()) {
@@ -543,6 +902,7 @@ public class SeriesDownloadManager {
         if (!written) {
           // Interrupted or failed part: drop the temp file (the override path already deleted it).
           FileUtil.delete(tempFile);
+          failures.incrementAndGet();
           continue;
         }
         parts++;
@@ -550,7 +910,7 @@ public class SeriesDownloadManager {
           // Resume re-streams the whole series: skip instances already stored.
           ingest(tempFile, isFirstImage, true);
         } catch (IOException e) {
-          dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+          markAsError();
           LOGGER.error("Failed to ingest a series part", e);
         }
       } while (reader.readBoundary());
@@ -648,8 +1008,9 @@ public class SeriesDownloadManager {
     if (dicomReader.isReadableDicom() && isFirstImage) {
       updateSeriesMetadata(dicomReader);
     }
-    handleReadableFile(dicomReader, file, isFirstImage);
-    incrementProgressBarValue();
+    if (handleReadableFile(dicomReader, file, isFirstImage)) {
+      incrementProgressBarValue();
+    }
   }
 
   private boolean isAlreadyStored(DicomMediaIO reader) {
@@ -680,7 +1041,13 @@ public class SeriesDownloadManager {
         });
   }
 
-  private void handleReadableFile(DicomMediaIO reader, Path file, boolean isFirstImage) {
+  private void markAsError() {
+    failures.incrementAndGet();
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+  }
+
+  /** Adds the content of the file to the model, false when it cannot be read. */
+  private boolean handleReadableFile(DicomMediaIO reader, Path file, boolean isFirstImage) {
     Reading reading = reader.getReadingStatus();
     if (reading == Reading.READABLE) {
       if (file.startsWith(AppProperties.APP_TEMP_DIR)) {
@@ -688,10 +1055,12 @@ public class SeriesDownloadManager {
       }
       updateUI(reader, isFirstImage);
     } else if (reading == Reading.ERROR) {
-      errors.incrementAndGet();
+      markAsError();
+      return false;
     } else if (reading == Reading.UNSUPPORTED) {
       LOGGER.info("Skipping unsupported DICOM SOP Class for file: {}", file);
     }
+    return true;
   }
 
   private void updateUI(DicomMediaIO reader, boolean firstImageToDisplay) {
@@ -715,7 +1084,7 @@ public class SeriesDownloadManager {
       dicomModel.applySplittingRules(dicomSeries, specialElement);
     }
 
-    openViewerIfNeeded();
+    openViewerIfNeeded(seriesOf(medias));
     refreshThumbnail();
   }
 
@@ -739,13 +1108,33 @@ public class SeriesDownloadManager {
   }
 
   private void openViewerIfNeeded() {
+    openViewerIfNeeded(dicomSeries);
+  }
+
+  private void openViewerIfNeeded(DicomSeries target) {
+    if (openingHeld) {
+      return;
+    }
     MediaSeriesGroup patient = dicomModel.getParent(dicomSeries, DicomModel.patient);
     if (patient != null) {
       var openingStrategy = loadSeries.getOpeningStrategy();
       if (openingStrategy != null) {
-        openingStrategy.openViewerPlugin(patient, dicomModel, dicomSeries);
+        openingStrategy.openViewerPlugin(patient, dicomModel, target);
       }
     }
+  }
+
+  /**
+   * The series that received the images. A video or an encapsulated document replaces the series it
+   * was announced in, which stays empty: the viewer opens on the series that holds the object, as
+   * for a local file.
+   */
+  private DicomSeries seriesOf(DicomImageElement[] medias) {
+    if (medias == null || medias.length == 0 || dicomSeries.size(null) > 0) {
+      return dicomSeries;
+    }
+    DicomSeries holder = dicomModel.replacementOf(dicomSeries, medias[0]);
+    return holder == null ? dicomSeries : holder;
   }
 
   private void refreshThumbnail() {
@@ -813,19 +1202,19 @@ public class SeriesDownloadManager {
         loadSeries.setHasError(true);
         markAsError();
         LOGGER.error("Download failed: {}", url, e);
+      } catch (HttpStatusException e) {
+        refused.add(url);
+        markAsError();
+        LOGGER.error("Download failed: {}", url, e);
       } catch (IOException | URISyntaxException e) {
         markAsError();
         LOGGER.error("Download failed: {}", url, e);
-      } catch (RuntimeException e) {
+      } catch (RuntimeException | Error e) { // NOSONAR an image can be too large for the memory
         // The result of invokeAll() is not read, so an uncaught exception would be lost (#941)
         markAsError();
         LOGGER.error("Unexpected error while downloading: {}", url, e);
       }
       return Boolean.TRUE;
-    }
-
-    private void markAsError() {
-      dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
     }
 
     private void process() throws IOException, URISyntaxException {
@@ -849,6 +1238,8 @@ public class SeriesDownloadManager {
           LOGGER.debug("Downloading DICOM instance {} to {}", url, tempFile.getFileName());
           int bytesTransferred = downloadToCache(httpStream, tempFile);
           if (bytesTransferred >= 0) {
+            // Stopped, or not written: nothing else tells it
+            failures.incrementAndGet();
             return;
           }
           tempFile = moveToExportDir(tempFile);
@@ -901,8 +1292,9 @@ public class SeriesDownloadManager {
         if (authMethod != null && code == HttpURLConnection.HTTP_UNAUTHORIZED) {
           authMethod.resetToken();
           authMethod.getToken();
+          throw new IOException("Server response code: " + code); // worth asking with the new token
         }
-        throw new IOException("Server response code: " + code);
+        throw new HttpStatusException(code);
       }
     }
 
@@ -950,7 +1342,7 @@ public class SeriesDownloadManager {
         throw new IOException("No boundary in Content-Type: " + contentType);
       }
 
-      try (MultipartReader reader = new MultipartReader(response.getInputStream(), boundary)) {
+      try (MultipartReader reader = newMultipartReader(response, boundary)) {
         reader.skipFirstBoundary();
         int totalBytes;
         do {

@@ -19,6 +19,7 @@ import javax.swing.JProgressBar;
 import org.dcm4che3.data.Tag;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.api.media.data.SeriesImporter;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
 
@@ -82,6 +83,19 @@ class DownloadSummaryTest {
         () -> assertTrue(summary.hasPending()),
         () -> assertFalse(summary.isComplete()),
         () -> assertTrue(DownloadSummary.of(List.of(series("5", null))).isComplete()));
+  }
+
+  @Test
+  void aSeriesComputedByTheApplicationIsNotCounted() {
+    SeriesItem reformat = series("2", null);
+    reformat.series().setTag(TagW.Derivation, "MPR");
+    DownloadSummary summary =
+        DownloadSummary.of(List.of(series("1", new FakeImporter(false)), reformat));
+    assertAll(
+        () -> assertEquals(1, summary.total()),
+        () -> assertEquals(0, summary.complete()),
+        () -> assertFalse(summary.isComplete()),
+        () -> assertTrue(DownloadSummary.of(List.of(reformat)).isComplete()));
   }
 
   @Test

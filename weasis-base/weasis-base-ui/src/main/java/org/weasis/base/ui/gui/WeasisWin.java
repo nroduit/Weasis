@@ -54,7 +54,13 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -192,6 +198,7 @@ import org.weasis.core.ui.util.MaskingIndicator;
 import org.weasis.core.ui.util.MaskingProfileSelector;
 import org.weasis.core.ui.util.ToolBarContainer;
 import org.weasis.core.ui.util.Toolbar;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.launcher.Prerelease;
 import org.weasis.launcher.UiOrientation;
@@ -772,6 +779,9 @@ public class WeasisWin {
     if (leaveWindowFullscreen(e)) {
       return true;
     }
+    if (dispatchApplicationShortcut(e)) {
+      return true;
+    }
     ViewerPlugin<?> plugin = getSelectedPlugin();
     if (plugin == null) {
       return false;
@@ -779,6 +789,24 @@ public class WeasisWin {
     Optional<Consumer<ViewerPlugin<?>>> action = dockingActions.find(e);
     action.ifPresent(a -> a.accept(plugin));
     return action.isPresent();
+  }
+
+  /**
+   * The actions plugins bound for the whole application ({@link
+   * ShortcutManager#applicationActions()}). A modal dialog keeps its keys, and so does a text field
+   * for a key without Ctrl, Alt or Meta: it is being typed.
+   */
+  private static boolean dispatchApplicationShortcut(KeyEvent e) {
+    KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+    if (focus.getActiveWindow() instanceof java.awt.Dialog dialog && dialog.isModal()) {
+      return false;
+    }
+    int command = InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK;
+    if (focus.getFocusOwner() instanceof javax.swing.text.JTextComponent
+        && (e.getModifiersEx() & command) == 0) {
+      return false;
+    }
+    return ShortcutManager.getInstance().applicationActions().dispatch(e);
   }
 
   /**
@@ -986,6 +1014,15 @@ public class WeasisWin {
     if (!build.isPreview() || GraphicsEnvironment.isHeadless()) {
       return;
     }
+    if (org.weasis.core.api.command.DialogRegistry.isUnattended()) {
+      // nobody to acknowledge it: the title, the About box and weasis:info keep the mark
+      LOGGER.warn(
+          "{} {} {} is a preview, not ready for production",
+          AppProperties.WEASIS_NAME,
+          build.baseVersion(),
+          build.label());
+      return;
+    }
     WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
     if (build.version().equals(persistence.getProperty(P_PREVIEW_ACKNOWLEDGED))) {
       return;
@@ -1104,11 +1141,9 @@ public class WeasisWin {
             } else {
               GuiExecutor.execute(
                   () ->
-                      JOptionPane.showMessageDialog(
+                      WindowNotice.show(
                           WinUtil.getValidComponent(updateMenuItem),
-                          Messages.getString("current.release.latest"),
-                          Messages.getString("update"),
-                          JOptionPane.INFORMATION_MESSAGE));
+                          Messages.getString("current.release.latest")));
             }
           }
         });
@@ -1403,9 +1438,6 @@ public class WeasisWin {
   /** The setting that keeps the folder of the last files or folder opened from the File menu. */
   private static final String LAST_OPEN_DIR = "lastOpenDir"; // NON-NLS
 
-  private static final int MENU_SHORTCUT_MASK =
-      Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-
   /**
    * File › Open files… and Open folder…: what is picked is opened as if it were dropped on the
    * window, DICOM files, folders and archives through the explorer that imports them, an image in
@@ -1603,7 +1635,9 @@ public class WeasisWin {
       item.addActionListener(e -> control.moveToScreen(active, role));
       screens.add(item);
     }
-    menu.add(screens);
+    if (ScreenRoles.devices().size() > 1) {
+      menu.add(screens); // nowhere to move with one screen
+    }
     JCheckBoxMenuItem fullscreen =
         new JCheckBoxMenuItem(
             Messages.getString("WeasisWin.win_fullscreen"), control.isFullscreen(active));
@@ -1631,6 +1665,10 @@ public class WeasisWin {
     menu.add(sessions);
     menu.add(restoreDisplayItem());
   }
+
+  // the labels of the command engine, in English in its results
+  private static final String REMOTE_BATCH = "before remote batch "; // NON-NLS
+  private static final String HANGING = "before hp:apply "; // NON-NLS
 
   private static final String SETUP_EXTENSION = ".weasis-setup.json"; // NON-NLS
   private static final String LAST_SETUP_DIR = "last.setup.dir"; // NON-NLS
@@ -1748,11 +1786,7 @@ public class WeasisWin {
                             Messages.getString("WeasisWin.setup_title"),
                             JOptionPane.WARNING_MESSAGE);
                       } else if (note != null) {
-                        JOptionPane.showMessageDialog(
-                            frame,
-                            note,
-                            Messages.getString("WeasisWin.setup_title"),
-                            JOptionPane.INFORMATION_MESSAGE);
+                        WindowNotice.show(frame, note);
                       }
                     }));
   }
@@ -1781,6 +1815,31 @@ public class WeasisWin {
   }
 
   /**
+   * The entry that restores the display kept before something. A label given by the application for
+   * its commands is said in words: the time of the commands of another program, the protocol.
+   */
+  static String restoreLabel(String label, LocalDateTime now, ZoneId zone) {
+    if (label.startsWith(REMOTE_BATCH)) {
+      try {
+        LocalDateTime time =
+            LocalDateTime.ofInstant(Instant.parse(label.substring(REMOTE_BATCH.length())), zone);
+        DateTimeFormatter format =
+            time.toLocalDate().equals(now.toLocalDate())
+                ? DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+                : DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT);
+        return Messages.format("WeasisWin.restore_display_remote", time.format(format));
+      } catch (DateTimeException _) {
+        // shown as it is
+      }
+    }
+    if (label.startsWith(HANGING)) {
+      return Messages.format(
+          "WeasisWin.restore_display_hanging", label.substring(HANGING.length()));
+    }
+    return Messages.format("WeasisWin.restore_display_before", label);
+  }
+
+  /**
    * <i>Restore previous display</i>: puts the display back to the newest checkpoint (taken before a
    * script, a remote batch, a hanging, a restore), named by what it preceded; disabled when there
    * is none. A rollback that cannot restore everything says what stays.
@@ -1791,7 +1850,7 @@ public class WeasisWin {
     String label =
         latest
             .filter(l -> !l.label().isBlank())
-            .map(l -> Messages.format("WeasisWin.restore_display_before", l.label()))
+            .map(l -> restoreLabel(l.label(), LocalDateTime.now(), ZoneId.systemDefault()))
             .orElse(Messages.getString("WeasisWin.restore_display"));
     JMenuItem restore = new JMenuItem(label);
     restore.setEnabled(latest.isPresent());
@@ -1818,11 +1877,7 @@ public class WeasisWin {
     } else if (notRestored != null && !notRestored.isEmpty()) {
       StringBuilder message = new StringBuilder(Messages.getString("WeasisWin.restore_partial"));
       notRestored.forEach(line -> message.append("\n- ").append(line));
-      JOptionPane.showMessageDialog(
-          frame,
-          message.toString(),
-          Messages.getString("WeasisWin.restore_display"),
-          JOptionPane.INFORMATION_MESSAGE);
+      WindowNotice.show(frame, message.toString());
     }
   }
 
@@ -1872,14 +1927,11 @@ public class WeasisWin {
   }
 
   /** The warning as HTML with a clickable Karnak link, wrapped to a readable width. */
-  private static JTextPane anonymizationWarning() {
+  private static JComponent anonymizationWarning() {
     JTextPane pane = GuiUtils.getPanelWithHyperlink(Messages.getString("WeasisWin.anonymize.warn"));
     pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
     pane.setOpaque(false);
-    int width = GuiUtils.getScaleLength(460);
-    pane.setSize(width, Short.MAX_VALUE);
-    pane.setPreferredSize(new Dimension(width, pane.getPreferredSize().height));
-    return pane;
+    return GuiUtils.getWrappedText(pane, GuiUtils.getScaleLength(460));
   }
 
   /** Loads the site and user masking documents; the user one is mirrored remotely when saved. */
@@ -1934,13 +1986,15 @@ public class WeasisWin {
     DefaultAction openFiles =
         new DefaultAction(Messages.getString("WeasisWin.open_files"), e -> openFromChooser(false));
     openFiles.putValue(
-        Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_O, MENU_SHORTCUT_MASK));
+        Action.ACCELERATOR_KEY,
+        KeyStroke.getKeyStroke(KeyEvent.VK_O, KeyBinding.MENU_SHORTCUT_MASK));
     menuFile.add(new JMenuItem(openFiles));
     DefaultAction openFolder =
         new DefaultAction(Messages.getString("WeasisWin.open_folder"), e -> openFromChooser(true));
     openFolder.putValue(
         Action.ACCELERATOR_KEY,
-        KeyStroke.getKeyStroke(KeyEvent.VK_O, MENU_SHORTCUT_MASK | InputEvent.SHIFT_DOWN_MASK));
+        KeyStroke.getKeyStroke(
+            KeyEvent.VK_O, KeyBinding.MENU_SHORTCUT_MASK | InputEvent.SHIFT_DOWN_MASK));
     menuFile.add(new JMenuItem(openFolder));
 
     DynamicMenu importMenu =

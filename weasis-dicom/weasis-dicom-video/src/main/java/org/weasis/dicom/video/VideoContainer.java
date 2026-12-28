@@ -1,0 +1,317 @@
+/*
+ * Copyright (c) 2026 Weasis Team and other contributors.
+ *
+ * This program and the accompanying materials are made available under the terms of the Eclipse
+ * Public License 2.0 which is available at https://www.eclipse.org/legal/epl-2.0, or the Apache
+ * License, Version 2.0 which is available at https://www.apache.org/licenses/LICENSE-2.0.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
+ */
+package org.weasis.dicom.video;
+
+import java.awt.event.KeyEvent;
+import java.beans.PropertyChangeEvent;
+import java.beans.PropertyChangeListener;
+import java.util.List;
+import javax.swing.JComponent;
+import javax.swing.JMenu;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.weasis.core.api.explorer.ObservableEvent;
+import org.weasis.core.api.gui.InsertableUtil;
+import org.weasis.core.api.gui.layout.MigLayoutModel;
+import org.weasis.core.api.gui.util.GuiExecutor;
+import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.Series;
+import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.util.ResourceUtil;
+import org.weasis.core.api.util.ResourceUtil.ActionIcon;
+import org.weasis.core.ui.editor.SeriesViewerUI;
+import org.weasis.core.ui.editor.image.ImageViewerEventManager;
+import org.weasis.core.ui.editor.image.ImageViewerPlugin;
+import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.pref.LauncherToolBar;
+import org.weasis.core.ui.util.Toolbar;
+import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TagD.Level;
+import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.DicomViewerPlugin;
+import org.weasis.dicom.explorer.exp.DicomExportAction;
+
+public class VideoContainer extends DicomViewerPlugin implements PropertyChangeListener {
+  private static final Logger LOGGER = LoggerFactory.getLogger(VideoContainer.class);
+
+  static final MigLayoutModel DEFAULT_VIEW =
+      new MigLayoutModel(
+          "1x1", // NON-NLS
+          "1x1", // NON-NLS
+          1,
+          1,
+          VideoView.class.getName());
+  private static final List<MigLayoutModel> LAYOUT_LIST = List.of(DEFAULT_VIEW);
+
+  public static final SeriesViewerUI UI = new SeriesViewerUI(VideoContainer.class);
+
+  static final ImageViewerEventManager<DicomImageElement> VIDEO_EVENT_MANAGER =
+      new ImageViewerEventManager<>() {
+
+        @Override
+        public boolean updateComponentsListener(ViewCanvas<DicomImageElement> defaultView2d) {
+          // Do nothing
+          return true;
+        }
+
+        @Override
+        public void resetDisplay() {
+          // Do nothing
+        }
+
+        @Override
+        public void setSelectedView2dContainer(
+            ImageViewerPlugin<DicomImageElement> selectedView2dContainer) {
+          this.selectedView2dContainer = selectedView2dContainer;
+        }
+
+        @Override
+        public void keyTyped(KeyEvent e) {
+          // Do nothing
+        }
+
+        @Override
+        public void keyPressed(KeyEvent e) {
+          // Do nothing
+        }
+
+        @Override
+        public void keyReleased(KeyEvent e) {
+          // Do nothing
+        }
+
+        @Override
+        public String resolvePlaceholders(String template) {
+          return DicomExportAction.resolvePlaceholders(template, this);
+        }
+      };
+  protected VideoView videoView;
+
+  public VideoContainer() {
+    this(DEFAULT_VIEW, null);
+  }
+
+  public VideoContainer(MigLayoutModel layoutModel, String uid) {
+    super(
+        VIDEO_EVENT_MANAGER,
+        layoutModel,
+        uid,
+        VideoFactory.NAME,
+        ResourceUtil.getIcon(ActionIcon.EXECUTE),
+        null);
+
+    if (!UI.init.getAndSet(true)) {
+      List<Toolbar> toolBars = UI.toolBars;
+      // Add standard toolbars
+      String plugInId = GuiUtils.getUICore().getPluginManager().getPluginId(this.getClass());
+      if (plugInId == null) {
+        LOGGER.error("Cannot get BundleContext");
+        return;
+      }
+      String componentName = InsertableUtil.getCName(this.getClass());
+      String key = "enable"; // NON-NLS
+      WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
+
+      if (InsertableUtil.getBooleanProperty(
+          preferences,
+          plugInId,
+          componentName,
+          InsertableUtil.getCName(LauncherToolBar.class),
+          key,
+          true)) {
+        toolBars.add(new LauncherToolBar(getEventManager(), 130));
+      }
+    }
+  }
+
+  @Override
+  public void setSelectedImagePaneFromFocus(ViewCanvas<DicomImageElement> defaultView2d) {
+    setSelectedImagePane(defaultView2d);
+  }
+
+  @Override
+  public JMenu fillSelectedPluginMenu(JMenu menuRoot) {
+    return menuRoot;
+  }
+
+  @Override
+  public SeriesViewerUI getSeriesViewerUI() {
+    return UI;
+  }
+
+  @Override
+  public void close() {
+    VideoFactory.closeSeriesViewer(this);
+    super.close();
+
+    GuiExecutor.execute(
+        () -> {
+          if (videoView != null) {
+            videoView.dispose();
+          }
+        });
+  }
+
+  @Override
+  public void propertyChange(PropertyChangeEvent evt) {
+    if (evt instanceof ObservableEvent event) {
+      ObservableEvent.BasicAction action = event.getActionCommand();
+      Object newVal = event.getNewValue();
+
+      if (ObservableEvent.BasicAction.REMOVE.equals(action)
+          && newVal instanceof MediaSeriesGroup group) {
+        // Patient Group
+        if (TagD.getUID(Level.PATIENT).equals(group.getTagID())) {
+          if (group.equals(getGroupID())) {
+            // Close the content of the plug-in
+            close();
+            handleFocusAfterClosing();
+          }
+        }
+        // Study Group
+        else if (TagD.getUID(Level.STUDY).equals(group.getTagID())) {
+          if (event.getSource() instanceof DicomModel model
+              && videoView != null
+              && group.equals(model.getParent(videoView.getSeries(), DicomModel.study))) {
+            close();
+            handleFocusAfterClosing();
+          }
+        }
+        // Series Group
+        else if (TagD.getUID(Level.SERIES).equals(group.getTagID())
+            && videoView != null
+            && videoView.getSeries() == newVal) {
+          close();
+          handleFocusAfterClosing();
+        }
+      }
+    }
+  }
+
+  @Override
+  public int getViewTypeNumber(MigLayoutModel layout, Class<?> defaultClass) {
+    return 0;
+  }
+
+  @Override
+  public boolean isViewType(Class<?> defaultClass, String type) {
+    if (defaultClass != null) {
+      try {
+        Class<?> clazz = Class.forName(type);
+        return defaultClass.isAssignableFrom(clazz);
+      } catch (Exception e) {
+        LOGGER.error("Checking view type", e);
+      }
+    }
+    return false;
+  }
+
+  @Override
+  public ViewCanvas<DicomImageElement> createDefaultView(String classType) {
+    return null;
+  }
+
+  @Override
+  public JComponent createComponent(String clazz) {
+    try {
+      // FIXME use classloader.loadClass or injection
+      JComponent component = buildInstance(Class.forName(clazz));
+      if (component instanceof VideoView view) {
+        videoView = view;
+      }
+      return component;
+    } catch (Exception e) {
+      LOGGER.error("Cannot create {}", clazz, e);
+    }
+    return null;
+  }
+
+  @Override
+  public Class<?> getSeriesViewerClass() {
+    return VideoView.class;
+  }
+
+  @Override
+  public MigLayoutModel getDefaultLayoutModel() {
+    return DEFAULT_VIEW;
+  }
+
+  /** The series shown: the view has no image pane to tell it. */
+  @Override
+  @SuppressWarnings("unchecked")
+  public List<MediaSeries<DicomImageElement>> getOpenSeries() {
+    Series<?> series = getSeries();
+    return series == null
+        ? List.of()
+        : List.of((MediaSeries<DicomImageElement>) (MediaSeries<?>) series);
+  }
+
+  public Series<?> getSeries() {
+    if (videoView != null) {
+      return videoView.getSeries();
+    }
+    return null;
+  }
+
+  /** Shows the first series of a saved state or of a hanging protocol cell. */
+  @Override
+  @SuppressWarnings("unchecked")
+  public boolean restoreState(
+      jakarta.json.JsonObject state, org.weasis.core.ui.editor.SeriesResolver resolver) {
+    jakarta.json.JsonArray ids = state == null ? null : state.getJsonArray("series"); // NON-NLS
+    if (ids == null || ids.isEmpty() || videoView == null) {
+      return false;
+    }
+    MediaSeries<?> series =
+        resolver
+            .resolve(ids.getString(0))
+            .filter(
+                s ->
+                    org.weasis.dicom.codec.DicomMediaIO.SERIES_VIDEO_MIMETYPE.equals(
+                        s.getMimeType()))
+            .orElse(null);
+    if (series == null) {
+      return false;
+    }
+    addSeries((MediaSeries<DicomImageElement>) series);
+    return getSeries() == series;
+  }
+
+  @Override
+  public void addSeries(MediaSeries<DicomImageElement> sequence) {
+    if (videoView != null
+        && sequence instanceof Series series
+        && videoView.getSeries() != sequence) {
+      videoView.setSeries(series);
+      publishContext();
+    }
+  }
+
+  @Override
+  public void addSeriesList(
+      List<MediaSeries<DicomImageElement>> seriesList, boolean removeOldSeries) {
+    if (seriesList != null && !seriesList.isEmpty()) {
+      addSeries(seriesList.get(0));
+    }
+  }
+
+  @Override
+  public void selectLayoutPositionForAddingSeries(List<MediaSeries<DicomImageElement>> seriesList) {
+    // Do it in addSeries()
+  }
+
+  @Override
+  public List<MigLayoutModel> getLayoutList() {
+    return LAYOUT_LIST;
+  }
+}

@@ -10,12 +10,10 @@
 package org.weasis.dicom.explorer.main;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.icons.FlatSearchIcon;
-import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.formdev.flatlaf.util.UIScale;
 import java.awt.*;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.beans.PropertyChangeEvent;
@@ -33,6 +31,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.JCheckBoxMenuItem;
+import javax.swing.event.ListDataEvent;
+import javax.swing.event.ListDataListener;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import net.miginfocom.swing.MigLayout;
@@ -52,6 +52,7 @@ import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.ui.docking.PluginTool;
 import org.weasis.core.ui.docking.SidePanel;
+import org.weasis.core.ui.docking.ws.WorkspaceManager;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerListener;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -66,17 +67,23 @@ import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.*;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.explorer.*;
+import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.PluginOpeningStrategy;
 import org.weasis.dicom.explorer.TransferKind;
 import org.weasis.dicom.explorer.TransferTool;
+import org.weasis.dicom.explorer.exp.DicomExportFactory;
 import org.weasis.dicom.explorer.exp.DiscExportTool;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.explorer.exp.ExportHostTool;
 import org.weasis.dicom.explorer.exp.ExportTool;
+import org.weasis.dicom.explorer.exp.NewObjects;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
 import org.weasis.dicom.explorer.exp.SendTool;
 import org.weasis.dicom.explorer.imp.DicomDirImport;
 import org.weasis.dicom.explorer.imp.ImportTool;
 import org.weasis.dicom.explorer.imp.RetrieveTool;
+import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.ExplorerItem;
 import org.weasis.dicom.explorer.items.FacetCounts;
 import org.weasis.dicom.explorer.items.ObjectItem;
@@ -100,8 +107,6 @@ public class DicomExplorer extends PluginTool
       org.weasis.dicom.explorer.Messages.getString("DicomExplorer.desc");
   public static final String ALL_PATIENTS =
       org.weasis.dicom.explorer.Messages.getString("DicomExplorer.sel_all_pat");
-  public static final String ALL_STUDIES =
-      org.weasis.dicom.explorer.Messages.getString("DicomExplorer.sel_all_st");
 
   // Position enumeration for navigation
   public enum ListPosition {
@@ -119,34 +124,38 @@ public class DicomExplorer extends PluginTool
   /** The study content panel of the bottom slot. */
   private final StudyContentTool contentTool;
 
-  /** Told which item the panes focus: an object row of the list, a series of the thumbnails. */
+  /** Told which item the panes focus: an object of the study or a series. */
   private final List<Consumer<ExplorerItem>> itemFocusListeners = new CopyOnWriteArrayList<>();
 
-  private final DicomPaneManager paneManager;
+  private final SeriesRegistry registry;
+  private final StudyHints studyHints;
   private final SplitSeriesManager splitSeriesManager;
   private final DicomTaskManager taskManager;
 
-  private final PatientPane selectedPatient;
   private final Runnable maskListener = () -> GuiExecutor.execute(this::onMaskingChanged);
-  private final JScrollPane thumbnailView;
+  private final JScrollPane bodyView;
   private final LoadingPanel loadingPanel;
   private final RemoteChangeNotice remoteNotice;
   private final SeriesSelectionModel selectionList;
   private final JButton koOpen;
-  // Display mode of the selected patient: thumbnails (the panes) or the compact list
+  // How the series are drawn: cards, compact list, preview…
   private static final int LIST_MIN_WIDTH = 340;
-  private ExplorerMode defaultMode = readModePreference();
-  private ExplorerMode mode = defaultMode;
-  private final Map<MediaSeriesGroup, ExplorerMode> manualModes = new HashMap<>();
-  private final javax.swing.Timer modeCheck = new javax.swing.Timer(300, _ -> applyAutomaticMode());
+  static final ExplorerMode DEFAULT_MODE = ExplorerMode.CARDS;
+  private ExplorerMode mode = readModePreference();
+  private boolean modeChosenByUser;
   private final Map<ExplorerMode, ExplorerBody> bodies = new EnumMap<>(ExplorerMode.class);
   private StudyStripPane stripPane;
+  // The list of all the patients, shown in place of the body of the mode
+  private final PatientListPane patientList = new PatientListPane(this);
+  private final JToggleButton patientListButton = new JToggleButton();
+  private boolean patientListShown;
+  // Asked before the second patient reached the selector: shown as soon as it does
+  private boolean patientListWanted;
+  // The patient changes because of the viewers or the model, not because the user picked one
+  private boolean followingPatient;
+  private OnePatientGuard onePatientGuard;
   private final JButton displayModeButton = new JButton();
   private final javax.swing.Timer listRefresh = new javax.swing.Timer(150, _ -> refreshList());
-  // The "n of N series downloaded" headers of the study panes, once a burst of transfer events
-  // settles
-  private final javax.swing.Timer downloadRefresh =
-      new javax.swing.Timer(200, _ -> refreshDownloadHeaders());
   // Reverse highlighting: the series the focused object references, the objects referencing the
   // selected series (Series Instance UIDs and SOP Instance UIDs)
   private volatile Set<String> relatedSeries = Set.of(); // NOSONAR immutable, replaced whole
@@ -158,26 +167,20 @@ public class DicomExplorer extends PluginTool
 
   private final ItemListener patientItemListener;
 
-  // Series filter, memorized per patient for the whole session; the active mode selects the
-  // dimension
+  // Series filter, memorized per patient for the whole session
   private final Map<MediaSeriesGroup, SeriesFilter> filtersByPatient = new HashMap<>();
   private SeriesFilter seriesFilter = new SeriesFilter();
-  private final SearchableComboBox<Object> seriesFilterField = new SearchableComboBox<>();
-  private final JButton modeButton = new JButton();
-  private final JPopupMenu modePopup = new JPopupMenu();
-  private final Map<SeriesFilter.Mode, JRadioButtonMenuItem> modeItems =
-      new EnumMap<>(SeriesFilter.Mode.class);
+  private final SearchableComboBox<String> seriesFilterField = new SearchableComboBox<>();
   private final FacetChipBar chipBar = new FacetChipBar(this);
+  private final NoMatchPane noMatchPane = new NoMatchPane(this::clearFilter);
   private final JButton facetButton = new JButton();
   private final javax.swing.Timer filterDebounce = new javax.swing.Timer(250, _ -> runFilter());
-  private final Set<String> availableModalities = new TreeSet<>();
+  private List<String> suggestions = List.of();
   private JPanel filterBar;
   private JTextField seriesFilterEditor;
   private boolean adjustingFilterUi;
 
   private final PatientSelectionManager patientSelectionManager;
-
-  private final boolean verticalLayout = true;
 
   // ========== Constructors ==========
 
@@ -191,14 +194,14 @@ public class DicomExplorer extends PluginTool
 
     // Initialize core model and managers
     this.model = model != null ? model : DicomModel.getApplicationModel();
-    this.paneManager = new DicomPaneManager(this);
+    this.registry = new SeriesRegistry(this.model, this::updateRemovedPatient);
+    this.studyHints = new StudyHints(this.model, registry::containsStudy, this::onStudyHintChanged);
     this.splitSeriesManager = new SplitSeriesManager(this);
     this.taskManager = new DicomTaskManager(this);
 
     // Initialize UI components
-    this.selectedPatient = new PatientPane(this);
-    this.thumbnailView = new JScrollPane();
-    this.loadingPanel = new LoadingPanel();
+    this.bodyView = new JScrollPane();
+    this.loadingPanel = new LoadingPanel(this);
     this.remoteNotice = new RemoteChangeNotice();
     this.selectionList = new SeriesSelectionModel(this);
     this.selectionList.addSelectionChangeListener(_ -> relateToSelection());
@@ -217,8 +220,7 @@ public class DicomExplorer extends PluginTool
     this.patientItemListener = createPatientItemListener();
 
     // Initialize patient selection manager
-    this.patientSelectionManager = new PatientSelectionManager(this);
-    this.patientSelectionManager.addPatientSelectionListener(selectedPatient);
+    this.patientSelectionManager = new PatientSelectionManager();
     IdentityMask.addChangeListener(maskListener);
 
     setupInitialSize();
@@ -226,7 +228,11 @@ public class DicomExplorer extends PluginTool
     // Setup UI
     setupComboBoxes();
     setupFilterBar();
-    setupThumbnailView();
+    setupBodyView();
+    WorkspaceManager workspace = GuiUtils.getUICore().getWorkspaceManager();
+    if (workspace != null) {
+      this.onePatientGuard = new OnePatientGuard(workspace);
+    }
     this.model.addPropertyChangeListener(this);
     this.transferTools =
         List.of(
@@ -239,6 +245,8 @@ public class DicomExplorer extends PluginTool
     // the transfer tools and the study content serve this explorer: the stripe shows them with it
     transferTools.forEach(tool -> tool.setFamily(TOOL_ID));
     contentTool.setFamily(TOOL_ID);
+    // the mark of the objects not stored yet follows a send
+    NewObjects.addListener(this::scheduleListRefresh);
   }
 
   @Override
@@ -256,31 +264,12 @@ public class DicomExplorer extends PluginTool
     return NAME;
   }
 
-  @Override
-  protected void updateLayoutForSide(SidePanel.Side side) {
-    selectedPatient.refreshLayout();
-  }
-
-  /** Performs a simple layout refresh without recreating components. */
-  private void rebuildLayout() {
-    removeAll();
-    buildLayout();
-    selectedPatient.refreshLayout();
-  }
-
-  /** Applies the appropriate layout based on current settings. */
   private void buildLayout() {
-    if (verticalLayout) {
-      setLayout(new MigLayout("fillx, ins 0", "[grow,fill]", "[]rel[grow,fill]unrel[]"));
-      add(getMainPanel(), "");
-      add(thumbnailView, "newline, top");
-      add(loadingPanel, "newline,");
-      add(remoteNotice, "newline, hidemode 3"); // NON-NLS
-    } else {
-      setLayout(new MigLayout("fillx, ins 0", "[trailing]rel[grow,fill]"));
-      add(GuiUtils.getVerticalBoxLayoutPanel(getMainPanel(), loadingPanel, remoteNotice));
-      add(thumbnailView);
-    }
+    setLayout(new MigLayout("fillx, ins 0", "[grow,fill]", "[]rel[grow,fill]unrel[]"));
+    add(getMainPanel(), "");
+    add(bodyView, "newline, top");
+    add(loadingPanel, "newline, growx, wmin 0"); // NON-NLS
+    add(remoteNotice, "newline, growx, wmin 0, hidemode 3"); // NON-NLS
   }
 
   /** Gets the patient selection manager. */
@@ -312,10 +301,6 @@ public class DicomExplorer extends PluginTool
     updatePatientComboBoxSelection(getSelectedPatient());
   }
 
-  public boolean isVerticalLayout() {
-    return verticalLayout;
-  }
-
   protected JPanel getMainPanel() {
     if (panelMain == null) {
       MigLayout layout =
@@ -324,8 +309,10 @@ public class DicomExplorer extends PluginTool
 
       // Small preferred width so the combos grow to fill the panel but never drive its width
       JPanel patientBar =
-          new JPanel(new MigLayout("ins 1, fillx", "[grow,fill]2lp[]", "")); // NON-NLS
+          new JPanel(new MigLayout("ins 1, fillx, hidemode 3", "[grow,fill]2lp[]2lp[]")); // NON-NLS
       patientBar.add(patientCombobox, "growx, width 30lp:30lp:250lp"); // NON-NLS
+      setupPatientListButton();
+      patientBar.add(patientListButton, "aligny center"); // NON-NLS
       setupModeButton();
       patientBar.add(displayModeButton, "aligny center"); // NON-NLS
       panelMain.add(patientBar, "newline, spanx, growx"); // NON-NLS
@@ -333,7 +320,7 @@ public class DicomExplorer extends PluginTool
       filterBar = new JPanel(new MigLayout("ins 1, fillx", "[grow,fill]2lp[]", "")); // NON-NLS
       filterBar.add(seriesFilterField, "growx, width 30lp:30lp:250lp"); // NON-NLS
       filterBar.add(facetButton, "aligny center"); // NON-NLS
-      panelMain.add(filterBar, "newline, spanx, growx"); // NON-NLS
+      panelMain.add(filterBar, "newline, spanx, growx, hidemode 3"); // NON-NLS
       panelMain.add(chipBar, "newline, spanx, growx, hidemode 3"); // NON-NLS
       stripPane = new StudyStripPane(this);
       stripPane.setVisible(false);
@@ -377,134 +364,50 @@ public class DicomExplorer extends PluginTool
 
   // ========== Display mode ==========
 
-  /** How the selected patient is drawn: thumbnails or the compact list. */
+  /** How the series of the selected patient are drawn. */
   public ExplorerMode getMode() {
     return mode;
   }
 
-  /** True when the shown mode was chosen by the user for this patient, not by the rules. */
+  /** True when the shown mode was chosen in this session, not read from the settings. */
   public boolean isModeChosenByUser() {
-    MediaSeriesGroup patient = getSelectedPatient();
-    return patient != null && manualModes.containsKey(patient);
+    return modeChosenByUser;
   }
 
-  /**
-   * Switches the display mode as the user asks: it becomes the stored default and wins over the
-   * automatic rules for the selected patient until {@link #resetModeToAutomatic()}.
-   */
+  /** Switches the display mode as the user asks: it becomes the stored default. */
   public void setMode(ExplorerMode newMode) {
     Objects.requireNonNull(newMode);
-    MediaSeriesGroup patient = getSelectedPatient();
-    if (patient != null) {
-      manualModes.put(patient, newMode);
-    }
-    defaultMode = newMode;
+    showPatientList(false);
+    modeChosenByUser = true;
     GuiUtils.getUICore()
         .getSystemPreferences()
         .setProperty(DicomExplorerPrefView.EXPLORER_MODE, newMode.getId());
     showMode(newMode);
   }
 
-  /** Forgets the user's choice for the selected patient and lets the rules choose again. */
-  public void resetModeToAutomatic() {
-    MediaSeriesGroup patient = getSelectedPatient();
-    if (patient != null) {
-      manualModes.remove(patient);
-    }
-    applyAutomaticMode();
+  /** Forgets the user's choice: back to the mode of the site settings, else the series cards. */
+  public void resetMode() {
+    showPatientList(false);
+    modeChosenByUser = false;
+    GuiUtils.getUICore()
+        .getSystemPreferences()
+        .resetProperty(DicomExplorerPrefView.EXPLORER_MODE, DEFAULT_MODE.getId());
+    showMode(readModePreference());
   }
 
-  /**
-   * The rules of the spec, when the user chose nothing for this patient: a narrow panel or a
-   * thumbnail column longer than three panel heights (series count as the fallback before the panes
-   * are laid out) call for the list; otherwise the stored default.
-   */
-  private void applyAutomaticMode() {
-    if (isModeChosenByUser()) {
-      return;
-    }
-    ExplorerMode wanted = computeAutomaticMode();
-    if (wanted != mode || thumbnailView.getViewport().getView() == null) {
-      showMode(wanted);
-    }
-  }
-
-  ExplorerMode computeAutomaticMode() {
-    MediaSeriesGroup patient = getSelectedPatient();
-    if (patient == null
-        || defaultMode == ExplorerMode.CARDS
-        || defaultMode == ExplorerMode.STUDIES
-        || defaultMode == ExplorerMode.PREVIEW
-        || defaultMode == ExplorerMode.COMPARE) {
-      // The card modes follow the width themselves
-      return defaultMode;
-    }
-    int viewportWidth = stableViewportWidth();
-    int narrow =
-        GuiUtils.getScaleLength(intPreference(DicomExplorerPrefView.LIST_WIDTH_THRESHOLD, 220));
-    if (viewportWidth > 0 && viewportWidth < narrow) {
-      return ExplorerMode.LIST;
-    }
-    int seriesCount = 0;
-    for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-      seriesCount += paneManager.getSeriesList(studyPane.getDicomStudy()).size();
-    }
-    int viewportHeight = thumbnailView.getViewport().getHeight();
-    int column = measuredSingleColumnWidth();
-    if (viewportWidth > 0 && viewportHeight > 0 && column > 0) {
-      int perRow = Math.max(1, viewportWidth / column);
-      int rowHeight =
-          GuiUtils.getScaleLength(SeriesThumbnail.getThumbnailSizeFromPreferences())
-              + GuiUtils.getScaleLength(40); // label lines under the thumbnail
-      long height = (long) Math.ceil(seriesCount / (double) perRow) * rowHeight;
-      // Hysteresis: leaving the list takes a column clearly shorter than the one that entered it,
-      // so a size change near the limit does not flip the mode back and forth
-      double limit = mode == ExplorerMode.LIST ? 2.5 : 3.0;
-      return height > limit * viewportHeight ? ExplorerMode.LIST : defaultMode;
-    }
-    return seriesCount > intPreference(DicomExplorerPrefView.LIST_SERIES_THRESHOLD, 30)
-        ? ExplorerMode.LIST
-        : defaultMode;
-  }
-
-  /**
-   * Width of the viewport with the vertical scrollbar always counted as shown. The thumbnail column
-   * shows the scrollbar and the shorter list often does not, so the raw viewport width differs
-   * between the two modes: deciding on it made the mode flip at each switch (a side widened by the
-   * window fullscreen fitting two columns without the scrollbar and one with it).
-   */
-  private int stableViewportWidth() {
-    int viewportWidth = thumbnailView.getViewport().getWidth();
-    if (viewportWidth <= 0) {
-      return viewportWidth;
-    }
-    JScrollBar bar = thumbnailView.getVerticalScrollBar();
-    if (!bar.isVisible()) {
-      viewportWidth -= bar.getPreferredSize().width;
-    }
-    return Math.max(1, viewportWidth);
-  }
-
-  private static int intPreference(String key, int fallback) {
-    return GuiUtils.getUICore().getSystemPreferences().getIntProperty(key, fallback);
-  }
-
-  /** Shows a mode without touching the user's choice or the stored default. */
+  /** Shows a mode without touching the stored default. */
   private void showMode(ExplorerMode newMode) {
-    boolean same = newMode == mode && thumbnailView.getViewport().getView() != null;
+    boolean same = newMode == mode && bodyView.getViewport().getView() != null;
     mode = newMode;
     if (same) {
       return;
     }
-    thumbnailView.setViewportView(viewOf(newMode));
-    if (newMode == ExplorerMode.THUMBNAILS) {
-      adjustDockableWidth();
-    }
+    body(newMode); // created on first use, refreshList shows it
     displayModeButton.setToolTipText(
         Bundles.labeled(Messages.getString("DicomExplorer.mode"), newMode.getTitle()));
     refreshList();
-    thumbnailView.revalidate();
-    thumbnailView.repaint();
+    bodyView.revalidate();
+    bodyView.repaint();
   }
 
   /** Row density of the compact list. */
@@ -549,23 +452,141 @@ public class DicomExplorer extends PluginTool
               case CARDS -> new SeriesCardsPane(this);
               case STUDIES -> new StudyCardsPane(this);
               case PREVIEW -> new PreviewPane(this);
-              case COMPARE -> new ComparisonPane(this);
-              case THUMBNAILS -> throw new IllegalArgumentException("thumbnails have no body");
             });
   }
 
-  /** What the scroll pane shows for a mode: the thumbnail panes or the body of the mode. */
-  private JComponent viewOf(ExplorerMode m) {
-    return m == ExplorerMode.THUMBNAILS ? selectedPatient : body(m).component();
+  private void setupPatientListButton() {
+    patientListButton.setIcon(ResourceUtil.getIcon(ResourceUtil.OtherIcon.PATIENT, 16, 16));
+    patientListButton.setFont(FontItem.SMALL.getFont());
+    patientListButton.setFocusable(false);
+    patientListButton.setVisible(false);
+    patientListButton.putClientProperty(
+        FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+    patientListButton.setToolTipText(Messages.getString("DicomExplorer.sel_all_pat"));
+    patientListButton.addActionListener(_ -> showPatientList(patientListButton.isSelected()));
+    modelPatient.addListDataListener(
+        new ListDataListener() {
+          @Override
+          public void intervalAdded(ListDataEvent e) {
+            updatePatientListButton();
+          }
+
+          @Override
+          public void intervalRemoved(ListDataEvent e) {
+            updatePatientListButton();
+          }
+
+          @Override
+          public void contentsChanged(ListDataEvent e) {
+            updatePatientListButton();
+          }
+        });
   }
 
-  /** Rebuilds the compact list now, when it is the shown mode. */
+  /** The button counts the patients; it is of no use with one. */
+  private void updatePatientListButton() {
+    int count = modelPatient.getSize();
+    patientListButton.setText(String.valueOf(count));
+    patientListButton.setVisible(count > 1);
+    if (count < 2 && patientListShown) {
+      showPatientList(false);
+    } else if (count > 1 && patientListWanted) {
+      showPatientList(true);
+    }
+  }
+
+  /** The number of patients the explorer lists. */
+  public int getPatientCount() {
+    return modelPatient.getSize();
+  }
+
+  /** Whether the list of all the patients is shown in place of the selected patient. */
+  public boolean isPatientListShown() {
+    return patientListShown;
+  }
+
+  /**
+   * Shows the list of all the patients, or the selected patient again. The list stays until a
+   * patient is picked: a viewer that is selected or opened only moves the mark of its patient. With
+   * less than two patients, the list waits for the second one. Must run on the EDT.
+   */
+  public void showPatientList(boolean shown) {
+    boolean list = shown && modelPatient.getSize() > 1;
+    patientListWanted = shown && !list;
+    patientListButton.setSelected(list);
+    if (list == patientListShown) {
+      return;
+    }
+    patientListShown = list;
+    // The filter, the timeline and the key images belong to one patient
+    filterBar.setVisible(!list);
+    updateFilterIndicator();
+    updateKeyImageButton();
+    refreshList();
+    if (list) {
+      SwingUtilities.invokeLater(patientList::scrollToSelected);
+    }
+    bodyView.revalidate();
+    bodyView.repaint();
+  }
+
+  /** Opens a patient as a load does: hung by its protocol or on its first series. */
+  void openPatient(MediaSeriesGroup patient) {
+    selectPatient(patient); // selects its viewer when it has one
+    boolean open =
+        GuiUtils.getUICore().getViewerPlugins().stream()
+            .anyMatch(p -> patient.equals(p.getGroupID()));
+    if (open) {
+      return;
+    }
+    PluginOpeningStrategy strategy = new PluginOpeningStrategy(OpeningViewer.ALL_PATIENTS);
+    for (MediaSeriesGroup study : registry.studiesOf(patient)) {
+      for (DicomSeries series : registry.seriesOf(study)) {
+        if (series.size(null) > 0) {
+          strategy.openViewerPlugin(patient, model, series);
+        }
+      }
+    }
+    strategy.reset();
+  }
+
+  /** Rebuilds the body of the shown mode now. */
   private void refreshList() {
-    ExplorerBody body = bodies.get(mode);
+    if (forgetRemovedStudies()) {
+      updateFilterIndicator();
+    }
+    ExplorerBody body = patientListShown ? patientList : bodies.get(mode);
     if (body != null) {
       body.refresh();
+      JComponent view = isNothingMatching() ? noMatchPane : body.component();
+      if (bodyView.getViewport().getView() != view) {
+        bodyView.setViewportView(view);
+      }
     }
     refreshStrip();
+  }
+
+  /** True when the filter hides every series of the patient: the body would be blank. */
+  private boolean isNothingMatching() {
+    if (patientListShown || !seriesFilter.hasSeriesCriteria()) {
+      return false;
+    }
+    int[] counts = countSeries();
+    return counts[0] == 0 && counts[1] > 0;
+  }
+
+  /** Removes every criterion of the filter of the selected patient. */
+  private void clearFilter() {
+    seriesFilter.clear();
+    refreshFilter();
+  }
+
+  /** A study removed from the patient must not keep a filter that hides everything else. */
+  private boolean forgetRemovedStudies() {
+    MediaSeriesGroup patient = getSelectedPatient();
+    return patient != null
+        && !seriesFilter.getStudies().isEmpty()
+        && seriesFilter.retainStudies(StudyContents.studiesOf(model, patient));
   }
 
   /** Rebuilds the timeline strip, or hides it when it is switched off. */
@@ -573,7 +594,7 @@ public class DicomExplorer extends PluginTool
     if (stripPane == null) {
       return;
     }
-    if (isStripShown()) {
+    if (isStripShown() && !patientListShown) {
       stripPane.refresh();
     } else {
       stripPane.setVisible(false);
@@ -591,32 +612,25 @@ public class DicomExplorer extends PluginTool
     GuiUtils.getUICore()
         .getSystemPreferences()
         .putBooleanProperty(DicomExplorerPrefView.EXPLORER_STRIP, shown);
-    if (!shown) {
-      seriesFilter.setStudies(List.of());
-      refreshFilter();
-    } else {
-      refreshStrip();
-    }
+    // The studies selected stay: the chips show them and the filter menu changes them
+    refreshStrip();
   }
 
-  /** Rebuilds the compact list once the burst of model events settles. */
+  /** Rebuilds the body of the shown mode once the burst of model events settles. */
   private void scheduleListRefresh() {
-    if (mode != ExplorerMode.THUMBNAILS) {
-      listRefresh.restart();
-    }
-    modeCheck.restart();
-    downloadRefresh.restart();
+    listRefresh.restart();
   }
 
-  /** Updates the header (object chips, download line) of every study pane of the patient. */
-  private void refreshDownloadHeaders() {
-    MediaSeriesGroup patient = getSelectedPatient();
-    if (patient == null) {
-      return;
-    }
-    boolean listed = isRejectionListed();
-    for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-      studyPane.refreshHeader(model, listed);
+  /** The protocol that would hang the study and its kept session, null when there is neither. */
+  String studyHint(MediaSeriesGroup study) {
+    return studyHints.get(study);
+  }
+
+  /** The hint of a study was computed: the cards that show it are drawn again. */
+  void onStudyHintChanged() {
+    ExplorerBody body = bodies.get(mode);
+    if (body != null) {
+      body.component().repaint();
     }
   }
 
@@ -642,10 +656,19 @@ public class DicomExplorer extends PluginTool
     }
   }
 
+  /** Shows only the series that are not downloaded, or all of them again. */
+  void toggleUnfinishedFilter() {
+    Set<DownloadState> unfinished =
+        EnumSet.of(DownloadState.PENDING, DownloadState.INCOMPLETE, DownloadState.DOWNLOADING);
+    SeriesFilter filter = getSeriesFilter();
+    filter.setDownloadStates(filter.getDownloadStates().equals(unfinished) ? Set.of() : unfinished);
+    refreshFilter();
+  }
+
   // ========== Reverse highlighting ==========
 
   /**
-   * The series the focused object references: framed in the thumbnails, tinted in the list. Set by
+   * The series the focused object references: framed in the cards, tinted in the list. Set by
    * {@link #focusItem} for an object, cleared by the next series selection.
    */
   public boolean isRelatedSeries(String seriesInstanceUID) {
@@ -681,18 +704,6 @@ public class DicomExplorer extends PluginTool
   }
 
   private void applyRelated() {
-    if (paneManager != null) {
-      MediaSeriesGroup patient = getSelectedPatient();
-      if (patient != null) {
-        for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-          for (SeriesPane seriesPane : studyPane.getSeriesPaneList()) {
-            String uid =
-                TagD.getTagValue(seriesPane.getDicomSeries(), Tag.SeriesInstanceUID, String.class);
-            seriesPane.setRelated(isRelatedSeries(uid));
-          }
-        }
-      }
-    }
     bodies.values().forEach(b -> b.component().repaint());
   }
 
@@ -700,15 +711,13 @@ public class DicomExplorer extends PluginTool
     String value =
         GuiUtils.getUICore()
             .getSystemPreferences()
-            .getProperty(DicomExplorerPrefView.EXPLORER_MODE, ExplorerMode.THUMBNAILS.getId());
+            .getProperty(DicomExplorerPrefView.EXPLORER_MODE, DEFAULT_MODE.getId());
     ExplorerMode stored = ExplorerMode.fromId(value);
-    return stored == null ? ExplorerMode.THUMBNAILS : stored;
+    return stored == null ? DEFAULT_MODE : stored;
   }
 
   private void setupModeButton() {
     listRefresh.setRepeats(false);
-    modeCheck.setRepeats(false);
-    downloadRefresh.setRepeats(false);
     displayModeButton.setIcon(ResourceUtil.getIcon(ResourceUtil.ActionIcon.LAYOUT));
     displayModeButton.setFocusable(false);
     displayModeButton.putClientProperty(
@@ -724,11 +733,6 @@ public class DicomExplorer extends PluginTool
       group.add(item);
       popup.add(item);
     }
-    JRadioButtonMenuItem automatic =
-        new JRadioButtonMenuItem(Messages.getString("DicomExplorer.mode_auto"));
-    automatic.addActionListener(_ -> resetModeToAutomatic());
-    group.add(automatic);
-    popup.add(automatic);
     popup.addSeparator();
     JCheckBoxMenuItem objects =
         new JCheckBoxMenuItem(Messages.getString("DicomExplorer.show_objects"));
@@ -753,11 +757,9 @@ public class DicomExplorer extends PluginTool
           @Override
           public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
             int i = 0;
-            boolean byUser = isModeChosenByUser();
             for (ExplorerMode m : ExplorerMode.values()) {
-              ((JRadioButtonMenuItem) popup.getComponent(i++)).setSelected(byUser && m == mode);
+              ((JRadioButtonMenuItem) popup.getComponent(i++)).setSelected(m == mode);
             }
-            automatic.setSelected(!byUser);
             objects.setSelected(isObjectsShown());
             strip.setSelected(isStripShown());
             JRadioButtonMenuItem current = densityItems.get(getListDensity());
@@ -783,50 +785,14 @@ public class DicomExplorer extends PluginTool
   // ========== Initialization Methods ==========
 
   private void setupInitialSize() {
-    setDockableWidth(
-        mode != ExplorerMode.THUMBNAILS
-            ? LIST_MIN_WIDTH
-            : computeThumbnailPanelWidth(SeriesThumbnail.getThumbnailSizeFromPreferences()));
+    setDockableWidth(mode == ExplorerMode.LIST ? LIST_MIN_WIDTH : computeCardPanelWidth());
   }
 
-  /**
-   * Logical width to pass to {@code setDockableWidth}, which fits exactly one thumbnail column and
-   * its chrome (study-pane border + sub-panel insets). The vertical scrollbar width is always
-   * reserved so the panel width stays stable whether or not the scrollbar is shown. The
-   * device-pixel sum is converted back to logical units because {@code setDockableWidth} re-applies
-   * UI scaling; otherwise the width would be scaled twice (too wide when zoomed).
-   */
-  private int computeThumbnailPanelWidth(int thumbnailSize) {
-    int scrollBar = thumbnailView.getVerticalScrollBar().getPreferredSize().width;
-    int margin = GuiUtils.getScaleLength(2);
-    int column = measuredSingleColumnWidth();
-    if (column <= 0) {
-      // Fallback estimate before any study pane exists; corrected by adjustDockableWidth() on load
-      column =
-          GuiUtils.getScaleLength(Math.max(thumbnailSize, Thumbnail.DEFAULT_SIZE))
-              + StudyPane.getHorizontalChrome(selectedPatient);
-    }
-    return Math.round((column + scrollBar + margin) / UIScale.getUserScaleFactor());
-  }
-
-  /** Widest exact one-column width among the selected patient's study panes, or 0 if none. */
-  private int measuredSingleColumnWidth() {
-    int max = 0;
-    for (StudyPane studyPane : paneManager.getStudyList(getSelectedPatient())) {
-      max = Math.max(max, studyPane.getSingleColumnWidth());
-    }
-    return max;
-  }
-
-  /** Re-applies the dock width from the actual laid-out study panes; a no-op if already correct. */
-  private void adjustDockableWidth() {
-    if (mode != ExplorerMode.THUMBNAILS) {
-      return; // the thumbnail column does not drive the width of the list or of the cards
-    }
-    int width = computeThumbnailPanelWidth(SeriesThumbnail.getThumbnailSizeFromPreferences());
-    if (width != getDockableWidth()) {
-      updateDockableWidth(width);
-    }
+  /** Logical width that shows the series cards in two columns beside the vertical scrollbar. */
+  private int computeCardPanelWidth() {
+    int scrollBar = bodyView.getVerticalScrollBar().getPreferredSize().width;
+    return SeriesCardsPane.widthFor(2, getListDensity())
+        + (int) Math.ceil(scrollBar / UIScale.getUserScaleFactor());
   }
 
   private void setupComboBoxes() {
@@ -851,11 +817,21 @@ public class DicomExplorer extends PluginTool
     filterDebounce.setRepeats(false);
 
     seriesFilterField.setMaximumRowCount(15);
+    seriesFilterField.hideArrow();
     seriesFilterField.setFont(FontItem.SMALL_SEMIBOLD.getFont());
     seriesFilterField.putClientProperty(FlatClientProperties.STYLE, "padding: 3,2,3,0"); // NON-NLS
     seriesFilterEditor = (JTextField) seriesFilterField.getEditor().getEditorComponent();
     seriesFilterField.setSearchCallback(_ -> onFilterInput());
     seriesFilterField.addActionListener(_ -> onFilterSelection());
+    seriesFilterField.putClientProperty(
+        FlatClientProperties.PLACEHOLDER_TEXT, Messages.getString("DicomExplorer.search_series"));
+    seriesFilterEditor.addFocusListener(
+        new FocusAdapter() {
+          @Override
+          public void focusGained(FocusEvent e) {
+            refreshSuggestions();
+          }
+        });
     // Rebuild the suggestion list on open so it reflects series loaded after the patient selection
     seriesFilterField.addPopupMenuListener(
         new PopupMenuListener() {
@@ -875,27 +851,7 @@ public class DicomExplorer extends PluginTool
           }
         });
 
-    modeButton.setFocusable(false);
-    modeButton.putClientProperty(
-        FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
-    // Reuse the toolbar "selected" highlight for hover so the mode selector reads as a clickable
-    // control while keeping the icon fully legible
-    modeButton.putClientProperty(
-        FlatClientProperties.STYLE,
-        "arc: 6;"
-            + " toolbar.hoverBackground: $Button.toolbar.selectedBackground;"
-            + " toolbar.pressedBackground: $Button.toolbar.pressedBackground"); // NON-NLS
-    modeButton.setMargin(new Insets(0, 0, 0, 0));
-    modeButton.addActionListener(_ -> modePopup.show(modeButton, 0, modeButton.getHeight()));
-    // Place the mode selector inside the field, in place of the default search icon
-    seriesFilterEditor.putClientProperty(
-        FlatClientProperties.TEXT_FIELD_LEADING_COMPONENT, modeButton);
-
-    buildModePopup();
-
     setupFacetButton();
-
-    applyMode(DicomExplorerPrefView.getDefaultFilterMode());
   }
 
   /** The funnel button next to the field: a menu of the facet values with their counts. */
@@ -904,87 +860,41 @@ public class DicomExplorer extends PluginTool
     facetButton.setFocusable(false);
     facetButton.putClientProperty(
         FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
-    facetButton.setToolTipText(Messages.getString("DicomExplorer.facets"));
+    facetButton.setToolTipText(Messages.getString("DicomExplorer.filter_button"));
     facetButton.addActionListener(_ -> showFacetMenu());
   }
 
+  /** The values of the filter for the selected patient, counted with the current criteria. */
+  FacetCounts getFacetCounts() {
+    return FacetCounts.of(model, getSelectedPatient(), seriesFilter::failedFacets);
+  }
+
   private void showFacetMenu() {
-    FacetChipBar.menu(
-            FacetCounts.of(model, getSelectedPatient()), seriesFilter, this::refreshFilter)
-        .show(facetButton, 0, facetButton.getHeight());
-  }
-
-  /** Creates a filter initialized with the user-configured default mode. */
-  private static SeriesFilter newSeriesFilter() {
-    SeriesFilter filter = new SeriesFilter();
-    filter.setMode(DicomExplorerPrefView.getDefaultFilterMode());
-    return filter;
-  }
-
-  private void buildModePopup() {
-    ButtonGroup group = new ButtonGroup();
-    for (SeriesFilter.Mode mode : SeriesFilter.Mode.values()) {
-      JRadioButtonMenuItem item = new JRadioButtonMenuItem(mode.getTitle(), modeIcon(mode));
-      item.setSelected(mode == seriesFilter.getMode());
-      item.addActionListener(_ -> applyMode(mode));
-      group.add(item);
-      modePopup.add(item);
-      modeItems.put(mode, item);
+    if (getFacetCounts().isEmpty() && !seriesFilter.isActive()) {
+      return;
     }
-  }
-
-  private void applyMode(SeriesFilter.Mode mode) {
-    seriesFilter.setMode(mode);
-    syncFilterToState(getSelectedPatient());
-    runFilter();
+    FacetChipBar.menu(this::getFacetCounts, seriesFilter, this::refreshFilter)
+        .show(facetButton, 0, facetButton.getHeight());
   }
 
   /** Activates the given patient's memorized filter (creating a default one on first visit). */
   private void loadFilterForPatient(MediaSeriesGroup patient) {
     seriesFilter =
         patient == null
-            ? newSeriesFilter()
-            : filtersByPatient.computeIfAbsent(patient, _ -> newSeriesFilter());
+            ? new SeriesFilter()
+            : filtersByPatient.computeIfAbsent(patient, _ -> new SeriesFilter());
     syncFilterToState(patient);
   }
 
-  /** Reflects the active filter's mode and criteria in the mode button and search field. */
+  /**
+   * Shows the text of the active filter in the search field, with the suggestions of the patient.
+   */
   private void syncFilterToState(MediaSeriesGroup patient) {
-    SeriesFilter.Mode mode = seriesFilter.getMode();
-    modeButton.setIcon(modeIcon(mode));
-    modeButton.setToolTipText(Messages.format("DicomExplorer.filter_mode", mode.getTitle()));
-    JRadioButtonMenuItem modeItem = modeItems.get(mode);
-    if (modeItem != null) {
-      modeItem.setSelected(true);
-    }
-    availableModalities.clear();
-    availableModalities.addAll(collectSeriesValues(patient, Tag.Modality));
     adjustingFilterUi = true;
     try {
-      seriesFilterField.putClientProperty(
-          FlatClientProperties.PLACEHOLDER_TEXT, modePlaceholder(mode));
-      switch (mode) {
-        case TEXT -> {
-          Set<String> suggestions = collectSeriesValues(patient, Tag.SeriesDescription);
-          suggestions.addAll(collectStudyValues(patient, Tag.StudyDescription));
-          setFieldItems(suggestions.toArray());
-          seriesFilterEditor.setText(seriesFilter.getText());
-        }
-        case MODALITY -> {
-          setFieldItems(buildModalitySuggestions(patient).toArray());
-          seriesFilterEditor.setText(String.join(", ", seriesFilter.getModalities()));
-        }
-        case DATE -> {
-          MediaSeriesGroup study = seriesFilter.getStudy();
-          if (study != null && paneManager.getStudyPane(study) == null) {
-            seriesFilter.setStudy(null); // stored study no longer exists
-            study = null;
-          }
-          setFieldItems(buildStudyItems(patient));
-          seriesFilterField.setSelectedItem(study != null ? study : ALL_STUDIES);
-          seriesFilterEditor.setText(StringUtil.EMPTY_STRING);
-        }
-      }
+      suggestions = collectSuggestions(patient);
+      setFieldItems(suggestions);
+      seriesFilterEditor.setText(seriesFilter.getText());
     } finally {
       adjustingFilterUi = false;
     }
@@ -993,37 +903,25 @@ public class DicomExplorer extends PluginTool
   }
 
   /**
-   * Rebuilds the suggestion list for the current mode from the up-to-date panes, keeping the user's
-   * typed text or study selection. Called when the dropdown opens, as series can be registered
-   * after the patient was first selected.
+   * Rebuilds the suggestions when series came after the patient was selected, keeping what the user
+   * typed. Called when the field gets the focus and when the suggestions open.
    */
   private void refreshSuggestions() {
     if (adjustingFilterUi || seriesFilterField.isFiltering()) {
       return;
     }
-    MediaSeriesGroup patient = getSelectedPatient();
-    availableModalities.clear();
-    availableModalities.addAll(collectSeriesValues(patient, Tag.Modality));
+    List<String> current = collectSuggestions(getSelectedPatient());
+    if (current.equals(suggestions)) {
+      return;
+    }
+    suggestions = current;
     adjustingFilterUi = true;
     try {
-      String current = seriesFilterEditor.getText();
-      switch (seriesFilter.getMode()) {
-        case TEXT -> {
-          Set<String> suggestions = collectSeriesValues(patient, Tag.SeriesDescription);
-          suggestions.addAll(collectStudyValues(patient, Tag.StudyDescription));
-          setFieldItems(suggestions.toArray());
-          seriesFilterEditor.setText(current);
-        }
-        case MODALITY -> {
-          setFieldItems(buildModalitySuggestions(patient).toArray());
-          seriesFilterEditor.setText(current);
-        }
-        case DATE -> {
-          MediaSeriesGroup study = seriesFilter.getStudy();
-          setFieldItems(buildStudyItems(patient));
-          seriesFilterField.setSelectedItem(study != null ? study : ALL_STUDIES);
-        }
-      }
+      String text = seriesFilterEditor.getText();
+      int caret = seriesFilterEditor.getCaretPosition();
+      setFieldItems(suggestions);
+      seriesFilterEditor.setText(text);
+      seriesFilterEditor.setCaretPosition(Math.min(caret, text.length()));
     } finally {
       adjustingFilterUi = false;
     }
@@ -1033,14 +931,7 @@ public class DicomExplorer extends PluginTool
     if (adjustingFilterUi) {
       return;
     }
-    String value = seriesFilterEditor.getText();
-    switch (seriesFilter.getMode()) {
-      case TEXT -> seriesFilter.setText(value);
-      case MODALITY -> seriesFilter.setModalities(parseModalities(value));
-      case DATE -> {
-        // Study selection is applied on item selection (onFilterSelection)
-      }
-    }
+    seriesFilter.setText(seriesFilterEditor.getText());
     filterDebounce.restart();
   }
 
@@ -1048,13 +939,7 @@ public class DicomExplorer extends PluginTool
     if (adjustingFilterUi) {
       return;
     }
-    if (seriesFilter.getMode() == SeriesFilter.Mode.DATE) {
-      Object selected = seriesFilterField.getSelectedItem();
-      seriesFilter.setStudy(selected instanceof MediaSeriesGroup study ? study : null);
-      filterDebounce.restart();
-    } else {
-      onFilterInput();
-    }
+    onFilterInput();
     // On a real selection (not while filtering), show a long value from its start
     if (!seriesFilterField.isFiltering()) {
       showFilterValueFromStart();
@@ -1072,78 +957,32 @@ public class DicomExplorer extends PluginTool
     applyFilterLayout();
   }
 
-  /** Re-lays out the selected patient applying the current filter, then refreshes the indicator. */
+  /** Shows the selected patient with the current filter, then refreshes the indicator. */
   private void applyFilterLayout() {
     selectionList.clear();
-    if (getSelectedPatient() != null) {
-      selectedPatient.showAllStudies();
-    } else {
-      selectedPatient.removeAll();
-    }
-    selectedPatient.repaint();
     refreshList();
     updateFilterIndicator();
-    // Once study panes are laid out, size the dock to their exact one-column width
-    SwingUtilities.invokeLater(this::adjustDockableWidth);
   }
 
-  private void setFieldItems(Object[] items) {
-    seriesFilterField.setModel(new DefaultComboBoxModel<>(items));
+  private void setFieldItems(List<String> items) {
+    seriesFilterField.setModel(new DefaultComboBoxModel<>(items.toArray(String[]::new)));
     // Avoid auto-selecting the first suggestion so an empty field shows its placeholder
     seriesFilterField.setSelectedItem(null);
   }
 
-  private Object[] buildStudyItems(MediaSeriesGroup patient) {
-    List<Object> items = new ArrayList<>();
-    items.add(ALL_STUDIES);
-    if (patient != null) {
-      for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-        items.add(studyPane.getDicomStudy());
-      }
-    }
-    return items.toArray();
-  }
-
-  private List<String> buildModalitySuggestions(MediaSeriesGroup patient) {
-    List<String> suggestions = new ArrayList<>(availableModalities);
-    if (patient != null) {
-      Set<String> combinations = new TreeSet<>();
-      for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-        Set<String> perStudy = new TreeSet<>();
-        for (SeriesPane seriesPane : paneManager.getSeriesList(studyPane.getDicomStudy())) {
-          String modality =
-              TagD.getTagValue(seriesPane.getDicomSeries(), Tag.Modality, String.class);
-          if (StringUtil.hasText(modality)) {
-            perStudy.add(modality);
-          }
-        }
-        if (perStudy.size() > 1) {
-          combinations.add(String.join(", ", perStudy));
-        }
-      }
-      suggestions.addAll(combinations);
-    }
-    return suggestions;
-  }
-
-  private Set<String> parseModalities(String value) {
-    Set<String> result = new LinkedHashSet<>();
-    if (StringUtil.hasText(value)) {
-      for (String token : value.split("[,\\s]+")) { // NON-NLS
-        if (StringUtil.hasText(token)) {
-          result.add(token.trim().toUpperCase());
-        }
-      }
-    }
-    return result;
+  /** The descriptions of the series and studies of the patient. */
+  private List<String> collectSuggestions(MediaSeriesGroup patient) {
+    Set<String> values = collectSeriesValues(patient, Tag.SeriesDescription);
+    values.addAll(collectStudyValues(patient, Tag.StudyDescription));
+    return List.copyOf(values);
   }
 
   private Set<String> collectSeriesValues(MediaSeriesGroup patient, int tagId) {
     Set<String> values = new TreeSet<>();
     if (patient != null) {
-      for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-        for (SeriesPane seriesPane : paneManager.getSeriesList(studyPane.getDicomStudy())) {
-          String value = TagD.getTagValue(seriesPane.getDicomSeries(), tagId, String.class);
+      for (MediaSeriesGroup study : registry.studiesOf(patient)) {
+        for (DicomSeries series : registry.seriesOf(study)) {
+          String value = TagD.getTagValue(series, tagId, String.class);
           if (StringUtil.hasText(value)) {
             values.add(value);
           }
@@ -1156,8 +995,8 @@ public class DicomExplorer extends PluginTool
   private Set<String> collectStudyValues(MediaSeriesGroup patient, int tagId) {
     Set<String> values = new TreeSet<>();
     if (patient != null) {
-      for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-        String value = TagD.getTagValue(studyPane.getDicomStudy(), tagId, String.class);
+      for (MediaSeriesGroup study : registry.studiesOf(patient)) {
+        String value = TagD.getTagValue(study, tagId, String.class);
         if (StringUtil.hasText(value)) {
           values.add(value);
         }
@@ -1166,27 +1005,25 @@ public class DicomExplorer extends PluginTool
     return values;
   }
 
+  /** The chips under the field, and on the filter button how many values its menu has checked. */
   private void updateFilterIndicator() {
-    boolean active = seriesFilter.isActive();
     if (filterBar == null) {
       return;
     }
-    if (active) {
-      Color accent = FlatUIUtils.getUIColor("Component.accentColor", Color.BLUE); // NON-NLS
-      filterBar.setBorder(BorderFactory.createLineBorder(accent));
-      chipBar.update(seriesFilter, countSeries());
-    } else {
-      filterBar.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
-      chipBar.update(seriesFilter, null);
+    int values = seriesFilter.countMenuValues();
+    facetButton.setText(values == 0 ? null : String.valueOf(values));
+    facetButton.setSelected(values > 0);
+    chipBar.update(seriesFilter, seriesFilter.isActive() ? countSeries() : null);
+    if (patientListShown) {
+      chipBar.setVisible(false);
     }
     filterBar.revalidate();
     filterBar.repaint();
   }
 
   /**
-   * Re-applies the filter after its facets were changed outside the filter bar (by a command): the
-   * field shows the facet of the current mode again, the panes are laid out and the indicator
-   * updated. Must run on the EDT.
+   * Re-applies the filter after its facets were changed outside the search field (menu, chips,
+   * timeline, command): the field, the body and the indicator are updated. Must run on the EDT.
    */
   public void refreshFilter() {
     syncFilterToState(getSelectedPatient());
@@ -1204,11 +1041,10 @@ public class DicomExplorer extends PluginTool
     int matching = 0;
     int total = 0;
     if (patient != null) {
-      for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-        MediaSeriesGroup study = studyPane.getDicomStudy();
-        for (SeriesPane seriesPane : paneManager.getSeriesList(study)) {
+      for (MediaSeriesGroup study : registry.studiesOf(patient)) {
+        for (DicomSeries series : registry.seriesOf(study)) {
           total++;
-          if (seriesFilter.test(seriesPane.getDicomSeries(), study)) {
+          if (seriesFilter.test(series, study)) {
             matching++;
           }
         }
@@ -1217,43 +1053,13 @@ public class DicomExplorer extends PluginTool
     return new int[] {matching, total};
   }
 
-  private static String modePlaceholder(SeriesFilter.Mode mode) {
-    return switch (mode) {
-      case TEXT -> Messages.getString("DicomExplorer.filter_ph_text");
-      case DATE -> Messages.getString("DicomExplorer.filter_ph_date");
-      case MODALITY -> Messages.getString("DicomExplorer.filter_ph_modality");
-    };
-  }
-
-  private static Icon modeIcon(SeriesFilter.Mode mode) {
-    return switch (mode) {
-      case TEXT -> new FlatSearchIcon();
-      case DATE -> ResourceUtil.getIcon(ResourceUtil.OtherIcon.CALENDAR, 16, 16);
-      case MODALITY -> ResourceUtil.getIcon(ResourceUtil.OtherIcon.MODALITY, 16, 16);
-    };
-  }
-
-  private void setupThumbnailView() {
-    thumbnailView.setBorder(BorderFactory.createEmptyBorder());
-    thumbnailView.getVerticalScrollBar().setUnitIncrement(16);
-    thumbnailView.setViewportView(viewOf(mode));
-    thumbnailView.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
-    thumbnailView.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-    // Study panes keep their content width, so recompute their columns on viewport resize
-    thumbnailView
-        .getViewport()
-        .addComponentListener(
-            new ComponentAdapter() {
-              @Override
-              public void componentResized(ComponentEvent e) {
-                paneManager
-                    .getStudyList(getSelectedPatient())
-                    .forEach(StudyPane::refreshLayoutAsync);
-                modeCheck.restart();
-              }
-            });
-
-    rebuildLayout();
+  private void setupBodyView() {
+    bodyView.setBorder(BorderFactory.createEmptyBorder());
+    bodyView.getVerticalScrollBar().setUnitIncrement(16);
+    bodyView.setViewportView(body(mode).component());
+    bodyView.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+    bodyView.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    buildLayout();
     setTransferHandler(new SeriesHandler());
   }
 
@@ -1275,7 +1081,11 @@ public class DicomExplorer extends PluginTool
       if (e.getStateChange() == ItemEvent.SELECTED
           && !patientCombobox.isFiltering()
           && e.getItem() instanceof MediaSeriesGroup patient) {
-        selectPatient(patient);
+        if (followingPatient) {
+          changePatient(patient);
+        } else {
+          selectPatient(patient);
+        }
         showSelectedPatientFromStart();
       }
     };
@@ -1310,7 +1120,7 @@ public class DicomExplorer extends PluginTool
       case REPLACE -> handleReplaceEvent(event);
       case LOADING_START -> showLoadingPanel(event);
       case LOADING_STOP, LOADING_CANCEL -> hideLoadingPanel(event);
-      case LOADING_GLOBAL_MSG -> loadingPanelMessage(event);
+      case LOADING_GLOBAL_MSG -> downloadsChanged();
       default -> LOGGER.trace("Unhandled observable event: {}", action);
     }
   }
@@ -1330,7 +1140,8 @@ public class DicomExplorer extends PluginTool
         modelPatient.addElement(patient);
       }
 
-      modelPatient.setSelectedItem(patient);
+      MediaSeriesGroup followed = patient;
+      followPatient(() -> modelPatient.setSelectedItem(followed));
       // bring the explorer to the front of its side panel
       showDockable();
     }
@@ -1346,12 +1157,13 @@ public class DicomExplorer extends PluginTool
     scheduleListRefresh();
     if (newVal instanceof MediaSeriesGroup group) {
       if (group.getTagID().equals(DicomModel.patient.tagElement())) {
-        paneManager.removePatientPane(group);
+        registry.removePatient(group);
       } else if (group.getTagID().equals(DicomModel.study.tagElement())) {
-        paneManager.removeStudyPane(group);
+        registry.removeStudy(group);
       } else if (group.getTagID().equals(DicomModel.series.tagElement())) {
-        paneManager.removeSeriesPane(group);
+        registry.removeSeries(group);
       }
+      studyHints.prune();
     }
   }
 
@@ -1364,20 +1176,16 @@ public class DicomExplorer extends PluginTool
   }
 
   /**
-   * Refreshes the series and study captions once the metadata of the first downloaded image has
-   * been applied (e.g. DICOMDIR or manifest without Series Description).
+   * Refreshes the captions and the hint of the study once the metadata of the first downloaded
+   * image has been applied (e.g. DICOMDIR or manifest without Series Description).
    */
   private void handleUpdateParentEvent(Object newVal) {
     scheduleListRefresh();
     if (newVal instanceof DicomSeries series) {
-      if (!DicomModel.isHiddenModality(series)) {
-        paneManager.refreshSeriesPane(series);
-      }
-      StudyPane studyPane = paneManager.getStudyPane(paneManager.getStudyForSeries(series));
-      if (studyPane != null) {
-        GuiExecutor.execute(studyPane::updateText);
+      MediaSeriesGroup study = registry.studyOf(series);
+      if (registry.containsStudy(study)) {
         // The metadata of the first image changes the features the protocols match on
-        StudyHints.refresh(studyPane, getDataExplorerModel());
+        studyHints.refresh(study);
       }
     }
   }
@@ -1395,31 +1203,51 @@ public class DicomExplorer extends PluginTool
 
   // ========== Model Management Methods ==========
 
-  /** Updates the selected patient through the manager. */
+  /** Runs a change of the patient selector that must not leave the list of the patients. */
+  private void followPatient(Runnable change) {
+    followingPatient = true;
+    try {
+      change.run();
+    } finally {
+      followingPatient = false;
+    }
+  }
+
+  /** Shows a patient, in place of the list of the patients when it is shown. */
   public void selectPatient(MediaSeriesGroup patient) {
+    showPatientList(false);
+    changePatient(patient);
+  }
+
+  /** Updates the selected patient through the manager. */
+  private void changePatient(MediaSeriesGroup patient) {
     if (!patientSelectionManager.isCurrentPatient(patient)) {
       patientSelectionManager.setCurrentPatient(patient);
       updatePatientComboBoxSelection(patient);
       onPatientChanged(patient);
-      selectedPatient.repaint();
     }
   }
 
   private void onPatientChanged(MediaSeriesGroup patient) {
     loadFilterForPatient(patient);
-    applyAutomaticMode();
     applyFilterLayout();
-    downloadRefresh.restart();
-    koOpen.setVisible(
-        HiddenSeriesManager.hasHiddenSpecialElements(KOSpecialElement.class, patient));
+    updateKeyImageButton();
     // Send message for selecting related plug-ins window
     model.firePropertyChange(
         new ObservableEvent(ObservableEvent.BasicAction.SELECT, model, null, patient));
   }
 
+  private void updateKeyImageButton() {
+    MediaSeriesGroup patient = getSelectedPatient();
+    koOpen.setVisible(
+        !patientListShown
+            && patient != null
+            && HiddenSeriesManager.hasHiddenSpecialElements(KOSpecialElement.class, patient));
+  }
+
   /** Gets the currently selected patient. */
   public MediaSeriesGroupNode getSelectedPatient() {
-    return (MediaSeriesGroupNode) selectedPatient.getCurrentPatient().orElse(null);
+    return (MediaSeriesGroupNode) patientSelectionManager.getCurrentPatient().orElse(null);
   }
 
   /** Checks if the given patient is currently selected. */
@@ -1434,8 +1262,7 @@ public class DicomExplorer extends PluginTool
       return;
     }
     LOGGER.info("Add series: {}", series);
-    MediaSeriesGroup study = paneManager.getStudyForSeries(series);
-    MediaSeriesGroup patient = paneManager.getPatientForStudy(study);
+    MediaSeriesGroup patient = registry.patientOf(registry.studyOf(series));
     if (patient == null) {
       LOGGER.warn("No patient found for series: {}", series);
       return;
@@ -1444,103 +1271,49 @@ public class DicomExplorer extends PluginTool
     if (modelPatient.getIndexOf(patient) < 0) {
       modelPatient.addElement(patient);
       if (modelPatient.getSize() == 1) {
-        modelPatient.setSelectedItem(patient);
+        followPatient(() -> modelPatient.setSelectedItem(patient));
       }
     }
 
-    int[] positionStudy = new int[1];
-    StudyPane studyPane = paneManager.createStudyPaneInstance(study, positionStudy);
-
-    int[] positionSeries = new int[1];
-    paneManager.createSeriesPaneInstance(series, positionSeries);
-    if (isSelectedPatient(patient) && positionSeries[0] != -1) {
-      if (positionStudy[0] != -1) {
-        // New study: re-lay out all studies in sorted order applying the filter
-        applyFilterLayout();
-      } else {
-        addSeriesToStudyView(study, studyPane, series);
-      }
+    SeriesThumbnails.ensure(series, model);
+    if (registry.add(series) && isSelectedPatient(patient)) {
+      applyFilterLayout();
     }
   }
 
-  /**
-   * Inserts a single newly added series into an already displayed study at its sorted position,
-   * without tearing down and rebuilding the whole study pane. Rebuilding the entire study on every
-   * new series (as happens during a Q/R retrieve, where series are discovered one downloaded image
-   * at a time) makes all sibling thumbnails flicker.
-   */
-  private void addSeriesToStudyView(
-      MediaSeriesGroup study, StudyPane studyPane, DicomSeries series) {
-    if (!seriesFilter.test(series, study)) {
-      return; // Series hidden by the current filter
-    }
-    SeriesPane seriesPane = paneManager.getSeriesPane(series);
-    if (seriesPane == null) {
-      return;
-    }
-    boolean wasVisible = selectedPatient.isStudyVisible(study);
-    studyPane.addPane(
-        seriesPane,
-        visibleSeriesIndex(study, series),
-        SeriesThumbnail.getThumbnailSizeFromPreferences());
-    if (!wasVisible) {
-      selectedPatient.addPane(studyPane);
-    }
-    studyPane.refreshLayout();
-    selectedPatient.revalidate();
-    selectedPatient.repaint();
-  }
-
-  /** Index of {@code series} among the currently visible (filtered) series of the study. */
-  private int visibleSeriesIndex(MediaSeriesGroup study, DicomSeries series) {
-    int index = 0;
-    for (SeriesPane pane : paneManager.getSeriesList(study)) {
-      DicomSeries current = pane.getDicomSeries();
-      if (current.equals(series)) {
-        break;
-      }
-      if (seriesFilter.test(current, study)) {
-        index++;
+  /** The series of the selected patient the filter lets through, in the order they are shown. */
+  List<DicomSeries> visibleSeries() {
+    List<DicomSeries> visible = new ArrayList<>();
+    for (MediaSeriesGroup study : registry.studiesOf(getSelectedPatient())) {
+      for (DicomSeries series : registry.seriesOf(study)) {
+        if (seriesFilter.test(series, study)) {
+          visible.add(series);
+        }
       }
     }
-    return index;
+    return visible;
   }
 
-  public void updateRemovedPatient(MediaSeriesGroup patient) {
+  private void updateRemovedPatient(MediaSeriesGroup patient) {
     SwingUtilities.invokeLater(
         () -> {
-          modelPatient.removeElement(patient);
+          followPatient(() -> modelPatient.removeElement(patient));
           filtersByPatient.remove(patient);
           if (modelPatient.getSize() == 0) {
             koOpen.setVisible(false);
             resetFilter();
             selectionList.clear();
-            // No patient left to select: clear the pane, otherwise its thumbnails stay displayed
+            // No patient left to select: the body must not keep its series
             patientSelectionManager.clearCurrentPatient();
           }
-          if (selectedPatient.isPatient(patient)) {
-            selectedPatient.refreshLayout();
-          }
-          thumbnailView.revalidate();
-          thumbnailView.repaint();
+          refreshList();
         });
   }
 
   private void resetFilter() {
     filtersByPatient.clear();
-    seriesFilter = newSeriesFilter();
+    seriesFilter = new SeriesFilter();
     syncFilterToState(null);
-  }
-
-  public void updateRemovedStudy(StudyPane studyPane, MediaSeriesGroup study) {
-    SwingUtilities.invokeLater(
-        () -> {
-          if (selectedPatient.isStudyVisible(study)) {
-            selectedPatient.remove(studyPane);
-            selectedPatient.revalidate();
-            selectedPatient.repaint();
-          }
-        });
   }
 
   private void handleSeriesReplacement(DicomSeries oldSeries, DicomSeries newSeries) {
@@ -1571,13 +1344,8 @@ public class DicomExplorer extends PluginTool
 
   // ========== UI Selection Methods ==========
 
-  public PatientPane getSelectedPatientPane() {
-    return selectedPatient;
-  }
+  // ========== Identity Masking ==========
 
-  // ========== Thumbnail Size Management ==========
-
-  /** Re-resolves every cached identity label after {@link IdentityMask} session masking changed. */
   /** The mask in force decides both the labels and the regions burned over the thumbnails. */
   private void onMaskingChanged() {
     refreshIdentityLabels();
@@ -1602,13 +1370,13 @@ public class DicomExplorer extends PluginTool
     Redaction.refreshThumbnails(seriesList);
   }
 
+  /** Re-resolves every cached identity label after {@link IdentityMask} session masking changed. */
   public void refreshIdentityLabels() {
-    selectedPatient.refreshIdentityLabels();
+    refreshList();
     refreshComboEditor(patientCombobox);
-    // Only a selected study is a cached label: typed filter text must stay as the user wrote it
-    if (seriesFilterField.getSelectedItem() instanceof MediaSeriesGroup) {
-      refreshComboEditor(seriesFilterField);
-    }
+    showSelectedPatientFromStart();
+    // The chips of the studies are cached labels
+    updateFilterIndicator();
   }
 
   /**
@@ -1618,17 +1386,6 @@ public class DicomExplorer extends PluginTool
   private static void refreshComboEditor(JComboBox<?> combo) {
     combo.getEditor().setItem(combo.getSelectedItem());
     combo.repaint();
-  }
-
-  public void updateThumbnailSize(int thumbnailSize) {
-    updateDockableWidth(computeThumbnailPanelWidth(thumbnailSize));
-    MediaSeriesGroup patient = getSelectedPatient();
-    for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-      studyPane.updateThumbnailSize(thumbnailSize);
-      studyPane.doLayout();
-    }
-    selectedPatient.revalidate();
-    selectedPatient.repaint();
   }
 
   // ========== Navigation Methods ==========
@@ -1739,16 +1496,10 @@ public class DicomExplorer extends PluginTool
   private MediaSeriesGroup getSeries(
       MediaSeriesGroup studyGroup, MediaSeriesGroup series, ListPosition position) {
     if (studyGroup == null || series == null) {
-      List<StudyPane> studyList =
-          paneManager.getStudyList(paneManager.getPatientForStudy(studyGroup));
-      for (StudyPane studyPane : studyList) {
-        List<SeriesPane> seriesList = paneManager.getSeriesList(studyPane.getDicomStudy());
+      for (MediaSeriesGroup study : registry.studiesOf(registry.patientOf(studyGroup))) {
+        List<DicomSeries> seriesList = registry.seriesOf(study);
         if (!seriesList.isEmpty()) {
-          if (position == ListPosition.LAST) {
-            return seriesList.getLast().getDicomSeries();
-          } else {
-            return seriesList.getFirst().getDicomSeries();
-          }
+          return position == ListPosition.LAST ? seriesList.getLast() : seriesList.getFirst();
         }
       }
     } else {
@@ -1759,13 +1510,13 @@ public class DicomExplorer extends PluginTool
 
   private MediaSeriesGroup getSeriesFromList(
       MediaSeriesGroup studyGroup, MediaSeriesGroup series, ListPosition position) {
-    List<SeriesPane> seriesList = paneManager.getSeriesList(studyGroup);
+    List<DicomSeries> seriesList = registry.seriesOf(studyGroup);
     if (!seriesList.isEmpty()) {
       if (series == null) {
         if (position == ListPosition.LAST) {
-          return seriesList.getLast().getDicomSeries();
+          return seriesList.getLast();
         } else {
-          return seriesList.getFirst().getDicomSeries();
+          return seriesList.getFirst();
         }
       }
 
@@ -1773,13 +1524,13 @@ public class DicomExplorer extends PluginTool
       if (position == ListPosition.LAST) {
         index = seriesList.size() - 1;
       } else if (position == ListPosition.PREVIOUS) {
-        index = getSeriesIndex(seriesList, series) - 1;
+        index = indexIn(seriesList, series) - 1;
       } else if (position == ListPosition.NEXT) {
-        index = getSeriesIndex(seriesList, series) + 1;
+        index = indexIn(seriesList, series) + 1;
       }
 
       if (index >= 0 && index < seriesList.size()) {
-        return seriesList.get(index).getDicomSeries();
+        return seriesList.get(index);
       }
     }
     return null;
@@ -1814,35 +1565,32 @@ public class DicomExplorer extends PluginTool
   }
 
   private MediaSeriesGroup getStudyFromList(MediaSeriesGroup studyGroup, ListPosition position) {
-    MediaSeriesGroup patientGroup = paneManager.getPatientForStudy(studyGroup);
+    MediaSeriesGroup patientGroup = registry.patientOf(studyGroup);
     if (patientGroup == null || studyGroup == null) {
       return getFirstStudy(patientGroup);
     }
 
-    List<StudyPane> studyPanes = paneManager.getStudyList(patientGroup);
-    if (studyPanes != null && !studyPanes.isEmpty()) {
+    List<MediaSeriesGroup> studies = registry.studiesOf(patientGroup);
+    if (!studies.isEmpty()) {
       int index = 0;
       if (position == ListPosition.LAST) {
-        index = studyPanes.size() - 1;
+        index = studies.size() - 1;
       } else if (position == ListPosition.PREVIOUS) {
-        index = getStudyIndex(studyPanes, studyGroup) - 1;
+        index = indexIn(studies, studyGroup) - 1;
       } else if (position == ListPosition.NEXT) {
-        index = getStudyIndex(studyPanes, studyGroup) + 1;
+        index = indexIn(studies, studyGroup) + 1;
       }
 
-      if (index >= 0 && index < studyPanes.size()) {
-        return studyPanes.get(index).getDicomStudy();
+      if (index >= 0 && index < studies.size()) {
+        return studies.get(index);
       }
     }
     return null;
   }
 
   private MediaSeriesGroup getFirstStudy(MediaSeriesGroup patient) {
-    List<StudyPane> studyList = paneManager.getStudyList(patient);
-    if (!studyList.isEmpty()) {
-      return studyList.getFirst().getDicomStudy();
-    }
-    return null;
+    List<MediaSeriesGroup> studies = registry.studiesOf(patient);
+    return studies.isEmpty() ? null : studies.getFirst();
   }
 
   // ========== Index Helper Methods ==========
@@ -1860,28 +1608,8 @@ public class DicomExplorer extends PluginTool
     return 0;
   }
 
-  private int getStudyIndex(List<StudyPane> studyList, MediaSeriesGroup studyGroup) {
-    if (studyList != null && !studyList.isEmpty()) {
-      for (int i = 0; i < studyList.size(); i++) {
-        StudyPane st = studyList.get(i);
-        if (st.isStudy(studyGroup)) {
-          return i;
-        }
-      }
-    }
-    return 0;
-  }
-
-  private int getSeriesIndex(List<SeriesPane> seriesList, MediaSeriesGroup seriesGroup) {
-    if (seriesList != null && !seriesList.isEmpty()) {
-      for (int i = 0; i < seriesList.size(); i++) {
-        SeriesPane se = seriesList.get(i);
-        if (se.isSeries(seriesGroup)) {
-          return i;
-        }
-      }
-    }
-    return 0;
+  private static int indexIn(List<? extends MediaSeriesGroup> groups, MediaSeriesGroup group) {
+    return Math.max(0, groups.indexOf(group));
   }
 
   // ========== Display Helper Methods ==========
@@ -1899,10 +1627,22 @@ public class DicomExplorer extends PluginTool
 
   // ========== UI State Management ==========
 
-  private void loadingPanelMessage(ObservableEvent event) {
-    if (event.getNewValue() instanceof String message) {
-      loadingPanel.setGlobalMessage(message);
+  /**
+   * Shows what a load could not do at the bottom of the explorer.
+   *
+   * @return false when the explorer is not on the screen: the user would not see it
+   */
+  public boolean showProblem(LoadProblem problem) {
+    if (!loadingPanel.isShowing()) {
+      return false;
     }
+    loadingPanel.addProblem(problem);
+    revalidate();
+    return true;
+  }
+
+  private void downloadsChanged() {
+    loadingPanel.refreshDownloads();
     // A stopped transfer announces itself here: the download lines follow
     scheduleListRefresh();
   }
@@ -1931,26 +1671,22 @@ public class DicomExplorer extends PluginTool
     }
     MediaSeriesGroupNode patient = getSelectedPatient();
     if (patient != null) {
-      koOpen.setVisible(
-          HiddenSeriesManager.hasHiddenSpecialElements(KOSpecialElement.class, patient));
+      updateKeyImageButton();
       // Every study of the patient is complete now: the hint names the protocol that would hang it
-      for (StudyPane studyPane : paneManager.getStudyList(patient)) {
-        StudyHints.refresh(studyPane, getDataExplorerModel());
-      }
+      registry.studiesOf(patient).forEach(studyHints::refresh);
     }
     scheduleListRefresh();
   }
 
-  // ========== Utility Methods ==========
-
-  private MediaSeriesGroupNode getPatient(Object item) {
-    if (item instanceof MediaSeriesGroupNode patient) {
-      return patient;
-    }
-    return null;
-  }
-
   // ========== Public API ==========
+
+  /** Stops the listener following the DICOM model, when the DICOM explorer is there. */
+  public static void removeModelListener(PropertyChangeListener listener) {
+    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(NAME);
+    if (dicomView != null) {
+      dicomView.getDataExplorerModel().removePropertyChangeListener(listener);
+    }
+  }
 
   @Override
   public DicomModel getDataExplorerModel() {
@@ -2077,11 +1813,12 @@ public class DicomExplorer extends PluginTool
                 org.weasis.dicom.explorer.Messages.getString("DicomExplorer.export_archive"),
                 ResourceUtil.getIcon(ResourceUtil.ActionIcon.SEND),
                 event -> SendTool.open(null)));
+        actions.add(NewObjectsSend.buildAction(model));
       }
     }
     if (GuiUtils.getUICore()
         .getSystemPreferences()
-        .getBooleanProperty("weasis.export.annotations", false)) {
+        .getBooleanProperty(DicomExportFactory.ANNOTATIONS_FEATURE, false)) {
       actions.add(DicomExportPR.buildAction(this, model));
     }
     return actions;
@@ -2111,9 +1848,9 @@ public class DicomExplorer extends PluginTool
   }
 
   /**
-   * Scrolls the explorer to the series and selects it, in the mode shown: the thumbnail pane or the
-   * row of the list (its study group unfolded). Selects the patient first. Returns false when the
-   * filter hides the series, which is left as it is.
+   * Scrolls the explorer to the series and selects it, in the mode shown (its study group
+   * unfolded). Selects the patient first. Returns false when the filter hides the series, which is
+   * left as it is.
    */
   public boolean reveal(DicomSeries series) {
     if (series == null) {
@@ -2124,22 +1861,13 @@ public class DicomExplorer extends PluginTool
     if (patient == null) {
       return false;
     }
-    if (patient != getSelectedPatient()) {
-      selectPatient(patient);
-    }
+    selectPatient(patient);
     if (!seriesFilter.test(series, study)) {
       return false;
     }
     selectionList.clear();
     selectionList.add(series);
-    if (mode != ExplorerMode.THUMBNAILS) {
-      body(mode).reveal(series);
-    } else {
-      SeriesPane pane = paneManager.getSeriesPane(series);
-      if (pane != null) {
-        pane.scrollRectToVisible(new Rectangle(0, 0, pane.getWidth(), pane.getHeight()));
-      }
-    }
+    body(mode).reveal(series);
     return true;
   }
 
@@ -2149,10 +1877,6 @@ public class DicomExplorer extends PluginTool
 
   public DicomTaskManager getTaskManager() {
     return taskManager;
-  }
-
-  public DicomPaneManager getPaneManager() {
-    return paneManager;
   }
 
   public SplitSeriesManager getSplitSeriesManager() {
@@ -2168,34 +1892,18 @@ public class DicomExplorer extends PluginTool
         && event.getSeriesViewer() instanceof ImageViewerPlugin) {
       ViewCanvas<?> pane = ((ImageViewerPlugin<?>) event.getSeriesViewer()).getSelectedViewCanvas();
       if (pane != null) {
-        MediaSeries<?> s = pane.getSeries();
-        if (s != null
-            && !getSelectionList().isOpeningSeries()
-            && paneManager.containsSeriesInPatient(selectedPatient, s)) {
-          SeriesPane p = paneManager.getSeriesPane(s);
-          if (p != null) {
-            JViewport vp = thumbnailView.getViewport();
-            Rectangle bound = vp.getViewRect();
-            Point ptmin = SwingUtilities.convertPoint(p, new Point(0, 0), selectedPatient);
-            Point ptmax =
-                SwingUtilities.convertPoint(p, new Point(0, p.getHeight()), selectedPatient);
-            if (!bound.contains(ptmin.x, ptmin.y) || !bound.contains(ptmax.x, ptmax.y)) {
-              Point pt = vp.getViewPosition();
-              pt.y = ptmin.y + (ptmax.y - ptmin.y) / 2;
-              pt.y -= vp.getHeight() / 2;
-              int maxHeight = (int) (vp.getViewSize().getHeight() - vp.getExtentSize().getHeight());
-              if (pt.y < 0) {
-                pt.y = 0;
-              } else if (pt.y > maxHeight) {
-                pt.y = maxHeight;
-              }
-              vp.setViewPosition(pt);
-              // Clear the selection when another view is selected
-              getSelectionList().clear();
-            }
-          }
-        }
+        followView(pane.getSeries());
       }
+    }
+  }
+
+  /** Scrolls the shown mode to the series of the view just selected; the selection stays. */
+  void followView(MediaSeries<?> viewed) {
+    if (viewed instanceof DicomSeries series
+        && !selectionList.isOpeningSeries()
+        && !patientListShown
+        && registry.containsSeries(getSelectedPatient(), series)) {
+      body(mode).scrollTo(series);
     }
   }
 
@@ -2205,21 +1913,20 @@ public class DicomExplorer extends PluginTool
   public void dispose() {
     IdentityMask.removeChangeListener(maskListener);
     listRefresh.stop();
-    modeCheck.stop();
-    downloadRefresh.stop();
     bodies.values().forEach(ExplorerBody::dispose);
+    patientList.dispose();
+    if (onePatientGuard != null) {
+      onePatientGuard.dispose();
+    }
     if (model != null) {
       model.removePropertyChangeListener(this);
-    }
-    if (patientSelectionManager != null) {
-      patientSelectionManager.removePatientSelectionListener(selectedPatient);
     }
 
     if (taskManager != null) {
       taskManager.shutdown();
     }
-    if (paneManager != null) {
-      paneManager.dispose();
+    if (registry != null) {
+      registry.clear();
     }
     if (splitSeriesManager != null) {
       splitSeriesManager.dispose();

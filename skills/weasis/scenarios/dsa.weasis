@@ -21,6 +21,10 @@ $b = dicom:open --series ${list.patients[0].studies[0].series[1].id} --view ${a.
 @expect ${b.target.pane} == 2
 $fa = view2d:scroll --view ${a.target.view} --pane 1 --image 12
 $fb = view2d:scroll --view ${a.target.view} --pane 2 --image 12
+# an XA run may carry burned-in identification: a band hidden over the top edge of each plane
+# comes first, or the statistics and the capture are refused
+$redA = redact:add --view ${a.target.view} --pane 1 --scope SERIES --rect 0,0,1024,40
+$redB = redact:add --view ${a.target.view} --pane 2 --scope SERIES --rect 0,0,1024,40
 $raw = view2d:stats --view ${a.target.view} --pane 1 --rect 100,100,824,824
 @expect ${raw.statistics[key=stats.stdev].value} > 15
 
@@ -48,9 +52,7 @@ $tid = subtraction:mask --view ${a.target.view} --pane 2 --tid-offset 4
 @expect ${tid.subtraction.dsa.tidOffset} == 4
 $mask2 = subtraction:mask --view ${a.target.view} --pane 2 --frames 1-2
 
-# the subtracted layout, with a band hidden over the top edge of each plane first
-$redA = redact:add --view ${a.target.view} --pane 1 --scope SERIES --rect 0,0,1024,40
-$redB = redact:add --view ${a.target.view} --pane 2 --scope SERIES --rect 0,0,1024,40
+# the subtracted layout
 $shot = view2d:capture --view ${a.target.view} --scope layout --out ${out}/dsa-${cp.seq}.png
 @expect ${shot.format} == png
 

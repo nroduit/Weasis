@@ -36,7 +36,7 @@ import org.weasis.core.ui.docking.SidePanel.Side;
  * <p>A tool shown through {@link #getToolComponentFromJScrollPane} is as wide as its side and
  * scrolls vertically only: the side width belongs to the user, so the content follows it instead of
  * asking for more. A horizontal bar appears only when the side is narrower than the {@link
- * #getMinimumSize() minimum width} of the tool.
+ * #getMinimumSize() minimum width} of the tool, whether or not a vertical bar takes some of it.
  */
 public abstract class PluginTool extends JPanel implements DockableTool, Scrollable {
   private static final int SCROLL_UNIT = 16;
@@ -178,8 +178,7 @@ public abstract class PluginTool extends JPanel implements DockableTool, Scrolla
   /** Follows the width of the side down to the minimum width of the tool. */
   @Override
   public boolean getScrollableTracksViewportWidth() {
-    return !(getParent() instanceof JViewport viewport)
-        || viewport.getWidth() >= getMinimumSize().width;
+    return GuiUtils.fitsScrollPaneWidth(this);
   }
 
   @Override

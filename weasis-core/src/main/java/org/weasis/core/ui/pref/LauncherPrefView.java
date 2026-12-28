@@ -23,6 +23,8 @@ public class LauncherPrefView extends AbstractItemDialogPage {
 
   public LauncherPrefView() {
     super(PAGE_NAME, 120);
+    // Every change is written when it is made
+    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.FALSE.toString());
     getProperties()
         .setProperty(AbstractItemDialogPage.KEY_SCOPE, AbstractItemDialogPage.SCOPE_MACHINE);
     initGUI();

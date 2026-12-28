@@ -9,14 +9,18 @@
  */
 package org.weasis.core.ui.docking.ws;
 
+import static org.weasis.core.api.gui.util.GuiUtils.toHtmlColor;
+
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 import java.awt.Color;
+import java.awt.FontMetrics;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.JTabbedPane;
@@ -40,7 +44,13 @@ public final class TabGroup extends JTabbedPane {
   static final int GROUP_MARGIN = 2;
 
   /** The widest a tab gets before its title is cut with an ellipsis (unscaled pixels). */
-  static final int MAX_TAB_WIDTH = 240;
+  static final int MAX_TAB_WIDTH = 280;
+
+  /** What a tab takes beside its title: the icon, the close button and the gaps. */
+  private static final int TAB_CHROME = 64;
+
+  /** The characters of a title that always stay. */
+  private static final int MIN_TITLE = 6;
 
   private static final String BASE_STYLE =
       "cardTabArc: 14; tabArc: 10; cardTabSelectionHeight: 2;" // NON-NLS
@@ -165,6 +175,7 @@ public final class TabGroup extends JTabbedPane {
         .putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSABLE, view.isClosable());
     insertTab(view.tabTitle(), view.tabIcon(), view.component(), view.tabTooltip(), i);
     dimTab(view, i);
+    refreshTitles();
   }
 
   /** Draws the title of a view with nothing to show for the selection as disabled. */
@@ -178,6 +189,23 @@ public final class TabGroup extends JTabbedPane {
     if (index >= 0) {
       views.remove(index);
       removeTabAt(index);
+      refreshTitles();
+    }
+  }
+
+  /** The titles and the tooltips, with what tells apart the tabs of the same title. */
+  private void refreshTitles() {
+    List<String> additions =
+        TabTitles.additions(
+            views.stream().map(v -> Objects.toString(v.tabTitle(), "")).toList(),
+            views.stream().map(WorkspaceView::tabDetails).toList());
+    for (int i = 0; i < Math.min(views.size(), getTabCount()); i++) {
+      WorkspaceView view = views.get(i);
+      String addition = additions.get(i);
+      setTitleAt(
+          i, addition.isEmpty() ? view.tabTitle() : cutFor(view.tabTitle(), addition) + addition);
+      setToolTipTextAt(
+          i, TabTitles.tooltip(view.tabTooltip(), view.tabTitle(), view.tabKind(), addition));
     }
   }
 
@@ -197,7 +225,25 @@ public final class TabGroup extends JTabbedPane {
     removeTabAt(from);
     views.add(to, view);
     insertTab(view.tabTitle(), view.tabIcon(), view.component(), view.tabTooltip(), to);
+    refreshTitles();
     setSelectedIndex(to);
+  }
+
+  /** The title cut so that what tells the tab apart stays visible after it. */
+  private String cutFor(String title, String addition) {
+    if (title == null) {
+      return "";
+    }
+    FontMetrics metrics = getFontMetrics(getFont());
+    int room = UIScale.scale(MAX_TAB_WIDTH - TAB_CHROME) - metrics.stringWidth(addition);
+    if (metrics.stringWidth(title) <= room) {
+      return title;
+    }
+    int end = title.length();
+    while (end > MIN_TITLE && metrics.stringWidth(title.substring(0, end) + "…") > room) {
+      end--;
+    }
+    return end < title.length() ? title.substring(0, end).stripTrailing() + "…" : title;
   }
 
   private WorkspaceView viewAt(int index) {
@@ -269,25 +315,21 @@ public final class TabGroup extends JTabbedPane {
     StringBuilder style = new StringBuilder(BASE_STYLE);
     if (line != null) {
       // the card line is painted with the inactive color while the group has no focus
-      style.append(" inactiveUnderlineColor: ").append(hex(line)).append(';'); // NON-NLS
-      style.append(" underlineColor: ").append(hex(line)).append(';'); // NON-NLS
+      style.append(" inactiveUnderlineColor: ").append(toHtmlColor(line)).append(';'); // NON-NLS
+      style.append(" underlineColor: ").append(toHtmlColor(line)).append(';'); // NON-NLS
     }
     if (title != null) {
-      style.append(" selectedForeground: ").append(hex(title)).append(';'); // NON-NLS
+      style.append(" selectedForeground: ").append(toHtmlColor(title)).append(';'); // NON-NLS
     }
     // the selection color belongs to the group that holds the selected view: elsewhere the
     // selected tab is filled as a selection that is not the active one
     Color fill = active ? null : UIManager.getColor("Tree.selectionInactiveBackground"); // NON-NLS
     if (fill != null) {
-      style.append(" selectedBackground: ").append(hex(fill)).append(';'); // NON-NLS
+      style.append(" selectedBackground: ").append(toHtmlColor(fill)).append(';'); // NON-NLS
     }
     putClientProperty(FlatClientProperties.STYLE, style.toString());
     // framed as the slots of the sides, a small margin apart from the neighbor groups
     setBorder(new RoundedTopBorder(GROUP_MARGIN));
-  }
-
-  private static String hex(Color c) {
-    return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue()); // NON-NLS
   }
 
   /** The full title of a tab cut at {@link #MAX_TAB_WIDTH}, when the view gives no tooltip. */
@@ -310,9 +352,8 @@ public final class TabGroup extends JTabbedPane {
   public void updateTabInfo(WorkspaceView view) {
     int index = views.indexOf(view);
     if (index >= 0) {
-      setTitleAt(index, view.tabTitle());
       setIconAt(index, view.tabIcon());
-      setToolTipTextAt(index, view.tabTooltip());
+      refreshTitles();
       dimTab(view, index);
     }
   }

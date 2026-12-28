@@ -191,4 +191,36 @@ class WrapFlowLayoutTest {
         () -> assertEquals(Integer.MAX_VALUE, panel.getMaximumSize().width),
         () -> assertEquals(panel.getPreferredSize().height, panel.getMaximumSize().height));
   }
+
+  @Test
+  void a_new_height_reaches_the_containers_above_the_parent() throws Exception {
+    int[] asked = {0};
+    JPanel row =
+        new JPanel(new WrapFlowLayout(GAP, VGAP)) {
+          @Override
+          public void revalidate() {
+            asked[0]++;
+          }
+        };
+    row.add(box(100));
+    row.add(box(100));
+    JPanel holder = new JPanel(new BorderLayout());
+    holder.add(row, BorderLayout.NORTH);
+    javax.swing.SwingUtilities.invokeAndWait(
+        () -> {
+          holder.setSize(500, 100);
+          holder.doLayout();
+          row.doLayout();
+        });
+    javax.swing.SwingUtilities.invokeAndWait(() -> asked[0] = 0);
+    javax.swing.SwingUtilities.invokeAndWait(
+        () -> {
+          holder.setSize(150, 100);
+          holder.doLayout(); // the border layout gives the row its new height...
+          row.doLayout();
+        });
+    javax.swing.SwingUtilities.invokeAndWait(() -> {});
+    assertEquals(2 * HEIGHT + VGAP, row.getHeight());
+    assertEquals(1, asked[0], "...and the holder must be sized again");
+  }
 }

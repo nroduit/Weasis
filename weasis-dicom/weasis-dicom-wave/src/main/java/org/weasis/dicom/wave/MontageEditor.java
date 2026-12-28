@@ -40,6 +40,7 @@ import javax.swing.table.DefaultTableModel;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.util.WindowNotice;
 
 /**
  * The editor of the montages of the user: the rows of a montage in a table (label, electrode,
@@ -276,7 +277,7 @@ final class MontageEditor extends JDialog {
   private void save() {
     Montage montage = toMontage();
     if (montage.name().isEmpty() || montage.rows().isEmpty()) {
-      JOptionPane.showMessageDialog(this, Messages.getString("MontageEditor.need_name"));
+      WindowNotice.show(this, Messages.getString("MontageEditor.need_name"));
       return;
     }
     List<Montage> montages = MontageStore.load(view.getMontageFile());

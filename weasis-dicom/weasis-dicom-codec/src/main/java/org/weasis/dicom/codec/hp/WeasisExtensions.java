@@ -415,8 +415,10 @@ public record WeasisExtensions(
    *     (e.g. current and prior mammograms), the largest that fits all of them
    * @param projection the slab projection a 2D cell shows instead of its images
    * @param position the image the cell starts on, null for the first image
-   * @param cine whether the stack starts playing when its step is hung, which the first cell of the
-   *     step decides (a cine run, an ultrasound clip); null for no
+   * @param cine whether the stack of the cell starts playing when its step is hung (a cine run, an
+   *     ultrasound clip), each cell having its own loop; null for no
+   * @param phase the phase of a dynamic series the cell starts on: its number from 1, {@code
+   *     first}, {@code last} or {@code peak}; null for the first
    */
   public record Display(
       String preset,
@@ -431,7 +433,58 @@ public record WeasisExtensions(
       String scaleGroup,
       Projection projection,
       Start position,
-      Boolean cine) {
+      Boolean cine,
+      String phase) {
+
+    public Display {
+      phase = phaseName(phase);
+    }
+
+    /** The phase as a protocol writes it, null when it is not one. */
+    public static String phaseName(String phase) {
+      if (phase == null || phase.isBlank()) {
+        return null;
+      }
+      String name = phase.trim().toLowerCase(Locale.ROOT);
+      if (name.matches("[1-9]\\d{0,3}") || PHASES.contains(name)) { // NON-NLS
+        return name;
+      }
+      return null;
+    }
+
+    /** The names of a phase a cell can start on, besides a number. */
+    public static final List<String> PHASES = List.of("first", "last", "peak"); // NON-NLS
+
+    public Display(
+        String preset,
+        String colorMap,
+        String lutShape,
+        String preset3d,
+        Fusion fusion,
+        Mpr mpr,
+        String measurementProfile,
+        String zoomMode,
+        String synch,
+        String scaleGroup,
+        Projection projection,
+        Start position,
+        Boolean cine) {
+      this(
+          preset,
+          colorMap,
+          lutShape,
+          preset3d,
+          fusion,
+          mpr,
+          measurementProfile,
+          zoomMode,
+          synch,
+          scaleGroup,
+          projection,
+          position,
+          cine,
+          null);
+    }
 
     public Display(
         String preset,
@@ -540,12 +593,16 @@ public record WeasisExtensions(
 
   /**
    * The image a cell starts on: a relative position in its stack, from 0 (the first image) to 1
-   * (the last), or {@link #AUTO} to choose it from the plane of the series. In JSON, a number or
-   * {@code first}, {@code middle}, {@code last}, {@code auto}.
+   * (the last), {@link #AUTO} to choose it from the plane of the series, or {@link #INTEREST} for
+   * the first image of interest. In JSON, a number or {@code first}, {@code middle}, {@code last},
+   * {@code auto}, {@code interest}.
    *
    * @param relative the relative position, null for {@link #AUTO}
+   * @param interest whether the cell starts on the first image of interest of its series (a key
+   *     image, an annotated or a segmented one, one drawn on), the relative position being what a
+   *     series without one starts on
    */
-  public record Start(Double relative) {
+  public record Start(Double relative, boolean interest) {
     public static final Start FIRST = new Start(0.0);
     public static final Start MIDDLE = new Start(0.5);
     public static final Start LAST = new Start(1.0);
@@ -557,14 +614,21 @@ public record WeasisExtensions(
      */
     public static final Start AUTO = new Start(null);
 
+    /** The first image of interest of the series, and as {@link #AUTO} when it has none. */
+    public static final Start INTEREST = new Start(null, true);
+
     public Start {
       if (relative != null) {
         relative = Math.clamp(relative, 0.0, 1.0);
       }
     }
 
+    public Start(Double relative) {
+      this(relative, false);
+    }
+
     public boolean isAuto() {
-      return relative == null;
+      return relative == null && !interest;
     }
 
     /** The relative position for a series in that plane, which may be null when unknown. */
@@ -582,6 +646,9 @@ public record WeasisExtensions(
     }
 
     public JsonValue toJson() {
+      if (interest) {
+        return JsonUtil.createValue("interest"); // NON-NLS
+      }
       if (relative == null) {
         return JsonUtil.createValue("auto"); // NON-NLS
       }
@@ -608,6 +675,7 @@ public record WeasisExtensions(
           case "middle", "center", "centre" -> MIDDLE; // NON-NLS
           case "last", "end" -> LAST; // NON-NLS
           case "auto" -> AUTO; // NON-NLS
+          case "interest" -> INTEREST; // NON-NLS
           default -> null;
         };
       }
@@ -938,6 +1006,13 @@ public record WeasisExtensions(
     if (d.cine() != null) {
       json.add("cine", d.cine().booleanValue()); // NON-NLS
     }
+    if (d.phase() != null) {
+      if (d.phase().matches("\\d+")) { // NON-NLS
+        json.add("phase", Integer.parseInt(d.phase())); // NON-NLS
+      } else {
+        json.add("phase", d.phase()); // NON-NLS
+      }
+    }
     return json;
   }
 
@@ -982,7 +1057,10 @@ public record WeasisExtensions(
                     : null) // NON-NLS
             : null,
         Start.fromJson(json.get("position")), // NON-NLS
-        json.containsKey("cine") ? json.getBoolean("cine") : null); // NON-NLS
+        json.containsKey("cine") ? json.getBoolean("cine") : null, // NON-NLS
+        json.get("phase") instanceof JsonNumber n // NON-NLS
+            ? Integer.toString(n.intValue())
+            : json.get("phase") instanceof JsonString t ? t.getString() : null); // NON-NLS
   }
 
   private static JsonObjectBuilder loading(Loading l) {

@@ -12,6 +12,8 @@ package org.weasis.core.api.net.auth;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,6 +34,8 @@ public class DefaultAuthMethod implements AuthMethod {
   private static final String PARAM_ACCESS_TYPE = "access_type"; // NON-NLS
   private static final String PARAM_PROMPT = "prompt"; // NON-NLS
   private static final String PARAM_AUDIENCE = "audience"; // NON-NLS
+  private static final String PARAM_AUD = "aud"; // NON-NLS
+  private static final String PARAM_STATE = "state"; // NON-NLS
   private static final String VALUE_OFFLINE = "offline"; // NON-NLS
   private static final String VALUE_CONSENT = "consent"; // NON-NLS
 
@@ -181,7 +185,10 @@ public class DefaultAuthMethod implements AuthMethod {
     var service = server.getResponseHandler().service();
     try {
       var pkce = Pkce.generate();
-      openAuthorizationUrl(service, pkce);
+      // The callback is accepted only with the state of this request (RFC 6749, section 10.12)
+      var state = OAuth2Service.newState();
+      server.getResponseHandler().expectState(state);
+      openAuthorizationUrl(service, pkce, state);
       return waitForAuthorizationCode(server)
           .map(authCode -> exchangeAndRefresh(service, authCode, pkce))
           .orElse(null);
@@ -212,19 +219,35 @@ public class DefaultAuthMethod implements AuthMethod {
     }
   }
 
-  private void openAuthorizationUrl(OAuth2Service service, Pkce pkce) throws IOException {
-    var authorizationUrl = service.buildAuthorizationUrl(createAuthParams(), pkce);
+  private void openAuthorizationUrl(OAuth2Service service, Pkce pkce, String state)
+      throws IOException {
+    var params = createAuthParams();
+    if (state != null) {
+      params.put(PARAM_STATE, state);
+    }
+    var authorizationUrl = service.buildAuthorizationUrl(params, pkce);
     GuiUtils.openInDefaultBrowser(null, URI.create(authorizationUrl).toURL());
   }
 
+  /**
+   * The audience goes out as {@code audience}, the name several identity providers read, and, when
+   * it is the address of a resource server, as {@code aud} too: the name SMART App Launch requires
+   * for the base address of the FHIR server. A provider ignores the name it does not know (RFC
+   * 6749, section 3.1).
+   */
   private Map<String, String> createAuthParams() {
+    var params = new LinkedHashMap<String, String>();
+    params.put(PARAM_ACCESS_TYPE, VALUE_OFFLINE);
+    params.put(PARAM_PROMPT, VALUE_CONSENT);
     var audience = authRegistration.audience();
-    return StringUtil.hasText(audience)
-        ? Map.of(
-            PARAM_ACCESS_TYPE, VALUE_OFFLINE,
-            PARAM_PROMPT, VALUE_CONSENT,
-            PARAM_AUDIENCE, audience)
-        : Map.of(PARAM_ACCESS_TYPE, VALUE_OFFLINE, PARAM_PROMPT, VALUE_CONSENT);
+    if (StringUtil.hasText(audience)) {
+      params.put(PARAM_AUDIENCE, audience);
+      var lower = audience.toLowerCase(Locale.ROOT);
+      if (lower.startsWith("https://") || lower.startsWith("http://")) { // NON-NLS
+        params.put(PARAM_AUD, audience);
+      }
+    }
+    return params;
   }
 
   private static Optional<String> waitForAuthorizationCode(AsyncCallbackServerHandler server)

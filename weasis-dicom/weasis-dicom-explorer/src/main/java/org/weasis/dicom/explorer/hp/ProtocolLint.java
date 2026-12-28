@@ -750,7 +750,7 @@ public final class ProtocolLint {
       return;
     }
     int cells;
-    java.util.regex.Matcher plain = PLAIN_GRID.matcher(grid);
+    java.util.regex.Matcher plain = HangingPlanApplier.PLAIN_GRID.matcher(grid);
     if (plain.matches()) {
       int rows = Integer.parseInt(plain.group(1));
       int cols = Integer.parseInt(plain.group(2));
@@ -777,9 +777,6 @@ public final class ProtocolLint {
           name + ": " + grid + " has " + cells + " cells for the " + declared + " of the step");
     }
   }
-
-  private static final java.util.regex.Pattern PLAIN_GRID =
-      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /** A fused cell names a known overlay image set, which counts as shown, and its own base. */
   private static void checkFusion(

@@ -284,9 +284,7 @@ public final class ColorMapJson {
     maps.forEach(map -> array.add(toJson(map)));
     JsonObjectBuilder b = ListDocument.header(DOCUMENT_ID, SCHEMA_VERSION).add(MAPS, array);
     if (!favorites.isEmpty()) {
-      JsonArrayBuilder ids = JsonUtil.createArrayBuilder();
-      favorites.forEach(ids::add);
-      b.add(FAVORITES, ids);
+      b.add(FAVORITES, JsonUtil.createArrayBuilder(favorites));
     }
     return b.build();
   }

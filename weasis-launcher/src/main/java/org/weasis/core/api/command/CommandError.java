@@ -59,6 +59,12 @@ public record CommandError(
   /** The verb did not answer in time. */
   public static final String TIMEOUT = "timeout"; // NON-NLS
 
+  /**
+   * A dialog the command opened was closed without an answer because nobody is at the screen: a
+   * question takes its default answer when the command runs with {@code -y}.
+   */
+  public static final String DECLINED = "declined"; // NON-NLS
+
   public CommandError {
     suggestions = suggestions == null ? List.of() : List.copyOf(suggestions);
   }

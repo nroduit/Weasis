@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutionException;
@@ -77,7 +78,7 @@ public class CommandManager {
    * additive changes (a verb, an option, a JSON key), the major with breaking ones. A verb or an
    * option is never removed within a major; a renamed one keeps its old name as a deprecated alias.
    */
-  public static final String API_VERSION = "2.57"; // NON-NLS
+  public static final String API_VERSION = "2.71"; // NON-NLS
 
   /** Namespace of the event verbs and of the audit lines of the event stream. */
   public static final String EVENTS = "events"; // NON-NLS
@@ -280,10 +281,13 @@ public class CommandManager {
     }
     // copy on write: a reader never sees the glossary while it changes
     Glossary updated = glossary.copy();
-    try {
-      updated.add(terms, namespace);
-    } catch (IllegalArgumentException e) {
-      LOGGER.warn("Glossary of {} refused: {}", namespace, e.getMessage());
+    for (Term term : terms) {
+      // term by term: one refused word does not take the following ones with it
+      try {
+        updated.add(List.of(term), namespace);
+      } catch (IllegalArgumentException e) {
+        LOGGER.warn("Glossary of {} refused: {}", namespace, e.getMessage());
+      }
     }
     glossary = updated;
   }
@@ -519,6 +523,8 @@ public class CommandManager {
     CommandContext context = new CommandContext(origin, yes, policy, onBehalfOf);
     long start = System.nanoTime();
     CommandResult result;
+    // a dialog that opens while the command runs is its doing: see DialogRegistry
+    DialogRegistry.global().commandStarted(context, namespace + ":" + target.verb());
     try {
       result =
           CommandContext.runWith(
@@ -526,8 +532,17 @@ public class CommandManager {
     } catch (Throwable e) { // NOSONAR EDT Errors are rethrown here and must not kill the launcher
       LOGGER.error("Error executing command {}", target, e);
       result = CommandResult.error(e.getMessage() == null ? e.toString() : e.getMessage());
+    } finally {
+      DialogRegistry.global().commandFinished(context);
     }
     result = result.withFiles(context.files());
+    result = declined(result, context);
+    if (result.isOk()) {
+      // a failure carries every notice in its body; a success gets those of the dialogs here
+      for (String notice : context.dialogNotices()) {
+        result = result.withNotice(notice);
+      }
+    }
     if (!result.isOk()) {
       describe(
           described,
@@ -1131,16 +1146,65 @@ public class CommandManager {
     return extension.isRemotable() && policy.allows(namespace);
   }
 
+  /**
+   * A command whose question or input was closed because nobody is at the screen did not get what
+   * it asked for: it fails with the code {@code declined}, whatever its own code made of the closed
+   * dialog. A command that failed already keeps its error.
+   */
+  static CommandResult declined(CommandResult result, CommandContext context) {
+    CommandError error = context.declinedError();
+    if (error == null || !result.isOk()) {
+      return result;
+    }
+    context.setError(error);
+    return CommandResult.error(error.message()).withFiles(result.files());
+  }
+
   /** Runs {@code task} on a virtual thread and gives up after {@code timeout}. */
   public static CommandResult runWithTimeout(Callable<CommandResult> task, Duration timeout) {
-    FutureTask<CommandResult> future = new FutureTask<>(task);
+    return runWithTimeout(task, timeout, false);
+  }
+
+  /**
+   * As {@link #runWithTimeout(Callable, Duration)}; a timeout names the modal dialog the command
+   * may be waiting behind, and with {@code structured} it is one JSON object, as every failure a
+   * remote caller reads. A null {@code timeout} waits for the task. In both cases the call returns
+   * as soon as the command it started opens a modal window of its own ({@link
+   * DialogRegistry#waiting}), the command going on behind it.
+   */
+  public static CommandResult runWithTimeout(
+      Callable<CommandResult> task, Duration timeout, boolean structured) {
+    DialogRegistry.Watch watch = new DialogRegistry.Watch();
+    CompletableFuture<Void> done = new CompletableFuture<>();
+    FutureTask<CommandResult> future =
+        new FutureTask<>(
+            () -> {
+              try {
+                return ScopedValue.where(DialogRegistry.WATCH, watch).call(task::call);
+              } finally {
+                done.complete(null);
+              }
+            });
     Thread.ofVirtual().name("command-run").start(future); // NON-NLS
     try {
-      return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+      CompletableFuture<Object> first = CompletableFuture.anyOf(done, watch.opened());
+      if (timeout == null) {
+        first.get();
+      } else {
+        first.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+      }
+      if (watch.opened().isDone() && !done.isDone()) {
+        // a modal window of its own stays until somebody closes it: the command goes on behind
+        // it and the call returns with the dialog instead of waiting for the timeout
+        return DialogRegistry.global().waiting(watch.opened().join());
+      }
+      return future.get();
     } catch (TimeoutException e) {
       future.cancel(true);
+      CommandError error =
+          DialogRegistry.global().timeout("Command timed out after " + timeout.toSeconds() + " s");
       return CommandResult.of(
-          CommandResult.TIMEOUT, "Command timed out after " + timeout.toSeconds() + " s");
+          CommandResult.TIMEOUT, structured ? error.toJson(null, List.of()) : error.message());
     } catch (ExecutionException e) {
       Throwable cause = e.getCause() == null ? e : e.getCause();
       LOGGER.error("Command failed", cause);

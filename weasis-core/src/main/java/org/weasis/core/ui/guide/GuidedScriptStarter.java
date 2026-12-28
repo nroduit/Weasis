@@ -49,6 +49,7 @@ import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.launcher.SourceTexts;
 
 /**
@@ -429,12 +430,7 @@ public final class GuidedScriptStarter {
   /** What a script says of itself: its first comment line, or its path. */
   static String about(Path script) {
     try (Stream<String> lines = Files.lines(script, StandardCharsets.UTF_8)) {
-      return lines
-          .map(String::strip)
-          .filter(line -> line.startsWith("#")) // NON-NLS
-          .map(line -> line.substring(1).strip())
-          .filter(line -> !line.isEmpty())
-          .findFirst()
+      return GuideLessons.firstComment(lines)
           .map(ScriptValues::withLabels)
           .orElse(script.toString());
     } catch (IOException | java.io.UncheckedIOException e) {
@@ -613,11 +609,8 @@ public final class GuidedScriptStarter {
               SwingUtilities.invokeLater(
                   () -> {
                     if (result.isOk()) {
-                      JOptionPane.showMessageDialog(
-                          parent,
-                          Messages.format("Guide.plain_done", name, steps(result.body())),
-                          Messages.getString("Guide.plain_header"),
-                          JOptionPane.INFORMATION_MESSAGE);
+                      WindowNotice.show(
+                          parent, Messages.format("Guide.plain_done", name, steps(result.body())));
                     } else {
                       LOGGER.warn("Script {} stopped: {}", script, result.error());
                       JOptionPane.showMessageDialog(

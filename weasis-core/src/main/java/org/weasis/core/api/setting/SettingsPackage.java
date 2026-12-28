@@ -21,19 +21,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.StringReader;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -58,6 +54,7 @@ import org.weasis.core.api.util.DocumentStore;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ListDocument;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.launcher.integrity.Integrity;
 
 /**
  * A portable copy of the settings and documents of one layer, to move them to another machine, to
@@ -600,7 +597,7 @@ public final class SettingsPackage {
         // a bare array or a document written before the header: described by its name only
       }
     }
-    return new Entry(path, id, schema, updated, sha256(bytes));
+    return new Entry(path, id, schema, updated, Integrity.sha256(bytes));
   }
 
   private static void put(ZipOutputStream out, String name, byte[] bytes) throws IOException {
@@ -671,7 +668,7 @@ public final class SettingsPackage {
       byte[] bytes = files.remove(entry.path());
       if (bytes == null) {
         altered.add(entry.path() + ": listed in the manifest, missing from the package");
-      } else if (!sha256(bytes).equals(entry.sha256())) {
+      } else if (!Integrity.sha256(bytes).equals(entry.sha256())) {
         altered.add(entry.path() + ": checksum does not match");
       } else {
         verified.put(entry.path(), bytes);
@@ -958,9 +955,7 @@ public final class SettingsPackage {
         }
         merged.put(id == null ? "#" + merged.size() : id, o);
       }
-      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-      merged.values().forEach(array::add);
-      return array.build();
+      return JsonUtil.createArrayBuilder(merged.values()).build();
     }
     if (theirs instanceof JsonArray incoming && mine instanceof JsonArray existing) {
       // a list of plain values (favorites): the union, in order
@@ -968,9 +963,7 @@ public final class SettingsPackage {
       int before = union.size();
       union.addAll(incoming);
       counts[union.size() > before ? 0 : 2]++;
-      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-      union.forEach(array::add);
-      return array.build();
+      return JsonUtil.createArrayBuilder(union).build();
     }
     if (mine == null) {
       counts[0]++;
@@ -1159,18 +1152,8 @@ public final class SettingsPackage {
         references);
   }
 
+  /** A file an editor saved with a byte order mark is read as the settings store reads it. */
   private static JsonObject readObject(byte[] bytes) {
-    try (var reader =
-        JsonUtil.createReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)))) {
-      return reader.readObject();
-    }
-  }
-
-  static String sha256(byte[] bytes) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
+    return JsonUtil.readObject(bytes);
   }
 }

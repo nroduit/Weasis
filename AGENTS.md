@@ -106,7 +106,9 @@ A viewer feature usually touches a base class in `weasis-core` and its subclasse
 - **MigLayout** for layout: read `weasis-core/docs/MigLayoutModel-Best-Practices.md` (weights, grow and shrink priorities) before touching a layout.
 - A **custom workspace engine** (`org.weasis.core.ui.docking.ws`) for the central viewer area: `WorkspaceManager` (owned by `UICore`) manages tab groups (`TabGroup` on FlatLaf closable tabs) in a `JSplitPane` tree per window, with glass-pane tab drag, detach to `DetachedFrame`, maximize, JSON layout snapshots (`snapshot/`) and the `workspace:` command namespace.
   Explorer and tool side panels are plain Swing (`SidePanel` / `MiniStrip` in `org.weasis.core.ui.docking`), not part of the workspace tree.
-  The DICOM transfers are five tools of the bottom slot of the explorer side, one per direction and `TransferKind`: `ImportTool`, `RetrieveTool`, `ExportTool`, `DiscExportTool` (CD/DVD) and `SendTool` on `TransferTool` in weasis-dicom-explorer, plus the study content panel (`StudyContentTool`) that follows the explorer selection; there is no footer and no import or export dialog.
+  The DICOM transfers are five tools of the bottom slot of the explorer side, one per direction and `TransferKind`: `ImportTool`, `RetrieveTool`, `ExportTool`, `DiscExportTool` (CD/DVD) and `SendTool` on `TransferTool` in weasis-dicom-explorer, plus the study content panel (`StudyContentTool`) that follows the explorer selection;
+  the DICOM information (`DicomInformationTool`) is one tool for all the DICOM viewers, following the selected view; it needs more room than a slot, so it opens
+  in a split beside the views (`DockableTool.opensBesideViews()`) and its place is remembered (`ToolPlace`); there is no footer and no import or export dialog.
 - DICOM I/O comes from the external `weasis-dicom-tools` library (`weasis-dicom-tools.version` in `weasis-parent/pom.xml`; packages `org.weasis.dicom.{geom,hp,macro,mf,op,param,ref,tool,util,web}`).
   Its source is not in this repository: treat it as a third-party dependency.
 
@@ -235,6 +237,7 @@ Existing docs (`docs/README.md` is the entry point and indexes them by subject):
 | `weasis-core/docs/Printing.md` | printing: page model in millimeters, one renderer for preview, system printer and DICOM film, resolution rule, destinations and the print dialog |
 | `weasis-core/docs/Shortcut-Management.md` | shortcut registry and contexts, `KeyBinding`, dispatch tables, menu accelerators, mouse button matching |
 | `weasis-core/docs/Workspace-Docking.md` | workspace docking engine: manager, views, drag, snapshots, `workspace:` commands |
+| `weasis-dicom/weasis-dicom-codec/docs/Comparing-Attributes.md` | comparison of DICOM attributes: objects, series, studies and patient, expected differences, image pairing, identity mask |
 | `weasis-dicom/weasis-dicom-codec/docs/Hanging-Protocols.md` | hanging protocols: protocol model and layers, series features and selectors, engine and plan, applier, sessions, DICOM exchange, the vocabulary and lint behind a protocol written by hand (the steps are the skill `skills/weasis-hanging-protocols/SKILL.md`) |
 | `weasis-dicom/weasis-dicom-codec/docs/Segmentation.md` | DICOM SEG model, display paths (2D, MPR, 3D), visibility policy |
 | `weasis-dicom/weasis-dicom-codec/docs/Window-Presets.md` | configured window/level presets: order, model, layers, anatomy matching |

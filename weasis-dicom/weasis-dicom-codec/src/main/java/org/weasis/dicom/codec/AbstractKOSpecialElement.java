@@ -28,6 +28,7 @@ import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
+import org.dcm4che3.img.util.DicomObjectUtil;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
@@ -272,6 +273,18 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
         .sum();
   }
 
+  /**
+   * The frames of an object that the document references, in increasing order: empty when the
+   * object is not referenced or is referenced as a whole.
+   */
+  public int[] getReferencedFrames(String seriesInstanceUID, String sopInstanceUID) {
+    Map<String, SOPInstanceReferenceAndMAC> objects =
+        getReferencedSOPInstanceUIDObject(seriesInstanceUID);
+    SOPInstanceReferenceAndMAC reference = objects == null ? null : objects.get(sopInstanceUID);
+    int[] frames = reference == null ? null : reference.getReferencedFrameNumber();
+    return frames == null ? new int[0] : Arrays.stream(frames).sorted().toArray();
+  }
+
   public boolean containsSopInstanceUIDReference(
       String seriesInstanceUID, String sopInstanceUIDReference, Integer frame) {
     return isSopuidInReferencedSeriesSequence(
@@ -473,17 +486,13 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
    */
   public static void syncContentItems(Attributes ko) {
     Map<String, Attributes> evidence = new LinkedHashMap<>();
-    Sequence studies = ko.getSequence(Tag.CurrentRequestedProcedureEvidenceSequence);
-    if (studies != null) {
-      for (Attributes study : studies) {
-        Sequence series = study.getSequence(Tag.ReferencedSeriesSequence);
-        for (Attributes s : series == null ? List.<Attributes>of() : series) {
-          Sequence sops = s.getSequence(Tag.ReferencedSOPSequence);
-          for (Attributes sop : sops == null ? List.<Attributes>of() : sops) {
-            String uid = sop.getString(Tag.ReferencedSOPInstanceUID);
-            if (uid != null) {
-              evidence.putIfAbsent(uid, sop);
-            }
+    for (Attributes study :
+        DicomObjectUtil.getSequence(ko, Tag.CurrentRequestedProcedureEvidenceSequence)) {
+      for (Attributes s : DicomObjectUtil.getSequence(study, Tag.ReferencedSeriesSequence)) {
+        for (Attributes sop : DicomObjectUtil.getSequence(s, Tag.ReferencedSOPSequence)) {
+          String uid = sop.getString(Tag.ReferencedSOPInstanceUID);
+          if (uid != null) {
+            evidence.putIfAbsent(uid, sop);
           }
         }
       }
@@ -654,7 +663,11 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
           return false;
         }
         String sopInstanceUID = TagD.getTagValue(dicom, Tag.SOPInstanceUID, String.class);
-        Integer frame = TagD.getTagValue(dicom, Tag.InstanceNumber, Integer.class);
+        // A video is one element whatever its frames: it passes when any of them is referenced
+        Integer frame =
+            dicom instanceof DicomVideoElement
+                ? null
+                : TagD.getTagValue(dicom, Tag.InstanceNumber, Integer.class);
         return isSopuidInReferencedSeriesSequence(
             getReferencedSOPInstanceUIDObject(seriesInstanceUID), sopInstanceUID, frame);
       }
@@ -678,7 +691,7 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
       result.add(i);
     }
     result.addAll(frameList);
-    return result.stream().mapToInt(i -> i).toArray();
+    return result.stream().mapToInt(i -> i).sorted().toArray();
   }
 
   private static int[] removeFrames(int[] arr1, List<Integer> frameList) {
@@ -689,7 +702,7 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
     for (Integer integer : frameList) {
       result.remove(integer);
     }
-    return result.stream().mapToInt(i -> i).toArray();
+    return result.stream().mapToInt(i -> i).sorted().toArray();
   }
 
   /**

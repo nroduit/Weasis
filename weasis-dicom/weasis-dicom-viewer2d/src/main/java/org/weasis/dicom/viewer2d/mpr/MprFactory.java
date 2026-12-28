@@ -13,7 +13,6 @@ import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import javax.swing.Icon;
 import org.pf4j.Extension;
-import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
@@ -34,7 +33,6 @@ import org.weasis.core.ui.editor.image.ImageViewerPlugin.LayoutModel;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
-import org.weasis.dicom.explorer.LoadLocalDicom;
 import org.weasis.dicom.explorer.main.DicomExplorer;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.Messages;
@@ -110,11 +108,7 @@ public class MprFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(MprContainer mprContainer) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(mprContainer);
-    }
+    DicomExplorer.removeModelListener(mprContainer);
   }
 
   @Override
@@ -155,7 +149,7 @@ public class MprFactory implements SeriesViewerFactory {
         s = EventManager.getInstance().getSelectedOriginalSeries();
       }
       if (factory != null && factory.canReadSeries(s)) {
-        s = LoadLocalDicom.confirmSplittingMultiPhaseSeries(s);
+        s = EventManager.volumeSeries(s);
         if (s == null) {
           return;
         }

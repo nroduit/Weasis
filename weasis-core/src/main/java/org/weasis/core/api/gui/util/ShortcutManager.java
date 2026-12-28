@@ -152,6 +152,8 @@ public final class ShortcutManager {
 
   private final PropertyChangeSupport pcs = new PropertyChangeSupport(this);
   private final Map<String, ShortcutEntry> shortcuts = new LinkedHashMap<>();
+  // made when first asked: the table of the actions reads this manager, which is being built here
+  private ShortcutActions applicationActions;
   private Preferences loadedNode;
 
   private ShortcutManager() {}
@@ -306,6 +308,9 @@ public final class ShortcutManager {
   public static final String CATEGORY_OTHER = Messages.getString("ShortcutManager.cat.other");
 
   // -- Shortcut IDs: Viewer --
+  public static final String ID_VIEWER_CINE_ALL = "viewer.cineAll";
+  public static final String ID_DICOM_PREV_PHASE = "dicom.prevPhase";
+  public static final String ID_DICOM_NEXT_PHASE = "dicom.nextPhase";
   public static final String ID_VIEWER_PRINT = "viewer.print";
   public static final String ID_VIEWER_SCREENSHOT = "viewer.screenshot";
   public static final String ID_VIEWER_EXPORT_ANIMATION = "viewer.exportAnimation";
@@ -328,6 +333,7 @@ public final class ShortcutManager {
 
   // -- Shortcut IDs: Mouse Actions --
   public static final String ID_VIEWER_NEXT_MOUSE_ACTION = "viewer.nextMouseAction";
+  public static final String ID_VIEWER_FORMER_MOUSE_ACTION = "viewer.formerMouseAction";
 
   // -- Shortcut IDs: View Navigation --
   public static final String ID_VIEWER_NEXT_VIEW = "viewer.nextView";
@@ -391,6 +397,8 @@ public final class ShortcutManager {
   public static final String ID_DICOM_NEXT_STUDY = "dicom.nextStudy";
   public static final String ID_DICOM_PREV_PATIENT = "dicom.prevPatient";
   public static final String ID_DICOM_NEXT_PATIENT = "dicom.nextPatient";
+  public static final String ID_DICOM_PREV_INTEREST = "dicom.prevInterest";
+  public static final String ID_DICOM_NEXT_INTEREST = "dicom.nextInterest";
   public static final String ID_DICOM_FIRST_SERIES = "dicom.firstSeries";
   public static final String ID_DICOM_LAST_SERIES = "dicom.lastSeries";
   public static final String ID_DICOM_FIRST_STUDY = "dicom.firstStudy";
@@ -401,6 +409,9 @@ public final class ShortcutManager {
   public static final String ID_DICOM_PLANE_AXIAL = "dicom.plane.axial";
   public static final String ID_DICOM_PLANE_CORONAL = "dicom.plane.coronal";
   public static final String ID_DICOM_PLANE_SAGITTAL = "dicom.plane.sagittal";
+  public static final String ID_DICOM_HP_NEXT_STEP = "dicom.hp.nextStep";
+  public static final String ID_DICOM_HP_PREVIOUS_STEP = "dicom.hp.previousStep";
+  public static final String ID_DICOM_HP_HANG_AGAIN = "dicom.hp.hangAgain";
 
   // -- Shortcut IDs: Docking --
   public static final String ID_DOCKING_MAXIMIZE = "docking.maximize";
@@ -435,6 +446,9 @@ public final class ShortcutManager {
   public static final String ID_EXPLORER_SELECT_LAST = "explorer.selectLast";
   public static final String ID_EXPLORER_SELECT_LAST_ALT = "explorer.selectLastAlt";
   public static final String ID_EXPLORER_SELECT_ALL = "explorer.selectAll";
+
+  /** Sends the new objects of the patient; an action of the whole application, without a key. */
+  public static final String ID_SEND_NEW_OBJECTS = "explorer.sendNewObjects";
 
   // -- Registration --
   /**
@@ -489,6 +503,12 @@ public final class ShortcutManager {
         CATEGORY_MOUSE_ACTIONS,
         KeyEvent.VK_C,
         0);
+    register(
+        ID_VIEWER_CINE_ALL,
+        Messages.getString("ShortcutManager.cine_all"),
+        CATEGORY_MOUSE_ACTIONS,
+        KeyEvent.VK_C,
+        InputEvent.SHIFT_DOWN_MASK);
 
     // ---- Common display shortcuts (ImageViewerEventManager.commonDisplayShortcuts()) ----
     register(
@@ -598,6 +618,12 @@ public final class ShortcutManager {
         CATEGORY_MOUSE_ACTIONS,
         KeyEvent.VK_SPACE,
         InputEvent.CTRL_DOWN_MASK);
+    register(
+        ID_VIEWER_FORMER_MOUSE_ACTION,
+        Messages.getString("ShortcutManager.former_mouse_action"),
+        CATEGORY_MOUSE_ACTIONS,
+        KeyEvent.VK_V,
+        0);
     register(
         ID_VIEWER_TOGGLE_INFO,
         Messages.getString("ShortcutManager.toggle_info"),
@@ -775,6 +801,20 @@ public final class ShortcutManager {
         KeyEvent.VK_RIGHT,
         0);
     register(
+        ID_DICOM_PREV_PHASE,
+        Messages.getString("ShortcutManager.prev_phase"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_LEFT,
+        InputEvent.SHIFT_DOWN_MASK);
+    register(
+        ID_DICOM_NEXT_PHASE,
+        Messages.getString("ShortcutManager.next_phase"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_RIGHT,
+        InputEvent.SHIFT_DOWN_MASK);
+    register(
         ID_DICOM_PREV_STUDY,
         Messages.getString("ShortcutManager.prev_study"),
         CATEGORY_DICOM_NAV,
@@ -816,6 +856,20 @@ public final class ShortcutManager {
         ShortcutContext.DICOM_VIEWER,
         KeyEvent.VK_PAGE_DOWN,
         0);
+    register(
+        ID_DICOM_PREV_INTEREST,
+        Messages.getString("ShortcutManager.prev_interest"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_UP,
+        InputEvent.SHIFT_DOWN_MASK);
+    register(
+        ID_DICOM_NEXT_INTEREST,
+        Messages.getString("ShortcutManager.next_interest"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_DOWN,
+        InputEvent.SHIFT_DOWN_MASK);
     register(
         ID_DICOM_FIRST_STUDY,
         Messages.getString("ShortcutManager.first_study"),
@@ -873,6 +927,29 @@ public final class ShortcutManager {
         ShortcutContext.DICOM_VIEWER,
         KeyEvent.VK_3,
         InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK);
+
+    // the reading steps of the hanging protocol of the selected viewer
+    register(
+        ID_DICOM_HP_NEXT_STEP,
+        Messages.getString("ShortcutManager.hp_next_step"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_DOWN,
+        InputEvent.ALT_DOWN_MASK);
+    register(
+        ID_DICOM_HP_PREVIOUS_STEP,
+        Messages.getString("ShortcutManager.hp_previous_step"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_UP,
+        InputEvent.ALT_DOWN_MASK);
+    register(
+        ID_DICOM_HP_HANG_AGAIN,
+        Messages.getString("ShortcutManager.hp_hang_again"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_HOME,
+        InputEvent.ALT_DOWN_MASK);
 
     // ---- MPR-specific shortcuts (dicom viewer2d EventManager.keyPressed() for MPR) ----
     register(
@@ -992,6 +1069,15 @@ public final class ShortcutManager {
         CATEGORY_DOCKING,
         KeyEvent.VK_2,
         InputEvent.ALT_DOWN_MASK);
+
+    // ---- Whole application (applicationActions()); no key until the user gives one ----
+    register(
+        ID_SEND_NEW_OBJECTS,
+        Messages.getString("ShortcutManager.send_new_objects"),
+        CATEGORY_DICOM_EXPLORER,
+        ShortcutContext.VIEW_CANVAS,
+        0,
+        0);
 
     // ---- DICOM Explorer shortcuts (ThumbnailMouseAndKeyAdapter.keyPressed()) ----
     register(
@@ -1165,6 +1251,17 @@ public final class ShortcutManager {
   public KeyStroke getKeyStroke(String id) {
     ShortcutEntry entry = shortcuts.get(id);
     return entry == null ? null : entry.getBinding().toKeyStroke();
+  }
+
+  /**
+   * The actions that run wherever the focus is in a window of the application, by shortcut id: a
+   * plugin binds its action here, the main window dispatches the keys.
+   */
+  public synchronized ShortcutActions applicationActions() {
+    if (applicationActions == null) {
+      applicationActions = new ShortcutActions();
+    }
+    return applicationActions;
   }
 
   /** Returns an unmodifiable view of all registered shortcut entries. */

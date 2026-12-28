@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.BulkData;
 import org.dcm4che3.data.Fragments;
@@ -71,6 +72,7 @@ public class DicomDirLoader {
   private final boolean writeInCache;
   private final File dcmDirFile;
   private final DicomDirFileResolver resolver;
+  private BooleanSupplier cancelled = () -> false;
 
   public DicomDirLoader(File dcmDirFile, DataExplorerModel explorerModel, boolean writeInCache) {
     if (dcmDirFile == null || !dcmDirFile.canRead() || !(explorerModel instanceof DicomModel)) {
@@ -84,7 +86,13 @@ public class DicomDirLoader {
     seriesList = new ArrayList<>();
   }
 
-  public List<LoadSeries> readDicomDir() {
+  /**
+   * Reads the directory records and adds what they list to the model.
+   *
+   * @param cancelled asked between two series; the ones already read are returned
+   */
+  public List<LoadSeries> readDicomDir(BooleanSupplier cancelled) {
+    this.cancelled = cancelled;
     Attributes dcmPatient;
     MediaSeriesGroup patient = null;
 
@@ -93,7 +101,7 @@ public class DicomDirLoader {
         new DicomDirReader(stagedCopy == null ? dcmDirFile : stagedCopy.toFile())) {
       dcmPatient = findFirstRootDirectoryRecordInUse(reader);
 
-      while (dcmPatient != null) {
+      while (dcmPatient != null && !cancelled.getAsBoolean()) {
         if (RecordType.PATIENT.name().equals(dcmPatient.getString(Tag.DirectoryRecordType))) {
           patient = parsePatient(dcmPatient, reader);
         }
@@ -144,15 +152,23 @@ public class DicomDirLoader {
         dicomModel.addHierarchyNode(MediaSeriesGroupNode.rootNode, patient);
       }
       parseStudy(patient, dcmPatient, reader);
+      removeWhenEmpty(MediaSeriesGroupNode.rootNode, patient);
     } catch (Exception e) {
       LOGGER.error("Cannot read DICOMDIR !", e);
     }
     return patient;
   }
 
+  /** A patient or a study whose files are all missing has nothing to show. */
+  private void removeWhenEmpty(MediaSeriesGroup parent, MediaSeriesGroup node) {
+    if (dicomModel.getChildren(node).isEmpty()) {
+      dicomModel.removeHierarchyNode(parent, node);
+    }
+  }
+
   private void parseStudy(MediaSeriesGroup patient, Attributes dcmPatient, DicomDirReader reader) {
     Attributes dcmStudy = findFirstChildRecord(dcmPatient, reader);
-    while (dcmStudy != null) {
+    while (dcmStudy != null && !cancelled.getAsBoolean()) {
       if (RecordType.STUDY.name().equals(dcmStudy.getString(Tag.DirectoryRecordType))) {
         String studyUID = (String) TagD.getUID(Level.STUDY).getValue(dcmStudy);
         MediaSeriesGroup study = dicomModel.getHierarchyNode(patient, studyUID);
@@ -164,6 +180,7 @@ public class DicomDirLoader {
           dicomModel.addHierarchyNode(patient, study);
         }
         parseSeries(patient, study, dcmStudy, reader);
+        removeWhenEmpty(patient, study);
       }
       dcmStudy = findNextSiblingRecord(dcmStudy, reader);
     }
@@ -175,11 +192,12 @@ public class DicomDirLoader {
       Attributes dcmStudy,
       DicomDirReader reader) {
     Attributes series = findFirstChildRecord(dcmStudy, reader);
-    while (series != null) {
+    while (series != null && !cancelled.getAsBoolean()) {
       if (RecordType.SERIES.name().equals(series.getString(Tag.DirectoryRecordType))) {
         String seriesUID = series.getString(Tag.SeriesInstanceUID, TagW.NO_VALUE);
         DicomSeries dicomSeries = (DicomSeries) dicomModel.getHierarchyNode(study, seriesUID);
-        if (dicomSeries == null) {
+        boolean added = dicomSeries == null;
+        if (added) {
           dicomSeries = new DicomSeries(seriesUID);
           dicomSeries.setTag(TagW.ExplorerModel, dicomModel);
           dicomSeries.setTag(TagW.WadoParameters, wadoParameters);
@@ -238,6 +256,9 @@ public class DicomDirLoader {
           final LoadSeries loadSeries = new LoadSeries(dicomSeries, dicomModel, 1, writeInCache);
           loadSeries.setPriority(new DownloadPriority(patient, study, dicomSeries, false));
           seriesList.add(loadSeries);
+        } else if (added) {
+          // None of its files exists
+          dicomModel.removeHierarchyNode(study, dicomSeries);
         }
       }
       series = findNextSiblingRecord(series, reader);

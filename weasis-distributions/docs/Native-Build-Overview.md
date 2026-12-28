@@ -118,7 +118,7 @@ itself replaced by the next preview and by the 5.0.0 release on every platform:
 | the installer **files** carry the full version: `Weasis-5.0.0-beta.1-x86-64.msi`, `Weasis-5.0.0-beta.1-aarch64.pkg` | a tester sees which beta is installed from the file; a release and its betas never share a file name |
 | the Linux packages take the **release** `0.<suffix>`: `weasis_5.0.0-0.beta.1_amd64.deb`, `weasis-5.0.0-0.beta.1.x86_64.rpm` (a release has `1`) | `dpkg` and `rpm` sort `5.0.0-0.beta.1 < 5.0.0-0.beta.2 < 5.0.0-1`, so the release upgrades the preview |
 | the MSI upgrade range includes the **same version** (`IncludeMaximum="yes"` in `main.wxs`) | the betas and the release share `ProductVersion` 5.0.0; without it the release would install beside the beta |
-| the installers **register the `weasis://` scheme and `weasis-cli`** as a release does (`CFBundleURLTypes` and the `postinstall` link on macOS, the `.desktop` MIME type on Linux, the `URIHandlerRegistry` component of the MSI) | a viewer hub or browser link opens the installed Weasis, preview or release, and the scripted tests reach it through `weasis-cli` |
+| the installers **register the `weasis://` scheme and `weasis-cli`** as a release does (`CFBundleURLTypes` and the `postinstall` script on macOS, the `.desktop` MIME type on Linux, the `URIHandlerRegistry` component of the MSI) | a viewer hub or browser link opens the installed Weasis, preview or release, and the scripted tests reach it through `weasis-cli` |
 | the application itself reads the suffix (`Prerelease` in the launcher): *preview, not ready for production* in the title and the About box, a notice at start, `weasis:info` reports `prerelease` | the user knows what runs; the one-time migration of `~/.weasis` stays off |
 
 The GitHub release of a tag with a suffix is a pre-release whose body is `docs/release-notes/<tag>.md`
@@ -143,7 +143,71 @@ The GitHub release of a tag with a suffix is a pre-release whose body is `docs/r
 | `weasis-distributions/script/launch-options.sh` | JDK modules and the options of the stage-1 launchers |
 | `weasis-distributions/script/build.properties` | versions, `jdk.modules` and `bootstrap.protocol`, filtered from the pom |
 | `weasis-distributions/docker/Dockerfile` | `weasis/builder` image for the Linux packages |
+| `weasis-distributions/docker/server/` | `weasis/server` image: the application on a virtual display, driven by `weasis-cli` (§9) |
 | `weasis-distributions/script/resources/<platform>/` | icons, installer resources, Dicomizer and weasis-cli launcher properties |
+
+## 9. Container image on a virtual display
+
+`docker/server/` builds `weasis/server`: the desktop application on a virtual display (Xvfb) in a
+container, driven only by `weasis-cli`, for tests, batch jobs and the evaluation of agents.
+It is not a server product: a container runs one instance, which is one session, and nothing
+listens outside it.
+
+The image is built from the content of `weasis-native.zip`, in two stages: the builder image of
+`docker/Dockerfile` runs `package-weasis.sh --no-installer`, then the application image is copied
+onto Ubuntu with Xvfb, fonts and the EGL libraries.
+
+```bash
+unzip weasis-native.zip -d weasis-native && cd weasis-native
+docker buildx build --load -t weasis/builder:latest build/docker
+docker buildx build --load -t weasis/server:latest -f build/docker/server/Dockerfile .
+```
+
+```bash
+docker run -d --name weasis -e WEASIS_ACCEPT_DISCLAIMER=true \
+  -v /path/to/dicom:/data:ro -v "$PWD/out:/home/weasis/out" weasis/server
+docker exec weasis weasis-cli dicom:load --wait --path /data
+docker exec weasis weasis-cli view2d:capture --out /home/weasis/out/view.png
+docker stop weasis
+```
+
+**Batch job.** With `--script` as first argument the container runs one script and ends; what
+follows the file is given to `script:run` (`--set`, `--keep-going`, `--step-timeout`, `--timeout`,
+`--report`):
+
+```bash
+docker run --rm -e WEASIS_ACCEPT_DISCLAIMER=true \
+  -v "$PWD/job:/job:ro" -v /path/to/dicom:/data:ro -v "$PWD/out:/home/weasis/out" \
+  weasis/server --script /job/check.weasis --set data=/data --set out=/home/weasis/out \
+  > steps.jsonl
+```
+
+The answer of the script (one JSON object per step, then a summary) goes to the standard output
+and the log of the application to the standard error. A JUnit report is written to
+`/home/weasis/out/<script name>.xml` when that folder is writable, replacing the one of an
+earlier run, unless `--report` names another file. Any other file a step writes must not exist
+yet: the instance does not overwrite a file its session did not write, so a job that is run
+again needs an empty output folder or names that change. The exit status of the container is the one of the script: 0 passed, 1 a step
+failed, 2 usage (a script that cannot be read included), 4 timeout; 3 when the application did
+not answer within `WEASIS_START_TIMEOUT` seconds (120), 143 when the container was stopped before
+the end. The instance is unattended, so a step that opens a question fails with `declined`;
+`-e WEASIS_ASSUME_YES=true` runs the script with `-y`, which takes the default answers. See
+`docs/testing-with-commands.md` for the script language.
+
+| Topic | Rule |
+|-------|------|
+| **User** | the instance runs as `weasis`, 1000:1000 unless `--build-arg WEASIS_UID=… --build-arg WEASIS_GID=…`; it must be able to read the mounted input and to write the output folder |
+| **Files** | the write policy of a remote caller applies: under the home of the instance, the temporary directory and the session folder, so the output folder is mounted under `/home/weasis` |
+| **Policy** | closed by default (no network); what the image opens is given by `WEASIS_JAVA_OPTS` (`-Dweasis.commands.policy.network.read=allow`), never by the caller |
+| **Screen** | `WEASIS_SCREEN` (`1920x1080x24`); it bounds the size of the views and of their captures |
+| **Dialogs** | The entry point sets `-Dweasis.commands.unattended=true`: a question that opens is declined and its command fails (`declined`) unless the command ran with `-y`, which takes its default answer; a message is acknowledged with a notice. `ui:dialogs` and `ui:dialog` list, answer and close what is open (see *Dialogs without a person* in the launcher overview) |
+| **First start** | Nothing is shown: the disclaimer and the notice of a pre-release build are written to the log. `WEASIS_ACCEPT_DISCLAIMER=true` accepts the disclaimer in the name of who runs the container and leaves it out of the log |
+| **3D** | needs a GPU (`--gpus all` with the NVIDIA container runtime): the software rasterizer is refused and `view3d:info` then answers that 3D is unavailable |
+| **GTK** | not in the image: the desktop integration of Java (`Desktop`) and the native library of the look and feel are off, which the launcher tolerates |
+| **AOT cache** | recorded when the image is built, never by a container. The last step of the Dockerfile runs the application once on the virtual display (`weasis-entrypoint --train`: a start, the first commands of a caller, the preferences window, the end) and keeps the caches of the application and of `weasis-cli` under the home of the instance, about 100 MB; what else the run left is removed, so a container still starts as a first start. A container uses them: ready in 2.7 s instead of 3.5 s on a large machine, 8 s instead of 12 s on one CPU, 4 s instead of 6.4 s with 1 GB and two CPUs. Where they are missing (`--build-arg WEASIS_WARM=false`, a volume mounted over `/home/weasis`) the application runs with the AOT cache off, since recording one happens when the instance ends and takes most of the 10 s `docker stop` allows. The cache is keyed by the modification time of the runtime, which the Dockerfile sets to a whole second because a layer archive keeps no more |
+| **Certificates** | a Java trust store mounted on `/etc/ssl/certs/java/cacerts` is merged; otherwise the authorities of the runtime are trusted |
+| **Stop** | `docker stop` asks the instance to quit (`weasis:quit`), about one second |
+| **Health** | `weasis-cli weasis:info` every 30 s |
 
 ## Integrity list and signature
 

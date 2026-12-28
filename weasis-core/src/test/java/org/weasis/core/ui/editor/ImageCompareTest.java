@@ -123,7 +123,9 @@ class ImageCompareTest {
     assertAll(
         () -> assertFalse(body.getBoolean("equal")),
         () -> assertFalse(body.getBoolean("sameSize")),
-        () -> assertEquals(9, body.getInt("otherWidth")));
+        () -> assertEquals(9, body.getInt("otherWidth")),
+        () ->
+            assertEquals(100.0, body.getJsonNumber("differentPixelsPercent").doubleValue(), 1e-9));
   }
 
   @Test

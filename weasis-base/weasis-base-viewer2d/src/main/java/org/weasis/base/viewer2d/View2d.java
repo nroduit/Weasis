@@ -185,10 +185,9 @@ public class View2d extends DefaultView2d<ImageElement> {
     JPopupMenu popupMenu = buildLeftMouseActionMenu();
     int count = popupMenu.getComponentCount();
 
+    GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
     GraphicEditActions.addPasteItems(popupMenu, this, evt);
     count = addSeparatorToPopupMenu(popupMenu, count);
-    GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
-    count = popupMenu.getComponentCount();
 
     if (eventManager instanceof EventManager manager) {
       GuiUtils.addItemToMenu(popupMenu, manager.getLutMenu("weasis.contextmenu.lut"));

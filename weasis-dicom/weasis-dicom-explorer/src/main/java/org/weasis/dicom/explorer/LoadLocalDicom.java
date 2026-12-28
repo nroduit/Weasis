@@ -320,12 +320,13 @@ public class LoadLocalDicom extends LoadDicom {
         return;
       } catch (ExecutionException e) {
         LOGGER.error("Cannot read {}", pendingFile.file(), e.getCause());
-        errors.incrementAndGet();
+        addError(pendingFile.file());
         return;
       }
       if (result.zip()) {
         sourcesWithDicom.add(pendingFile.source());
-        new DicomZipMediaIO(result.file().toUri(), null).delegate(dicomModel);
+        DicomZipMediaIO.loadDicomZip(
+            result.file().toFile(), dicomModel, openingStrategy.forPart(), null);
         return;
       }
       DicomMediaIO reader = result.reader();
@@ -343,7 +344,7 @@ public class LoadLocalDicom extends LoadDicom {
           dirty.add(directory);
           attachSidecar(reader, result.file(), directory);
         }
-        case ERROR -> errors.incrementAndGet();
+        case ERROR -> addError(pendingFile.file());
         case UNSUPPORTED -> {
           sourcesWithDicom.add(pendingFile.source());
           unsupported.incrementAndGet();
@@ -352,6 +353,12 @@ public class LoadLocalDicom extends LoadDicom {
           // Excluded objects (DICOMDIR) are ignored
         }
       }
+    }
+
+    private void addError(Path file) {
+      errors.incrementAndGet();
+      DicomModel.LOADING_EXECUTOR.addFailure(
+          new LoadFailure(file.toString(), LoadFailure.Reason.FILE));
     }
 
     private void attachSidecar(DicomMediaIO reader, Path file, DirectoryState directory) {
@@ -517,6 +524,10 @@ public class LoadLocalDicom extends LoadDicom {
       if (samplingRate < 2 || (samplingRate > 7 && !force)) {
         return false;
       }
+      if (!force && navigatesTime(dicomSeries)) {
+        // read along its time axis: the series stays whole, the split is left to the user
+        return false;
+      }
       LOGGER.debug(
           "Split series {} into {} phases: several images share the same slice position", // NON-NLS
           dicomSeries,
@@ -547,6 +558,16 @@ public class LoadLocalDicom extends LoadDicom {
       return true;
     }
     return false;
+  }
+
+  /** Whether the viewer moves through the phases of the series, so it needs no split. */
+  private static boolean navigatesTime(DicomSeries series) {
+    try {
+      return org.weasis.dicom.codec.TimeAxis.of(series).isNavigable();
+    } catch (RuntimeException e) {
+      LOGGER.warn("Cannot read the time axis of {}", series, e);
+      return false;
+    }
   }
 
   /**

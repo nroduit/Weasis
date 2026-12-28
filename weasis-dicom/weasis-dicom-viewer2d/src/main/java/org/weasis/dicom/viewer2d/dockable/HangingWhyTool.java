@@ -13,12 +13,12 @@ import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -31,17 +31,22 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.Scrollable;
+import javax.swing.UIManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WidthTrackingPanel;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.docking.PluginTool;
+import org.weasis.core.ui.docking.SidePanel;
+import org.weasis.core.ui.docking.Slot;
 import org.weasis.core.ui.editor.Relevance;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
@@ -53,27 +58,29 @@ import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.hp.HangingPlan.Alternative;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
+import org.weasis.dicom.codec.hp.HangingPlan.Match;
 import org.weasis.dicom.codec.hp.ReasonProvenance;
 import org.weasis.dicom.codec.hp.SeriesFeatures;
 import org.weasis.dicom.explorer.hp.ActiveHanging;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Applied;
+import org.weasis.dicom.explorer.hp.HangingWords;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.Messages;
 
 /**
  * The <i>why</i> panel: for the selected cell of a hung viewer, the protocol and the display set,
- * how the series matched, the rules that selected it and the alternatives of its image set. Picking
- * an alternative puts it in the cell and records the correction; the rule the correction proposes
- * is shown, and can be written into the protocol when it is a user one. A detail tool: it opens in
- * the bottom slot of the tools side.
+ * in words why it holds its series, the alternatives of its image set, and, folded, the rules.
+ * Picking an alternative puts it in the cell and records the correction; the rule the correction
+ * proposes is shown, and can be written into the protocol when it is a user one. A detail tool: it
+ * opens in the bottom slot of the tools side.
  */
 public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(HangingWhyTool.class);
   public static final String BUTTON_NAME = Messages.getString("HangingWhyTool.title");
 
-  private record Choice(String series, String label) {
+  private record Choice(String series, String label, double score) {
     @Override
     public String toString() {
       return label;
@@ -81,20 +88,26 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
   }
 
   private final JLabel header = new JLabel();
+  private final JTextArea sentence = wrappingText();
   private final JLabel match = new JLabel();
   private final DefaultListModel<String> reasons = new DefaultListModel<>();
   private final DefaultListModel<Choice> alternatives = new DefaultListModel<>();
-  private final JList<String> ruleList = new TipList<>(reasons);
-  private final JList<Choice> alternativeList = new TipList<>(alternatives);
-  private final JLabel rulesTitle = section(Messages.getString("HangingWhyTool.rules"));
+  private final JList<String> ruleList = new TipList<>(reasons, r -> r);
+  private final JList<Choice> alternativeList =
+      new TipList<>(
+          alternatives, c -> c.label() + String.format(Locale.ROOT, "  (%.2f)", c.score()));
+  private final CollapsiblePanel details;
   private final JLabel alternativesTitle =
       section(Messages.getString("HangingWhyTool.alternatives"));
   private final JButton use = new JButton(Messages.getString("HangingWhyTool.use"));
-  private final JLabel proposal = new JLabel();
+  private final JTextArea proposal = wrappingText();
   private final JButton applyRule = new JButton(Messages.getString("HangingWhyTool.apply"));
   private ViewerPlugin<?> viewer;
   private int cell = -1;
   private org.weasis.dicom.explorer.hp.Corrections.Correction lastCorrection;
+
+  /** Whether the protocol of the last correction can take its rule. */
+  private boolean userProtocol;
 
   public HangingWhyTool() {
     super("hp-why", BUTTON_NAME, Type.TOOL_EXT, 40); // NON-NLS
@@ -108,14 +121,23 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     small(match);
     match.setForeground(GuiUtils.getMenuHintColor());
     content.add(left(header));
-    content.add(left(match));
+    content.add(left(sentence));
     // the rules are written in the notation of the protocols (field, operator, values),
     // untranslated like the commands: they read left to right in every language
     GuiUtils.fixOrientation(ruleList);
     ruleList.setFocusable(false);
     ruleList.setSelectionModel(new NoSelection());
-    content.add(left(rulesTitle));
-    content.add(left(small(ruleList)));
+    JPanel rules = new JPanel();
+    rules.setLayout(new BoxLayout(rules, BoxLayout.PAGE_AXIS));
+    rules.setBorder(GuiUtils.getEmptyBorder(0, 6, 4, 6));
+    rules.add(left(match));
+    rules.add(left(small(ruleList)));
+    details =
+        new CollapsiblePanel(
+            Messages.getString("HangingWhyTool.details"),
+            rules,
+            false,
+            "hanging.why.details"); // NON-NLS
     alternativeList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     alternativeList.addListSelectionListener(
         e -> use.setEnabled(alternativeList.getSelectedValue() != null));
@@ -136,12 +158,13 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     content.add(Box.createVerticalStrut(GuiUtils.getScaleLength(3)));
     content.add(left(use));
     content.add(Box.createVerticalStrut(GuiUtils.getScaleLength(4)));
-    content.add(left(small(proposal)));
+    content.add(left(proposal));
     applyRule.setEnabled(false);
     applyRule.setVisible(false);
     applyRule.putClientProperty(FlatClientProperties.STYLE_CLASS, "small"); // NON-NLS
     applyRule.addActionListener(e -> applyProposal());
     content.add(left(applyRule));
+    content.add(details);
     JScrollPane scroll = new JScrollPane(content);
     scroll.setBorder(BorderFactory.createEmptyBorder());
     scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -160,6 +183,13 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     return component;
   }
 
+  /** A text shown like a label that wraps to the width of the tool. */
+  private static JTextArea wrappingText() {
+    JTextArea area = GuiUtils.wrappingHint(null);
+    area.setFont(UIManager.getFont("Label.font")); // NON-NLS
+    return area;
+  }
+
   /** The title of a group of lines: small and dimmed, as the sections of a menu. */
   private static JLabel section(String title) {
     JLabel label = small(new JLabel(title));
@@ -168,38 +198,13 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     return label;
   }
 
-  /** As wide as the tool: a long line is cut with an ellipsis instead of scrolling sideways. */
-  private static final class WidthTrackingPanel extends JPanel implements Scrollable {
-    @Override
-    public Dimension getPreferredScrollableViewportSize() {
-      return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
-      return GuiUtils.getScaleLength(16);
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
-      return visible.height;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-      return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-      return false;
-    }
-  }
-
   /** A list without a frame whose lines say in a tooltip what the width cuts. */
   private static final class TipList<E> extends JList<E> {
-    TipList(DefaultListModel<E> model) {
+    private final transient Function<E, String> tip;
+
+    TipList(DefaultListModel<E> model, Function<E, String> tip) {
       super(model);
+      this.tip = tip;
       setOpaque(false);
       ((DefaultListCellRenderer) getCellRenderer()).setOpaque(false);
       setToolTipText("");
@@ -209,7 +214,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     public String getToolTipText(MouseEvent event) {
       int index = locationToIndex(event.getPoint());
       return index >= 0 && getCellBounds(index, index).contains(event.getPoint())
-          ? String.valueOf(getModel().getElementAt(index))
+          ? tip.apply(getModel().getElementAt(index))
           : null;
     }
 
@@ -257,9 +262,8 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     int position = container == null ? -1 : container.cellPositionOf(canvas);
     Optional<CellPlan> plan = active.flatMap(a -> a.cellAt(container, position));
     boolean hung = active.isPresent() && plan.isPresent();
-    match.setVisible(hung);
-    rulesTitle.setVisible(hung);
-    ruleList.setVisible(hung);
+    sentence.setVisible(hung);
+    details.setVisible(hung);
     if (!hung) {
       viewer = null;
       cell = -1;
@@ -290,19 +294,32 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     alternativeList.setVisible(choices);
     use.setVisible(choices);
     SeriesFeatures features = ActiveHanging.featuresOf(applied, c.series()).orElse(null);
+    sentence.setText(HangingWords.explain(c, features));
     c.reasons().forEach(r -> reasons.addElement(ReasonProvenance.annotate(r, features)));
     for (Alternative a : c.alternatives()) {
       alternatives.addElement(
           new Choice(
-              a.series(),
-              (a.description() == null ? a.series() : a.description())
-                  + String.format(Locale.ROOT, "  (%.2f)", a.score())));
+              a.series(), a.description() == null ? a.series() : a.description(), a.score()));
     }
-    if (lastCorrection == null || !lastCorrection.protocol().equals(applied.plan().protocolId())) {
-      proposal.setText("");
-      applyRule.setEnabled(false);
-      applyRule.setVisible(false);
-    }
+    showProposal(applied, c);
+  }
+
+  /** The rule the last correction proposes, on the cell that was corrected and nowhere else. */
+  private void showProposal(Applied applied, CellPlan c) {
+    boolean corrected =
+        lastCorrection != null
+            && c.match() == Match.CORRECTED
+            && lastCorrection.protocol().equals(applied.plan().protocolId())
+            && lastCorrection.displaySet() == c.displaySet()
+            && lastCorrection.chosen().equals(c.series());
+    List<String> rule =
+        corrected
+            ? lastCorrection.proposal().stream().map(HangingWords::describe).toList()
+            : List.of();
+    proposal.setText(
+        rule.isEmpty() ? "" : Messages.format("HangingWhyTool.proposal", String.join(", ", rule)));
+    applyRule.setEnabled(userProtocol && !rule.isEmpty());
+    applyRule.setVisible(applyRule.isEnabled());
   }
 
   private void useAlternative() {
@@ -318,16 +335,8 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
       ActiveHanging.Corrected corrected =
           ActiveHanging.correct(active.get(), cell, choice.series());
       lastCorrection = corrected.correction();
-      List<String> rule =
-          corrected.correction().proposal().stream().map(s -> s.describe()).toList();
-      proposal.setText(
-          "<html>" // NON-NLS
-              + Messages.getString("HangingWhyTool.proposal")
-              + "<br>" // NON-NLS
-              + String.join("<br>", rule) // NON-NLS
-              + "</html>"); // NON-NLS
-      applyRule.setEnabled(corrected.userProtocol() && !rule.isEmpty());
-      applyRule.setVisible(applyRule.isEnabled());
+      userProtocol = corrected.userProtocol();
+      refreshSelected();
     } catch (RuntimeException e) {
       LOGGER.warn("Cannot correct the cell", e);
       proposal.setText(WinUtil.errorLine(Messages.common("action_failed"), e));
@@ -336,9 +345,23 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
 
   private void applyProposal() {
     if (lastCorrection != null && ActiveHanging.applyProposal(lastCorrection)) {
+      lastCorrection = null; // applied once
       applyRule.setEnabled(false);
       proposal.setText(Messages.getString("HangingWhyTool.applied"));
     }
+  }
+
+  /**
+   * Opens the panel at the bottom of the tools side, or leaves it in its tab when the user put it
+   * there. Not kept in the UI profile: the panel is asked for one series.
+   */
+  public void open() {
+    showDockable();
+    SidePanel side = GuiUtils.getUICore().getSidePanel(getRole());
+    if (side != null && !side.isView(getToolId())) {
+      side.open(getToolId(), Slot.BOTTOM);
+    }
+    refreshSelected();
   }
 
   /** Whether the tool is of use: a 2D viewer hung by a protocol is selected. */

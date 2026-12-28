@@ -349,7 +349,7 @@ public class SimpleOpManager implements OpManager {
    * @return the number of nodes skipped
    */
   private int runChain(boolean tracking, boolean[] ran) {
-    StringBuilder trace = LOGGER.isDebugEnabled() ? new StringBuilder() : null;
+    StringBuilder trace = LOGGER.isTraceEnabled() ? new StringBuilder() : null;
     long passStart = System.nanoTime();
     int skipped = 0;
     for (var i = 0; i < operations.size(); i++) {
@@ -382,7 +382,7 @@ public class SimpleOpManager implements OpManager {
       }
     }
     if (trace != null) {
-      LOGGER.debug("Pass of {} in {}{}", name, elapsedMs(passStart), trace);
+      LOGGER.trace("Pass of {} in {}{}", name, elapsedMs(passStart), trace);
     }
     return skipped;
   }

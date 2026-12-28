@@ -28,6 +28,7 @@ import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
+import org.weasis.dicom.viewer2d.DerivedSeries;
 import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.mpr.MprView.Plane;
 
@@ -63,10 +64,7 @@ public class ReformatSeriesMenu implements SeriesMenuContributor {
   /** Builds the reformat in the background, with the explorer's loading indicator, and opens it. */
   static void build(MediaSeries<DicomImageElement> series, Plane plane) {
     String uid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
-    DataExplorerModel model =
-        series.getTagValue(TagW.ExplorerModel) instanceof DataExplorerModel m // NOSONAR never null
-            ? m
-            : null;
+    DataExplorerModel model = DerivedSeries.modelOf(series);
     ExplorerTask<ReformatService.Derived, Void> task =
         new ExplorerTask<>(Messages.getString("ReformatMenu.build"), false) {
           @Override

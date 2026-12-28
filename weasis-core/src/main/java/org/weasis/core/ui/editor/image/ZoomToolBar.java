@@ -57,7 +57,7 @@ public class ZoomToolBar extends WtoolBar {
           new JToggleButton(ResourceUtil.getToolBarIcon(ActionIcon.ZOOM_PAN));
       jButtonLens.setToolTipText(Messages.getString("ViewerToolBar.show_lens"));
       eventManager.getAction(ActionW.LENS).ifPresent(s -> s.registerActionState(jButtonLens));
-      add(jButtonLens);
+      addSecondary(jButtonLens);
     }
   }
 

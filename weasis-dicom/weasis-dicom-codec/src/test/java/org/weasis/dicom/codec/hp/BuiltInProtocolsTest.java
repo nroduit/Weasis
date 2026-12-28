@@ -11,14 +11,18 @@ package org.weasis.dicom.codec.hp;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.json.JsonObject;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
@@ -28,9 +32,11 @@ import org.junit.jupiter.api.function.Executable;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.UiProfile;
 import org.weasis.core.ui.editor.image.ViewState;
+import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
 import org.weasis.dicom.codec.hp.HangingPlan.Match;
 import org.weasis.dicom.codec.hp.ProtocolJson.Document;
+import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.hp.HPDisplaySet;
 import org.weasis.dicom.hp.HPImageSet;
 
@@ -172,6 +178,16 @@ class BuiltInProtocolsTest {
         () -> assertEquals(0.0, auto.relativeFor(null)),
         () -> assertEquals(0.5, WeasisExtensions.Start.MIDDLE.relativeFor(null)),
         () -> assertEquals(auto, WeasisExtensions.Start.fromJson(auto.toJson())),
+        () ->
+            assertEquals(
+                WeasisExtensions.Start.INTEREST,
+                WeasisExtensions.Start.fromJson(WeasisExtensions.Start.INTEREST.toJson())),
+        () -> assertFalse(WeasisExtensions.Start.INTEREST.isAuto()),
+        () ->
+            assertEquals(
+                0.5,
+                WeasisExtensions.Start.INTEREST.relativeFor(SeriesFeatures.Orientation.SAGITTAL),
+                "without an image of interest, as auto"),
         () ->
             assertEquals(
                 new WeasisExtensions.Start(0.25),
@@ -341,6 +357,68 @@ class BuiltInProtocolsTest {
     assertAll(
         () -> assertEquals("weasis.ct.chest", projections.protocolId()), // NON-NLS
         () -> assertEquals("weasis.default", alone.protocolId())); // NON-NLS
+  }
+
+  /** An axial stack whose slices are given by their position, in instance number order. */
+  private static StudySeries stack(String modality, String uid, String frame, double... positions) {
+    boolean pet = "PT".equals(modality); // NON-NLS
+    Attributes[] slices = new Attributes[positions.length];
+    for (int i = 0; i < slices.length; i++) {
+      Attributes a = TestSeries.ctSlice(i + 1, positions[i]);
+      a.setString(Tag.SeriesInstanceUID, VR.UI, uid);
+      a.setString(Tag.FrameOfReferenceUID, VR.UI, frame);
+      if (pet) {
+        a.setString(Tag.SOPInstanceUID, VR.UI, uid + "." + i);
+        a.setString(Tag.Modality, VR.CS, modality);
+        a.setString(Tag.SOPClassUID, VR.UI, UID.PositronEmissionTomographyImageStorage);
+        a.setString(Tag.ImageType, VR.CS, "ORIGINAL", "PRIMARY"); // NON-NLS
+        a.setString(Tag.CorrectedImage, VR.CS, "ATTN"); // NON-NLS
+      }
+      slices[i] = a;
+    }
+    DicomSeries series = TestSeries.series(slices);
+    series.getMedias(null, null).forEach(DicomMediaUtils::computeSlicePosition);
+    return StudySeries.of(List.of(series), new SeriesFeatureExtractor()).getFirst();
+  }
+
+  private static double[] positions(double from, double step, int count) {
+    return IntStream.range(0, count).mapToDouble(i -> from + i * step).toArray();
+  }
+
+  /** The start of the cells of the first step that show the series as it is, by series. */
+  private static Map<String, Double> levels(StudySeries... study) {
+    HangingPlan plan = HangingEngine.match(library(), List.of(study)).orElseThrow();
+    assertEquals("weasis.pt.ct", plan.protocolId()); // NON-NLS
+    HangingPlan.Step step = plan.steps().getFirst();
+    Map<String, Double> levels = new HashMap<>();
+    for (HangingPlan.CellPlan cell : step.cells()) {
+      if (cell.derivation() == null) {
+        levels.put(cell.series(), pane(step, cell.cell()).view().position().location());
+      }
+    }
+    return levels;
+  }
+
+  @Test
+  void thePetOpensAtTheLevelOfTheCtWhateverTheDirectionOfItsNumbering() {
+    StudySeries ct = stack("CT", "C", "1.2.1", positions(-800, 5, 40));
+    Map<String, Double> sameFrame = levels(ct, stack("PT", "P", "1.2.1", positions(-605, -5, 40)));
+    Map<String, Double> samePositions =
+        levels(ct, stack("PT", "P", "1.2.2", positions(-605, -5, 40)));
+    Map<String, Double> shorter = levels(ct, stack("PT", "P", "1.2.1", positions(-650, -5, 11)));
+    assertAll(
+        () -> assertEquals(Map.of("C", -800.0, "P", -800.0), sameFrame),
+        () -> assertEquals(Map.of("C", -800.0, "P", -800.0), samePositions),
+        () -> assertEquals(Map.of("C", -700.0, "P", -700.0), shorter, "where both have images"));
+  }
+
+  @Test
+  void aPetInAnotherSpaceKeepsItsFirstImage() {
+    Map<String, Double> levels =
+        levels(
+            stack("CT", "C", "1.2.1", positions(-800, 5, 40)),
+            stack("PT", "P", "1.2.2", positions(400, 5, 40)));
+    assertAll(() -> assertNull(levels.get("C")), () -> assertNull(levels.get("P")));
   }
 
   private static double relativePosition(HangingPlan.Step step, int cell) {

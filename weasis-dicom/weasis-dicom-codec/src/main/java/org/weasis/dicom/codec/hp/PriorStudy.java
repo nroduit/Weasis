@@ -10,15 +10,17 @@
 package org.weasis.dicom.codec.hp;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
+import org.weasis.dicom.codec.TagD;
 
 /**
  * Another study of the patient that time-based image sets may bind to: its uid, its date and its
@@ -61,8 +63,38 @@ public record PriorStudy(String uid, LocalDateTime date, int rank, List<StudySer
     if (!dataset.containsValue(Tag.StudyDate)) {
       return null;
     }
-    Date date = dataset.getDate(Tag.StudyDateAndTime);
-    return date == null ? null : LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
+    return TagD.dateTime(Tag.StudyDateAndTime, dataset);
+  }
+
+  /**
+   * The loaded priors and the studies an archive lists for the patient as one ranked list, most
+   * recent first. A study of the archive that is loaded, has no date or is not older than the
+   * current study is left out; the others have no series, as nothing of them is here.
+   *
+   * @param now the date of the current study
+   * @param archive the studies the archive lists, Study Instance UID to study date
+   */
+  public static List<PriorStudy> withKnown(
+      List<PriorStudy> loaded, Map<String, LocalDateTime> archive, LocalDateTime now) {
+    List<PriorStudy> all = new ArrayList<>(loaded);
+    if (now != null && archive != null) {
+      Set<String> here = new HashSet<>();
+      loaded.forEach(p -> here.add(p.uid()));
+      archive.forEach(
+          (uid, date) -> {
+            if (uid != null && date != null && date.isBefore(now) && here.add(uid)) {
+              all.add(new PriorStudy(uid, date, 0, List.of()));
+            }
+          });
+    }
+    all.sort(
+        Comparator.comparing(PriorStudy::date, Comparator.nullsLast(Comparator.reverseOrder())));
+    List<PriorStudy> ranked = new ArrayList<>(all.size());
+    for (int i = 0; i < all.size(); i++) {
+      PriorStudy p = all.get(i);
+      ranked.add(new PriorStudy(p.uid(), p.date(), i + 1, p.series()));
+    }
+    return List.copyOf(ranked);
   }
 
   /**

@@ -182,6 +182,31 @@ class ConfigCommandsTest {
         });
   }
 
+  @Test
+  void a_setting_that_names_a_program_is_not_set_by_a_remote_caller() {
+    Settings.install(SettingEnvironment.inMemory(new java.util.HashMap<>()));
+    var program =
+        org.weasis.core.api.setting.Setting.builder(
+                org.weasis.core.api.setting.SettingType.STRING,
+                "test", // NON-NLS
+                "weasis.test.program", // NON-NLS
+                "")
+            .scope(org.weasis.core.api.setting.Scope.MACHINE)
+            .program()
+            .declare();
+
+    assertAll(
+        () ->
+            assertEquals(
+                CommandError.REFUSED_BY_POLICY,
+                refusal(() -> ConfigCommands.store(program, "/bin/sh", true))),
+        () -> assertEquals(Origin.DEFAULT, Settings.resolve(program).origin()),
+        () -> {
+          ConfigCommands.store(program, "/usr/bin/vlc", false);
+          assertEquals("/usr/bin/vlc", Settings.get(program));
+        });
+  }
+
   private static String refusal(Runnable call) {
     return assertThrows(CommandFailure.class, call::run).error().code();
   }

@@ -396,11 +396,7 @@ public class UpsCommands implements CommandExtension {
 
     /** Parses every --param into a parameter; a malformed one is a verb error, never a drop. */
     private List<UpsParameters.Parameter> parameters() {
-      List<UpsParameters.Parameter> result = new ArrayList<>();
-      for (String text : params) {
-        result.add(parseParameter(text));
-      }
-      return result;
+      return params.stream().map(Run::parseParameter).toList();
     }
 
     private static UpsParameters.Parameter parseParameter(String text) {
@@ -615,7 +611,7 @@ public class UpsCommands implements CommandExtension {
         if (!now.equals(previous)) {
           List<JsonObject> changed = new ArrayList<>();
           for (Attributes w : current) {
-            String uid = text(w, Tag.SOPInstanceUID);
+            String uid = w.getString(Tag.SOPInstanceUID, "");
             if (!Objects.equals(previous.get(uid), now.get(uid))) {
               changed.add(workitem(w));
             }
@@ -669,8 +665,8 @@ public class UpsCommands implements CommandExtension {
               array.add(
                   JsonUtil.createObjectBuilder()
                       .add("series", seriesUid) // NON-NLS
-                      .add("sop", text(sop, Tag.ReferencedSOPInstanceUID)) // NON-NLS
-                      .add("sopClass", text(sop, Tag.ReferencedSOPClassUID))); // NON-NLS
+                      .add("sop", sop.getString(Tag.ReferencedSOPInstanceUID, "")) // NON-NLS
+                      .add("sopClass", sop.getString(Tag.ReferencedSOPClassUID, ""))); // NON-NLS
             }
           });
       print(
@@ -776,14 +772,6 @@ public class UpsCommands implements CommandExtension {
     protected void run() {
       JsonArrayBuilder nodes = JsonUtil.createArrayBuilder();
       for (Node node : UpsNodes.all()) {
-        JsonArrayBuilder catalog = JsonUtil.createArrayBuilder();
-        for (Code code : node.catalog()) {
-          catalog.add(
-              JsonUtil.createObjectBuilder()
-                  .add("value", code.getCodeValue()) // NON-NLS
-                  .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
-                  .add("meaning", String.valueOf(code.getCodeMeaning()))); // NON-NLS
-        }
         JsonObjectBuilder json = JsonUtil.createObjectBuilder();
         if (node.id() != null) {
           json.add("id", node.id()); // NON-NLS
@@ -796,7 +784,7 @@ public class UpsCommands implements CommandExtension {
                 .add("writable", node.writeAllowed()) // NON-NLS
                 .add("requesterAet", node.requesterAet()) // NON-NLS
                 .add("pollSeconds", node.pollSeconds()) // NON-NLS
-                .add("catalog", catalog)); // NON-NLS
+                .add("catalog", node.catalogJson())); // NON-NLS
       }
       print(JsonUtil.createObjectBuilder().add("nodes", nodes).build().toString()); // NON-NLS
     }
@@ -829,8 +817,8 @@ public class UpsCommands implements CommandExtension {
   static JsonObject workitem(Attributes workitem) {
     JsonObjectBuilder body =
         JsonUtil.createObjectBuilder()
-            .add("workitem", text(workitem, Tag.SOPInstanceUID)) // NON-NLS
-            .add("study", text(workitem, Tag.StudyInstanceUID)); // NON-NLS
+            .add("workitem", workitem.getString(Tag.SOPInstanceUID, "")) // NON-NLS
+            .add("study", workitem.getString(Tag.StudyInstanceUID, "")); // NON-NLS
     String state = workitem.getString(Tag.ProcedureStepState);
     if (state != null) {
       body.add("state", state); // NON-NLS
@@ -840,8 +828,8 @@ public class UpsCommands implements CommandExtension {
       Attributes code = codes.get(0);
       JsonObjectBuilder task =
           JsonUtil.createObjectBuilder()
-              .add("value", text(code, Tag.CodeValue)) // NON-NLS
-              .add("scheme", text(code, Tag.CodingSchemeDesignator)); // NON-NLS
+              .add("value", code.getString(Tag.CodeValue, "")) // NON-NLS
+              .add("scheme", code.getString(Tag.CodingSchemeDesignator, "")); // NON-NLS
       String meaning = code.getString(Tag.CodeMeaning);
       if (meaning != null) {
         task.add("meaning", meaning); // NON-NLS
@@ -918,13 +906,10 @@ public class UpsCommands implements CommandExtension {
   private static Map<String, String> states(List<Attributes> workitems) {
     Map<String, String> states = new HashMap<>();
     for (Attributes workitem : workitems) {
-      states.put(text(workitem, Tag.SOPInstanceUID), text(workitem, Tag.ProcedureStepState));
+      states.put(
+          workitem.getString(Tag.SOPInstanceUID, ""),
+          workitem.getString(Tag.ProcedureStepState, ""));
     }
     return states;
-  }
-
-  private static String text(Attributes attrs, int tag) {
-    String value = attrs.getString(tag);
-    return value == null ? "" : value;
   }
 }

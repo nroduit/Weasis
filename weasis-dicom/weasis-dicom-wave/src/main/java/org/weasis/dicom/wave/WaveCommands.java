@@ -75,7 +75,10 @@ public class WaveCommands implements CommandExtension {
             "amplitude", "the voltage scale of ECG paper, in millimeters per millivolt"), // NON-NLS
         Term.of(
             "sensitivity", "the voltage scale of traces, in microvolts per millimeter"), // NON-NLS
-        Term.of("baseline", "the slow wander of an ECG a display filter removes"), // NON-NLS
+        Term.of(
+            "baseline", // NON-NLS
+            "the level a signal is read from: the slow wander of an ECG a display filter removes,"
+                + " or the mean of the leading phases of a curve over time"),
         Term.of("highpass", "a display filter that removes the frequencies below its cut-off"),
         Term.of("lowpass", "a display filter that removes the frequencies above its cut-off"),
         Term.of("notch", "a display filter that removes the mains frequency"), // NON-NLS

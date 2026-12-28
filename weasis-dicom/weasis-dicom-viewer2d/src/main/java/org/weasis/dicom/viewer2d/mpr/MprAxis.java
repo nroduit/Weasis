@@ -163,12 +163,15 @@ public class MprAxis {
   }
 
   public void setThicknessExtension(int extend) {
+    this.thicknessExtension = extend;
     if (extend > 0
         && mprView != null
         && mprView.mprController.getMipTypeOption().getSelectedItem() == Type.NONE) {
-      mprView.mprController.getMipTypeOption().setSelectedItem(Type.MAX);
+      // Not through the action, which computes the views while it holds the lock the image loader
+      // needs to read the projection
+      mprView.mprController.getMipTypeOption().setSelectedItemWithoutTriggerAction(Type.MAX);
+      mprView.mprController.updateAllViews();
     }
-    this.thicknessExtension = extend;
   }
 
   public int getThicknessExtension() {
@@ -232,12 +235,21 @@ public class MprAxis {
     if (oldModel != null && oldModel.hasSerializableGraphics()) {
       rawIO.setGraphicModel(oldGeometry, oldModel);
     }
+    mprView.restartGraphicUndo();
   }
 
   /** Rebuilds the model of the new plane from the anchored graphics of the whole volume. */
   private void reprojectGraphics(GraphicModel oldModel) {
+    mprView.mprController.getGraphicStore().adopt(oldModel);
+    rebuildGraphics();
+  }
+
+  /** Builds the model of the view again from what the volume holds, whatever the view shows now. */
+  void rebuildGraphics() {
+    if (mprView == null || imageElement == null || imageElement.getPlaneGeometry() == null) {
+      return;
+    }
     MprGraphicStore store = mprView.mprController.getGraphicStore();
-    store.adopt(oldModel);
     XmlGraphicModel model = new XmlGraphicModel(imageElement);
     model.addGraphicChangeHandler(graphicEdits);
     imageElement.setTag(TagW.PresentationModel, model);
@@ -246,6 +258,22 @@ public class MprAxis {
     if (geometry != null) {
       store.populate(mprView, geometry, halfThickness());
     }
+    // the model was rebuilt for the new plane: its history is the one of that plane
+    mprView.restartGraphicUndo();
+  }
+
+  /**
+   * An undo or a redo has replaced the model of the plane: the store of the volume follows, or the
+   * graphic that was undone would come back with the next change of plane.
+   */
+  void graphicsRestored(GraphicModel replaced, GraphicModel restored) {
+    if (mprView == null || imageElement.getPlaneGeometry() == null) {
+      return;
+    }
+    mprView.mprController.getGraphicStore().replace(replaced, restored);
+    restored.addGraphicChangeHandler(graphicEdits);
+    refreshFootprints();
+    mprView.mprController.onGraphicsEdited(this);
   }
 
   void refreshFootprints() {

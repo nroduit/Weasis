@@ -43,6 +43,7 @@ import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.event.Event;
 import org.weasis.core.api.event.EventBus;
 import org.weasis.core.api.event.EventType;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.ui.docking.ToolView;
 import org.weasis.core.ui.docking.ws.drag.WorkspaceDropHandler;
 import org.weasis.core.ui.docking.ws.snapshot.ViewRestorer;
@@ -305,7 +306,12 @@ public final class WorkspaceManager {
             target = newGroup(workspace);
             workspace.setRoot(target);
           } else {
-            target = workspace.groups().getFirst();
+            // never over a tool standing beside the views, wherever it stands
+            target =
+                workspace.groups().stream()
+                    .filter(g -> g.getViews().stream().anyMatch(v -> !(v instanceof ToolView)))
+                    .findFirst()
+                    .orElseGet(() -> workspace.groups().getFirst());
           }
           dockInto(view, target, -1);
         });
@@ -631,7 +637,7 @@ public final class WorkspaceManager {
     }
     JSplitPane split = (JSplitPane) component;
     boolean vertical = split.getOrientation() == JSplitPane.VERTICAL_SPLIT;
-    int size = (vertical ? split.getHeight() : split.getWidth()) - split.getDividerSize();
+    int size = (vertical ? split.getHeight() : split.getWidth()) - GuiUtils.getDividerSize(split);
     double ratio =
         size > 0 ? Math.clamp(split.getDividerLocation() / (double) size, 0.1, 0.9) : 0.5;
     return new WorkspaceSnapshot.SplitNode(

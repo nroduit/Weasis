@@ -43,6 +43,7 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
+import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
@@ -214,6 +215,11 @@ public class StateCommands implements CommandExtension {
     }
   }
 
+  /** The DICOM node a study was retrieved from in this run, as {@code dicom:retrieve} names it. */
+  public static Optional<String> retrievedNode(String studyUid) {
+    return studyUid == null ? Optional.empty() : Optional.ofNullable(RETRIEVED.get(studyUid));
+  }
+
   /**
    * The archive a series names itself: the archive of its manifest, else {@link Session#LOCAL}
    * (files, or a DICOMweb service given by its address, which a session never writes).
@@ -307,20 +313,10 @@ public class StateCommands implements CommandExtension {
       if (study == null) {
         continue;
       }
-      List<String> parts = new ArrayList<>();
-      String modalities = modalitiesOf(model, study);
-      if (!modalities.isEmpty()) {
-        parts.add(modalities);
-      }
-      String description = TagD.getTagValue(study, Tag.StudyDescription, String.class);
-      if (description != null && !description.isBlank()) {
-        parts.add(description.trim());
-      }
+      List<String> parts = modalitiesAndDescription(model, study);
       java.time.LocalDate date = TagD.getTagValue(study, Tag.StudyDate, java.time.LocalDate.class);
       if (date != null) {
-        parts.add(
-            java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-                .format(date));
+        parts.add(TagUtil.formatDateTime(date));
       }
       if (!parts.isEmpty()) {
         captions.put(uid, String.join(SEPARATOR, parts));
@@ -330,6 +326,20 @@ public class StateCommands implements CommandExtension {
   }
 
   static final String SEPARATOR = " \u00b7 "; // NON-NLS
+
+  /** The modalities and the description of a study, without the parts that are unknown. */
+  private static List<String> modalitiesAndDescription(DicomModel model, MediaSeriesGroup study) {
+    List<String> parts = new ArrayList<>();
+    String modalities = modalitiesOf(model, study);
+    if (!modalities.isEmpty()) {
+      parts.add(modalities);
+    }
+    String description = TagD.getTagValue(study, Tag.StudyDescription, String.class);
+    if (description != null && !description.isBlank()) {
+      parts.add(description.trim());
+    }
+    return parts;
+  }
 
   /** The modalities of the series of a study, each once, in the order of the series. */
   static String modalitiesOf(DicomModel model, MediaSeriesGroup study) {
@@ -355,15 +365,7 @@ public class StateCommands implements CommandExtension {
       if (study == null) {
         continue;
       }
-      List<String> parts = new ArrayList<>();
-      String modalities = modalitiesOf(model, study);
-      if (!modalities.isEmpty()) {
-        parts.add(modalities);
-      }
-      String description = TagD.getTagValue(study, Tag.StudyDescription, String.class);
-      if (description != null && !description.isBlank()) {
-        parts.add(description.trim());
-      }
+      List<String> parts = modalitiesAndDescription(model, study);
       if (parts.isEmpty()) {
         continue;
       }
@@ -727,15 +729,7 @@ public class StateCommands implements CommandExtension {
         throw new IllegalArgumentException("Give --session <session-id> or --study <study-uid>");
       }
       SessionStore store = parent.storeSupplier.get();
-      Session session =
-          (sessionId != null ? store.find(sessionId) : store.latestOf(studyUid.value()))
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          sessionId != null
-                              ? "Unknown session: " + sessionId
-                              : "No session shows the study " + studyUid,
-                          "state:list")); // NON-NLS
+      Session session = sessionOf(store, sessionId, studyUid);
       DicomModel model = parent.model();
       List<String> missing =
           load
@@ -779,6 +773,18 @@ public class StateCommands implements CommandExtension {
               "with --load: study UIDs of the session that could not be loaded")
           .build();
     }
+  }
+
+  /** The session of that id, else the latest one that shows the study. */
+  private static Session sessionOf(SessionStore store, String sessionId, StudyUid studyUid) {
+    return (sessionId != null ? store.find(sessionId) : store.latestOf(studyUid.value()))
+        .orElseThrow(
+            () ->
+                CommandFailure.unknownHandle(
+                    sessionId != null
+                        ? "Unknown session: " + sessionId
+                        : "No session shows the study " + studyUid,
+                    "state:list")); // NON-NLS
   }
 
   /** Gives the restored 2D viewer of a session its hanging back, when it had one. */
@@ -853,15 +859,7 @@ public class StateCommands implements CommandExtension {
         throw invalid("Give --session <session-id> or --study <study-uid>");
       }
       SessionStore store = parent.storeSupplier.get();
-      Session session =
-          (sessionId != null ? store.find(sessionId) : store.latestOf(studyUid.value()))
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          sessionId != null
-                              ? "Unknown session: " + sessionId
-                              : "No session shows the study " + studyUid,
-                          "state:list")); // NON-NLS
+      Session session = sessionOf(store, sessionId, studyUid);
       Path dir = out.value();
       JsonObjectBuilder json =
           JsonUtil.createObjectBuilder().add("session", session.id()); // NON-NLS

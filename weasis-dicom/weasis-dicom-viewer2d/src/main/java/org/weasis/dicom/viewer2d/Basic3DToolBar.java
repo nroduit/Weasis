@@ -17,6 +17,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.editor.Relevance;
 import org.weasis.core.ui.editor.ViewContext;
+import org.weasis.core.ui.util.ToolBarContainer;
 import org.weasis.core.ui.util.WtoolBar;
 import org.weasis.dicom.viewer2d.mip.MipMenu;
 import org.weasis.dicom.viewer2d.mpr.MprContainer;
@@ -36,7 +37,7 @@ public class Basic3DToolBar extends WtoolBar {
     final JButton mipButton = new JButton(ResourceUtil.getToolBarIcon(OtherIcon.VIEW_MIP));
     mipButton.setToolTipText(Messages.getString("Basic3DToolBar.mip"));
     mipButton.addActionListener(getMipAction());
-    add(mipButton);
+    addSecondary(mipButton);
 
     // Attach 3D functions to the Volume actions
     EventManager.getInstance()
@@ -62,7 +63,8 @@ public class Basic3DToolBar extends WtoolBar {
     return e -> {
       if (e.getSource() instanceof Component src) {
         // The slab editor of the selected pane, a stack or an MPR view
-        MipMenu.showPopup(src, 0, src.getHeight());
+        Component anchor = ToolBarContainer.anchorOf(src);
+        MipMenu.showPopup(anchor, 0, anchor.getHeight());
       }
     };
   }

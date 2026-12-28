@@ -11,14 +11,11 @@ package org.weasis.dicom.explorer.main;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +36,6 @@ public class SplitSeriesManager {
   private static final int REPLACEMENT_SERIES_NUMBER = -1;
   private static final int INITIAL_SPLIT_NUMBER = 1;
 
-  private final DicomExplorer explorer;
   private final DicomModel model;
 
   // Thread-safe collections for split series tracking
@@ -48,8 +44,7 @@ public class SplitSeriesManager {
   private final ReadWriteLock cacheLock = new ReentrantReadWriteLock();
 
   public SplitSeriesManager(DicomExplorer explorer) {
-    this.explorer = Objects.requireNonNull(explorer, "DicomExplorer cannot be null");
-    this.model = explorer.getDataExplorerModel();
+    this.model = Objects.requireNonNull(explorer).getDataExplorerModel();
   }
 
   /**
@@ -89,7 +84,6 @@ public class SplitSeriesManager {
         // the set of split series can alter the numbering. Renumbering on every instance is churn.
         if (!isSameSplitSet(previous, splitSeries)) {
           updateSplitSeriesNumbers(splitSeries);
-          SwingUtilities.invokeLater(() -> refreshAffectedStudyPanes(splitSeries));
         }
       }
     } finally {
@@ -157,35 +151,6 @@ public class SplitSeriesManager {
     // An existing thumbnail is kept: it reads the split number on each repaint, so replacing it
     // would only make it display the default icon again while its image is reloaded.
     splitSeries.forEach(model::buildThumbnail);
-  }
-
-  /** Refreshes the UI for all study panes that contain the split series. */
-  private void refreshAffectedStudyPanes(List<DicomSeries> splitSeries) {
-    Set<StudyPane> studyPanes = new HashSet<>();
-    DicomPaneManager paneManager = explorer.getPaneManager();
-
-    for (DicomSeries series : splitSeries) {
-      SeriesPane seriesPane = paneManager.getSeriesPane(series);
-      if (seriesPane != null) {
-        seriesPane.updateThumbnail();
-      }
-      // The split number is drawn over the thumbnail, which now keeps the same instance
-      if (series.getTagValue(TagW.Thumbnail) instanceof Thumbnail thumbnail) {
-        thumbnail.repaint();
-      }
-
-      MediaSeriesGroup study = model.getParent(series, DicomModel.study);
-      if (study != null) {
-        StudyPane studyPane = paneManager.getStudyPane(study);
-        if (studyPane != null) {
-          studyPanes.add(studyPane);
-        }
-      }
-    }
-
-    for (StudyPane studyPane : studyPanes) {
-      studyPane.refreshLayoutAsync();
-    }
   }
 
   // ========== Public API ==========

@@ -112,4 +112,23 @@ class LoadQrSeriesTest {
 
     assertEquals(List.of("1.3", "1.1"), LoadQrSeries.instanceUids(instances));
   }
+
+  @Test
+  void aMoveThatBroughtNothingNamesTheDestinationTheArchiveMustKnow() {
+    String reason =
+        LoadQrSeries.failureReason("WEASIS_AE", 11113, 0, "258/258 operations has failed.");
+    assertAll(
+        () -> assertTrue(reason.contains("WEASIS_AE"), reason), // NON-NLS
+        () -> assertTrue(reason.contains("11113"), reason)); // NON-NLS
+  }
+
+  @Test
+  void anotherFailureRepeatsTheAnswerOfTheArchive() {
+    String partial = LoadQrSeries.failureReason("WEASIS_AE", 11113, 12, "3/15 operations failed");
+    String get = LoadQrSeries.failureReason(null, null, 0, " refused ");
+    assertAll(
+        () -> assertTrue(partial.contains("3/15 operations failed"), partial), // NON-NLS
+        () -> assertTrue(get.endsWith("refused"), get), // NON-NLS
+        () -> assertNull(LoadQrSeries.failureReason(null, null, 0, " ")));
+  }
 }

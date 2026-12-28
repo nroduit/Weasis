@@ -22,6 +22,7 @@ import java.util.Set;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
+import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.HiddenSeriesManager;
@@ -35,8 +36,8 @@ import org.weasis.dicom.explorer.DicomSorter;
 /**
  * Everything a study holds as the explorer lists it: its image series and the non-image objects
  * (KO, PR, SEG, RT...) that belong to it or reference its series. A headless snapshot read from the
- * {@link DicomModel} and the {@link HiddenSeriesManager} index, which the panes, the verbs and the
- * filters share so they never disagree on what a study contains.
+ * {@link DicomModel} and the {@link HiddenSeriesManager} index, which the display modes, the verbs
+ * and the filters share so they never disagree on what a study contains.
  */
 public final class StudyContents {
 
@@ -71,7 +72,7 @@ public final class StudyContents {
       }
     }
 
-    // The order of the panes: series number, then the sorting rules of DicomSorter
+    // The order of the explorer: series number, then the sorting rules of DicomSorter
 
     series.sort((a, b) -> DicomSorter.SERIES_COMPARATOR.compare(a.series(), b.series()));
 
@@ -165,6 +166,11 @@ public final class StudyContents {
     return series;
   }
 
+  /** The series behind {@link #series()}, in the same order. */
+  public List<DicomSeries> dicomSeries() {
+    return series.stream().map(SeriesItem::series).toList();
+  }
+
   /** The non-image objects of the study, most recent first. */
   public List<ObjectItem> objects() {
     return objects;
@@ -192,7 +198,6 @@ public final class StudyContents {
     return objects.stream().filter(o -> o.references(seriesInstanceUID)).toList();
   }
 
-  /** How many objects of each kind the study holds; kinds without objects are absent. */
   /**
    * The objects as the explorer shows them: every object, or every object but the rejection notes
    * when the site does not list them ({@code weasis.dicom.explorer.rejected}).
@@ -212,12 +217,9 @@ public final class StudyContents {
     return counts;
   }
 
+  /** How many objects of each kind the study holds; kinds without objects are absent. */
   public Map<ObjectKind, Integer> countByKind() {
-    Map<ObjectKind, Integer> counts = new EnumMap<>(ObjectKind.class);
-    for (ObjectItem item : objects) {
-      counts.merge(item.kind(), 1, Integer::sum);
-    }
-    return counts;
+    return visibleCountByKind(true);
   }
 
   /**
@@ -225,21 +227,39 @@ public final class StudyContents {
    * the hidden-series index alone (no study needed); empty when none.
    */
   public static Set<ObjectKind> kindsReferencing(String seriesInstanceUID) {
-    if (!StringUtil.hasText(seriesInstanceUID)) {
-      return Set.of();
-    }
-    Set<String> origins = HiddenSeriesManager.getInstance().reference2Series.get(seriesInstanceUID);
-    if (origins == null || origins.isEmpty()) {
+    List<HiddenSpecialElement> elements = elementsReferencing(seriesInstanceUID);
+    if (elements.isEmpty()) {
       return Set.of();
     }
     Set<ObjectKind> kinds = EnumSet.noneOf(ObjectKind.class);
-    for (String origin : origins) {
-      Set<HiddenSpecialElement> elements =
-          HiddenSeriesManager.getInstance().series2Elements.get(origin);
-      if (elements != null) {
-        for (HiddenSpecialElement element : elements) {
-          kinds.add(ObjectDescriptor.kindOf(element));
-        }
+    for (HiddenSpecialElement element : elements) {
+      kinds.add(ObjectDescriptor.kindOf(element));
+    }
+    return kinds;
+  }
+
+  /** The hidden objects that reference the image series, read from the hidden-series index. */
+  static List<HiddenSpecialElement> elementsReferencing(String seriesInstanceUID) {
+    if (!StringUtil.hasText(seriesInstanceUID)) {
+      return List.of();
+    }
+    HiddenSeriesManager manager = HiddenSeriesManager.getInstance();
+    List<HiddenSpecialElement> elements = new ArrayList<>();
+    for (String origin : manager.reference2Series.getOrDefault(seriesInstanceUID, Set.of())) {
+      elements.addAll(manager.series2Elements.getOrDefault(origin, Set.of()));
+    }
+    return elements;
+  }
+
+  /**
+   * The kinds of the objects behind an icon that marks the image series; empty when the icon comes
+   * from elsewhere, e.g. a plugin.
+   */
+  public static Set<ObjectKind> kindsOfIcon(String seriesInstanceUID, ResourceIconPath icon) {
+    Set<ObjectKind> kinds = EnumSet.noneOf(ObjectKind.class);
+    for (HiddenSpecialElement element : elementsReferencing(seriesInstanceUID)) {
+      if (icon.equals(element.getIconPath())) {
+        kinds.add(ObjectDescriptor.kindOf(element));
       }
     }
     return kinds;

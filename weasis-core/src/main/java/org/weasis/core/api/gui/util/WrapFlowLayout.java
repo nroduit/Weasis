@@ -43,6 +43,8 @@ public class WrapFlowLayout implements LayoutManager2 {
   private final Set<Component> filling = new HashSet<>();
   private int announcedHeight = -1;
 
+  private int laidOutHeight = -1;
+
   public WrapFlowLayout(int hgap, int vgap) {
     this.hgap = hgap;
     this.vgap = vgap;
@@ -264,9 +266,12 @@ public class WrapFlowLayout implements LayoutManager2 {
         p.component().setBounds(insets.left + x, insets.top + p.y(), p.width(), p.height());
       }
       int height = heightOf(placements) + insets.top + insets.bottom;
-      if (height != announcedHeight) {
-        // The height announced was for another width
+      // The height announced was for another width, or the parent alone learned the new one while
+      // it
+      // laid its children out: the containers above must size themselves again
+      if (height != announcedHeight || height != laidOutHeight) {
         announcedHeight = height;
+        laidOutHeight = height;
         SwingUtilities.invokeLater(() -> WrapGridLayout.revalidate(parent));
       }
     }

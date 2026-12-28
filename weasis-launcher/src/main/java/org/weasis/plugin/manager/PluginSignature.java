@@ -9,25 +9,23 @@
  */
 package org.weasis.plugin.manager;
 
+import static org.weasis.plugin.manager.JsonText.text;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.PrivateKey;
-import java.security.Signature;
-import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import org.weasis.launcher.integrity.Integrity;
+import org.weasis.launcher.integrity.IntegrityTool;
 
 /**
  * What a publisher signs about a plugin: {@code plugin.sig.json} next to the jar ({@code
@@ -114,11 +112,6 @@ public record PluginSignature(
         text(map, "signature")); // NON-NLS
   }
 
-  private static String text(Map<?, ?> map, String key) {
-    Object value = map.get(key);
-    return value == null ? null : String.valueOf(value);
-  }
-
   /** The canonical JSON the signature covers: every field but the signature, in this order. */
   public String canonical() {
     StringBuilder sb = new StringBuilder("{");
@@ -161,29 +154,8 @@ public record PluginSignature(
     if (signature == null || signature.isBlank()) {
       return Optional.empty();
     }
-    byte[] bytes = canonical().getBytes(StandardCharsets.UTF_8);
-    byte[] sig;
-    try {
-      sig = Base64.getDecoder().decode(signature);
-    } catch (IllegalArgumentException e) {
-      return Optional.empty();
-    }
-    for (Integrity.Key key : keys) {
-      if (publisherKeyId != null && !publisherKeyId.isBlank() && !publisherKeyId.equals(key.id())) {
-        continue;
-      }
-      try {
-        Signature verifier = Signature.getInstance("Ed25519"); // NON-NLS
-        verifier.initVerify(key.publicKey());
-        verifier.update(bytes);
-        if (verifier.verify(sig)) {
-          return Optional.of(key);
-        }
-      } catch (GeneralSecurityException e) {
-        // the next key
-      }
-    }
-    return Optional.empty();
+    String id = publisherKeyId == null || publisherKeyId.isBlank() ? null : publisherKeyId;
+    return Integrity.verify(canonical().getBytes(StandardCharsets.UTF_8), signature, id, keys);
   }
 
   /** True when the signed digest and size are those of the jar. */
@@ -197,11 +169,6 @@ public record PluginSignature(
    */
   public PluginSignature sign(Path privateKeyFile, String keyId)
       throws IOException, GeneralSecurityException {
-    PrivateKey key =
-        KeyFactory.getInstance("Ed25519") // NON-NLS
-            .generatePrivate(
-                new PKCS8EncodedKeySpec(
-                    Base64.getDecoder().decode(Files.readString(privateKeyFile).strip())));
     PluginSignature unsigned =
         new PluginSignature(
             pluginId,
@@ -214,9 +181,6 @@ public record PluginSignature(
             keyId,
             signed == null ? Instant.now().toString() : signed,
             null);
-    Signature signer = Signature.getInstance("Ed25519"); // NON-NLS
-    signer.initSign(key);
-    signer.update(unsigned.canonical().getBytes(StandardCharsets.UTF_8));
     return new PluginSignature(
         pluginId,
         version,
@@ -227,7 +191,8 @@ public record PluginSignature(
         capabilities,
         keyId,
         unsigned.signed(),
-        Base64.getEncoder().encodeToString(signer.sign()));
+        IntegrityTool.signature(
+            unsigned.canonical().getBytes(StandardCharsets.UTF_8), privateKeyFile));
   }
 
   /** The id of a public key: the first 16 hex characters of the SHA-256 of its encoding. */

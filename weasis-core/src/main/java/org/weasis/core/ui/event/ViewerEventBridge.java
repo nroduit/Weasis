@@ -9,8 +9,10 @@
  */
 package org.weasis.core.ui.event;
 
+import java.awt.Component;
 import java.util.List;
 import java.util.Optional;
+import javax.swing.SwingUtilities;
 import org.weasis.core.api.command.ViewId;
 import org.weasis.core.api.event.Event;
 import org.weasis.core.api.event.EventBus;
@@ -26,7 +28,6 @@ import org.weasis.core.ui.editor.SeriesViewer;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
-import org.weasis.core.ui.editor.image.ViewCanvas;
 
 /**
  * Translates the {@link SeriesViewerEvent}s an {@link ImageViewerEventManager} fires into {@code
@@ -55,7 +56,10 @@ public final class ViewerEventBridge {
                 SINCE,
                 "A pane of a viewer shows another series, or none; whatever opened it.")
             .field(VIEW, ViewId.class, "the viewer")
-            .field("pane", int.class, "pane index in the layout, from 1")
+            .field(
+                "pane",
+                int.class,
+                "pane index in the layout, from 1; absent when it is not an image pane")
             .field(
                 SERIES, String.class, "series id, as dicom:list names it; absent for an empty pane")
             .build(),
@@ -141,21 +145,29 @@ public final class ViewerEventBridge {
   }
 
   /**
-   * A pane shows another series: the one path every opener takes (a hanging protocol, a drop, the
-   * explorer, a verb), so the DICOM bridge derives the opened and closed studies from it.
+   * A pane shows another series, or none: the one path every opener takes (a hanging protocol, a
+   * drop, the explorer, a verb), so the DICOM bridge derives the opened and closed studies from it.
+   * Every component that shows a series calls it, an image pane or not (a waveform, a report): a
+   * study shown by one that does not is neither announced as opened nor audited.
+   *
+   * @param pane the component showing the series; without a viewer around it nothing is published
+   * @param series the series shown, or null for none
    */
-  public static void seriesChanged(ViewCanvas<?> pane, MediaSeries<?> series) {
-    if (!(pane instanceof java.awt.Component component)) {
-      return;
+  public static void seriesChanged(Component pane, MediaSeries<?> series) {
+    if (SwingUtilities.getAncestorOfClass(ImageViewerPlugin.class, pane)
+        instanceof ImageViewerPlugin<?> viewer) {
+      publishSeriesChanged(viewer, viewer.getImagePanels().indexOf(pane), series);
     }
-    java.awt.Container container =
-        javax.swing.SwingUtilities.getAncestorOfClass(ImageViewerPlugin.class, component);
-    if (!(container instanceof ImageViewerPlugin<?> plugin)
-        || !(plugin instanceof WorkspaceView view)) {
-      return;
-    }
-    int index = plugin.getImagePanels().indexOf(pane);
-    Event.Builder event = Event.of(SERIES_CHANGED).put(VIEW, view.viewId());
+  }
+
+  /** The same for a viewer whose panes all show one series, set on the viewer itself (3D). */
+  public static void viewerSeriesChanged(ImageViewerPlugin<?> viewer, MediaSeries<?> series) {
+    publishSeriesChanged(viewer, -1, series);
+  }
+
+  private static void publishSeriesChanged(
+      ImageViewerPlugin<?> viewer, int index, MediaSeries<?> series) {
+    Event.Builder event = Event.of(SERIES_CHANGED).put(VIEW, viewer.viewId());
     if (index >= 0) {
       event.put("pane", index + 1); // NON-NLS
     }

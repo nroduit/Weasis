@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -27,6 +28,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
@@ -294,10 +296,25 @@ public final class OriginPolicy {
       // Not a URI, try a path
     }
     try {
+      if (File.separatorChar == '\\' && loc.replace('\\', '/').startsWith("//")) {
+        return shareUri(loc);
+      }
       return new File(loc).toURI();
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * The URI of a Windows network path. Not {@code File.toURI()}, which looks at the file: that
+   * alone sends the credentials of the user to the server, before the location is refused.
+   */
+  static URI shareUri(String path) throws URISyntaxException {
+    String s = path.replace('\\', '/').replaceFirst("^/+", "");
+    int end = s.indexOf('/');
+    return end < 0
+        ? new URI("file", s, "/", null, null) // NON-NLS
+        : new URI("file", s.substring(0, end), s.substring(end), null, null); // NON-NLS
   }
 
   /** The origin of a URI: scheme, host and port, in lower case, the default port omitted. */
@@ -384,22 +401,24 @@ public final class OriginPolicy {
             Messages.getString("OriginPolicy.always"),
             Messages.getString("OriginPolicy.refuse")
           };
-          int choice =
-              JOptionPane.showOptionDialog(
-                  null,
+          JOptionPane pane =
+              new JOptionPane(
                   Messages.format("OriginPolicy.msg", origin),
-                  Messages.getString("OriginPolicy.title"),
-                  JOptionPane.DEFAULT_OPTION,
                   JOptionPane.WARNING_MESSAGE,
+                  JOptionPane.DEFAULT_OPTION,
                   null,
                   options,
                   options[2]);
-          result.set(
-              switch (choice) {
-                case 0 -> Decision.ONCE;
-                case 1 -> Decision.ALWAYS;
-                default -> Decision.REFUSE;
-              });
+          JDialog dialog = pane.createDialog(null, Messages.getString("OriginPolicy.title"));
+          dialog.setAlwaysOnTop(true); // The browser that opened the link is in front
+          dialog.setVisible(true);
+          dialog.dispose();
+          Object choice = pane.getValue();
+          if (options[0].equals(choice)) {
+            result.set(Decision.ONCE);
+          } else if (options[1].equals(choice)) {
+            result.set(Decision.ALWAYS);
+          }
         };
     try {
       if (SwingUtilities.isEventDispatchThread()) {

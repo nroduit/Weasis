@@ -76,6 +76,20 @@ class ImageBoxPositionsTest {
   }
 
   @Test
+  void aGridHasEightCellsOnASideAtMost() {
+    assertAll(
+        () -> assertEquals(64, ImageBoxPositions.gridOf("8x8").cellCount()), // NON-NLS
+        () -> assertNull(ImageBoxPositions.gridOf("9x8")), // NON-NLS
+        () -> assertNull(ImageBoxPositions.gridOf("0x3")), // NON-NLS
+        () -> assertEquals(64, ImageBoxPositions.derivedGrid(64).cellCount()),
+        () ->
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> ImageBoxPositions.derivedGrid(65),
+                "said in words, where a missing grid broke the writing of the positions"));
+  }
+
+  @Test
   void theImageBoxesStateThePlaceOfTheirCellInTheGridOfTheStep() {
     Document derived = ProtocolJson.fromJson(entry(null));
     Document merged = ProtocolJson.fromJson(entry(MERGED));

@@ -25,7 +25,8 @@ public class WProperties extends Properties {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(WProperties.class);
 
-  private final Map<String, String> appProps;
+  private final transient Map<String, String> appProps;
+  private final transient SiteValues siteValues;
 
   public WProperties() {
     this(null);
@@ -33,6 +34,7 @@ public class WProperties extends Properties {
 
   public WProperties(Map<String, String> appProps) {
     this.appProps = appProps;
+    this.siteValues = new SiteValues(appProps);
   }
 
   @Override
@@ -49,26 +51,25 @@ public class WProperties extends Properties {
   public String getProperty(String key) {
     String value = super.getProperty(key);
     if (value == null) {
-      value = System.getProperty(key, null);
-      if (value == null) {
-        value = getAppString(key);
-      }
+      value = getSiteValue(key);
     }
     return value;
+  }
+
+  private String getSiteValue(String key) {
+    return siteValues == null ? null : siteValues.get(key); // null while the super constructor runs
   }
 
   private String getAppString(String key) {
     return appProps == null ? null : appProps.get(key);
   }
 
+  /** Sets the value back to the one of the site, else to the default value. */
   public void resetProperty(String key, String defaultValue) {
     if (isKeyValid(key)) {
-      String value = System.getProperty(key, null);
+      String value = getSiteValue(key);
       if (value == null) {
-        value = getAppString(key);
-        if (value == null) {
-          value = defaultValue;
-        }
+        value = defaultValue;
       }
       if (isValid(key, value) && value.length() < 65536) {
         this.put(key, value);

@@ -14,7 +14,6 @@ import java.awt.Component;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -945,16 +944,8 @@ public class AcquireManager implements CommandExtension {
       LOGGER.debug("Download from URL: {}", url);
       ClosableURLConnection urlConnection =
           NetworkUtil.getUrlConnection(url, URLParameters.DEFAULT);
-      // note: fastest way to convert inputStream to string according to :
-      // http://stackoverflow.com/questions/309424/read-convert-an-inputstream-to-a-string
       try (InputStream inputStream = urlConnection.getInputStream()) {
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        byte[] buffer = new byte[1024];
-        int length;
-        while ((length = inputStream.read(buffer)) != -1) {
-          outputStream.write(buffer, 0, length);
-        }
-        return outputStream.toByteArray();
+        return inputStream.readAllBytes();
       }
     } catch (Exception e) {
       LOGGER.error("Downloading URI content", e);

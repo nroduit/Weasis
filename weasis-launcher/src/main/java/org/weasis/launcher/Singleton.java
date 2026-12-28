@@ -551,7 +551,8 @@ public class Singleton {
       }
       return CommandManager.runWithTimeout(
           () -> app.runCommand(request.argv(), request.assumeYes(), request.session()),
-          timeout(request.timeoutSeconds()));
+          timeout(request.timeoutSeconds()),
+          true);
     }
 
     private static CommandResult refuseNewerClient(int version) {

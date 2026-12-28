@@ -9,22 +9,41 @@
  */
 package org.weasis.dicom.wave;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.SystemFileChooser;
 import java.awt.Component;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
-import javax.swing.BoxLayout;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
-import javax.swing.JCheckBox;
+import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JRadioButtonMenuItem;
+import javax.swing.SwingConstants;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.api.util.ResourceUtil;
+import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 
 /** The display settings of the waveform view: paper, layout, lead sequence, filters, group. */
 class ToolPanel extends JPanel {
@@ -137,32 +156,31 @@ class ToolPanel extends JPanel {
 
   public ToolPanel(WaveView view) {
     this.view = view;
-    setLayout(new BoxLayout(this, BoxLayout.PAGE_AXIS));
-    // the rows wrap to the width of the view instead of being cut
-    JPanel paper = new JPanel(new WrapFlowLayout(5, 2));
-    JPanel processing = new JPanel(new WrapFlowLayout(5, 2));
-    add(paper);
-    add(processing);
-    initPaper(paper);
-    initProcessing(processing);
+    // One row, which wraps to the width of the view instead of being cut: what is changed while
+    // reading. The rest is in the menu at its end.
+    setLayout(new WrapFlowLayout(5, 2));
+    if (view.isTraceLayout()) {
+      initTraces();
+    } else {
+      initPaper();
+    }
+    addMoreButton();
   }
 
-  private void initPaper(JPanel panel) {
-    JLabel zoomLabel = new JLabel(Messages.common("zoom"));
-    panel.add(zoomLabel, WrapFlowLayout.KEEP_WITH_NEXT);
+  /**
+   * Traces: a page length or a speed, a sensitivity in µV/mm, the montage, the filters; no paper
+   * format and no calibration pulse.
+   */
+  private void initTraces() {
+    addTimeScaleComponent(this);
+    addSensitivityComponent(this);
+    addMontageComponent(this);
+    addMultiplexGroupComponent(this);
+    addTraceFilters(this);
+  }
 
-    if (view.isTraceLayout()) {
-      // Traces: a page length or a speed, a sensitivity in µV/mm, the rows and the key step; no
-      // paper format and no calibration pulse
-      addTimeScaleComponent(panel);
-      addSensitivityComponent(panel);
-      addRowsComponent(panel);
-      addStepComponent(panel);
-      addMontageComponent(panel);
-      addMultiplexGroupComponent(panel);
-      addElectrodesComponent(panel);
-      return;
-    }
+  private void initPaper() {
+    JPanel panel = this;
     // The automatic scales are named for what they do: fit the page to the view
     String fit = Messages.getString("ToolPanel.fit");
     JComboBox<Speed> speed = new JComboBox<>(Speed.values(false));
@@ -184,14 +202,76 @@ class ToolPanel extends JPanel {
 
     addDisplayFormatComponent(panel);
 
-    JCheckBox calibration =
-        new JCheckBox(Messages.getString("ToolPanel.calibration"), view.isCalibrationPulse());
-    calibration.setToolTipText(Messages.getString("ToolPanel.calibration_tooltip"));
-    calibration.setFocusable(false);
-    calibration.addActionListener(e -> view.setCalibrationPulse(calibration.isSelected()));
-    panel.add(calibration);
-
     addMultiplexGroupComponent(panel);
+    addPaperFilters(panel);
+  }
+
+  /** The button at the end of the row; its menu is built when it opens, for the current state. */
+  private void addMoreButton() {
+    JButton more = new JButton(ResourceUtil.getIcon(ActionIcon.MORE_V));
+    more.putClientProperty(
+        FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+    more.setToolTipText(Messages.getString("ToolPanel.more"));
+    more.setFocusable(false);
+    more.addActionListener(_ -> moreMenu().show(more, 0, more.getHeight()));
+    add(more);
+  }
+
+  /** What is chosen once in a while: the rows, the pulse, the lead order, the calipers. */
+  JPopupMenu moreMenu() {
+    JPopupMenu menu = new JPopupMenu();
+    if (view.isTraceLayout()) {
+      addRowsMenu(menu);
+      addStepMenu(menu);
+      addMontageItems(menu);
+      addElectrodesItem(menu);
+    } else {
+      menu.add(
+          check(
+              "ToolPanel.calibration", // NON-NLS
+              "ToolPanel.calibration_tooltip", // NON-NLS
+              view.isCalibrationPulse(),
+              view::setCalibrationPulse));
+      if (view.hasTwelveLeadFormats()) {
+        menu.add(
+            check(
+                "ToolPanel.cabrera", // NON-NLS
+                "ToolPanel.cabrera_tooltip", // NON-NLS
+                view.isCabrera(),
+                view::setCabrera));
+      }
+    }
+    if (menu.getComponentCount() > 0) {
+      menu.addSeparator();
+    }
+    addCaliperMenus(menu);
+    return menu;
+  }
+
+  private static JCheckBoxMenuItem check(
+      String key, String tooltipKey, boolean selected, Consumer<Boolean> action) {
+    JCheckBoxMenuItem item = new JCheckBoxMenuItem(Messages.getString(key), selected);
+    if (tooltipKey != null) {
+      item.setToolTipText(Messages.getString(tooltipKey));
+    }
+    item.addActionListener(_ -> action.accept(item.isSelected()));
+    return item;
+  }
+
+  /** A choice as a sub-menu, the current value marked. */
+  private static JMenu choice(
+      String title, String tooltip, String[] labels, int selected, IntConsumer action) {
+    JMenu menu = new JMenu(title);
+    menu.setToolTipText(tooltip);
+    ButtonGroup group = new ButtonGroup();
+    for (int i = 0; i < labels.length; i++) {
+      int index = i;
+      JRadioButtonMenuItem item = new JRadioButtonMenuItem(labels[i], i == selected);
+      item.addActionListener(_ -> action.accept(index));
+      group.add(item);
+      menu.add(item);
+    }
+    return menu;
   }
 
   /** Shows the automatic entry of a scale combo under the name of what it does. */
@@ -283,7 +363,7 @@ class ToolPanel extends JPanel {
   }
 
   /** The rows sharing the height of the view, when the recording has more than two channels. */
-  private void addRowsComponent(JPanel panel) {
+  private void addRowsMenu(JPopupMenu menu) {
     int channels = view.getChannelNumber();
     if (channels <= 2) {
       return;
@@ -302,12 +382,13 @@ class ToolPanel extends JPanel {
         values.add(count);
       }
     }
-    JComboBox<String> combo = new JComboBox<>(labels.toArray(new String[0]));
-    combo.setFocusable(false);
-    combo.setSelectedIndex(selected);
-    combo.setToolTipText(Messages.getString("ToolPanel.rows_tooltip"));
-    combo.addActionListener(e -> view.setVisibleRows(values.get(combo.getSelectedIndex())));
-    panel.add(combo);
+    menu.add(
+        choice(
+            Messages.getString("ToolPanel.rows"),
+            Messages.getString("ToolPanel.rows_tooltip"),
+            labels.toArray(new String[0]),
+            selected,
+            i -> view.setVisibleRows(values.get(i))));
   }
 
   /** The montage of a referential EEG: as recorded, the built-in ones, those of the user. */
@@ -337,40 +418,39 @@ class ToolPanel extends JPanel {
           view.setMontage(index <= 0 ? null : montages.get(index - 1));
         });
     panel.add(combo);
-    javax.swing.JButton edit =
-        new javax.swing.JButton(Messages.getString("ToolPanel.montage_edit"));
-    edit.setFocusable(false);
-    edit.addActionListener(e -> MontageEditor.show(view));
-    panel.add(edit);
+  }
+
+  /** The editor of the montages and the map of the scalp, for the recordings that have them. */
+  private void addMontageItems(JPopupMenu menu) {
+    if (!view.isMontageApplicable()) {
+      return;
+    }
+    JMenuItem edit = new JMenuItem(Messages.getString("ToolPanel.montage_edit"));
+    edit.addActionListener(_ -> MontageEditor.show(view));
+    menu.add(edit);
     if (view.isMapAvailable()) {
-      JCheckBox map = new JCheckBox(Messages.getString("ToolPanel.map"), view.isMapVisible());
-      map.setToolTipText(Messages.getString("ToolPanel.map_tooltip"));
-      map.setFocusable(false);
-      map.addActionListener(e -> view.setMapVisible(map.isSelected()));
-      panel.add(map);
+      menu.add(
+          check(
+              "ToolPanel.map", // NON-NLS
+              "ToolPanel.map_tooltip", // NON-NLS
+              view.isMapVisible(),
+              view::setMapVisible));
     }
   }
 
   /** Loads the positions of the electrodes of an EEG from a BIDS electrodes table. */
-  private void addElectrodesComponent(JPanel panel) {
+  private void addElectrodesItem(JPopupMenu menu) {
     if (!view.isElectrodesApplicable()) {
       return;
     }
-    javax.swing.JButton button =
-        new javax.swing.JButton(Messages.getString("ToolPanel.electrodes"));
-    button.setFocusable(false);
-    Runnable tooltip =
-        () -> {
-          ElectrodePositions positions = view.getElectrodes();
-          button.setToolTipText(
-              Messages.getString("ToolPanel.electrodes_tooltip")
-                  + (positions == null
-                      ? ""
-                      : "\n"
-                          + Messages.format("ToolPanel.electrodes_count", positions.lps().size())));
-        };
-    tooltip.run();
-    button.addActionListener(
+    JMenuItem item = new JMenuItem(Messages.getString("ToolPanel.electrodes"));
+    ElectrodePositions positions = view.getElectrodes();
+    item.setToolTipText(
+        Messages.getString("ToolPanel.electrodes_tooltip")
+            + (positions == null
+                ? ""
+                : "\n" + Messages.format("ToolPanel.electrodes_count", positions.lps().size())));
+    item.addActionListener(
         e -> {
           // The file dialog of the system, opened on the folder of the last table
           WProperties persistence = GuiUtils.getUICore().getLocalPersistence();
@@ -402,7 +482,6 @@ class ToolPanel extends JPanel {
               }
               view.loadElectrodes(file, true);
             }
-            tooltip.run();
           } catch (java.io.IOException | RuntimeException error) {
             WinUtil.showError(
                 this,
@@ -411,14 +490,11 @@ class ToolPanel extends JPanel {
                 error);
           }
         });
-    panel.add(button);
+    menu.add(item);
   }
 
   /** The time moved by the arrow keys. */
-  private void addStepComponent(JPanel panel) {
-    panel.add(
-        new JLabel(Bundles.field(Messages.getString("ToolPanel.step"))),
-        WrapFlowLayout.KEEP_WITH_NEXT);
+  private void addStepMenu(JPopupMenu menu) {
     String[] labels = new String[TIME_STEPS.length];
     int selected = 1;
     for (int i = 0; i < TIME_STEPS.length; i++) {
@@ -433,12 +509,13 @@ class ToolPanel extends JPanel {
         selected = i;
       }
     }
-    JComboBox<String> combo = new JComboBox<>(labels);
-    combo.setFocusable(false);
-    combo.setSelectedIndex(selected);
-    combo.setToolTipText(Messages.getString("ToolPanel.step_tooltip"));
-    combo.addActionListener(e -> view.setTimeStep(TIME_STEPS[combo.getSelectedIndex()]));
-    panel.add(combo);
+    menu.add(
+        choice(
+            Messages.getString("ToolPanel.step"),
+            Messages.getString("ToolPanel.step_tooltip"),
+            labels,
+            selected,
+            i -> view.setTimeStep(TIME_STEPS[i])));
   }
 
   /** The sensitivity of the voltage traces: automatic, or one of the usual µV/mm values. */
@@ -469,19 +546,10 @@ class ToolPanel extends JPanel {
     panel.add(sensitivity);
   }
 
-  /** The display filters, then the calipers. */
-  private void initProcessing(JPanel panel) {
-    if (view.isTraceLayout()) {
-      addTraceFilters(panel);
-    } else {
-      addPaperFilters(panel);
-    }
-    addCaliperComponents(panel);
-  }
-
   /**
-   * The filters of the traces, by channel type: a choice of the type when the recording holds
-   * several, then its high-pass, low-pass and mains notch (with its second and third harmonics).
+   * The filters of the traces, by channel type: a sub-menu by type when the recording holds
+   * several, each with its high-pass, low-pass and mains notch (with its second and third
+   * harmonics).
    */
   private void addTraceFilters(JPanel panel) {
     List<ChannelType> types = view.getChannelTypes();
@@ -489,145 +557,178 @@ class ToolPanel extends JPanel {
     if (types.isEmpty()) {
       return;
     }
-    panel.add(
-        new JLabel(Bundles.field(Messages.getString("ToolPanel.filter"))),
-        WrapFlowLayout.KEEP_WITH_NEXT);
-    JComboBox<ChannelType> type = new JComboBox<>(types.toArray(new ChannelType[0]));
-    type.setFocusable(false);
-    type.setToolTipText(Messages.getString("ToolPanel.filter_type_tooltip"));
-    if (types.size() > 1) {
-      panel.add(type);
-    }
-    JComboBox<String> highPass = new JComboBox<>(labels(TRACE_HIGH_PASS_HZ));
-    JComboBox<String> lowPass = new JComboBox<>(labels(TRACE_LOW_PASS_HZ));
-    JComboBox<String> notch = new JComboBox<>(labels(NOTCH_HZ));
-    boolean[] loading = new boolean[1];
-    Runnable load =
-        () -> {
-          SignalFilter f = view.getFilter((ChannelType) type.getSelectedItem());
-          loading[0] = true;
-          highPass.setSelectedIndex(indexOf(TRACE_HIGH_PASS_HZ, f.highPassHz()));
-          lowPass.setSelectedIndex(indexOf(TRACE_LOW_PASS_HZ, f.lowPassHz()));
-          notch.setSelectedIndex(indexOf(NOTCH_HZ, f.notchHz()));
-          loading[0] = false;
-        };
-    Runnable apply =
-        () -> {
-          if (!loading[0]) {
-            view.setFilter(
-                (ChannelType) type.getSelectedItem(),
-                SignalFilter.band(
-                    TRACE_HIGH_PASS_HZ[highPass.getSelectedIndex()],
-                    TRACE_LOW_PASS_HZ[lowPass.getSelectedIndex()],
-                    NOTCH_HZ[notch.getSelectedIndex()]));
+    addFilterButton(
+        panel,
+        () -> types.stream().map(view::getFilter).toList(),
+        (menu, changed) -> {
+          for (ChannelType type : types) {
+            JComponent parent = menu;
+            if (types.size() > 1) {
+              parent = new JMenu(type.toString());
+              menu.add(parent);
+            }
+            Consumer<UnaryOperator<SignalFilter>> change =
+                operator -> {
+                  SignalFilter f = operator.apply(view.getFilter(type));
+                  view.setFilter(
+                      type, SignalFilter.band(f.highPassHz(), f.lowPassHz(), f.notchHz()));
+                  changed.run();
+                };
+            SignalFilter filter = view.getFilter(type);
+            parent.add(
+                cutOffs(
+                    "ToolPanel.highpass", // NON-NLS
+                    TRACE_HIGH_PASS_HZ,
+                    filter.highPassHz(),
+                    hz -> change.accept(f -> f.withHighPass(hz))));
+            parent.add(
+                cutOffs(
+                    "ToolPanel.lowpass", // NON-NLS
+                    TRACE_LOW_PASS_HZ,
+                    filter.lowPassHz(),
+                    hz -> change.accept(f -> f.withLowPass(hz))));
+            parent.add(
+                cutOffs(
+                    "ToolPanel.notch", // NON-NLS
+                    NOTCH_HZ,
+                    filter.notchHz(),
+                    hz -> change.accept(f -> f.withNotch(hz))));
           }
-        };
-    load.run();
-    type.addActionListener(e -> load.run());
-    String[] keys = {"ToolPanel.highpass", "ToolPanel.lowpass", "ToolPanel.notch"};
-    List<JComboBox<String>> combos = List.of(highPass, lowPass, notch);
-    for (int i = 0; i < keys.length; i++) {
-      panel.add(
-          new JLabel(Bundles.field(Messages.getString(keys[i]))), WrapFlowLayout.KEEP_WITH_NEXT);
-      JComboBox<String> combo = combos.get(i);
-      combo.setFocusable(false);
-      combo.addActionListener(e -> apply.run());
-      panel.add(combo);
-    }
+        });
   }
 
   /** The display filters of the ECG: baseline wander, low-pass and mains notch. */
   private void addPaperFilters(JPanel panel) {
-    panel.add(
-        new JLabel(Bundles.field(Messages.getString("ToolPanel.filter"))),
-        WrapFlowLayout.KEEP_WITH_NEXT);
+    addFilterButton(
+        panel,
+        () -> List.of(view.getFilter()),
+        (menu, changed) -> {
+          Consumer<SignalFilter> change =
+              f -> {
+                view.setFilter(f);
+                changed.run();
+              };
+          menu.add(
+              check(
+                  "ToolPanel.baseline", // NON-NLS
+                  "ToolPanel.baseline_tooltip", // NON-NLS
+                  view.getFilter().baseline(),
+                  on -> change.accept(view.getFilter().withBaseline(on))));
+          menu.add(
+              cutOffs(
+                  "ToolPanel.lowpass", // NON-NLS
+                  LOW_PASS_HZ,
+                  view.getFilter().lowPassHz(),
+                  hz -> change.accept(view.getFilter().withLowPass(hz))));
+          menu.add(
+              cutOffs(
+                  "ToolPanel.notch", // NON-NLS
+                  NOTCH_HZ,
+                  view.getFilter().notchHz(),
+                  hz -> change.accept(view.getFilter().withNotch(hz))));
+        });
+  }
 
-    JCheckBox baseline =
-        new JCheckBox(Messages.getString("ToolPanel.baseline"), view.getFilter().baseline());
-    baseline.setToolTipText(Messages.getString("ToolPanel.baseline_tooltip"));
-    baseline.setFocusable(false);
-    baseline.addActionListener(
-        e -> view.setFilter(view.getFilter().withBaseline(baseline.isSelected())));
-    panel.add(baseline);
+  /** The frequencies of a filter as a sub-menu. */
+  private static JMenu cutOffs(String key, double[] values, double current, DoubleConsumer action) {
+    return choice(
+        Messages.getString(key),
+        null,
+        labels(values),
+        indexOf(values, current),
+        i -> action.accept(values[i]));
+  }
 
-    panel.add(
-        new JLabel(Bundles.field(Messages.getString("ToolPanel.lowpass"))),
-        WrapFlowLayout.KEEP_WITH_NEXT);
-    JComboBox<String> lowPass = new JComboBox<>(labels(LOW_PASS_HZ));
-    lowPass.setFocusable(false);
-    lowPass.setSelectedIndex(indexOf(LOW_PASS_HZ, view.getFilter().lowPassHz()));
-    lowPass.addActionListener(
-        e -> view.setFilter(view.getFilter().withLowPass(LOW_PASS_HZ[lowPass.getSelectedIndex()])));
-    panel.add(lowPass);
+  /**
+   * One button for the filters. It names those in use: a filter changes the shape of the traces, so
+   * it is never out of sight.
+   */
+  private static void addFilterButton(
+      JPanel panel,
+      Supplier<List<SignalFilter>> filters,
+      BiConsumer<JPopupMenu, Runnable> fillMenu) {
+    JButton button = new JButton(GuiUtils.getDownArrowIcon());
+    button.setHorizontalTextPosition(SwingConstants.LEADING);
+    button.setFocusable(false);
+    Runnable refresh =
+        () -> {
+          String used = filterText(filters.get());
+          button.setText(
+              used.isEmpty()
+                  ? Messages.getString("ToolPanel.filter")
+                  : Messages.format("ToolPanel.filters_on", used));
+        };
+    refresh.run();
+    button.addActionListener(
+        _ -> {
+          JPopupMenu menu = new JPopupMenu();
+          fillMenu.accept(menu, refresh);
+          menu.show(button, 0, button.getHeight());
+        });
+    panel.add(button);
+  }
 
-    panel.add(
-        new JLabel(Bundles.field(Messages.getString("ToolPanel.notch"))),
-        WrapFlowLayout.KEEP_WITH_NEXT);
-    JComboBox<String> notch = new JComboBox<>(labels(NOTCH_HZ));
-    notch.setFocusable(false);
-    notch.setSelectedIndex(indexOf(NOTCH_HZ, view.getFilter().notchHz()));
-    notch.addActionListener(
-        e -> view.setFilter(view.getFilter().withNotch(NOTCH_HZ[notch.getSelectedIndex()])));
-    panel.add(notch);
+  /** The filters in use, as "Baseline, ≥ 0.5 Hz, ≤ 35 Hz, Notch 50 Hz"; empty for none. */
+  static String filterText(List<SignalFilter> filters) {
+    Set<String> parts = new LinkedHashSet<>();
+    for (SignalFilter f : filters) {
+      if (f.baseline()) {
+        parts.add(Messages.getString("ToolPanel.baseline"));
+      }
+      if (f.highPassHz() > 0) {
+        parts.add("≥ " + hertz(f.highPassHz()));
+      }
+      if (f.lowPassHz() > 0) {
+        parts.add("≤ " + hertz(f.lowPassHz()));
+      }
+      if (f.notchHz() > 0) {
+        parts.add(Messages.format("ToolPanel.notch_on", hertz(f.notchHz())));
+      }
+    }
+    return String.join(", ", parts);
+  }
+
+  private static String hertz(double frequency) {
+    return DecFormatter.allNumber(frequency) + " Hz"; // NON-NLS
   }
 
   /** The kind and the label of the next calipers. */
-  private void addCaliperComponents(JPanel panel) {
-    panel.add(
-        new JLabel("    " + Bundles.field(Messages.getString("ToolPanel.caliper"))),
-        WrapFlowLayout.KEEP_WITH_NEXT);
-    JComboBox<String> kind =
-        new JComboBox<>(
+  private void addCaliperMenus(JPopupMenu menu) {
+    menu.add(
+        choice(
+            Messages.getString("ToolPanel.caliper"),
+            Messages.getString("ToolPanel.caliper_tooltip"),
             new String[] {
               Messages.getString("ToolPanel.caliper_time"),
               Messages.getString("ToolPanel.caliper_amplitude")
-            });
-    kind.setFocusable(false);
-    kind.setSelectedIndex(view.getCaliperKind() == Caliper.Kind.AMPLITUDE ? 1 : 0);
-    kind.setToolTipText(Messages.getString("ToolPanel.caliper_tooltip"));
-    kind.addActionListener(
-        e ->
-            view.setCaliperKind(
-                kind.getSelectedIndex() == 1 ? Caliper.Kind.AMPLITUDE : Caliper.Kind.TIME));
-    panel.add(kind);
-
-    if (!view.hasEcgTools()) {
+            },
+            view.getCaliperKind() == Caliper.Kind.AMPLITUDE ? 1 : 0,
+            i -> view.setCaliperKind(i == 1 ? Caliper.Kind.AMPLITUDE : Caliper.Kind.TIME)));
+    if (view.hasEcgTools()) {
       // The interval labels (RR, PR, QRS, QT...) belong to the ECG
-      addAllLeadsComponent(panel);
-      return;
+      String[] labels = new String[Caliper.LABELS.length + 1];
+      labels[0] = Messages.common("none");
+      System.arraycopy(Caliper.LABELS, 0, labels, 1, Caliper.LABELS.length);
+      menu.add(
+          choice(
+              Messages.getString("ToolPanel.caliper_label"),
+              Messages.getString("ToolPanel.caliper_label_tooltip"),
+              labels,
+              Arrays.asList(Caliper.LABELS).indexOf(view.getCaliperLabel()) + 1,
+              i -> view.setCaliperLabel(i == 0 ? null : Caliper.LABELS[i - 1])));
     }
-    String[] labels = new String[Caliper.LABELS.length + 1];
-    labels[0] = Messages.common("none");
-    System.arraycopy(Caliper.LABELS, 0, labels, 1, Caliper.LABELS.length);
-    JComboBox<String> label = new JComboBox<>(labels);
-    label.setFocusable(false);
-    label.setToolTipText(Messages.getString("ToolPanel.caliper_label_tooltip"));
-    label.addActionListener(
-        e ->
-            view.setCaliperLabel(
-                label.getSelectedIndex() == 0
-                    ? null
-                    : Caliper.LABELS[label.getSelectedIndex() - 1]));
-    panel.add(label);
-    addAllLeadsComponent(panel);
-  }
-
-  private void addAllLeadsComponent(JPanel panel) {
-    JCheckBox allLeads =
-        new JCheckBox(
-            Messages.getString("ToolPanel.calipers_all_leads"), view.isCalipersOnAllLeads());
-    allLeads.setFocusable(false);
-    allLeads.addActionListener(e -> view.setCalipersOnAllLeads(allLeads.isSelected()));
-    panel.add(allLeads);
+    menu.add(
+        check(
+            "ToolPanel.calipers_all_leads", // NON-NLS
+            null,
+            view.isCalipersOnAllLeads(),
+            view::setCalipersOnAllLeads));
   }
 
   private static String[] labels(double[] frequencies) {
     String[] labels = new String[frequencies.length];
     for (int i = 0; i < frequencies.length; i++) {
-      labels[i] =
-          frequencies[i] <= 0
-              ? Messages.common("none")
-              : DecFormatter.allNumber(frequencies[i]) + " Hz"; // NON-NLS
+      labels[i] = frequencies[i] <= 0 ? Messages.common("none") : hertz(frequencies[i]);
     }
     return labels;
   }
@@ -673,10 +774,13 @@ class ToolPanel extends JPanel {
     panel.add(groupCombo);
   }
 
-  private void addDisplayFormatComponent(JPanel panel) {
-    JLabel formatLabel = new JLabel(Bundles.field(Messages.getString("ToolPanel.disp_format")));
-    panel.add(formatLabel, WrapFlowLayout.KEEP_WITH_NEXT);
+  private static String formatTip(Format format, boolean twelveLeads) {
+    String name = Messages.getString("ToolPanel.disp_format");
+    String reading = twelveLeads ? reading(format) : null;
+    return reading == null ? name : Bundles.labeled(name, reading);
+  }
 
+  private void addDisplayFormatComponent(JPanel panel) {
     boolean twelveLeads = view.hasTwelveLeadFormats();
     Format[] formats =
         twelveLeads ? Format.values() : new Format[] {Format.DEFAULT, Format.SUPERIMPOSED};
@@ -700,25 +804,13 @@ class ToolPanel extends JPanel {
           }
         });
     formatCombo.setSelectedItem(view.getCurrentFormat());
-    if (twelveLeads) {
-      formatCombo.setToolTipText(reading(view.getCurrentFormat()));
-    }
+    formatCombo.setToolTipText(formatTip(view.getCurrentFormat(), twelveLeads));
     formatCombo.addActionListener(
         e -> {
           Format format = (Format) formatCombo.getSelectedItem();
           view.setFormat(format);
-          if (twelveLeads) {
-            formatCombo.setToolTipText(reading(format));
-          }
+          formatCombo.setToolTipText(formatTip(format, twelveLeads));
         });
     panel.add(formatCombo);
-
-    if (twelveLeads) {
-      JCheckBox cabrera = new JCheckBox(Messages.getString("ToolPanel.cabrera"), view.isCabrera());
-      cabrera.setToolTipText(Messages.getString("ToolPanel.cabrera_tooltip"));
-      cabrera.setFocusable(false);
-      cabrera.addActionListener(e -> view.setCabrera(cabrera.isSelected()));
-      panel.add(cabrera);
-    }
   }
 }

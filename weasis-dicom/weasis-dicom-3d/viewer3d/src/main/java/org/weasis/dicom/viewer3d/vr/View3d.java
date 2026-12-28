@@ -495,6 +495,37 @@ public class View3d extends VolumeCanvas
     return mode != null ? mode : CrosshairCutMode.NONE;
   }
 
+  /** The MPR crosshair the cut goes through, in the [0,1]³ volume space; null when unknown. */
+  public Vector3d getCrossHairPosition() {
+    Vector3d position = mprCrossHairPosition;
+    return position == null ? null : new Vector3d(position);
+  }
+
+  /** The rotation of the MPR crosshair the cut goes through, null when unknown. */
+  public Quaterniond getCrossHairRotation() {
+    Quaterniond rotation = mprCrossHairRotation;
+    return rotation == null ? null : new Quaterniond(rotation);
+  }
+
+  /**
+   * Sets a cut and the crosshair it goes through, without opening an MPR: the crosshair of an MPR
+   * of the same volume takes over as soon as it moves.
+   */
+  public void setCrossHairCut(CrosshairCutMode mode, Vector3d position, Quaterniond rotation) {
+    boolean cut = mode != null && mode != CrosshairCutMode.NONE;
+    mprCrossHairCutMode = cut ? mode : CrosshairCutMode.NONE;
+    mprCrossHairPosition = cut && position != null ? new Vector3d(position) : null;
+    mprCrossHairRotation = cut && rotation != null ? new Quaterniond(rotation) : null;
+    if (volTexture != null) {
+      if (cut) {
+        volTexture.registerCrossHairRelay();
+      } else {
+        volTexture.unregisterCrossHairRelay();
+      }
+    }
+    display();
+  }
+
   public Camera getCamera() {
     return camera;
   }

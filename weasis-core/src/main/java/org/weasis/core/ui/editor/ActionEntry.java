@@ -80,7 +80,13 @@ public record ActionEntry(
 
   /** The path token of a menu entry: the one it names itself, or the one of its label. */
   public static String slug(javax.swing.JMenuItem item) {
-    return item.getClientProperty(SLUG_PROPERTY) instanceof String named && !named.isBlank()
+    if (item.getClientProperty(SLUG_PROPERTY) instanceof String named && !named.isBlank()) {
+      return named;
+    }
+    // an entry made from an action whose label changes (a count) is named by the action
+    return item.getAction() != null
+            && item.getAction().getValue(SLUG_PROPERTY) instanceof String named
+            && !named.isBlank()
         ? named
         : slug(item.getText());
   }

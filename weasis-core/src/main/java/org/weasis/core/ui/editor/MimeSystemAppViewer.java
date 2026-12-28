@@ -40,7 +40,11 @@ public abstract class MimeSystemAppViewer implements SeriesViewer<MediaElement> 
     return Collections.emptyList();
   }
 
-  public static void startAssociatedProgramFromLinux(Path path) {
+  /**
+   * @return whether the document was handed to an application: false when it is unreadable, refused
+   *     by the {@link ExternalOpen} setting or could not be opened
+   */
+  public static boolean startAssociatedProgramFromLinux(Path path) {
     if (path != null && Files.isReadable(path) && ExternalOpen.allowsDocument(null, path)) {
       try {
         ProcessBuilder builder =
@@ -52,23 +56,29 @@ public abstract class MimeSystemAppViewer implements SeriesViewer<MediaElement> 
         process.getOutputStream().close();
         if (process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() != 0) {
           LOGGER.error("'xdg-open' failed (exit {}) for {}", process.exitValue(), path); // NON-NLS
+          return false;
         }
+        return true;
       } catch (IOException e) {
         LOGGER.error(ERROR_MSG, path, e);
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
       }
     }
+    return false;
   }
 
-  public static void startAssociatedProgramFromDesktop(final Desktop desktop, Path path) {
+  /** The same with the desktop integration of Java. */
+  public static boolean startAssociatedProgramFromDesktop(final Desktop desktop, Path path) {
     if (path != null && Files.isReadable(path) && ExternalOpen.allowsDocument(null, path)) {
       try {
         desktop.open(path.toFile());
+        return true;
       } catch (IOException e) {
         LOGGER.error(ERROR_MSG, path, e);
       }
     }
+    return false;
   }
 
   @Override

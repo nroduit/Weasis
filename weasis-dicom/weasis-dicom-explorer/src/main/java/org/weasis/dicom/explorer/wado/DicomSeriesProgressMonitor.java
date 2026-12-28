@@ -78,7 +78,7 @@ public class DicomSeriesProgressMonitor extends SeriesProgressMonitor {
     } else {
       InterruptedIOException exc = new InterruptedIOException("Not a DICOM file");
       exc.bytesTransferred = progress.nread;
-      progress.series.setFileSize(progress.series.getFileSize() - progress.nread);
+      progress.series.addFileSize(-progress.nread);
       progress.nread = 0;
       throw exc;
     }

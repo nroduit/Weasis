@@ -14,7 +14,6 @@ import java.awt.Shape;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import javax.swing.JCheckBox;
@@ -33,7 +32,9 @@ import org.weasis.core.api.media.data.PixelMask.DeviceKey;
 import org.weasis.core.api.media.data.PixelMask.Reference;
 import org.weasis.core.api.media.data.TagCategory;
 import org.weasis.core.api.media.data.TagReadable;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
@@ -68,11 +69,7 @@ final class DeviceMaskDialog {
     }
     Map<Integer, String> values = deviceValues(image, series);
     if (values.isEmpty()) {
-      JOptionPane.showMessageDialog(
-          parent,
-          Messages.getString("DeviceMaskDialog.no.device"),
-          Messages.getString("DeviceMaskDialog.title"),
-          JOptionPane.WARNING_MESSAGE);
+      WindowNotice.show(parent, Messages.getString("DeviceMaskDialog.no.device"));
       return Optional.empty();
     }
 
@@ -227,8 +224,7 @@ final class DeviceMaskDialog {
   }
 
   private static String slug(String text) {
-    String slug = text.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-    slug = slug.replaceAll("(?:^-)|(?:-$)", "");
+    String slug = BuiltInNames.slug(text);
     return slug.isEmpty() ? "mask" : slug; // NON-NLS
   }
 }

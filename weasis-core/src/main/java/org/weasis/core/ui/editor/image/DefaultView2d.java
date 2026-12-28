@@ -36,6 +36,7 @@ import java.awt.geom.Rectangle2D;
 import java.beans.PropertyChangeEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,7 +51,6 @@ import javax.swing.Action;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
 import javax.swing.MenuSelectionManager;
@@ -63,12 +63,13 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.Image2DViewer;
 import org.weasis.core.api.gui.model.ViewModel;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.gui.util.SliderCineListener;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.AffineTransformOp;
 import org.weasis.core.api.image.ColorProfileOp;
 import org.weasis.core.api.image.FilterOp;
@@ -103,6 +104,7 @@ import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.DragGraphic;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicSelectionListener;
+import org.weasis.core.ui.model.graphic.SpatialOverlays;
 import org.weasis.core.ui.model.graphic.imp.seg.SegGraphic;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.ui.model.imp.XmlGraphicModel;
@@ -120,6 +122,7 @@ import org.weasis.core.ui.pref.Monitor;
 import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.core.ui.util.MouseEventDouble;
 import org.weasis.core.ui.util.TitleMenuItem;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.MathUtil;
 import org.weasis.opencv.data.PlanarImage;
@@ -151,6 +154,15 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
 
   public static final Cursor EDIT_CURSOR =
       Feature.getImageCursor("editPoint.png", "Edit Point", 0.5f, 0.5f); // NON-NLS
+
+  /** Over the middle of a segment, where a press adds a vertex. */
+  public static final Cursor ADD_POINT_CURSOR =
+      Feature.getSvgCursor("addPoint.svg", "Add Point", 0.5f, 0.5f); // NON-NLS
+
+  /** Over a vertex with Alt held, where a click removes it. */
+  public static final Cursor REMOVE_POINT_CURSOR =
+      Feature.getSvgCursor("removePoint.svg", "Remove Point", 0.5f, 0.5f); // NON-NLS
+
   public static final Cursor HAND_CURSOR =
       Feature.getSvgCursor("hand.svg", "hand", 0.5f, 0.5f); // NON-NLS
   public static final Cursor WAIT_CURSOR = DefaultView2d.getNewCursor(Cursor.WAIT_CURSOR);
@@ -837,11 +849,9 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     // Cannot sync without slice locations — inform the user so the silent no-op is not confusing.
     if (sourcePosition == null || targetPosition == null) {
       LOGGER.warn("Cannot set up manual sync: SlicePosition tag is missing on one of the views");
-      JOptionPane.showMessageDialog(
+      WindowNotice.show(
           SwingUtilities.getWindowAncestor(getJComponent()),
-          Messages.getString("DefaultView2d.manual_sync_no_position"),
-          Messages.getString("DefaultView2d.manual_sync_no_position_title"),
-          JOptionPane.WARNING_MESSAGE);
+          Messages.getString("DefaultView2d.manual_sync_no_position"));
       return;
     }
     // A view that takes part in a manual sync group is no longer considered orphan
@@ -1020,6 +1030,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       return;
     }
     if (oldSequence != newSeries) {
+      // The loop belongs to the series it played
+      releaseCine();
       ViewerEventBridge.seriesChanged(this, newSeries);
     }
     if (oldSequence != null
@@ -1072,6 +1084,10 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       closeLens();
     } finally {
       eventManager.updateComponentsListener(this);
+      if (newSeries != null) {
+        // A clip of a modality read in motion plays as soon as it is shown
+        eventManager.autoStartCine(this);
+      }
     }
 
     // Set the sequence to the state OPEN
@@ -1152,7 +1168,10 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     boolean updateGraphics = false;
     imageLayer.setEnableDispOperations(false);
     if (img == null) {
-      eventManager.getAction(ActionW.SCROLL_SERIES).ifPresent(SliderCineListener::stop);
+      if (!ViewportPane.isTile(this)) {
+        // A tile past the end of the series is empty while its viewport goes on playing
+        releaseCine();
+      }
       actionsInView.put(ActionW.SPATIAL_UNIT.cmd(), Unit.PIXEL);
       if (eventManager.getSelectedViewPane() == this) {
         eventManager
@@ -1254,6 +1273,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       GraphicModel previous = graphicManager;
       setGraphicManager(modelList);
       gListeners.forEach(l -> graphicManager.addGraphicSelectionListener(l));
+      SpatialOverlays.apply(this);
       trackGraphicUndo(previous, img, modelList);
     }
   }
@@ -1332,12 +1352,39 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     if (restored == null) {
       restored = new XmlGraphicModel(image);
     }
+    GraphicModel replaced = (GraphicModel) image.getTagValue(TagW.PresentationModel);
     image.setTag(TagW.PresentationModel, restored);
     if (image == getImage()) {
       @SuppressWarnings("unchecked")
       E shown = (E) image;
       updateGraphicManager(shown, true);
+      graphicsRestored(replaced, restored);
       repaint();
+    }
+  }
+
+  /**
+   * Called when an undo or a redo has put another model on the shown image. A view that keeps the
+   * graphics somewhere else than in the model of the image, as the MPR does for the whole volume,
+   * brings that place in line here.
+   *
+   * @param replaced the model the image had, null when it had none
+   * @param restored the model it has now
+   */
+  protected void graphicsRestored(GraphicModel replaced, GraphicModel restored) {
+    // nothing to bring in line: the model of the image is the only place
+  }
+
+  /**
+   * Starts the history again from the graphics shown now. For a view that has rebuilt the model of
+   * its image rather than edited it: the entries describe a model that no longer exists, and the
+   * rebuilding itself must not become one.
+   */
+  public void restartGraphicUndo() {
+    undoSettle.stop();
+    graphicUndo.clear();
+    if (graphicUndo.isEnabled() && getImage() != null) {
+      graphicUndo.track(getImage(), graphicManager);
     }
   }
 
@@ -1737,11 +1784,16 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
   }
 
   public boolean requiredTextAntialiasing() {
-    Optional<SliderCineListener> cineAction = eventManager.getAction(ActionW.SCROLL_SERIES);
     // Prevent to slow down cine
-    return cineAction.isEmpty()
-        || !cineAction.get().isActionEnabled()
-        || !cineAction.get().isCining();
+    CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+    return clock == null || !clock.isPlaying(this);
+  }
+
+  private void releaseCine() {
+    CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+    if (clock != null) {
+      clock.release(this);
+    }
   }
 
   @Override
@@ -1824,6 +1876,61 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     }
   }
 
+  /**
+   * Brings graphics of the image into view: nothing moves when they are all visible and large
+   * enough to be seen; else the view is centered on them, zoomed out when they do not fit and in
+   * when they are only a dot.
+   */
+  public void showGraphics(Collection<? extends Graphic> graphics) {
+    Rectangle2D bounds = GraphicsFraming.boundsOf(graphics);
+    if (bounds == null) {
+      return;
+    }
+    // A view just opened still has the size it was created with: the layout first, then the resize
+    // events it posts, which fit the image to the size of the view
+    Window window = SwingUtilities.getWindowAncestor(this);
+    if (window != null) {
+      window.validate();
+    }
+    SwingUtilities.invokeLater(() -> showBounds(bounds));
+  }
+
+  private void showBounds(Rectangle2D bounds) {
+    if (getWidth() == 0 || getHeight() == 0) {
+      return;
+    }
+    Rectangle2D shown = inView(bounds);
+    double current = getViewModel().getViewScale();
+    double scale =
+        GraphicsFraming.scale(
+            shown.getWidth(), shown.getHeight(), getWidth(), getHeight(), current);
+    if (MathUtil.isDifferent(scale, current)) {
+      zoom(scale);
+      shown = inView(bounds);
+    } else if (shown.getMinX() >= 0
+        && shown.getMinY() >= 0
+        && shown.getMaxX() <= getWidth()
+        && shown.getMaxY() <= getHeight()) {
+      return;
+    }
+    double applied = getViewModel().getViewScale();
+    moveOrigin(
+        (shown.getCenterX() - getWidth() / 2.0) / applied,
+        (shown.getCenterY() - getHeight() / 2.0) / applied);
+    if (eventManager.getSelectedViewPane() == this) {
+      eventManager.updateComponentsListener(this); // the zoom slider follows
+    }
+    repaint();
+  }
+
+  /** The area of the view an area of the image takes. */
+  private Rectangle2D inView(Rectangle2D imageArea) {
+    Rectangle2D area = affineTransform.createTransformedShape(imageArea).getBounds2D();
+    Point2D p = getClipViewCoordinatesOffset();
+    area.setRect(area.getX() + p.getX(), area.getY() + p.getY(), area.getWidth(), area.getHeight());
+    return area;
+  }
+
   protected void updateAffineTransform() {
     Optional<ImageOpNode> node = getDisplayOpManager().getNode(AffineTransformOp.OP_NAME);
     super.updateAffineTransform(this, node.orElse(null), imageLayer, 0.0);
@@ -1871,6 +1978,55 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     return imageLayer.getDisplayOpManager();
   }
 
+  @Override
+  @SuppressWarnings("unchecked")
+  public void showCineFrame(int index) {
+    if (series == null) {
+      return;
+    }
+    E img =
+        series.getMedia(
+            index + Math.max(tileOffset, 0),
+            (Filter<E>) actionsInView.get(ActionW.FILTERED_SERIES.cmd()),
+            getCurrentSortComparator());
+    if (img == null || img == getImage()) {
+      return;
+    }
+    applyImagePreservingZoom(img);
+
+    // The views linked to this one follow, as they follow the scroll of the selected view
+    ImageViewerPlugin<E> container = WinUtil.getParentOfClass(this, ImageViewerPlugin.class);
+    if (container != null) {
+      SynchCineEvent synch = null;
+      for (ViewCanvas<E> other : container.getView2ds()) {
+        if (other != this
+            && other.isScrollLinkedWith(this)
+            && other instanceof DefaultView2d<E> v) {
+          if (synch == null) {
+            synch = new SynchCineEvent(this, img, index);
+            if (img.getTagValue(TagW.SlicePosition) instanceof Double location) {
+              synch.setLocation(location);
+            }
+          }
+          v.propertyChange(synch);
+        }
+      }
+    }
+  }
+
+  @Override
+  public boolean isScrollLinkedWith(ViewCanvas<?> other) {
+    if (other == null || other == this) {
+      return false;
+    }
+    if (ViewportPane.isTile(this) && ViewportPane.isSameViewportPane(other, this)) {
+      return true;
+    }
+    return other.getActionsInView().get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData issuer
+        && actionsInView.get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData self
+        && shouldAcceptSyncEvent(other, issuer, self);
+  }
+
   public void propertyChange(SynchCineEvent synch) {
     graphicManager.deleteByLayerType(LayerType.CROSSLINES);
 
@@ -1883,13 +2039,14 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       if (synch.getView() == this || ViewportPane.isSameViewportPane(synch.getView(), this)) {
         // The pane scrolls: whatever links it to other panes, its tiles move together
         showTileImage(synch.getSeriesIndex());
-      } else if (shouldAcceptSyncEvent(synch, issuerSyncData, selfSyncData)) {
+      } else if (shouldAcceptSyncEvent(synch.getView(), issuerSyncData, selfSyncData)) {
         followLinkedView(synch, issuerSyncData, selfSyncData);
       }
       return;
     }
 
-    if (synch.getView() != this && !shouldAcceptSyncEvent(synch, issuerSyncData, selfSyncData)) {
+    if (synch.getView() != this
+        && !shouldAcceptSyncEvent(synch.getView(), issuerSyncData, selfSyncData)) {
       return;
     }
 
@@ -1963,7 +2120,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
    * </ul>
    */
   private boolean shouldAcceptSyncEvent(
-      SynchCineEvent synch, ViewSynchData issuer, ViewSynchData self) {
+      ViewCanvas<?> issuerView, ViewSynchData issuer, ViewSynchData self) {
     // Issuer must be synchronized at all
     if (issuer != null && !issuer.isSynchActivated()) {
       return false;
@@ -1975,7 +2132,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     boolean linked =
         isAutoSyncMatch(issuer, self)
             || isManualSyncMatch(issuer, self)
-            || isTileSyncMatch(synch, issuer, self);
+            || isTileSyncMatch(issuerView, issuer, self);
     if (!linked) {
       return false;
     }
@@ -2002,7 +2159,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
         && issuer.getManualSyncDataByPane(this) != null;
   }
 
-  private boolean isTileSyncMatch(SynchCineEvent synch, ViewSynchData issuer, ViewSynchData self) {
+  private boolean isTileSyncMatch(
+      ViewCanvas<?> issuerView, ViewSynchData issuer, ViewSynchData self) {
     return issuer != null
         && self != null
         && issuer.getMode() == SynchData.Mode.TILE
@@ -2010,7 +2168,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
         && issuer.isAutoSynchActivated()
         && self.isAutoSynchActivated()
         // TILE synchronization is scoped to a single viewport
-        && ViewportPane.isSameViewportPane(synch.getView(), this);
+        && ViewportPane.isSameViewportPane(issuerView, this);
   }
 
   /**
@@ -2351,6 +2509,12 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     if (valueTip != null) {
       return valueTip;
     }
+    LayerAnnotation<?> infoLayer = getInfoLayer();
+    String infoTip =
+        infoLayer == null ? null : infoLayer.getTooltipText(event.getX(), event.getY());
+    if (infoTip != null) {
+      return infoTip;
+    }
     SegRegion<?> region = findSegRegionAt(event);
     setHighlightedSegRegion(region);
     return region == null ? null : region.getToolTipHtml();
@@ -2360,7 +2524,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
    * Hit test restricted to the segmentation graphics: their layer is not selectable, so they are
    * ignored by the regular graphic selection.
    */
-  private SegRegion<?> findSegRegionAt(MouseEvent event) {
+  protected SegRegion<?> findSegRegionAt(MouseEvent event) {
     if (!LangUtil.nullToTrue((Boolean) actionsInView.get(ActionW.DRAWINGS.cmd()))) {
       return null;
     }

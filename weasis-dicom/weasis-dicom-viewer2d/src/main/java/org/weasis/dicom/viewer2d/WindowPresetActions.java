@@ -12,7 +12,6 @@ package org.weasis.dicom.viewer2d;
 import java.awt.Component;
 import java.io.IOException;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -31,6 +30,7 @@ import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.SliderChangeListener;
 import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -177,8 +177,7 @@ public final class WindowPresetActions {
   }
 
   static String slug(String text) {
-    String slug = text.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-    slug = slug.replaceAll("(?:^-)|(?:-$)", "");
+    String slug = BuiltInNames.slug(text);
     return slug.isEmpty() ? "preset" : slug; // NON-NLS
   }
 }

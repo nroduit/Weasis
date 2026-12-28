@@ -10,25 +10,32 @@
 package org.weasis.dicom.explorer.items;
 
 import java.util.Collection;
+import org.weasis.core.api.media.data.TagW;
 
 /**
  * How far the series of a study are downloaded: the counts the study header and the study content
- * panel show as "n of N series downloaded".
+ * panel show as "n of N series downloaded". A series this application computes from the others,
+ * such as a reformat, is not downloaded and does not count.
  */
 public record DownloadSummary(int total, int complete, int pending, int downloading) {
 
   public static DownloadSummary of(Collection<SeriesItem> items) {
+    int total = 0;
     int complete = 0;
     int pending = 0;
     int downloading = 0;
     for (SeriesItem item : items) {
+      if (item.series().getTagValue(TagW.Derivation) != null) {
+        continue;
+      }
+      total++;
       switch (item.downloadState()) {
         case COMPLETE -> complete++;
-        case PENDING -> pending++;
+        case PENDING, INCOMPLETE -> pending++;
         case DOWNLOADING -> downloading++;
       }
     }
-    return new DownloadSummary(items.size(), complete, pending, downloading);
+    return new DownloadSummary(total, complete, pending, downloading);
   }
 
   public static DownloadSummary of(StudyContents contents) {

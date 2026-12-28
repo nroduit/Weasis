@@ -112,6 +112,31 @@ class ShortcutActionsTest {
   }
 
   @Test
+  void the_reading_steps_of_a_hanging_protocol_answer_alt_and_the_page_keys() {
+    ShortcutManager manager = ShortcutManager.getInstance();
+    manager.registerDefaults();
+    int alt = InputEvent.ALT_DOWN_MASK;
+    assertAll(
+        () ->
+            assertTrue(
+                manager.matches(
+                    ShortcutManager.ID_DICOM_HP_NEXT_STEP, pressed(KeyEvent.VK_PAGE_DOWN, alt))),
+        () ->
+            assertTrue(
+                manager.matches(
+                    ShortcutManager.ID_DICOM_HP_PREVIOUS_STEP, pressed(KeyEvent.VK_PAGE_UP, alt))),
+        () ->
+            assertTrue(
+                manager.matches(
+                    ShortcutManager.ID_DICOM_HP_HANG_AGAIN, pressed(KeyEvent.VK_HOME, alt))),
+        () ->
+            assertFalse(
+                manager.matches(
+                    ShortcutManager.ID_DICOM_HP_NEXT_STEP, pressed(KeyEvent.VK_PAGE_DOWN, 0)),
+                "the page keys alone stay the first and last series"));
+  }
+
+  @Test
   void the_plane_actions_answer_ctrl_alt_and_the_digit_of_their_plane() {
     ShortcutManager manager = ShortcutManager.getInstance();
     manager.registerDefaults();

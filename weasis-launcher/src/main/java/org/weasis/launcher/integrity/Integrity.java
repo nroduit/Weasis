@@ -160,9 +160,7 @@ public final class Integrity {
       }
     } else {
       level = EXPECTED.isEmpty() ? Level.NONE : Level.DIGEST;
-      if (remote) {
-        refuseIfRemote(remote, "no signature");
-      }
+      refuseIfRemote(remote, "no signature");
     }
   }
 
@@ -307,12 +305,7 @@ public final class Integrity {
   }
 
   private static Properties records(Path cacheDir) {
-    Properties properties = new Properties();
-    Path file = cacheDir.resolve(CACHE_FILE);
-    if (Files.isRegularFile(file)) {
-      FileUtil.loadProperties(file, properties);
-    }
-    return properties;
+    return FileUtil.loadProperties(cacheDir.resolve(CACHE_FILE), null);
   }
 
   private static void store(Path cacheDir, Properties records) {
@@ -321,13 +314,22 @@ public final class Integrity {
 
   public static String sha256(Path file) throws IOException {
     try (InputStream in = Files.newInputStream(file)) {
+      return digest(in).sha256();
+    }
+  }
+
+  /** The digest and the size of what the stream holds. */
+  static Entry digest(InputStream in) throws IOException {
+    try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256"); // NON-NLS
       byte[] buffer = new byte[65536];
+      long size = 0;
       int read;
       while ((read = in.read(buffer)) > 0) {
         digest.update(buffer, 0, read);
+        size += read;
       }
-      return HexFormat.of().formatHex(digest.digest());
+      return new Entry(HexFormat.of().formatHex(digest.digest()), size);
     } catch (GeneralSecurityException e) {
       throw new IOException(e);
     }
@@ -349,11 +351,7 @@ public final class Integrity {
   static Map<String, Entry> parse(byte[] baseJson) {
     Map<String, Entry> entries = new LinkedHashMap<>();
     try {
-      Object json =
-          Json.parse(
-              new InputStreamReader(
-                  new java.io.ByteArrayInputStream(baseJson), StandardCharsets.UTF_8));
-      if (json instanceof Map<?, ?> root
+      if (json(baseJson) instanceof Map<?, ?> root
           && root.get("integrity") instanceof Map<?, ?> integrity // NON-NLS
           && integrity.get("files") instanceof Map<?, ?> files) { // NON-NLS
         for (Map.Entry<?, ?> e : files.entrySet()) {
@@ -370,6 +368,11 @@ public final class Integrity {
       LOGGER.warn("Cannot read the integrity list", e);
     }
     return entries;
+  }
+
+  static Object json(byte[] bytes) throws IOException {
+    return Json.parse(
+        new InputStreamReader(new java.io.ByteArrayInputStream(bytes), StandardCharsets.UTF_8));
   }
 
   /** The parser answers numbers as it likes (a Number or its text): either is a size. */
@@ -411,9 +414,17 @@ public final class Integrity {
       id = text.substring(0, colon);
       text = text.substring(colon + 1).strip();
     }
+    return verify(bytes, text, id, keys);
+  }
+
+  /**
+   * Verifies a base64 signature of the bytes with the keys, only with the key of the given id when
+   * it is not null; the signing key when one verifies.
+   */
+  public static Optional<Key> verify(byte[] bytes, String base64, String id, List<Key> keys) {
     byte[] signature;
     try {
-      signature = Base64.getDecoder().decode(text);
+      signature = Base64.getDecoder().decode(base64);
     } catch (IllegalArgumentException e) {
       return Optional.empty();
     }
@@ -453,6 +464,7 @@ public final class Integrity {
           "weasis.plugin.", // NON-NLS
           "weasis.commands.", // NON-NLS
           "weasis.integrity", // NON-NLS
+          "weasis.video.external.", // NON-NLS
           "weasis.config.", // NON-NLS
           "weasis.bootstrap.", // NON-NLS
           "weasis.launcher.", // NON-NLS

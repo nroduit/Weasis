@@ -45,7 +45,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.JViewport;
 import javax.swing.ListSelectionModel;
 import javax.swing.Scrollable;
 import javax.swing.event.DocumentEvent;
@@ -66,6 +65,7 @@ import org.weasis.core.api.media.data.MaskingModelRegistry;
 import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.PixelMask;
 import org.weasis.core.api.media.data.TagCategory;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.util.StringUtil;
@@ -75,7 +75,7 @@ import org.weasis.core.util.StringUtil;
  * Weasis displays and renders, and the classification of the tags they act on. Built-in and site
  * entries are read-only; changes go to the user document and take effect on Apply.
  */
-public class MaskingPrefView extends AbstractItemDialogPage implements Scrollable {
+public class MaskingPrefView extends ScrollablePage {
   private static final Logger LOGGER = LoggerFactory.getLogger(MaskingPrefView.class);
 
   private static final String SHRINKABLE = "wmin 0"; // NON-NLS
@@ -107,6 +107,10 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       new JComboBox<>(CATEGORIES.toArray(TagCategory[]::new));
   private final JButton removeTagButton = new JButton(Messages.common("remove"));
 
+  private final EntrySummary summary = new EntrySummary();
+  private JPanel identity;
+  private JPanel actions;
+
   private MaskingModel pending;
 
   /** Pixel masks brought by an import; null while the ones on disk are the reference. */
@@ -128,7 +132,6 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     fillProfiles(null);
     fillTags();
     applyLock();
-    getProperties().setProperty(PreferenceDialog.KEY_SHOW_APPLY, Boolean.TRUE.toString());
   }
 
   private void jbInit() {
@@ -151,8 +154,11 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     panel.add(buildProfileBar(), SHRINKABLE);
     readOnlyLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, "small"); // NON-NLS
     panel.add(readOnlyLabel, "gaptop 3lp"); // NON-NLS
-    panel.add(buildIdentity(), SHRINKABLE);
-    panel.add(buildActions(), SHRINKABLE);
+    identity = buildIdentity();
+    actions = buildActions();
+    panel.add(identity, SHRINKABLE);
+    panel.add(actions, SHRINKABLE);
+    panel.add(summary, SHRINKABLE);
     panel.add(buildDefaults(), SHRINKABLE);
 
     profileCombo.addActionListener(e -> showSelected());
@@ -318,6 +324,10 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
       filling = false;
     }
     enableEditor(editable);
+    identity.setVisible(editable);
+    actions.setVisible(editable);
+    summary.setVisible(!editable);
+    summary.show(editable || profile == null ? Map.of() : summaryOf(profile));
     boolean readOnly = profile != null && !editable && !registry.isLocked();
     readOnlyLabel.setVisible(readOnly);
     if (readOnly) {
@@ -338,6 +348,19 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
                 .below(profile.id())
                 .map(o -> Messages.format("MaskingPrefView.reset", o.displayName()))
                 .orElse(Messages.common("delete")));
+  }
+
+  /** What a profile that cannot be edited does, by action: the categories it removes, keeps... */
+  private static Map<String, String> summaryOf(MaskingProfile profile) {
+    Map<AnonymizationAction, List<String>> byAction = new EnumMap<>(AnonymizationAction.class);
+    for (TagCategory category : CATEGORIES) {
+      byAction
+          .computeIfAbsent(profile.actionFor(category), _ -> new ArrayList<>())
+          .add(categoryName(category));
+    }
+    Map<String, String> lines = new LinkedHashMap<>();
+    byAction.forEach((action, names) -> lines.put(actionName(action), String.join(", ", names)));
+    return lines;
   }
 
   private void show(MaskingProfile profile) {
@@ -490,8 +513,7 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
   }
 
   static String slug(String text) {
-    String slug = text.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-    slug = slug.replaceAll("(?:^-)|(?:-$)", "");
+    String slug = BuiltInNames.slug(text);
     return slug.isEmpty() ? "profile" : slug; // NON-NLS
   }
 
@@ -868,37 +890,6 @@ public class MaskingPrefView extends AbstractItemDialogPage implements Scrollabl
     scroll.setBorder(BorderFactory.createEmptyBorder());
     scroll.getVerticalScrollBar().setUnitIncrement(GuiUtils.getScaleLength(16));
     return scroll;
-  }
-
-  /**
-   * The page takes the width of the dialog instead of asking for its own: its content adapts, and a
-   * preferred width that depends on the current one cannot make the page grow while scrolling.
-   */
-  @Override
-  public boolean getScrollableTracksViewportWidth() {
-    return true;
-  }
-
-  /** Fills the dialog when it is taller than the page, scrolls vertically otherwise. */
-  @Override
-  public boolean getScrollableTracksViewportHeight() {
-    return getParent() instanceof JViewport viewport
-        && viewport.getHeight() > getPreferredSize().height;
-  }
-
-  @Override
-  public Dimension getPreferredScrollableViewportSize() {
-    return getPreferredSize();
-  }
-
-  @Override
-  public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-    return GuiUtils.getScaleLength(16);
-  }
-
-  @Override
-  public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-    return Math.max(GuiUtils.getScaleLength(16), visibleRect.height / 2);
   }
 
   /** Content of a scrolling tab: it takes the width it is given, and scrolls vertically only. */

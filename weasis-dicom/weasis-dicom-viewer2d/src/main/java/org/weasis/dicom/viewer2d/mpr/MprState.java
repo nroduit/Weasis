@@ -28,6 +28,7 @@ import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewState.ViewPresentation;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.mip.MipView;
 import org.weasis.dicom.viewer2d.mpr.MprView.Plane;
 
@@ -35,7 +36,8 @@ import org.weasis.dicom.viewer2d.mpr.MprView.Plane;
  * What a session keeps of an MPR viewer beyond the 2D presentation of its planes: the source
  * series, the grid, the crosshair and the rotation of the volume, the MIP mode and, per plane, the
  * slab thickness and the presentation (window, zoom, pan, color map). The images shown follow the
- * crosshair, so no plane carries a stack position.
+ * crosshair, so no plane carries a stack position. The drawings belong to the volume and are kept
+ * apart ({@link MprContainer#getDrawings}).
  *
  * @param series id of the source series (the volume is built again from it)
  * @param grid id of the grid
@@ -44,7 +46,7 @@ import org.weasis.dicom.viewer2d.mpr.MprView.Plane;
  * @param mip MIP mode, lower case name of {@link MipView.Type}
  * @param slab slab thickness in mm given to the three planes, as a hanging protocol asks; null when
  *     each plane keeps its own
- * @param planes per plane, the slab thickness and the presentation
+ * @param planes per plane, the slab thickness, the turn of its image and the presentation
  */
 public record MprState(
     String series,
@@ -55,8 +57,19 @@ public record MprState(
     Double slab,
     Map<Plane, PlaneState> planes) {
 
-  /** The state of one plane: its slab thickness extension and its presentation. */
-  public record PlaneState(int thickness, ViewPresentation view) {}
+  /**
+   * The state of one plane.
+   *
+   * @param thickness the slab thickness extension, in voxels on each side
+   * @param offset how far the axes were turned in this plane, in radians: its image is turned back
+   *     by as much, so that it stays still while the lines turn over it
+   * @param view the presentation
+   */
+  public record PlaneState(int thickness, double offset, ViewPresentation view) {
+    public PlaneState(int thickness, ViewPresentation view) {
+      this(thickness, 0, view);
+    }
+  }
 
   public MprState {
     planes = planes == null ? Map.of() : Map.copyOf(planes);
@@ -110,7 +123,11 @@ public record MprState(
       MprAxis axis = controller.getMprAxis(plane);
       if (view != null && axis != null) {
         planes.put(
-            plane, new PlaneState(axis.getThicknessExtension(), ViewState.capture(view).view()));
+            plane,
+            new PlaneState(
+                axis.getThicknessExtension(),
+                axes.getRotationOffset(plane),
+                ViewState.capture(view).view()));
       }
     }
     Vector3d center = axes.getCenter();
@@ -132,13 +149,17 @@ public record MprState(
       axes.setCenter(new Vector3d(crosshair[0], crosshair[1], crosshair[2]));
     }
     if (rotation != null && rotation.length == 4) {
+      // the offsets first: the views follow the rotation as soon as it is set
+      planes.forEach((plane, state) -> axes.setRotationOffset(plane, state.offset()));
       axes.setGlobalRotation(new Quaterniond(rotation[0], rotation[1], rotation[2], rotation[3]));
     }
     if (mip != null) {
       ComboItemListener<MipView.Type> option = controller.getMipTypeOption();
       for (Object item : option.getAllItem()) {
         if (item instanceof MipView.Type type && type.name().equalsIgnoreCase(mip)) {
-          option.setSelectedItem(type);
+          // The views are computed once below; the action would do it while it holds the lock the
+          // image loader needs to read the projection, and wait for the loader
+          option.setSelectedItemWithoutTriggerAction(type);
         }
       }
     }
@@ -167,6 +188,11 @@ public record MprState(
             state.view().applyTo(view, null, false);
           }
         });
+    // the image tools follow the selected view, which changed under them
+    EventManager manager = EventManager.getInstance();
+    if (manager.getSelectedView2dContainer() == container) {
+      manager.updateComponentsListener(container.getSelectedViewCanvas());
+    }
   }
 
   /** The thickness extension of a slab of that many millimeters, at least one voxel each side. */
@@ -202,6 +228,7 @@ public record MprState(
                 plane.name().toLowerCase(Locale.ROOT),
                 JsonUtil.createObjectBuilder()
                     .add("thickness", state.thickness()) // NON-NLS
+                    .add("offset", state.offset()) // NON-NLS
                     .add("view", state.view().toJson()))); // NON-NLS
     return json.add("mpr", mprJson.add("planes", planesJson)); // NON-NLS
   }
@@ -224,6 +251,7 @@ public record MprState(
               plane,
               new PlaneState(
                   p.getInt("thickness", 0), // NON-NLS
+                  p.get("offset") instanceof JsonNumber n ? n.doubleValue() : 0, // NON-NLS
                   view == null ? ViewPresentation.DEFAULT : ViewPresentation.fromJson(view)));
         }
       }

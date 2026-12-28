@@ -9,11 +9,10 @@
  */
 package org.weasis.core.api.gui.util;
 
-import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.border.TitledBorder;
+import javax.swing.event.ChangeEvent;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.util.Bundles;
@@ -28,51 +27,67 @@ public abstract class SliderCineListener extends SliderChangeListener {
   }
 
   private static final double DEFAULT_MIN = 0.01;
-  private static final double DEFAULT_MAX = 90.0;
+  private static final double DEFAULT_MAX = CineTimeline.MAX_RATE;
 
-  protected volatile boolean sweeping = false;
-  private volatile boolean backward = false;
+  /**
+   * What plays the series of this slider. The slider has no timer of its own: the viewer gives the
+   * player of its selected view, so that every control bound to the slider acts on that view.
+   */
+  public interface CineControl {
 
-  private volatile long startTime;
-  private volatile long spentTime;
+    void start();
 
-  private final AtomicInteger iteration = new AtomicInteger(0);
+    void stop();
+
+    boolean isPlaying();
+
+    /** The rate reached, in frames per second; 0 when it is not known. */
+    double reachedRate();
+
+    /** The user asked for another rate, in frames per second. */
+    void speedChanged(double speed);
+
+    /** The user chose a loop (false) or a sweep forth and back (true). */
+    void sweepChanged(boolean sweep);
+
+    /** The user moved the slider by hand while the series plays. */
+    void stepped();
+  }
+
+  private static final CineControl NO_CONTROL =
+      new CineControl() {
+        @Override
+        public void start() {}
+
+        @Override
+        public void stop() {}
+
+        @Override
+        public boolean isPlaying() {
+          return false;
+        }
+
+        @Override
+        public double reachedRate() {
+          return 0;
+        }
+
+        @Override
+        public void speedChanged(double speed) {}
+
+        @Override
+        public void sweepChanged(boolean sweep) {}
+
+        @Override
+        public void stepped() {}
+      };
+
+  private volatile CineControl control = NO_CONTROL;
+  // True while the player moves the slider or sets its speed: not a change by the user
+  private boolean driven;
 
   private final TIME time;
   private final SpinnerNumberModel speedModel;
-
-  private final Timer timer =
-      new Timer(
-          50,
-          _ -> {
-            int step = (int) (getSpeed() / 5);
-            if (step <= 0) {
-              step = 1;
-            }
-            if (iteration.getAndIncrement() % step == 0) {
-              long prevStartTime = startTime;
-              startTime = System.currentTimeMillis();
-              if (iteration.get() > step) {
-                spentTime = (System.currentTimeMillis() - prevStartTime) / 1000;
-              } else {
-                spentTime = 0;
-              }
-            }
-            int offset = backward ? -1 : 1;
-            int frameIndex = getSliderValue() + offset;
-            if (frameIndex > getSliderMax()) {
-              if (sweeping) {
-                backward = true;
-                frameIndex = frameIndex - 2;
-              } else {
-                frameIndex = getSliderMin();
-              }
-            } else if (frameIndex < getSliderMin()) {
-              backward = false;
-              frameIndex = getSliderMin();
-            }
-            setSliderValue(frameIndex);
-          });
 
   protected SliderCineListener(
       Feature<? extends ActionState> action,
@@ -94,22 +109,103 @@ public abstract class SliderCineListener extends SliderChangeListener {
     speedModel.addChangeListener(_ -> updateSpeed());
   }
 
+  /** Sets what plays the series; null leaves the slider without a player. */
+  public void setCineControl(CineControl control) {
+    this.control = control == null ? NO_CONTROL : control;
+  }
+
   public void start() {
-    if (!timer.isRunning() && getSliderMax() - getSliderMin() > 0) {
-      timer.setDelay((int) (1000 / getSpeed()));
-      iteration.set(0);
-      timer.start();
+    if (!control.isPlaying() && getSliderMax() - getSliderMin() > 0) {
+      control.start();
     }
   }
 
   public void stop() {
-    if (timer.isRunning()) {
-      timer.stop();
+    if (control.isPlaying()) {
+      control.stop();
     }
   }
 
+  /** Plays when the series stands still, pauses on the current image otherwise. */
+  public void toggle() {
+    if (isCining()) {
+      stop();
+    } else {
+      start();
+    }
+  }
+
+  /**
+   * Creates the button that plays and pauses. It follows this player until it is unregistered.
+   *
+   * @param toolbar true for the icon size of the toolbars
+   */
+  public CineButton createCineButton(boolean toolbar) {
+    CineButton button = new CineButton(this, toolbar);
+    registerActionState(button);
+    return button;
+  }
+
+  /**
+   * Moves the slider for the player: the views follow as for a change by hand, without pausing the
+   * loop.
+   */
+  public void setSliderValueFromPlayer(int value) {
+    boolean old = driven;
+    driven = true;
+    try {
+      setSliderValue(value);
+    } finally {
+      driven = old;
+    }
+  }
+
+  /** Shows the speed of the player, without telling the player that the user changed it. */
+  public void showSpeed(double speed) {
+    boolean old = driven;
+    driven = true;
+    try {
+      setSpeed(speed);
+    } finally {
+      driven = old;
+    }
+  }
+
+  @Override
+  public void stateChanged(ChangeEvent evt) {
+    if (!driven && triggerAction && control.isPlaying()) {
+      // A step by hand pauses the loop where the view is
+      control.stepped();
+    }
+    super.stateChanged(evt);
+  }
+
+  /** Puts the play buttons and the slider title in the state of the player. */
+  public void updateCineState() {
+    updateCineButtons();
+    GuiExecutor.execute(
+        () -> {
+          for (Object c : basicState.getComponents()) {
+            if (c instanceof JSliderW slider) {
+              updateSliderProperties(slider);
+            }
+          }
+        });
+  }
+
+  private void updateCineButtons() {
+    GuiExecutor.execute(
+        () -> {
+          for (Object c : basicState.getComponents()) {
+            if (c instanceof CineButton button) {
+              button.updateState();
+            }
+          }
+        });
+  }
+
   public boolean isCining() {
-    return timer.isRunning();
+    return control.isPlaying();
   }
 
   public double getSpeed() {
@@ -148,11 +244,8 @@ public abstract class SliderCineListener extends SliderChangeListener {
 
   public double getCurrentCineRate() {
     if (isCining()) {
-      double time = spentTime;
-      if (time == 0) {
-        return 1000.0 / timer.getDelay();
-      }
-      return spentTime;
+      double reached = control.reachedRate();
+      return reached > 0 ? reached : getSpeed();
     }
     return 0.0;
   }
@@ -162,9 +255,8 @@ public abstract class SliderCineListener extends SliderChangeListener {
   }
 
   protected void updateSpeed() {
-    if (timer.isRunning()) {
-      iteration.set(0);
-      timer.setDelay((int) (1000 / getSpeed()));
+    if (!driven) {
+      control.speedChanged(getSpeed());
     }
   }
 
@@ -173,6 +265,6 @@ public abstract class SliderCineListener extends SliderChangeListener {
   }
 
   public void setSweeping(boolean sweep) {
-    this.sweeping = sweep;
+    control.sweepChanged(sweep);
   }
 }

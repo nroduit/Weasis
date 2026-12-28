@@ -32,6 +32,7 @@ import org.weasis.core.api.setting.SettingsPackage.Mode;
 import org.weasis.core.api.setting.SettingsPackage.Plan;
 import org.weasis.core.api.util.DocumentVersions;
 import org.weasis.core.api.util.SiteDocuments;
+import org.weasis.core.ui.util.WindowNotice;
 
 /** The Export and Import buttons of the preference dialog: a settings package of the user. */
 final class SettingsPackageActions {
@@ -82,8 +83,7 @@ final class SettingsPackageActions {
       Plan plan = SettingsPackage.importPackage(file, Mode.MERGE, true, env, null);
       int[] t = totals(plan);
       if (t[0] + t[1] == 0) {
-        JOptionPane.showMessageDialog(
-            parent, Messages.getString("PreferenceDialog.import.nothing"));
+        WindowNotice.show(parent, Messages.getString("PreferenceDialog.import.nothing"));
         return;
       }
       StringBuilder message =
@@ -104,21 +104,9 @@ final class SettingsPackageActions {
         message.append("\n\n").append(Messages.getString("PreferenceDialog.import.references"));
         plan.warnings().forEach(w -> message.append("\n- ").append(w));
       }
-      Object[] options = {
-        Messages.getString("PreferenceDialog.import.merge"),
-        Messages.getString("PreferenceDialog.import.replace"),
-        Messages.common("cancel")
-      };
       int choice =
-          JOptionPane.showOptionDialog(
-              parent,
-              message.toString(),
-              Messages.getString("PreferenceDialog.import.settings"),
-              JOptionPane.YES_NO_CANCEL_OPTION,
-              JOptionPane.QUESTION_MESSAGE,
-              null,
-              options,
-              options[0]);
+          askMergeOrReplace(
+              parent, message.toString(), Messages.getString("PreferenceDialog.import.settings"));
       if (choice != 0 && choice != 1) {
         return;
       }
@@ -142,12 +130,11 @@ final class SettingsPackageActions {
     }
   }
 
-  /** added, replaced, unchanged, skipped. */
   /** Imports the settings of the Weasis 4 installation of this account, after a confirmation. */
   static void importLegacy(Component parent) {
     Optional<LegacyInstallation.Roots> roots = LegacyInstallation.find();
     if (roots.isEmpty()) {
-      JOptionPane.showMessageDialog(
+      WindowNotice.show(
           parent,
           Messages.format(
               "PreferenceDialog.import.legacy.none",
@@ -157,17 +144,11 @@ final class SettingsPackageActions {
     try {
       LegacyInstallation.Report plan = LegacyInstallation.run(roots.get(), false, true);
       if (plan.items().isEmpty()) {
-        JOptionPane.showMessageDialog(
-            parent, Messages.getString("PreferenceDialog.import.nothing"));
+        WindowNotice.show(parent, Messages.getString("PreferenceDialog.import.nothing"));
         return;
       }
-      Object[] options = {
-        Messages.getString("PreferenceDialog.import.merge"),
-        Messages.getString("PreferenceDialog.import.replace"),
-        Messages.common("cancel")
-      };
       int choice =
-          JOptionPane.showOptionDialog(
+          askMergeOrReplace(
               parent,
               Messages.format(
                   "PreferenceDialog.import.legacy.plan",
@@ -175,12 +156,7 @@ final class SettingsPackageActions {
                   plan.count(LegacyInstallation.SETTINGS),
                   plan.count(LegacyInstallation.MACHINE),
                   plan.count(LegacyInstallation.DOCUMENT)),
-              Messages.getString("PreferenceDialog.import.legacy"),
-              JOptionPane.YES_NO_CANCEL_OPTION,
-              JOptionPane.QUESTION_MESSAGE,
-              null,
-              options,
-              options[0]);
+              Messages.getString("PreferenceDialog.import.legacy"));
       if (choice != 0 && choice != 1) {
         return;
       }
@@ -198,6 +174,25 @@ final class SettingsPackageActions {
     }
   }
 
+  /** Asks how to import: 0 to merge, 1 to replace, anything else to give up. */
+  private static int askMergeOrReplace(Component parent, String message, String title) {
+    Object[] options = {
+      Messages.getString("PreferenceDialog.import.merge"),
+      Messages.getString("PreferenceDialog.import.replace"),
+      Messages.common("cancel")
+    };
+    return JOptionPane.showOptionDialog(
+        parent,
+        message,
+        title,
+        JOptionPane.YES_NO_CANCEL_OPTION,
+        JOptionPane.QUESTION_MESSAGE,
+        null,
+        options,
+        options[0]);
+  }
+
+  /** added, replaced, unchanged, skipped. */
   private static int[] totals(Plan plan) {
     int[] t = new int[4];
     for (Change c : plan.changes()) {

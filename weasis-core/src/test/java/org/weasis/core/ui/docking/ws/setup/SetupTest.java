@@ -159,6 +159,39 @@ class SetupTest {
   }
 
   @Test
+  void theDisplayOfAVolumeIsPartOfTheViews() {
+    String volume =
+        """
+        {"preset":"ct","colorMap":{"id":"ct","name":"Edited"},"lighting":{"ambient":0.3},
+         "cut":{"mode":"left","position":[0.5,0.5,0.5]}}""";
+    JsonObject snapshot =
+        Json.createReader(
+                new StringReader(
+                    SNAPSHOT.replace(
+                        "\"grid\":\"mpr\",", "\"grid\":\"mpr\",\"volume\":" + volume + ",")))
+            .readObject();
+    JsonObject setup =
+        Setup.compose(
+            "Volume",
+            "2026-12-28T10:00:00Z",
+            "5.0.0",
+            "2.52",
+            Part.all(),
+            snapshot,
+            around(),
+            false,
+            null,
+            null);
+
+    String layoutOnly = Setup.snapshot(setup, Set.of(Part.LAYOUT)).toString();
+    String back = Setup.snapshot(setup, Set.of(Part.LAYOUT, Part.VIEWS)).toString();
+    for (String key : List.of("colorMap", "lighting", "cut")) {
+      assertFalse(layoutOnly.contains(key), key);
+      assertTrue(back.contains(key), key);
+    }
+  }
+
+  @Test
   void aFileThatClaimsNoDataAndHoldsSomeIsRefused() {
     JsonObjectBuilder lying = Json.createObjectBuilder(setup(Part.all(), false));
     lying.add(Setup.WITH_DATA, false);

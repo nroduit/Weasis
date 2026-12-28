@@ -130,8 +130,8 @@
     },
     {
       "code": "weasis.plugins.75",
-      "value": "file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-au/${app.version}/weasis-dicom-au-${app.version}.jar file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-wave/${app.version}/weasis-dicom-wave-${app.version}.jar file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-wsi/${app.version}/weasis-dicom-wsi-${app.version}.jar",
-      "description": "DICOM AU, ECG and whole slide images",
+      "value": "file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-au/${app.version}/weasis-dicom-au-${app.version}.jar file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-video/${app.version}/weasis-dicom-video-${app.version}.jar file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-wave/${app.version}/weasis-dicom-wave-${app.version}.jar file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-wsi/${app.version}/weasis-dicom-wsi-${app.version}.jar",
+      "description": "DICOM AU, video, ECG and whole slide images",
       "type": "A",
       "category": "PLUGIN_INSTALL"
     },
@@ -160,6 +160,13 @@
       "code": "weasis.plugins.117",
       "value": "file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-aiw/${app.version}/weasis-dicom-aiw-${app.version}.jar",
       "description": "DICOM AI workflow (UPS-RS Task Requestor)",
+      "type": "A",
+      "category": "PLUGIN_INSTALL"
+    },
+    {
+      "code": "weasis.plugins.118",
+      "value": "file:${maven.localRepository}/org/weasis/dicom/weasis-dicom-fhir/${app.version}/weasis-dicom-fhir-${app.version}.jar",
+      "description": "DICOM FHIR imaging (ImagingStudy and FHIRcast)",
       "type": "A",
       "category": "PLUGIN_INSTALL"
     },
@@ -534,13 +541,6 @@
       "category": "DICOM"
     },
     {
-      "code": "weasis.dicom.explorer.filter.mode",
-      "value": "TEXT",
-      "description": "Default series filter mode in the DICOM explorer. Possible values: TEXT (full text), DATE (study date), MODALITY",
-      "type": "F",
-      "category": "DICOM"
-    },
-    {
       "code": "weasis.dicom.explorer.rejected",
       "value": "count",
       "description": "What the DICOM explorer shows of the instances rejected by a rejection note (IOCM), which are never displayed. Possible values: hidden (no trace), count (the series row and the study content panel give the number of rejected images), list (the count, and the rejection notes listed as objects of the study)",
@@ -593,6 +593,14 @@
       "type": "F",
       "javaType": "BOOLEAN",
       "category": "DICOM"
+    },
+    {
+      "code": "weasis.mpr.presentation.save.enable",
+      "value": "false",
+      "description": "Enables the experimental saving of the views of an MPR as DICOM presentation states (Planar MPR Volumetric Presentation States). When false (default), the existing states are only opened.",
+      "type": "F",
+      "javaType": "BOOLEAN",
+      "category": "VIEWER"
     },
     {
       "code": "weasis.color.wl.apply",
@@ -704,10 +712,18 @@
     {
       "code": "weasis.export.annotations",
       "value": "false",
-      "description": "Show the Export Annotations button in the toolbar",
+      "description": "Add the export of the annotations (presentation states) to the File menu; its dialog has the DICOM send page even when weasis.export.dicom.send is false",
       "type": "A",
       "javaType": "BOOLEAN",
       "category": "UI"
+    },
+    {
+      "code": "weasis.export.annotations.node",
+      "value": "",
+      "description": "Storage node that receives the exported annotations: the id, the description or the AE title of a DICOM or DICOMweb storage node. When it names one, the dialog offers this destination only. Empty: the user chooses among the storage nodes",
+      "type": "A",
+      "javaType": "STRING",
+      "category": "DICOM"
     },
     {
       "code": "weasis.toolbar.mouse.buttons",
@@ -719,8 +735,8 @@
     },
     {
       "code": "weasis.all.cinetoolbar.visible",
-      "value": "false",
-      "description": "Show all the cine toolbars",
+      "value": "true",
+      "description": "Show the cine toolbar, only for a series that moves",
       "type": "A",
       "javaType": "BOOLEAN",
       "category": "UI"

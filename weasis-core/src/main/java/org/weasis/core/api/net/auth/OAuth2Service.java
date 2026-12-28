@@ -105,6 +105,13 @@ public final class OAuth2Service {
     return provider.authorizationUri() + "?" + encodeForm(params);
   }
 
+  /** A random value for the {@code state} parameter of an authorization request. */
+  public static String newState() {
+    byte[] bytes = new byte[24];
+    new SecureRandom().nextBytes(bytes);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+  }
+
   /** Exchanges an authorization code for a token (RFC 6749 §4.1.3). */
   public OAuth2Token exchangeAuthorizationCode(String code, Pkce pkce) throws IOException {
     var params = new LinkedHashMap<String, String>();

@@ -126,6 +126,50 @@ public record MaskingProfile(
     return actionFor(TagCategory.DIRECT_ID) != AnonymizationAction.KEEP;
   }
 
+  /**
+   * Whether this profile hides at least what {@code other} hides: no category and no tag is treated
+   * more lightly. A tag rule whose category is not known here is compared with the lightest or the
+   * heaviest category action of the other side, so the answer is never yes by mistake.
+   */
+  public boolean isAtLeastAsStrictAs(MaskingProfile other) {
+    for (TagCategory category : TagCategory.values()) {
+      if (strength(actionFor(category)) < strength(other.actionFor(category))) {
+        return false;
+      }
+    }
+    int lightestHere = Integer.MAX_VALUE;
+    int heaviestThere = 0;
+    for (TagCategory category : TagCategory.values()) {
+      lightestHere = Math.min(lightestHere, strength(actionFor(category)));
+      heaviestThere = Math.max(heaviestThere, strength(other.actionFor(category)));
+    }
+    for (Map.Entry<String, AnonymizationAction> rule : other.tagActions.entrySet()) {
+      AnonymizationAction mine = tagActions.get(rule.getKey());
+      int here = mine == null ? lightestHere : strength(mine);
+      if (here < strength(rule.getValue())) {
+        return false;
+      }
+    }
+    for (Map.Entry<String, AnonymizationAction> rule : tagActions.entrySet()) {
+      if (!other.tagActions.containsKey(rule.getKey())
+          && strength(rule.getValue()) < heaviestThere) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** How much an action hides, from nothing to the removal of the value. */
+  private static int strength(AnonymizationAction action) {
+    return switch (action) {
+      case KEEP -> 0;
+      case SHIFT -> 1;
+      case PSEUDONYMIZE -> 2;
+      case CLEAR -> 3;
+      case REMOVE -> 4;
+    };
+  }
+
   public String displayName(Locale locale) {
     return labels.getOrDefault(locale.getLanguage(), name);
   }

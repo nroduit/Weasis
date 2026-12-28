@@ -43,7 +43,9 @@ class AuditTrailTest {
             .of(
                 Event.of("dicom:study.opened") // NON-NLS
                     .put("studyInstanceUID", "1.2.3") // NON-NLS
-                    .put("patientId", "P1") // NON-NLS
+                    .put("patientID", "P1") // NON-NLS
+                    .put("issuerOfPatientID", "HOSP") // NON-NLS
+                    .put("patientName", "Doe^Jane") // NON-NLS
                     .build())
             .orElseThrow();
     AuditMessage transfer =
@@ -52,6 +54,8 @@ class AuditTrailTest {
                 Event.of("dicom:loading.started") // NON-NLS
                     .put("source", "download") // NON-NLS
                     .put("series", "1.2.3.4") // NON-NLS
+                    .put("studyInstanceUID", "1.2.3") // NON-NLS
+                    .put("patientID", "P1") // NON-NLS
                     .build())
             .orElseThrow();
     AuditMessage command =
@@ -80,6 +84,18 @@ class AuditTrailTest {
         () -> assertEquals("110103", access.getEventIdentification().getEventID().getCsdCode()),
         () -> assertEquals("R", access.getEventIdentification().getEventActionCode()),
         () -> assertEquals(2, access.getParticipantObjectIdentification().size()),
+        () ->
+            assertEquals(
+                "P1^^^HOSP",
+                access.getParticipantObjectIdentification().getLast().getParticipantObjectID()),
+        () -> assertFalse(xml.contains("Doe"), "the name of the patient is never written"),
+        () ->
+            assertEquals(
+                List.of("1.2.3", "P1"),
+                transfer.getParticipantObjectIdentification().stream()
+                    .map(o -> o.getParticipantObjectID())
+                    .toList(),
+                "a study and its patient, no series under the code of a study"),
         () -> assertEquals("110102", transfer.getEventIdentification().getEventID().getCsdCode()),
         () ->
             assertEquals("WEASIS-CMD", command.getEventIdentification().getEventID().getCsdCode()),
@@ -89,6 +105,7 @@ class AuditTrailTest {
         () -> assertEquals("110113", alert.getEventIdentification().getEventID().getCsdCode()),
         () -> assertTrue(xml.contains("<AuditMessage"), xml),
         () -> assertTrue(xml.contains("1.2.3"), xml),
+        () -> assertTrue(xml.contains("P1"), xml),
         () -> assertTrue(xml.contains("doe"), xml),
         () ->
             assertTrue(

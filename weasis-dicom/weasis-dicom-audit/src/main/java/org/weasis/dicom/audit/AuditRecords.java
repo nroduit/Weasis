@@ -92,7 +92,7 @@ public final class AuditRecords {
         eventIdentification(EventID.DICOMInstancesAccessed, EventActionCode.Read, event, true);
     List<ParticipantObjectIdentification> objects = new ArrayList<>();
     study(event.get("studyInstanceUID")).ifPresent(objects::add); // NON-NLS
-    patient(event.get("patientId"), event.get("patientName")).ifPresent(objects::add); // NON-NLS
+    patient(event).ifPresent(objects::add);
     return AuditMessages.createMessage(
         id,
         List.of(application(), person()),
@@ -107,15 +107,7 @@ public final class AuditRecords {
     EventIdentification id = eventIdentification(eventId, EventActionCode.Create, event, !failed);
     List<ParticipantObjectIdentification> objects = new ArrayList<>();
     study(event.get("studyInstanceUID")).ifPresent(objects::add); // NON-NLS
-    Object series = event.get("series"); // NON-NLS
-    if (series != null) {
-      objects.add(
-          participant(
-              String.valueOf(series),
-              ParticipantObjectIDTypeCode.StudyInstanceUID,
-              ParticipantObjectTypeCode.SystemObject,
-              ParticipantObjectTypeCodeRole.Report));
-    }
+    patient(event).ifPresent(objects::add);
     return Optional.of(
         AuditMessages.createMessage(
             id,
@@ -196,20 +188,22 @@ public final class AuditRecords {
                 ParticipantObjectTypeCodeRole.Report));
   }
 
-  private static Optional<ParticipantObjectIdentification> patient(Object id, Object name) {
-    if (id == null && name == null) {
+  /**
+   * The patient by its identifier, qualified by its issuer as HL7 writes it ({@code id^^^issuer}).
+   * The name is never written: the record leaves the workstation.
+   */
+  private static Optional<ParticipantObjectIdentification> patient(Event event) {
+    Object id = event.get("patientID"); // NON-NLS
+    if (id == null) {
       return Optional.empty();
     }
-    ParticipantObjectIdentification patient =
+    Object issuer = event.get("issuerOfPatientID"); // NON-NLS
+    return Optional.of(
         participant(
-            String.valueOf(id == null ? name : id),
+            issuer == null ? String.valueOf(id) : id + "^^^" + issuer, // NON-NLS
             ParticipantObjectIDTypeCode.PatientNumber,
             ParticipantObjectTypeCode.Person,
-            ParticipantObjectTypeCodeRole.Patient);
-    if (name != null) {
-      patient.setParticipantObjectName(String.valueOf(name));
-    }
-    return Optional.of(patient);
+            ParticipantObjectTypeCodeRole.Patient));
   }
 
   private static ParticipantObjectIdentification participant(
@@ -233,7 +227,7 @@ public final class AuditRecords {
     return AuditMessages.toXML(message);
   }
 
-  private static String localHost() {
+  static String localHost() {
     try {
       return InetAddress.getLocalHost().getHostName();
     } catch (UnknownHostException e) {

@@ -90,6 +90,22 @@ public final class WsiSettings {
           .description("Most tiles of a view decoded at once, 0 for the number of processors")
           .declare();
 
+  /** Most requests a view has at a DICOMweb server at once. */
+  public static final Setting<Integer> STREAM_REQUESTS =
+      Setting.builder(SettingType.INTEGER, GROUP, "weasis.wsi.stream.requests", 6) // NON-NLS
+          .since("5.0") // NON-NLS
+          .description("Most requests of a slide view to a DICOMweb server at once")
+          .declare();
+
+  /** Disk space of the tiles received for an open slide, in bytes; 0 keeps none. */
+  public static final Setting<Long> STREAM_CACHE =
+      Setting.builder(SettingType.LONG, GROUP, "weasis.wsi.stream.cache", 1L << 30) // NON-NLS
+          .since("5.0") // NON-NLS
+          .description(
+              "Disk space in bytes of the tiles received from a DICOMweb server, kept while the"
+                  + " slide is open; 0 keeps none")
+          .declare();
+
   /** Most bulk annotation items painted in a view at once. */
   public static final Setting<Integer> ANNOTATIONS_MAX =
       Setting.builder(SettingType.INTEGER, GROUP, "weasis.wsi.annotations.max", 20000) // NON-NLS
@@ -162,6 +178,16 @@ public final class WsiSettings {
     return configured > 0
         ? configured
         : (long) (SystemMemory.getNativeMemoryBudget() * TILE_BUDGET_SHARE);
+  }
+
+  /** The most requests of a view to a server at once. */
+  public static int streamRequests() {
+    return Math.clamp(Settings.get(STREAM_REQUESTS), 1, 32);
+  }
+
+  /** The disk space of the tiles received for an open slide, in bytes. */
+  public static long streamCache() {
+    return Math.max(0, Settings.get(STREAM_CACHE));
   }
 
   /** The most tiles of a view read at once. */

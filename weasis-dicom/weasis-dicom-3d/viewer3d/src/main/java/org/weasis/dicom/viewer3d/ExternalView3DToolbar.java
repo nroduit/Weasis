@@ -26,7 +26,6 @@ import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.core.ui.util.WtoolBar;
 import org.weasis.dicom.codec.DicomImageElement;
-import org.weasis.dicom.explorer.LoadLocalDicom;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.mpr.MprContainer;
 
@@ -42,7 +41,7 @@ public class ExternalView3DToolbar extends WtoolBar {
           MediaSeries<DicomImageElement> s = EventManager.getInstance().getSelectedOriginalSeries();
           SeriesViewerFactory factory = GuiUtils.getUICore().getViewerFactory(View3DFactory.class);
           if (factory != null && factory.canReadSeries(s)) {
-            s = LoadLocalDicom.confirmSplittingMultiPhaseSeries(s);
+            s = EventManager.volumeSeries(s);
             if (s == null) {
               return;
             }

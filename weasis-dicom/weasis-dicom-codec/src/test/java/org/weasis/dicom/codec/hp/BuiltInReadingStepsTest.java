@@ -194,6 +194,10 @@ class BuiltInReadingStepsTest {
     assertAll(
         () -> assertEquals("weasis.xa", runs.protocolId()), // NON-NLS
         () -> assertTrue(layout.cine()),
+        () ->
+            assertTrue(
+                layout.cells().stream().allMatch(c -> c.cine() != null && c.cine().playing()),
+                "each cell of runs has its own loop"),
         () -> assertTrue(HangingLayout.fromJson(layout.toJson()).cine(), "kept by the JSON form"),
         () -> assertFalse(stack.steps().getFirst().layout().cine()));
   }

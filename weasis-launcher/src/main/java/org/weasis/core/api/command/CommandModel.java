@@ -154,10 +154,7 @@ public final class CommandModel {
    * else a normalized primitive.
    */
   static String typeName(ArgSpec arg) {
-    Class<?> type = elementType(arg);
-    return SemanticType.class.isAssignableFrom(type)
-        ? SemanticType.nameOf(type)
-        : SemanticType.primitiveOf(type);
+    return SemanticType.typeName(elementType(arg));
   }
 
   /** The values of an enum argument, in declaration order; empty when it is not an enum. */
@@ -326,10 +323,10 @@ public final class CommandModel {
     }
     try {
       if (needs.contains(Capability.FILE_WRITE)) {
-        writes.add(Path.of(value));
+        writes.add(Path.of(value.trim())); // as the converter reads it
       }
       if (needs.contains(Capability.FILE_READ)) {
-        reads.add(Path.of(value));
+        reads.add(Path.of(value.trim()));
       }
       if (needs.contains(Capability.NETWORK_READ)
           || needs.contains(Capability.NETWORK_WRITE)

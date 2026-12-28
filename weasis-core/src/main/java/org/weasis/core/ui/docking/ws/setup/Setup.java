@@ -77,7 +77,7 @@ public final class Setup {
 
   /** Keys of a viewer state whose value is a display, valid on other data. */
   private static final Set<String> VIEW_KEYS =
-      Set.of(VIEW, "camera", "rendering", "preset"); // NON-NLS
+      Set.of(VIEW, "camera", "rendering", "preset", "colorMap", "lighting", "cut"); // NON-NLS
 
   /** Keys no setup may hold: demographics and secrets. */
   private static final Set<String> FORBIDDEN =
@@ -728,10 +728,9 @@ public final class Setup {
     if (count == 0) {
       return null;
     }
-    int selected = Math.min(node.getInt("selected", 0), count - 1); // NON-NLS
     return JsonUtil.createObjectBuilder(node)
         .add(VIEWS, kept)
-        .add("selected", Math.max(0, selected)) // NON-NLS
+        .add("selected", Math.clamp(node.getInt("selected", 0), 0, count - 1)) // NON-NLS
         .build();
   }
 

@@ -96,6 +96,7 @@ public class ResourceUtil {
     DRAW_TOP_LEFT("svg/action/drawTopLeft.svg"), // NON-NLS
     EDIT_KEY_IMAGE("svg/action/editKeyImage.svg"), // NON-NLS
     EXECUTE("svg/action/execute.svg"), // NON-NLS
+    EXECUTE_ALL("svg/action/executeAll.svg"), // NON-NLS
     EXPORT("svg/action/export.svg"), // NON-NLS
     EXPORT_CLIPBOARD("svg/action/exportClipboard.svg"), // NON-NLS
     EXPORT_CD("svg/action/exportCd.svg"), // NON-NLS
@@ -108,6 +109,7 @@ public class ResourceUtil {
     RETRIEVE("svg/action/retrieve.svg"), // NON-NLS
     RETRIEVE_DICOM("svg/action/retrieveDicom.svg"), // NON-NLS
     SEND("svg/action/send.svg"), // NON-NLS
+    SLIDE_LABEL("svg/action/slideLabel.svg"), // NON-NLS
     STUDY_CONTENT("svg/action/studyContent.svg"), // NON-NLS
     SEND_DICOM("svg/action/sendDicom.svg"), // NON-NLS
     EXPORT_ANNOTATIONS("svg/action/exportAnnotations.svg"), // NON-NLS
@@ -142,6 +144,9 @@ public class ResourceUtil {
     OPEN_NEW_TAB("svg/action/openNewTab.svg"), // NON-NLS
     ORTHOGRAPHIC("svg/action/orthographic.svg"), // NON-NLS
     PAN("svg/action/pan.svg"), // NON-NLS
+    PAUSE("svg/action/pause.svg"), // NON-NLS
+    PAUSE_ALL("svg/action/pauseAll.svg"), // NON-NLS
+    PIN("svg/action/pin.svg"), // NON-NLS
     PIPETTE("svg/action/pipette.svg"), // NON-NLS
     PLUS("svg/action/plus.svg"), // NON-NLS
     PRINT("svg/action/print.svg"), // NON-NLS
@@ -163,6 +168,8 @@ public class ResourceUtil {
     SKIP_END("svg/action/skipEnd.svg"), // NON-NLS
     SKIP_START("svg/action/skipStart.svg"), // NON-NLS
     STAR_ALL("svg/action/starAll.svg"), // NON-NLS
+    STAR_HALF("svg/action/starHalf.svg"), // NON-NLS
+    STAR_OUTLINE("svg/action/starOutline.svg"), // NON-NLS
     SUSPEND("svg/action/suspend.svg"), // NON-NLS
     SYNCH("svg/action/synch.svg"), // NON-NLS
     SYNCH_LARGE("svg/action/synchLarge.svg"), // NON-NLS

@@ -17,14 +17,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import javax.swing.tree.DefaultMutableTreeNode;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.util.UIDUtils;
@@ -44,9 +42,6 @@ import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.explorer.DicomSorter.SortingTime;
 import org.weasis.dicom.explorer.main.DicomExplorer;
-import org.weasis.dicom.explorer.main.PatientPane;
-import org.weasis.dicom.explorer.main.SeriesPane;
-import org.weasis.dicom.explorer.main.StudyPane;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 @ExtendWith(MockitoExtension.class)
@@ -172,17 +167,6 @@ class DicomSorterTest {
     }
 
     @Test
-    void should_handle_patient_pane_objects() {
-      var patient1 = createPatientWithName("Alice, Brown");
-      var patient2 = createPatientWithName("John, Doe");
-
-      var patientPane1 = createMockedPatientPane(patient1);
-      var patientPane2 = createMockedPatientPane(patient2);
-
-      assertTrue(DicomSorter.PATIENT_COMPARATOR.compare(patientPane1, patientPane2) < 0);
-    }
-
-    @Test
     void should_handle_tree_node_objects() {
       var patient1 = createPatientWithName("Alice, Brown");
       var patient2 = createPatientWithName("John, Doe");
@@ -211,12 +195,6 @@ class DicomSorterTest {
 
       var result = DicomSorter.PATIENT_COMPARATOR.compare(patient1, patient2);
       assertNotEquals(0, result); // Should handle umlauts consistently
-    }
-
-    private PatientPane createMockedPatientPane(MediaSeriesGroup patient) {
-      var mockPatientPane = mock(PatientPane.class);
-      when(mockPatientPane.getCurrentPatient()).thenReturn(Optional.of(patient));
-      return mockPatientPane;
     }
   }
 
@@ -324,21 +302,6 @@ class DicomSorterTest {
     }
 
     @Test
-    void should_handle_study_pane_objects() {
-      try (var mockedStatic = mockStatic(DicomSorter.class, CALLS_REAL_METHODS)) {
-        mockedStatic.when(DicomSorter::getStudyDateSorting).thenReturn(SortingTime.CHRONOLOGICAL);
-
-        var study1 = createStudyWithDate(2024, 1, 15);
-        var study2 = createStudyWithDate(2024, 2, 20);
-
-        var studyPane1 = createMockedStudyPane(study1);
-        var studyPane2 = createMockedStudyPane(study2);
-
-        assertTrue(DicomSorter.STUDY_COMPARATOR.compare(studyPane1, studyPane2) < 0);
-      }
-    }
-
-    @Test
     void should_handle_case_insensitive_descriptions() {
       try (var mockedStatic = mockStatic(DicomSorter.class, CALLS_REAL_METHODS)) {
         mockedStatic.when(DicomSorter::getStudyDateSorting).thenReturn(SortingTime.CHRONOLOGICAL);
@@ -368,12 +331,6 @@ class DicomSorterTest {
         assertEquals(study1, sorted.get(0)); // Earlier date first
         assertEquals(study2, sorted.get(1)); // Later date second
       }
-    }
-
-    private StudyPane createMockedStudyPane(MediaSeriesGroup study) {
-      var mockStudyPane = mock(StudyPane.class);
-      when(mockStudyPane.getDicomStudy()).thenReturn(study);
-      return mockStudyPane;
     }
   }
 
@@ -478,17 +435,6 @@ class DicomSorterTest {
     }
 
     @Test
-    void should_handle_series_pane_objects() {
-      var series1 = createSeriesWithNumber(1);
-      var series2 = createSeriesWithNumber(2);
-
-      var seriesPane1 = createMockedSeriesPane(series1);
-      var seriesPane2 = createMockedSeriesPane(series2);
-
-      assertTrue(DicomSorter.SERIES_COMPARATOR.compare(seriesPane1, seriesPane2) < 0);
-    }
-
-    @Test
     void should_handle_complex_sorting_scenario() {
       // Mix of regular and special series with various attributes
       var regularSeries1 = createSeriesWithNumber(1);
@@ -523,12 +469,6 @@ class DicomSorterTest {
 
       assertEquals(series1, sorted.get(0));
       assertEquals(series2, sorted.get(1));
-    }
-
-    private SeriesPane createMockedSeriesPane(MediaSeriesGroup series) {
-      var mockSeriesPane = mock(SeriesPane.class);
-      when(mockSeriesPane.getDicomSeries()).thenReturn((DicomSeries) series);
-      return mockSeriesPane;
     }
   }
 

@@ -21,8 +21,10 @@ import java.awt.event.WindowEvent;
 import java.text.AttributedCharacterIterator;
 import java.text.CharacterIterator;
 import java.text.MessageFormat;
+import java.util.Collection;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.swing.JComponent;
 import javax.swing.JMenu;
 import javax.swing.JSplitPane;
@@ -57,6 +59,9 @@ public final class UiOrientation {
 
   /** U+2068 FIRST STRONG ISOLATE. */
   public static final char FSI = '\u2068';
+
+  /** U+200F RIGHT-TO-LEFT MARK. */
+  private static final char RLM = '\u200F';
 
   /** U+2069 POP DIRECTIONAL ISOLATE. */
   public static final char PDI = '\u2069';
@@ -210,6 +215,22 @@ public final class UiOrientation {
   public static String isolate(Object value) {
     String text = String.valueOf(value);
     return text.isEmpty() || !isRightToLeft() ? text : FSI + text + PDI;
+  }
+
+  /**
+   * Values of any language on one line, without the empty ones: joined as they are when the
+   * interface is left to right; when it is right to left, the line reads from the right and each
+   * value keeps its own order. Without it, a date that carries direction marks mixes with its
+   * neighbors.
+   */
+  public static String join(String separator, Collection<String> values) {
+    boolean rtl = isRightToLeft();
+    String line =
+        values.stream()
+            .filter(v -> v != null && !v.isBlank())
+            .map(v -> rtl ? isolate(v) : v)
+            .collect(Collectors.joining(separator));
+    return rtl && !line.isEmpty() ? RLM + line : line;
   }
 
   static String isolateArguments(MessageFormat format, Object[] values) {

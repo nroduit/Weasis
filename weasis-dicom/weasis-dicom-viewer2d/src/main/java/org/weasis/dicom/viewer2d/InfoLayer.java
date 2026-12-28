@@ -13,6 +13,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
 import java.awt.Rectangle;
 import java.awt.font.TextAttribute;
 import java.util.ArrayList;
@@ -20,12 +21,18 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.data.PrDicomObject;
 import org.joml.Vector3d;
 import org.weasis.core.api.explorer.model.TreeModelNode;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -43,8 +50,10 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
+import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ShowPopup;
+import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.model.layer.AbstractInfoLayer;
 import org.weasis.core.ui.model.layer.LayerAnnotation;
@@ -52,12 +61,13 @@ import org.weasis.core.ui.model.layer.LayerItem;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
+import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.RejectedKOSpecialElement;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.display.CornerDisplay;
-import org.weasis.dicom.codec.display.CornerInfoData;
 import org.weasis.dicom.codec.display.Modality;
 import org.weasis.dicom.codec.display.ModalityInfoData;
 import org.weasis.dicom.codec.display.ModalityView;
@@ -67,9 +77,11 @@ import org.weasis.dicom.codec.geometry.PatientOrientation.Biped;
 import org.weasis.dicom.codec.geometry.VectorUtils;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Match;
+import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.ActiveHanging;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier;
+import org.weasis.dicom.explorer.hp.HangingWords;
 import org.weasis.dicom.explorer.hp.PriorMarker;
 import org.weasis.dicom.viewer2d.fusion.FusionColorBar;
 import org.weasis.dicom.viewer2d.mip.Slab;
@@ -90,6 +102,40 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
   /** The id of the slab in the corner text. */
   private static final String SLAB = "slab"; // NON-NLS
+
+  /** A pixel line of the usual length, whose width is kept free. */
+  private static final String PIXEL_SAMPLE = "Pixel: 0000.0 HU - (0000,0000)"; // NON-NLS
+
+  private static final TagView SIDE =
+      new TagView(TagD.getTagFromIDs(Tag.FrameLaterality, Tag.ImageLaterality, Tag.Laterality));
+  private static final TagView DATE =
+      new TagView(
+          TagD.getTagFromIDs(Tag.AcquisitionDate, Tag.ContentDate, Tag.SeriesDate, Tag.StudyDate));
+
+  /** Where the last paint drew the essentials: their tooltip tells the text left out. */
+  private final List<Rectangle> essentialAreas = new ArrayList<>();
+
+  /** Where the last paint drew text, for what is drawn after it: nothing goes over another text. */
+  private final List<Rectangle> textAreas = new ArrayList<>();
+
+  /** The lines the last paint had to cut: their tooltip tells the whole line. */
+  private final List<CutText> cutTexts = new ArrayList<>();
+
+  /** How much of the text the last paint showed. */
+  private InfoDetail detail = InfoDetail.FULL;
+
+  /** The width of the widest line of the bottom trailing corner. */
+  private int bottomTrailingWidth;
+
+  private record CutText(Rectangle area, String text) {}
+
+  /** A line of a corner, with shorter forms to use when it does not fit. */
+  private record TextLine(Color color, String... forms) {}
+
+  private static final String HANGING = "hanging"; // NON-NLS
+
+  /** The view of the last image painted: the header is not read again at each paint. */
+  private ProjectionView projectionView;
 
   public InfoLayer(ViewCanvas<DicomImageElement> view2DPane) {
     this(view2DPane, true);
@@ -141,52 +187,444 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   @Override
   public void paint(Graphics2D g2) {
     clearInfoValues();
+    essentialAreas.clear();
+    textAreas.clear();
+    cutTexts.clear();
+    bottomTrailingWidth = 0;
     DicomImageElement image = view2DPane.getImage();
     // Get the smallest font for better size calculations
     FontMetrics fontMetrics =
         view2DPane.getJComponent().getFontMetrics(FontItem.MICRO_SEMIBOLD.getFont());
     Rectangle bound = view2DPane.getJComponent().getBounds();
+    if (view2DPane instanceof View2d live) {
+      // The controls of a video lie over the bottom of the view: the text stays above them
+      bound.height = Math.max(bound.height / 2, bound.height - live.playbackInset());
+    }
     FusionColorBar.clearHitArea(view2DPane);
 
-    if (!shouldPaint(image, fontMetrics, bound)) {
-      if (visible && image != null) {
-        setPosition(Position.BottomLeft, border, (double) bound.height - border);
-        setDefaultCornerPositions(bound);
-        drawExtendedActions(g2);
-      } else if (!visible && image != null && editable()) {
-        // The corner text is hidden: a derived image still says so (not in a capture)
-        Object[] hints =
-            GuiUtils.setRenderingHints(g2, true, false, view2DPane.requiredTextAntialiasing());
-        try {
-          paintTags(g2, derivedTags(true, true, true), bound.height - border - 1.5f);
-        } finally {
-          GuiUtils.resetRenderingHints(g2, hints);
-        }
-      }
-      return;
+    if (image == null || (!visible && !editable())) {
+      return; // nothing in a capture whose text is hidden
     }
 
     Object[] oldRenderingHints =
         GuiUtils.setRenderingHints(g2, true, false, view2DPane.requiredTextAntialiasing());
 
     try {
-      paintContent(g2, image, bound);
+      if (!visible) {
+        paintEssentials(g2, image, bound);
+        paintTags(g2, derivedTags(true, true, true), bound.height - border - 1.5f);
+        return;
+      }
+      detail = detailOf(g2, fontMetrics, image, bound);
+      if (detail == InfoDetail.FULL) {
+        paintContent(g2, image, bound);
+      } else {
+        paintCompactContent(g2, image, bound);
+      }
     } finally {
       GuiUtils.resetRenderingHints(g2, oldRenderingHints);
     }
   }
 
-  private boolean shouldPaint(DicomImageElement image, FontMetrics fontMetrics, Rectangle bound) {
-    int minSize = fontMetrics.stringWidth(Messages.getString("InfoLayer.msg_outside_levels")) * 2;
-    return visible && image != null && fitsMinimumSize(bound, minSize, minSize / 2);
+  private InfoDetail detailOf(
+      Graphics2D g2, FontMetrics micro, DicomImageElement image, Rectangle bound) {
+    if (!isMinimumSizeChecked()) {
+      return InfoDetail.FULL;
+    }
+    int fullWidth = micro.stringWidth(Messages.getString("InfoLayer.msg_outside_levels")) * 2;
+    int fontHeight = g2.getFontMetrics().getHeight();
+    boolean all = !getDisplayPreferences(LayerItem.MIN_ANNOTATIONS);
+    int warnings = warningRows(image);
+    int values = all ? valueRows() : 0;
+    // One line stays free for the orientation letter and between the corners
+    int reduced = 4 + warnings + Math.min(values, 2);
+    int leading = 2 + warnings + values;
+    int trailing = 0;
+    if (getDisplayPreferences(LayerItem.ANNOTATIONS)) {
+      Corners corners = cornersOf(image);
+      leading += 1 + corners.lines(CornerDisplay.TOP_LEFT, all).size();
+      trailing +=
+          corners.lines(CornerDisplay.TOP_RIGHT, all).size()
+              + corners.lines(CornerDisplay.BOTTOM_RIGHT, all).size()
+              + hangingRows()
+              + 1;
+    }
+    int start = Math.round(topTrailingStart(g2, bound, fontHeight)) - fontHeight;
+    return InfoDetail.of(
+        bound.width,
+        bound.height,
+        fullWidth,
+        Math.max(leading * fontHeight, start + trailing * fontHeight + cornerButtonsHeight()),
+        reduced * fontHeight);
+  }
+
+  /** The lines that say the image differs from the acquired one. */
+  private int warningRows(DicomImageElement image) {
+    int rows = "01".equals(TagD.getTagValue(image, Tag.LossyImageCompression)) ? 1 : 0;
+    if (Slab.summaryOf(view2DPane) != null) {
+      rows++;
+    }
+    if (view2DPane instanceof MprView mprView) {
+      MprController controller = mprView.getMprController();
+      if (controller != null
+          && controller.getVolume() != null
+          && (controller.getVolume().isTransformed()
+              || controller.getVolume().isSkipRectification())) {
+        rows++;
+      }
+    } else if (!derivedTags(false, true, false).isEmpty()) {
+      rows++;
+    }
+    return rows;
+  }
+
+  private int valueRows() {
+    return (int)
+            Stream.of(
+                    LayerItem.PIXEL,
+                    LayerItem.WINDOW_LEVEL,
+                    LayerItem.ZOOM,
+                    LayerItem.ROTATION,
+                    LayerItem.FRAME)
+                .filter(this::getDisplayPreferences)
+                .count()
+        + (getDisplayPreferences(LayerItem.FRAME) ? Math.max(0, playbackLines().size() - 1) : 0);
+  }
+
+  /** The height of the buttons drawn between the trailing corners. */
+  private int cornerButtonsHeight() {
+    int top = 0;
+    int middle = 0;
+    int bottom = 0;
+    for (ViewButton button : view2DPane.getViewButtons()) {
+      if (button.isVisible() && button.getIcon() != null) {
+        int height = button.getIcon().getIconHeight();
+        if (button.getPosition()
+            == GridBagConstraints.NORTHEAST) { // absolute side: corner of the image
+          top = Math.max(top, height);
+        } else if (button.getPosition()
+            == GridBagConstraints.SOUTHEAST) { // absolute side: corner of the image
+          bottom = Math.max(bottom, height);
+        } else if (button.getPosition()
+            == GridBagConstraints.EAST) { // absolute side: edge of the image
+          middle += height + GuiUtils.getScaleLength(10);
+        }
+      }
+    }
+    return top + middle + bottom;
+  }
+
+  /** The text of the corners for one image. */
+  private record Corners(ModalityInfoData modality, Function<TagView, String> text) {
+    List<String> lines(CornerDisplay corner, boolean all) {
+      return Arrays.stream(modality.getCornerInfo(corner).getInfos())
+          .filter(Objects::nonNull)
+          .filter(view -> all || isMinimal(corner, view))
+          .map(text)
+          .filter(Objects::nonNull)
+          .toList();
+    }
+
+    private static boolean isMinimal(CornerDisplay corner, TagView view) {
+      return switch (corner) {
+        case TOP_LEFT -> view.containsTag(TagD.get(Tag.PatientName));
+        case TOP_RIGHT -> view.containsTag(TagD.get(Tag.SeriesDate));
+        default -> false;
+      };
+    }
+  }
+
+  private Corners cornersOf(DicomImageElement image) {
+    Series series = (Series) view2DPane.getSeries();
+    MediaSeriesGroup study = getParent(series, DicomModel.study);
+    MediaSeriesGroup patient = getParent(series, DicomModel.patient);
+    ModalityInfoData modality =
+        ModalityView.getModlatityInfos(
+            Modality.getModality(TagD.getTagValue(series, Tag.Modality, String.class)));
+    return new Corners(modality, view -> getFormattedTag(view, patient, study, series, image));
+  }
+
+  /** Paints a line of text and keeps its place. */
+  protected void paintText(Graphics2D g2, String text, float x, float y, Color textColor) {
+    FontTools.paintColorFontOutline(g2, text, x, y, textColor);
+    addTextArea(g2, text, x, y);
+  }
+
+  private Rectangle addTextArea(Graphics2D g2, String text, float x, float y) {
+    FontMetrics metrics = g2.getFontMetrics();
+    Rectangle area =
+        new Rectangle(
+            Math.round(x),
+            Math.round(y) - metrics.getAscent(),
+            metrics.stringWidth(text),
+            metrics.getHeight());
+    if (!text.isEmpty()) {
+      textAreas.add(area);
+    }
+    return area;
+  }
+
+  /** Paints the first form of a line that fits in a width, the last one cut when none does. */
+  private void paintFitted(
+      Graphics2D g2, int width, boolean leading, Rectangle bound, float y, TextLine line) {
+    FontMetrics metrics = g2.getFontMetrics();
+    String[] forms = line.forms();
+    String text =
+        Arrays.stream(forms)
+            .filter(f -> metrics.stringWidth(f) <= width)
+            .findFirst()
+            .orElseGet(() -> InfoDetail.shorten(metrics, forms[forms.length - 1], width));
+    float x = leading ? border : bound.width - (float) metrics.stringWidth(text) - border;
+    paintText(g2, text, x, y, line.color());
+    if (!text.equals(forms[0])) {
+      cutTexts.add(new CutText(addTextArea(g2, text, x, y), forms[0]));
+    }
+  }
+
+  @Override
+  protected Rectangle paintInfoValue(
+      Graphics2D g2,
+      String id,
+      String text,
+      int valueStart,
+      int valueEnd,
+      float x,
+      float y,
+      Color textColor,
+      ShowPopup editor,
+      String tooltip) {
+    addTextArea(g2, text, x, y);
+    return super.paintInfoValue(
+        g2, id, text, valueStart, valueEnd, x, y, textColor, editor, tooltip);
+  }
+
+  private static int gap(Graphics2D g2) {
+    return g2.getFontMetrics().getHeight() / 2;
+  }
+
+  /** The end of the leading text between two heights. */
+  private int leadingEnd(int top, int bottom) {
+    return textAreas.stream()
+        .filter(a -> a.x <= border && a.y < bottom && a.getMaxY() > top)
+        .mapToInt(a -> a.x + a.width)
+        .max()
+        .orElse(0);
+  }
+
+  /** The width left on a line for the trailing text, beside the leading one. */
+  private int trailingWidth(Graphics2D g2, Rectangle bound, float y) {
+    int top = Math.round(y) - g2.getFontMetrics().getAscent();
+    int end = leadingEnd(top, top + g2.getFontMetrics().getHeight());
+    return bound.width - border - (end == 0 ? border : end + gap(g2));
+  }
+
+  /**
+   * The width a line has on one side of the top orientation letter, or the view when it is below.
+   */
+  private int besideTopLetter(Graphics2D g2, Rectangle bound, float y) {
+    int fontHeight = g2.getFontMetrics().getHeight();
+    boolean beside = getDisplayPreferences(LayerItem.IMAGE_ORIENTATION) && y < 2.5f * fontHeight;
+    return beside ? bound.width / 2 - 3 * fontHeight / 2 - border : bound.width - 2 * border;
+  }
+
+  /**
+   * The room the text leaves for the scales: between the two bottom corners for the horizontal one,
+   * between the two leading corners for the vertical one.
+   *
+   * @param leading the height to keep clear of the leading text, from the bottom of the view
+   * @param trailing the same for the trailing text, beside the label of the scale
+   */
+  protected Rectangle scaleRoom(Graphics2D g2, Rectangle bound, double leading, double trailing) {
+    int gap = gap(g2);
+    int bottom = bound.height - border;
+    int start = Math.max(border, leadingEnd((int) (bottom - leading), bound.height) + gap);
+    int top = (int) (bottom - trailing);
+    int end =
+        textAreas.stream()
+                .filter(a -> a.x > border && a.getMaxY() > top)
+                .mapToInt(a -> a.x)
+                .min()
+                .orElse(bound.width - border + gap)
+            - gap;
+    int midY = bound.height / 2;
+    int above =
+        textAreas.stream()
+            .filter(a -> a.x <= border && a.getCenterY() < midY)
+            .mapToInt(a -> a.y + a.height)
+            .max()
+            .orElse(border);
+    int below =
+        textAreas.stream()
+            .filter(a -> a.x <= border && a.getCenterY() >= midY)
+            .mapToInt(a -> a.y)
+            .min()
+            .orElse(bound.height - border);
+    return new Rectangle(start, above + gap, end - start, below - above - 2 * gap);
+  }
+
+  /** The text of a view too small for its corners: what must not be missed, then what fits. */
+  private void paintCompactContent(Graphics2D g2, DicomImageElement image, Rectangle bound) {
+    OpManager disOp = view2DPane.getDisplayOpManager();
+    int fontHeight = g2.getFontMetrics().getHeight();
+    float midX = bound.width / 2f;
+    float midY = bound.height / 2f;
+    thickLength = Math.max(fontHeight, GuiUtils.getScaleLength(5.0));
+
+    if (!image.isReadable()) {
+      paintNotReadable(g2, image, midX, midY, fontHeight);
+    }
+    setDefaultCornerPositions(bound);
+    // As with the whole text, a capture without annotations tells neither the side nor the date
+    if (getDisplayPreferences(LayerItem.ANNOTATIONS) || editable()) {
+      float top = paintEssentials(g2, image, bound) - fontHeight + GuiUtils.getScaleLength(5);
+      setPosition(Position.TopLeft, border, top);
+      setPosition(Position.TopRight, (double) bound.width - border, top);
+    }
+
+    // The last line is free: the size of the image is not shown
+    float drawY = bound.height - border - GuiUtils.getScaleLength(1.5f) + fontHeight;
+    drawY = paintBottomLeftInfo(g2, image, disOp, drawY, fontHeight, false);
+    if (detail == InfoDetail.REDUCED) {
+      if (!getDisplayPreferences(LayerItem.MIN_ANNOTATIONS)) {
+        drawY = paintReducedInfo(g2, image, disOp, drawY, fontHeight);
+      }
+      if (getDisplayPreferences(LayerItem.ANNOTATIONS)) {
+        OrientationInfo orientation = getOrientationInfo(image, (Series) view2DPane.getSeries());
+        if (orientation != null) {
+          paintOrientationLabels(
+              g2, orientation, midX, midY, topLetterLine(midX, fontHeight), fontHeight);
+        }
+      }
+    }
+    paintRejectedImage(g2, image, midX, midY);
+    setPosition(Position.BottomLeft, border, drawY - GuiUtils.getScaleLength(5));
+    drawExtendedActions(g2);
+  }
+
+  /** The line of the top orientation letter: below the text it would run into. */
+  private float topLetterLine(float midX, int fontHeight) {
+    Rectangle letter =
+        new Rectangle(Math.round(midX) - 2 * fontHeight, 0, 4 * fontHeight, 2 * fontHeight);
+    return essentialAreas.stream()
+        .filter(letter::intersects)
+        .map(a -> (float) a.getMaxY() + fontHeight)
+        .max(Float::compare)
+        .orElse((float) fontHeight);
+  }
+
+  /** The values kept in a reduced text, from {@code drawY} upwards. */
+  protected float paintReducedInfo(
+      Graphics2D g2, DicomImageElement image, OpManager disOp, float drawY, int fontHeight) {
+    if (getDisplayPreferences(LayerItem.WINDOW_LEVEL)) {
+      drawY = paintWindowLevel(g2, image, disOp, drawY, fontHeight);
+    }
+    if (getDisplayPreferences(LayerItem.FRAME)) {
+      drawY = paintFrame(g2, image, drawY, fontHeight);
+    }
+    return drawY;
+  }
+
+  /**
+   * The side and the view of the image, its date and the mark of a prior, at the top. They stay in
+   * a view of any size, and when the user hides the rest of the text; the area tells the rest in
+   * its tooltip.
+   *
+   * @return the baseline below the last line painted
+   */
+  private float paintEssentials(Graphics2D g2, DicomImageElement image, Rectangle bound) {
+    FontMetrics metrics = g2.getFontMetrics();
+    int fontHeight = metrics.getHeight();
+    int width = bound.width - 2 * border;
+    Series series = (Series) view2DPane.getSeries();
+    MediaSeriesGroup study = getParent(series, DicomModel.study);
+    MediaSeriesGroup patient = getParent(series, DicomModel.patient);
+
+    String side = InfoDetail.shorten(metrics, sideText(patient, study, series, image), width);
+    float leftY = fontHeight;
+    if (!side.isEmpty()) {
+      addEssential(g2, side, border, leftY, Color.WHITE);
+      leftY += fontHeight;
+    }
+
+    float rightY = topTrailingStart(g2, bound, fontHeight);
+    String date = getFormattedTag(DATE, patient, study, series, image);
+    // A date is never cut: it would read as another one
+    if (date != null && metrics.stringWidth(date) <= width) {
+      boolean sameLine = !side.isEmpty() && rightY < leftY;
+      if (sameLine && metrics.stringWidth(side + "  " + date) > width) {
+        rightY = leftY;
+      }
+      addEssential(g2, date, bound.width - metrics.stringWidth(date) - border, rightY, Color.WHITE);
+      rightY += fontHeight;
+    }
+
+    Optional<PriorMarker> prior =
+        hangingCell().flatMap(c -> PriorMarker.ofCell(c.applied(), study, c.plan()));
+    if (prior.isPresent()) {
+      paintPriorStrip(g2, bound);
+      rightY = Math.max(rightY, leftY);
+      String text = priorRank(prior.get()) + " \u00B7 " + priorInterval(prior.get()); // NON-NLS
+      if (metrics.stringWidth(text) > width) {
+        text = InfoDetail.shorten(metrics, priorRank(prior.get()), width);
+      }
+      addEssential(g2, text, bound.width - metrics.stringWidth(text) - border, rightY, PRIOR_COLOR);
+      rightY += fontHeight;
+    }
+    return Math.max(leftY, rightY);
+  }
+
+  private void addEssential(Graphics2D g2, String text, float x, float y, Color textColor) {
+    essentialAreas.add(addTextArea(g2, text, x, y));
+    FontTools.paintColorFontOutline(g2, text, x, y, textColor);
+  }
+
+  /** The side and the view, "R CC"; empty when the image does not tell them. */
+  private String sideText(
+      MediaSeriesGroup patient, MediaSeriesGroup study, Series series, DicomImageElement image) {
+    return Stream.of(getFormattedTag(SIDE, patient, study, series, image), viewOf(image))
+        .filter(StringUtil::hasText)
+        .collect(Collectors.joining(StringUtil.SPACE));
+  }
+
+  /** The view of a projection image, "CC" or "PA"; the view is null when the header has none. */
+  private record ProjectionView(DicomImageElement image, String view) {}
+
+  private String viewOf(DicomImageElement image) {
+    ProjectionView last = projectionView;
+    if (last == null || last.image() != image) {
+      DcmMediaReader reader = image.getMediaReader();
+      String view = reader == null ? null : SeriesFeatureExtractor.view(reader.getDicomObject());
+      last = new ProjectionView(image, view == null ? null : view.replace('_', ' '));
+      projectionView = last;
+    }
+    return last.view();
+  }
+
+  @Override
+  public String getTooltipText(int x, int y) {
+    Optional<CutText> cutText =
+        cutTexts.stream().filter(cut -> cut.area().contains(x, y)).findFirst();
+    if (cutText.isPresent()) {
+      return cutText.get().text();
+    }
+    DicomImageElement image = view2DPane.getImage();
+    if (image == null || essentialAreas.stream().noneMatch(a -> a.contains(x, y))) {
+      return null;
+    }
+    Corners corners = cornersOf(image);
+    String lines =
+        Stream.concat(
+                Arrays.stream(CornerDisplay.values()).flatMap(c -> corners.lines(c, true).stream()),
+                Stream.of(buildFrameText(image), buildPhaseText()).filter(Objects::nonNull))
+            .map(GuiUtils::escapeHtml)
+            .collect(Collectors.joining("<br>")); // NON-NLS
+    return "<html>" + lines + "</html>"; // NON-NLS
   }
 
   private void paintContent(Graphics2D g2, DicomImageElement image, Rectangle bound) {
     OpManager disOp = view2DPane.getDisplayOpManager();
     Modality mod =
         Modality.getModality(TagD.getTagValue(view2DPane.getSeries(), Tag.Modality, String.class));
-    ModalityInfoData modality = ModalityView.getModlatityInfos(mod);
-
     FontMetrics fontMetrics = g2.getFontMetrics();
     float midX = bound.width / 2f;
     float midY = bound.height / 2f;
@@ -207,26 +645,26 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       drawImageInfo(g2, image, bound, fontHeight, midFontHeight, hideMin);
     }
 
+    boolean annotations = getDisplayPreferences(LayerItem.ANNOTATIONS);
+    Corners corners = cornersOf(image);
+    if (annotations) {
+      bottomTrailingWidth =
+          corners.lines(CornerDisplay.BOTTOM_RIGHT, hideMin).stream()
+              .mapToInt(fontMetrics::stringWidth)
+              .max()
+              .orElse(0);
+    }
     drawY = paintBottomLeftInfo(g2, image, disOp, drawY, fontHeight, hideMin);
 
-    Integer frame = TagD.getTagValue(image, Tag.InstanceNumber, Integer.class);
-    RejectedKOSpecialElement koElement =
-        DicomModel.getRejectionKoSpecialElement(
-            view2DPane.getSeries(),
-            TagD.getTagValue(image, Tag.SOPInstanceUID, String.class),
-            frame);
-
-    if (koElement != null) {
-      paintRejectedImage(g2, koElement, midX, midY);
-    }
+    paintRejectedImage(g2, image, midX, midY);
 
     setPosition(Position.BottomLeft, border, drawY - GuiUtils.getScaleLength(5));
 
-    if (getDisplayPreferences(LayerItem.ANNOTATIONS)) {
+    if (annotations) {
       paintAnnotations(
           g2,
           image,
-          modality,
+          corners,
           bound,
           fontMetrics,
           fontHeight,
@@ -237,12 +675,42 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
           mod);
     } else {
       setDefaultCornerPositions(bound);
+      if (editable()) {
+        float top = paintEssentials(g2, image, bound) - fontHeight + GuiUtils.getScaleLength(5);
+        setPosition(Position.TopLeft, border, top);
+        setPosition(Position.TopRight, (double) bound.width - border, top);
+      }
+    }
+    // Last, in the room the text leaves
+    if (image.isReadable()
+        && view2DPane.getSourceImage() != null
+        && getDisplayPreferences(LayerItem.SCALE)) {
+      drawScales(g2, image, bound, fontHeight);
     }
 
     drawExtendedActions(g2);
   }
 
-  /** The scale and the color bars along the edges of the view. */
+  /** The scales, in the room the text leaves. */
+  protected void drawScales(
+      Graphics2D g2, DicomImageElement image, Rectangle bound, int fontHeight) {
+    PlanarImage source = image.getImage();
+    if (view2DPane instanceof View2d live
+        && live.isPlayable()
+        && org.weasis.core.api.image.util.Unit.PIXEL.equals(image.getPixelSpacingUnit())) {
+      // A video without calibration: a scale in pixels of a moving picture tells nothing
+      return;
+    }
+    if (source != null) {
+      ImageProperties props = createImageProperties(image, source);
+      // One line high; the description of the calibration is above the label, at its end
+      double line = fontHeight / 2.0;
+      double trailing = StringUtil.hasText(props.pixelDescription()) ? line + fontHeight : line;
+      drawScale(g2, bound, fontHeight, props, scaleRoom(g2, bound, line, trailing));
+    }
+  }
+
+  /** The color bars along the edges of the view. */
   protected void drawImageInfo(
       Graphics2D g2,
       DicomImageElement image,
@@ -250,13 +718,6 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       int fontHeight,
       int midFontHeight,
       boolean hideMin) {
-    if (getDisplayPreferences(LayerItem.SCALE)) {
-      PlanarImage source = image.getImage();
-      if (source != null) {
-        ImageProperties props = createImageProperties(image, source);
-        drawScale(g2, bound, fontHeight, props);
-      }
-    }
     boolean baseLut = getDisplayPreferences(LayerItem.LUT) && hideMin;
     if (baseLut) {
       drawLUT(g2, bound, midFontHeight);
@@ -290,7 +751,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       int fontHeight,
       boolean hideMin) {
     drawY -= fontHeight;
-    drawY = checkAndPaintLossyImage(g2, image, drawY, fontHeight, border);
+    drawY = paintLossyImage(g2, image, drawY, fontHeight);
 
     if (view2DPane instanceof MprView mprView) {
       drawY = paintMprTransformationMessage(g2, mprView, drawY, fontHeight);
@@ -298,10 +759,13 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     // Not hidden with the minimal annotations: a thick slab changes what the image shows
     drawY = paintSlab(g2, drawY, fontHeight);
     // A reformat and a flip, when the annotations do not show the plane and the orientation
+    // The plane is on the last line of the whole text, the letters are in a reduced one too
     boolean orientationShown =
         getDisplayPreferences(LayerItem.ANNOTATIONS)
             && getDisplayPreferences(LayerItem.IMAGE_ORIENTATION);
-    List<DerivedTag> tags = derivedTags(false, !orientationShown, !orientationShown);
+    boolean planeShown = orientationShown && detail == InfoDetail.FULL;
+    boolean lettersShown = orientationShown && detail != InfoDetail.MINIMAL;
+    List<DerivedTag> tags = derivedTags(false, !planeShown, !lettersShown);
     if (!tags.isEmpty()) {
       paintTags(g2, tags, drawY);
       drawY -= fontHeight;
@@ -427,7 +891,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
           tag.editor(),
           tag.tooltip());
     }
-    FontTools.paintFontOutline(g2, line, border, y);
+    paintText(g2, line, border, y, Color.WHITE);
     for (int i = 0; i < tags.size(); i++) {
       if (tags.get(i).editor() != null) {
         markEditable(g2, line, starts[i], starts[i] + tags.get(i).text().length(), border, y);
@@ -447,25 +911,59 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   private float paintMprTransformationMessage(
       Graphics2D g2, MprView mprView, float drawY, int fontHeight) {
     MprController controller = mprView.getMprController();
-    if (controller != null && controller.getVolume() != null) {
-      if (controller.getVolume().isTransformed()) {
-        String message = Messages.getString("geometric.transformation.msg");
-        FontTools.paintColorFontOutline(
-            g2, message, border, drawY, IconColor.ACTIONS_RED.getColor());
-        drawY -= fontHeight;
-      } else if (controller.getVolume().isSkipRectification()) {
-        String message = Messages.getString("skip.rectification.msg");
-        FontTools.paintColorFontOutline(
-            g2, message, border, drawY, IconColor.ACTIONS_RED.getColor());
-        drawY -= fontHeight;
-      }
+    if (controller == null
+        || controller.getVolume() == null
+        || editable() && !isFirstShown(mprView, controller.getMprViews())) {
+      return drawY;
     }
-    return drawY;
+    String message;
+    Color color = Color.WHITE;
+    if (controller.getVolume().isTransformed()) {
+      message = Messages.getString("geometric.transformation.msg");
+    } else if (controller.getVolume().isSkipRectification()) {
+      message = Messages.getString("skip.rectification.msg");
+      color = IconColor.ACTIONS_YELLOW.getColor();
+    } else {
+      return drawY;
+    }
+    TextLine line = new TextLine(color, message);
+    Rectangle bound = view2DPane.getJComponent().getBounds();
+    paintFitted(g2, bottomLeadingWidth(g2), true, bound, drawY, line);
+    return drawY - fontHeight;
+  }
+
+  /**
+   * What concerns the volume is told once, by the first of its views on the screen; a copy of a
+   * view (a print, a capture) tells it always.
+   */
+  static boolean isFirstShown(MprView view, List<MprView> views) {
+    return views.stream()
+        .filter(v -> v != null && v.isShowing())
+        .findFirst()
+        .map(v -> v == view)
+        .orElse(true);
+  }
+
+  /** The width of a long line of the bottom leading corner: at least half of the view. */
+  private int bottomLeadingWidth(Graphics2D g2) {
+    int width = view2DPane.getJComponent().getWidth() - 2 * border;
+    return bottomTrailingWidth == 0
+        ? width
+        : Math.max(width / 2, width - gap(g2) - bottomTrailingWidth);
+  }
+
+  private String fitToView(Graphics2D g2, String text) {
+    return InfoDetail.shorten(g2.getFontMetrics(), text, bottomLeadingWidth(g2));
   }
 
   protected float paintPixelInfo(Graphics2D g2, float drawY, int fontHeight) {
-    String pixelText = buildPixelInfoText();
+    String pixelText = fitToView(g2, buildPixelInfoText());
     FontTools.paintFontOutline(g2, pixelText, border, drawY);
+    // Only this line is painted again when the pointer moves: its place must not follow its text
+    int most = bottomLeadingWidth(g2);
+    int half = (view2DPane.getJComponent().getWidth() - 2 * border) / 2;
+    int usual = g2.getFontMetrics().stringWidth(PIXEL_SAMPLE);
+    addTextArea(g2, pixelText, border, drawY).width = most <= half ? half : Math.min(usual, most);
     FontMetrics fontMetrics = g2.getFontMetrics();
     drawY -= fontHeight;
     pixelInfoBound.setBounds(
@@ -477,20 +975,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   private String buildPixelInfoText() {
-    String value =
-        pixelInfo == null
-            ? ""
-            : pixelInfo.getPixelValueText() + " - " + pixelInfo.getPixelPositionText();
-    return Bundles.labeled(Messages.getString("InfoLayer.pixel"), value);
-  }
-
-  /** A value too small for the usual format would read as 0 (activity maps, ratios). */
-  private static String formatWindowLevel(Number value) {
-    double abs = Math.abs(value.doubleValue());
-    if (abs > 0.0 && abs < 0.05) {
-      return DecFormatter.scientificFormat(value);
-    }
-    return DecFormatter.allNumber(value);
+    return pixelText(Messages.getString("InfoLayer.pixel"));
   }
 
   private float paintWindowLevel(
@@ -502,10 +987,12 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
     if (window != null && level != null) {
       boolean outside = isWindowLevelOutside(image, disOp, window, level);
-      String value = formatWindowLevel(window) + "/" + formatWindowLevel(level);
+      String value = DecFormatter.windowLevel(window) + "/" + DecFormatter.windowLevel(level);
       String labeled = Bundles.labeled(ActionW.WINLEVEL.getTitle(), value);
       String text =
-          outside ? labeled + " - " + Messages.getString("InfoLayer.msg_outside_levels") : labeled;
+          outside
+              ? fitToView(g2, labeled + " - " + Messages.getString("InfoLayer.msg_outside_levels"))
+              : labeled;
       int start = labeled.lastIndexOf(value);
       paintInfoValue(
           g2,
@@ -524,8 +1011,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
   private boolean isWindowLevelOutside(
       DicomImageElement image, OpManager disOp, Number window, Number level) {
-    PrDicomObject prDicomObject =
-        PRManager.getPrDicomObject(view2DPane.getActionValue(ActionW.PR_STATE.cmd()));
+    PrDicomObject prDicomObject = PRManager.getWindowState(view2DPane, image);
     boolean pixelPadding =
         disOp
             .getParamValue(WindowOp.OP_NAME, ActionW.IMAGE_PIX_PADDING.cmd(), Boolean.class)
@@ -576,29 +1062,108 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     return drawY - fontHeight;
   }
 
+  /** The lines of a view that plays a video, empty for a view of images and for a copy. */
+  private List<String> playbackLines() {
+    return view2DPane instanceof View2d live ? live.playbackInfo() : List.of();
+  }
+
   private float paintFrame(Graphics2D g2, DicomImageElement image, float drawY, int fontHeight) {
-    String frameText = buildFrameText(image);
-    // The position "12 / 353" ends the line, after the instance number
-    int slash = frameText.lastIndexOf(" / ");
-    int start = slash < 0 ? frameText.length() : frameText.lastIndexOf(' ', slash - 1) + 1;
+    List<String> playback = playbackLines();
+    if (!playback.isEmpty()) {
+      // A video is one image: its position in time takes the place of the image number
+      for (String line : playback) {
+        String text = fitToView(g2, line);
+        FontTools.paintFontOutline(g2, text, border, drawY);
+        addTextArea(g2, text, border, drawY);
+        drawY -= fontHeight;
+      }
+      return drawY;
+    }
+    String position = buildFrameText(image);
+    // A view that plays shows it on this line, selected or not, and the rate it reaches when the
+    // display cannot keep the one asked for
+    String[] cine = cineMarks();
+    String frameText = cine[0] + position + cine[1];
+    // The position "12 / 353" ends the text of the image, after the instance number
+    int end = cine[0].length() + position.length();
+    int slash = frameText.lastIndexOf(" / ", end);
+    int start = slash < 0 ? end : frameText.lastIndexOf(' ', slash - 1) + 1;
     paintInfoValue(
         g2,
         InfoValueEditors.FRAME,
         frameText,
         start,
-        frameText.length(),
+        end,
         border,
         drawY,
         Color.WHITE,
         editable() ? InfoValueEditors.frame(liveView()) : null,
         Messages.getString("InfoValue.edit_frame"));
     drawY -= fontHeight;
+    drawY = paintPhase(g2, drawY, fontHeight);
 
     Double imgProgression = (Double) view2DPane.getActionValue(ActionW.PROGRESSION.cmd());
     if (imgProgression != null) {
       drawY = paintProgressionIndicator(g2, imgProgression, drawY);
     }
     return drawY;
+  }
+
+  /** The phase of a dynamic series and its time, under the position in the slices. */
+  private float paintPhase(Graphics2D g2, float drawY, int fontHeight) {
+    String text = buildPhaseText();
+    if (text == null) {
+      return drawY;
+    }
+    // The position "3 / 25" follows the label; the time of the phase ends the line
+    int slash = text.indexOf(" / ");
+    int start = text.lastIndexOf(' ', slash - 1) + 1;
+    int end = text.indexOf(' ', slash + 3);
+    paintInfoValue(
+        g2,
+        InfoValueEditors.PHASE,
+        text,
+        start,
+        end < 0 ? text.length() : end,
+        border,
+        drawY,
+        Color.WHITE,
+        editable() ? InfoValueEditors.phase(liveView()) : null,
+        Messages.getString("InfoValue.edit_phase"));
+    return drawY - fontHeight;
+  }
+
+  private String buildPhaseText() {
+    if (!(view2DPane instanceof View2d view) || view.getTimeAxis() == null) {
+      return null;
+    }
+    TimeAxis axis = view.getTimeAxis();
+    String label = axis.label(view.getPhase());
+    return Bundles.labeled(
+        Messages.getString("InfoLayer.phase"),
+        view.getPhase() + " / " + axis.size() + (label.isEmpty() ? "" : "  " + label));
+  }
+
+  /** What is written before and after the position of a view that plays; empty texts else. */
+  private String[] cineMarks() {
+    ImageViewerEventManager<DicomImageElement> manager = view2DPane.getEventManager();
+    CineClock<ViewCanvas<DicomImageElement>> clock =
+        manager == null ? null : manager.getCineClock();
+    ViewCanvas<DicomImageElement> playing = clock == null ? null : clock.playingView(view2DPane);
+    CinePlayer player = clock == null ? null : clock.existingPlayer(playing);
+    if (player == null) {
+      return new String[] {"", ""};
+    }
+    String after = "";
+    double reached = player.getReachedRate();
+    double asked = player.getRate();
+    if (reached > 0 && Math.abs(reached - asked) > asked / 20.0) {
+      after =
+          " \u00B7 " // NON-NLS
+              + DecFormatter.oneDecimal(reached)
+              + org.weasis.core.Messages.getString("SliderCineListener.fps");
+    }
+    return new String[] {"\u25B6 ", after}; // NON-NLS
   }
 
   private String buildFrameText(DicomImageElement image) {
@@ -628,8 +1193,15 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     return drawY;
   }
 
-  private void paintRejectedImage(
-      Graphics2D g2, RejectedKOSpecialElement koElement, float midX, float midY) {
+  private void paintRejectedImage(Graphics2D g2, DicomImageElement image, float midX, float midY) {
+    RejectedKOSpecialElement koElement =
+        DicomModel.getRejectionKoSpecialElement(
+            view2DPane.getSeries(),
+            TagD.getTagValue(image, Tag.SOPInstanceUID, String.class),
+            TagD.getTagValue(image, Tag.InstanceNumber, Integer.class));
+    if (koElement == null) {
+      return;
+    }
     String message = "Not a valid image: " + koElement.getDocumentTitle(); // NON-NLS
     FontTools.paintColorFontOutline(
         g2,
@@ -642,7 +1214,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   private void paintAnnotations(
       Graphics2D g2,
       DicomImageElement image,
-      ModalityInfoData modality,
+      Corners corners,
       Rectangle bound,
       FontMetrics fontMetrics,
       int fontHeight,
@@ -652,136 +1224,181 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       float midY,
       Modality mod) {
     Series series = (Series) view2DPane.getSeries();
-    MediaSeriesGroup study = getParent(series, DicomModel.study);
-    MediaSeriesGroup patient = getParent(series, DicomModel.patient);
-
-    float drawY =
-        paintTopLeftCorner(g2, modality, patient, study, series, image, fontHeight, hideMin);
-    setPosition(Position.TopLeft, border, drawY - fontHeight + GuiUtils.getScaleLength(5));
-
-    drawY =
-        paintTopRightCorner(
-            g2, modality, patient, study, series, image, bound, fontHeight, hideMin);
-    drawY = paintHangingIndicator(g2, bound, fontHeight, drawY, study);
-    setPosition(
-        Position.TopRight,
-        (double) bound.width - border,
-        drawY - fontHeight + GuiUtils.getScaleLength(5));
-
-    drawY =
-        paintBottomRightCorner(
-            g2, modality, patient, study, series, image, bound, fontHeight, hideMin);
-    setPosition(
-        Position.BottomRight, (double) bound.width - border, drawY - GuiUtils.getScaleLength(5));
-
+    paintTopCorners(g2, corners, bound, getParent(series, DicomModel.study), hideMin);
     paintBottomLeftAnnotations(
         g2, image, series, bound, fontMetrics, fontHeight, midFontHeight, midX, midY, mod);
-  }
-
-  private float paintTopLeftCorner(
-      Graphics2D g2,
-      ModalityInfoData modality,
-      MediaSeriesGroup patient,
-      MediaSeriesGroup study,
-      Series series,
-      DicomImageElement image,
-      int fontHeight,
-      boolean hideMin) {
-    CornerInfoData corner = modality.getCornerInfo(CornerDisplay.TOP_LEFT);
-    float drawY = fontHeight;
-
-    for (TagView tagView : corner.getInfos()) {
-      if (tagView != null && (hideMin || tagView.containsTag(TagD.get(Tag.PatientName)))) {
-        String text = getFormattedTag(tagView, patient, study, series, image);
-        if (text != null) {
-          FontTools.paintFontOutline(g2, text, border, drawY);
-          drawY += fontHeight;
-        }
-      }
-    }
-    return drawY;
+    float drawY = paintBottomRightCorner(g2, corners, image, bound, fontHeight, hideMin);
+    setPosition(
+        Position.BottomRight, (double) bound.width - border, drawY - GuiUtils.getScaleLength(5));
   }
 
   /**
-   * The cell indicator of a hanging protocol: how the series of this cell matched its image set
-   * (exact, preferred, fallback, shared, empty, corrected), under the top-right corner; for a cell
-   * showing a prior, a colored strip along the top edge and the rank, date and interval of the
-   * prior below.
+   * The two top corners. A line has at least half of the view, and what the other side leaves; the
+   * first ones stop at the orientation letter.
    */
-  private float paintHangingIndicator(
-      Graphics2D g2, Rectangle bound, int fontHeight, float drawY, MediaSeriesGroup study) {
-    ImageViewerPlugin<?> container =
-        (ImageViewerPlugin<?>)
-            javax.swing.SwingUtilities.getAncestorOfClass(
-                ImageViewerPlugin.class, view2DPane.getJComponent());
-    if (container == null) {
-      return drawY;
-    }
-    @SuppressWarnings("unchecked")
-    ImageViewerPlugin<DicomImageElement> typed = (ImageViewerPlugin<DicomImageElement>) container;
-    Optional<HangingPlanApplier.Applied> active = ActiveHanging.of(typed);
-    if (active.isEmpty()) {
-      return drawY;
-    }
-    int position = typed.cellPositionOf(view2DPane);
-    Optional<CellPlan> cell = active.get().cellAt(typed, position);
-    if (cell.isEmpty()) {
-      return drawY;
-    }
-    Match match = cell.get().match();
-    String text =
-        "\u25CF " // NON-NLS
-            + Messages.getString(
-                "InfoLayer.hp." + match.name().toLowerCase(Locale.ROOT)); // NON-NLS
-    Color color =
-        switch (match) {
-          case EXACT -> IconColor.ACTIONS_GREEN.color;
-          case PREFERRED -> IconColor.ACTIONS_BLUE.color;
-          case FALLBACK, SHARED -> IconColor.ACTIONS_YELLOW.color;
-          case EMPTY -> IconColor.ACTIONS_RED.color;
-          case CORRECTED -> Color.WHITE;
-        };
-    FontTools.paintColorFontOutline(
-        g2,
-        text,
-        bound.width - g2.getFontMetrics().stringWidth(text) - (float) border,
-        drawY,
-        color);
-    drawY += fontHeight;
+  private void paintTopCorners(
+      Graphics2D g2, Corners corners, Rectangle bound, MediaSeriesGroup study, boolean all) {
+    FontMetrics metrics = g2.getFontMetrics();
+    int fontHeight = metrics.getHeight();
+    List<TextLine> trailing = new ArrayList<>();
+    corners
+        .lines(CornerDisplay.TOP_RIGHT, all)
+        .forEach(t -> trailing.add(new TextLine(Color.WHITE, t)));
+    TextLine mark = addHangingIndicator(g2, bound, study, trailing);
 
-    Optional<PriorMarker> prior = PriorMarker.ofCell(active.get(), study, cell.get());
-    if (prior.isPresent()) {
-      drawY = paintPriorMarker(g2, bound, fontHeight, drawY, prior.get());
+    int width = bound.width - 2 * border;
+    float start = topTrailingStart(g2, bound, fontHeight);
+    float leftY = fontHeight;
+    for (String text : corners.lines(CornerDisplay.TOP_LEFT, all)) {
+      int beside = 0;
+      for (int i = 0; i < trailing.size(); i++) {
+        if (Math.abs(start + i * fontHeight - leftY) < fontHeight) {
+          beside = Math.max(beside, metrics.stringWidth(trailing.get(i).forms()[0]) + gap(g2));
+        }
+      }
+      int fit =
+          Math.min(
+              Math.max((width - gap(g2)) / 2, width - beside), besideTopLetter(g2, bound, leftY));
+      paintFitted(g2, fit, true, bound, leftY, new TextLine(Color.WHITE, text));
+      leftY += fontHeight;
     }
-    return drawY;
+    setPosition(Position.TopLeft, border, leftY - fontHeight + GuiUtils.getScaleLength(5));
+
+    float rightY = start;
+    for (TextLine line : trailing) {
+      int fit = Math.min(trailingWidth(g2, bound, rightY), besideTopLetter(g2, bound, rightY));
+      if (line == mark) {
+        paintHangingMark(g2, fit, bound, rightY, line);
+      } else {
+        paintFitted(g2, fit, false, bound, rightY, line);
+      }
+      rightY += fontHeight;
+    }
+    setPosition(
+        Position.TopRight,
+        (double) bound.width - border,
+        rightY - fontHeight + GuiUtils.getScaleLength(5));
+  }
+
+  /**
+   * The mark of a cell of a hanging protocol, under the top trailing corner, only when it does not
+   * show what the protocol looks for (second choice, shown twice, no series, changed by the user);
+   * for a cell showing a prior, a colored strip along the top edge and the rank, date and interval
+   * of the prior below.
+   *
+   * @return the line of the mark, null when there is nothing to tell
+   */
+  private TextLine addHangingIndicator(
+      Graphics2D g2, Rectangle bound, MediaSeriesGroup study, List<TextLine> lines) {
+    Optional<HangingCell> cell = hangingCell();
+    if (cell.isEmpty()) {
+      return null;
+    }
+    TextLine mark = null;
+    Match match = cell.get().plan().match();
+    if (HangingWords.needsAttention(match)) {
+      String text =
+          "\u25CF " // NON-NLS
+              + Messages.getString(
+                  "InfoLayer.hp." + match.name().toLowerCase(Locale.ROOT)); // NON-NLS
+      Color color =
+          switch (match) {
+            case EMPTY -> IconColor.ACTIONS_RED.color;
+            case CORRECTED -> Color.WHITE;
+            default -> IconColor.ACTIONS_YELLOW.color;
+          };
+      mark = new TextLine(color, text);
+      lines.add(mark);
+    }
+
+    PriorMarker.ofCell(cell.get().applied(), study, cell.get().plan())
+        .ifPresent(
+            prior -> {
+              paintPriorStrip(g2, bound);
+              lines.add(priorLine(prior));
+            });
+    return mark;
+  }
+
+  /** The mark tells why in its tooltip and opens the <i>why</i> panel on a click. */
+  private void paintHangingMark(Graphics2D g2, int width, Rectangle bound, float y, TextLine line) {
+    FontMetrics metrics = g2.getFontMetrics();
+    String text = InfoDetail.shorten(metrics, line.forms()[0], width);
+    // painted often: the features of the series, long to read, say nothing more of such a cell
+    String why = HangingWords.explain(hangingCell().orElseThrow().plan(), null);
+    paintInfoValue(
+        g2,
+        HANGING,
+        text,
+        0,
+        text.length(),
+        bound.width - (float) metrics.stringWidth(text) - border,
+        y,
+        line.color(),
+        editable() ? (invoker, px, py) -> HangingProtocolBar.showWhy() : null,
+        "<html>" + GuiUtils.escapeHtml(why).replace("\n", "<br>") + "</html>"); // NON-NLS
+  }
+
+  /** The lines the hanging protocol adds: the mark and the prior. */
+  private int hangingRows() {
+    return hangingCell()
+        .map(
+            c ->
+                (HangingWords.needsAttention(c.plan().match()) ? 1 : 0)
+                    + (c.plan().isPrior() ? 1 : 0))
+        .orElse(0);
   }
 
   /** The color that tells a prior from the current study, in the strip and the text. */
   private static final Color PRIOR_COLOR = IconColor.ACTIONS_YELLOW.color;
 
-  private float paintPriorMarker(
-      Graphics2D g2, Rectangle bound, int fontHeight, float drawY, PriorMarker prior) {
+  private static TextLine priorLine(PriorMarker prior) {
+    String separator = " \u00B7 "; // NON-NLS
+    String rank = priorRank(prior);
+    String interval = priorInterval(prior);
+    return new TextLine(
+        PRIOR_COLOR,
+        rank + separator + TagUtil.formatDateTime(prior.date()) + separator + interval,
+        rank + separator + interval,
+        rank);
+  }
+
+  private static void paintPriorStrip(Graphics2D g2, Rectangle bound) {
     Color old = g2.getColor();
     g2.setColor(PRIOR_COLOR);
     g2.fillRect(0, 0, bound.width, GuiUtils.getScaleLength(4));
-    PriorMarker.Interval interval = prior.interval();
-    String text =
-        (prior.rank() > 0
-                ? Messages.format("InfoLayer.hp.prior.rank", prior.rank()) // NON-NLS
-                : Messages.getString("InfoLayer.hp.prior")) // NON-NLS
-            + " \u00B7 " // NON-NLS
-            + TagUtil.formatDateTime(prior.date())
-            + " \u00B7 " // NON-NLS
-            + Messages.format(
-                "InfoLayer.hp.earlier." + interval.unit(), interval.count()); // NON-NLS
     g2.setColor(old);
-    FontTools.paintColorFontOutline(
-        g2,
-        text,
-        bound.width - g2.getFontMetrics().stringWidth(text) - (float) border,
-        drawY,
-        PRIOR_COLOR);
-    return drawY + fontHeight;
+  }
+
+  private static String priorRank(PriorMarker prior) {
+    return prior.rank() > 0
+        ? Messages.format("InfoLayer.hp.prior.rank", prior.rank()) // NON-NLS
+        : Messages.getString("InfoLayer.hp.prior"); // NON-NLS
+  }
+
+  private static String priorInterval(PriorMarker prior) {
+    PriorMarker.Interval interval = prior.interval();
+    return Messages.format("InfoLayer.hp.earlier." + interval.unit(), interval.count()); // NON-NLS
+  }
+
+  /** The cell of a hanging protocol this view shows. */
+  private record HangingCell(HangingPlanApplier.Applied applied, CellPlan plan) {}
+
+  private Optional<HangingCell> hangingCell() {
+    @SuppressWarnings("unchecked")
+    ImageViewerPlugin<DicomImageElement> container =
+        (ImageViewerPlugin<DicomImageElement>)
+            javax.swing.SwingUtilities.getAncestorOfClass(
+                ImageViewerPlugin.class, view2DPane.getJComponent());
+    if (container == null) {
+      return Optional.empty();
+    }
+    return ActiveHanging.of(container)
+        .flatMap(
+            applied ->
+                applied
+                    .cellAt(container, container.cellPositionOf(view2DPane))
+                    .map(plan -> new HangingCell(applied, plan)));
   }
 
   /** The baseline of the first line of the top trailing corner: below what a view draws there. */
@@ -789,64 +1406,36 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     return fontHeight;
   }
 
-  private float paintTopRightCorner(
-      Graphics2D g2,
-      ModalityInfoData modality,
-      MediaSeriesGroup patient,
-      MediaSeriesGroup study,
-      Series series,
-      DicomImageElement image,
-      Rectangle bound,
-      int fontHeight,
-      boolean hideMin) {
-    CornerInfoData corner = modality.getCornerInfo(CornerDisplay.TOP_RIGHT);
-    float drawY = topTrailingStart(g2, bound, fontHeight);
-
-    for (TagView info : corner.getInfos()) {
-      if (info != null && (hideMin || info.containsTag(TagD.get(Tag.SeriesDate)))) {
-        String text = getFormattedTag(info, patient, study, series, image);
-        if (text != null) {
-          FontTools.paintFontOutline(
-              g2,
-              text,
-              bound.width - g2.getFontMetrics().stringWidth(text) - (float) border,
-              drawY);
-          drawY += fontHeight;
-        }
-      }
-    }
-    return drawY;
-  }
-
   private float paintBottomRightCorner(
       Graphics2D g2,
-      ModalityInfoData modality,
-      MediaSeriesGroup patient,
-      MediaSeriesGroup study,
-      Series series,
+      Corners corners,
       DicomImageElement image,
       Rectangle bound,
       int fontHeight,
-      boolean hideMin) {
+      boolean all) {
     float drawY = bound.height - border - GuiUtils.getScaleLength(1.5f);
-
-    if (hideMin) {
-      CornerInfoData corner = modality.getCornerInfo(CornerDisplay.BOTTOM_RIGHT);
-      TagView[] infos = corner.getInfos();
-
-      for (int j = infos.length - 1; j >= 0; j--) {
-        if (infos[j] != null) {
-          String text = getFormattedTag(infos[j], patient, study, series, image);
-          if (text != null) {
-            FontTools.paintFontOutline(
-                g2,
-                text,
-                bound.width - g2.getFontMetrics().stringWidth(text) - (float) border,
-                drawY);
-            drawY -= fontHeight;
-          }
-        }
-      }
+    List<String> lines = corners.lines(CornerDisplay.BOTTOM_RIGHT, all);
+    if (!all) {
+      Series series = (Series) view2DPane.getSeries();
+      String side =
+          sideText(
+              getParent(series, DicomModel.patient),
+              getParent(series, DicomModel.study),
+              series,
+              image);
+      lines = side.isEmpty() ? List.of() : List.of(side);
+    }
+    for (String text : lines.reversed()) {
+      paintFitted(
+          g2,
+          trailingWidth(g2, bound, drawY),
+          false,
+          bound,
+          drawY,
+          new TextLine(Color.WHITE, text));
+      drawY -= fontHeight;
+    }
+    if (all) {
       drawY -= 5;
       drawSeriesInMemoryState(g2, view2DPane.getSeries(), bound.width - border, (int) drawY);
     }
@@ -888,7 +1477,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     int planEnd = -1;
 
     if (orientInfo != null) {
-      paintOrientationLabels(g2, orientInfo, midX, midY, fontHeight);
+      paintOrientationLabels(g2, orientInfo, midX, midY, fontHeight, fontHeight);
       if (orientInfo.plan() != null) {
         orientation.append(" - ");
         planStart = orientation.length();
@@ -913,7 +1502,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
           InfoValueEditors.plane(liveView()),
           Messages.getString("InfoValue.edit_plane"));
     } else {
-      FontTools.paintFontOutline(g2, orientation.toString(), border, offsetY);
+      paintText(g2, orientation.toString(), border, offsetY, Color.WHITE);
     }
 
     if (orientInfo != null && orientInfo.plan() != null && view2DPane instanceof MprView) {
@@ -1004,7 +1593,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   private void paintOrientationLabels(
-      Graphics2D g2, OrientationInfo info, float midX, float midY, int fontHeight) {
+      Graphics2D g2, OrientationInfo info, float midX, float midY, float topLine, int fontHeight) {
     if (info.colLeft() == null || info.rowTop() == null) {
       return;
     }
@@ -1019,7 +1608,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     Map<TextAttribute, Object> subscriptAttr =
         Map.of(TextAttribute.SUPERSCRIPT, TextAttribute.SUPERSCRIPT_SUB);
 
-    paintTopOrientation(g2, top, midX, fontHeight, bigFont, subscriptAttr);
+    paintTopOrientation(g2, top, midX, topLine, bigFont, subscriptAttr);
     paintLeftOrientation(g2, left, midY, fontHeight, bigFont, subscriptAttr);
 
     g2.setFont(oldFont);
@@ -1029,12 +1618,12 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       Graphics2D g2,
       String[] top,
       float midX,
-      int fontHeight,
+      float topLine,
       Font bigFont,
       Map<TextAttribute, Object> subscriptAttr) {
     String bigLetter = top.length > 0 && !top[0].isEmpty() ? top[0] : StringUtil.SPACE;
     int shiftX = g2.getFontMetrics().stringWidth(bigLetter);
-    int shiftY = fontHeight + GuiUtils.getScaleLength(5);
+    float shiftY = topLine + GuiUtils.getScaleLength(5);
     FontTools.paintColorFontOutline(g2, bigLetter, midX - shiftX, shiftY, highlight);
 
     if (top.length > 1) {
@@ -1089,6 +1678,8 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       int size = midFontHeight - fontMetrics.getDescent();
       int shiftY = bound.height - border - size;
       g2.fillRect(border + shiftX, shiftY, size - 1, size - 1);
+      // the square ends the line
+      textAreas.add(new Rectangle(border, shiftY, shiftX + size, size));
     }
   }
 
@@ -1154,6 +1745,16 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     }
   }
 
+  /** The mark of a lossy image, whose place is kept. */
+  protected float paintLossyImage(
+      Graphics2D g2, DicomImageElement image, float drawY, int fontHeight) {
+    float next = checkAndPaintLossyImage(g2, image, drawY, fontHeight, border);
+    if (next != drawY) {
+      addTextArea(g2, buildLossyCompressionInfo(image), border, drawY);
+    }
+    return next;
+  }
+
   public static float checkAndPaintLossyImage(
       Graphics2D g2d, TagReadable taggable, float drawY, float fontHeight, int border) {
     if ("01".equals(TagD.getTagValue(taggable, Tag.LossyImageCompression))) {
@@ -1182,7 +1783,8 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
         buf.append(StringUtil.getTruncatedString(val, 25, Suffix.THREE_PTS));
       }
     }
-    return Bundles.labeled(Messages.getString("InfoLayer.lossy"), buf.toString());
+    String label = Messages.getString("InfoLayer.lossy");
+    return buf.isEmpty() ? label : Bundles.labeled(label, buf.toString());
   }
 
   private void drawSeriesInMemoryState(

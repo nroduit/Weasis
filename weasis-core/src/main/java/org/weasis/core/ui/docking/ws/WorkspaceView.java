@@ -11,6 +11,7 @@ package org.weasis.core.ui.docking.ws;
 
 import jakarta.json.JsonObject;
 import jakarta.json.JsonValue;
+import java.util.List;
 import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
@@ -27,6 +28,20 @@ public interface WorkspaceView {
   JComponent component();
 
   String tabTitle();
+
+  /**
+   * What tells this view from another one with the same title, the most telling first (the date of
+   * the study). Shown only next to a tab with the same title. The kind of viewer is not one of
+   * them: the icon tells it, and the tooltip names it.
+   */
+  default List<String> tabDetails() {
+    return List.of();
+  }
+
+  /** The kind of viewer (2D viewer, MPR...), named in the tooltip of the tab; null for none. */
+  default String tabKind() {
+    return null;
+  }
 
   default Icon tabIcon() {
     return null;

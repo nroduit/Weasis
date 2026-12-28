@@ -23,17 +23,18 @@ import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.CommandContext;
-import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.service.AuditLog;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.setting.SettingsFileStore;
 import org.weasis.core.api.util.GraphicsInfo;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -63,8 +64,12 @@ public class View3DFactory implements SeriesViewerFactory {
   public static final String NAME = Messages.getString("3d.viewer");
 
   public static final String P_DEFAULT_LAYOUT = "volume.default.layout";
-  public static final String P_OPENGL_ENABLE = "opengl.enable";
-  public static final String P_OPENGL_PREV_INIT = "opengl.prev.init";
+
+  /** The choice of the user; whether the machine is up to it is found at each launch. */
+  static final String P_OPENGL_ENABLE = "opengl.enable"; // NON-NLS
+
+  /** Not written anymore, see {@link OpenGLStartGuard#migrate}. */
+  static final String P_OPENGL_PREV_INIT = "opengl.prev.init"; // NON-NLS
 
   /**
    * System property / preference key that forces the FBO-based fragment-shader path even when
@@ -75,25 +80,14 @@ public class View3DFactory implements SeriesViewerFactory {
    */
   public static final String P_FORCE_FBO = "weasis.3d.force.fbo"; // NON-NLS
 
+  // Several threads may create the factory at the same time: guarded by the class
   private static OpenGLInfo openGLInfo;
+  private static boolean prepared;
+  private static boolean probed;
 
   public View3DFactory() {
     LOGGER.info("3D Viewer is activated");
-    WProperties prefs = GuiUtils.getUICore().getLocalPersistence();
-    if (GuiUtils.getUICore().getSystemPreferences().getBooleanProperty("weasis.force.3d", false)) {
-      prefs.putBooleanProperty(P_OPENGL_PREV_INIT, true);
-      prefs.putBooleanProperty(P_OPENGL_ENABLE, true);
-    }
-
-    boolean openglPrevInit = prefs.getBooleanProperty(P_OPENGL_PREV_INIT, true);
-    if (!openglPrevInit && isOpenglEnable()) {
-      LOGGER.info("Do not enable OpenGL because of the last initialization has failed.");
-      prefs.putBooleanProperty(P_OPENGL_ENABLE, false);
-    }
-
-    if (isOpenglEnable()) {
-      getOpenGLInfo();
-    }
+    getOpenGLInfo();
   }
 
   @Override
@@ -168,11 +162,7 @@ public class View3DFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(View3DContainer view3dContainer) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(view3dContainer);
-    }
+    DicomExplorer.removeModelListener(view3dContainer);
     if (view3dContainer.volumeBuilder != null) {
       try {
         DicomVolTexture retired = view3dContainer.volumeBuilder.getVolTexture();
@@ -218,34 +208,49 @@ public class View3DFactory implements SeriesViewerFactory {
     return null;
   }
 
-  public static OpenGLInfo getOpenGLInfo() {
-    if (openGLInfo == null && isOpenglEnable()) {
-      WProperties localPersistence = GuiUtils.getUICore().getLocalPersistence();
-      localPersistence.putBooleanProperty(P_OPENGL_PREV_INIT, false);
-      try {
-        initOpenGLInfo();
-      } catch (Throwable e) {
-        localPersistence.putBooleanProperty(P_OPENGL_ENABLE, false);
-        LOGGER.error("Cannot get basic OpenGL information");
-      }
+  /**
+   * The graphics adapter, looked for once per launch; null when the user disabled 3D or when no
+   * OpenGL context could be created. See {@link #isOpenglEnable()} for whether it can be used.
+   */
+  public static synchronized OpenGLInfo getOpenGLInfo() {
+    prepare();
+    if (!probed && isEnabledByUser()) {
+      probed = true;
+      probe();
     }
     return openGLInfo;
   }
 
-  public static int getMax3dTextureSize() {
-    boolean previous =
-        GuiUtils.getUICore().getLocalPersistence().getBooleanProperty(P_OPENGL_PREV_INIT, true);
-    if (previous) {
-      OpenGLInfo info = getOpenGLInfo();
-      if (info != null) {
-        return info.max3dTextureSize();
-      }
+  private static void prepare() {
+    if (prepared) {
+      return;
     }
-    return 512;
+    prepared = true;
+    WProperties prefs = GuiUtils.getUICore().getLocalPersistence();
+    OpenGLStartGuard.migrate(prefs);
+    if (GuiUtils.getUICore().getSystemPreferences().getBooleanProperty("weasis.force.3d", false)) {
+      OpenGLStartGuard.reset(prefs);
+      prefs.putBooleanProperty(P_OPENGL_ENABLE, true);
+    }
   }
 
-  private static void initOpenGLInfo() {
-    WProperties localPersistence = GuiUtils.getUICore().getLocalPersistence();
+  public static int getMax3dTextureSize() {
+    OpenGLInfo info = getOpenGLInfo();
+    return info == null ? 512 : info.max3dTextureSize();
+  }
+
+  private static void probe() {
+    WProperties prefs = GuiUtils.getUICore().getLocalPersistence();
+    String environment =
+        AppProperties.WEASIS_VERSION + " / " + System.getProperty("os.version"); // NON-NLS
+    if (!OpenGLStartGuard.begin(prefs, environment)) {
+      LOGGER.warn(
+          "OpenGL is not started: the last {} starts did not finish",
+          OpenGLStartGuard.MAX_UNFINISHED);
+      return;
+    }
+    // On disk before the driver is called: a crash leaves no other trace
+    save(prefs);
     try {
       long startTime = System.currentTimeMillis();
       LOGGER.info("Checking 3D capabilities");
@@ -270,38 +275,54 @@ public class View3DFactory implements SeriesViewerFactory {
           "{} 3D initialization, type:INIT time:{}",
           AuditLog.MARKER_PERF,
           (System.currentTimeMillis() - startTime));
-      localPersistence.putBooleanProperty(P_OPENGL_PREV_INIT, true);
       // version() carries the context description, which already names the vendor, the renderer
       // and the binding it was obtained through.
       LOGGER.info("Video card for OpenGL: {}", openGLInfo.version());
-      if (!openGLInfo.isVersionCompliant()) {
-        throw new IllegalStateException(
-            "OpenGL %s is below the minimum required version 3.3"
-                .formatted(openGLInfo.shortVersion()));
-      }
-      if (!openGLInfo.isComputeShaderCapable()) {
+      if (!openGLInfo.isSufficient()) {
+        LOGGER.warn(
+            "3D is not available: it needs a graphics card with OpenGL 3.3, not {} ({})",
+            openGLInfo.renderer(),
+            openGLInfo.shortVersion());
+      } else if (!openGLInfo.isComputeShaderCapable()) {
         LOGGER.info(
             "OpenGL {} does not support compute shaders (requires 4.3). Using FBO-based fragment shader fallback.",
             openGLInfo.shortVersion());
       }
-      if (openGLInfo.looksSoftware()) {
-        throw new IllegalStateException(
-            "The OpenGL renderer seems to be a software renderer without real GPU: "
-                + openGLInfo.renderer());
-      }
-    } catch (Exception e) {
-      localPersistence.putBooleanProperty(P_OPENGL_ENABLE, false);
-      localPersistence.putBooleanProperty(P_OPENGL_PREV_INIT, false);
+    } catch (Exception | LinkageError e) {
       LOGGER.error("Cannot init OpenGL", e);
     }
+    OpenGLStartGuard.reset(prefs);
+    save(prefs);
+  }
+
+  private static void save(WProperties prefs) {
+    SettingsFileStore.machine().store(AppProperties.CORE_PLUGIN_ID, "", prefs);
+    SettingsFileStore.machine().flushAll();
   }
 
   /** What a command answers when it asks for volume rendering on a machine without OpenGL. */
   static final String OPENGL_UNAVAILABLE =
       "Volume rendering needs OpenGL, which is not available here (see view3d:info)"; // NON-NLS
 
+  /** Whether 3D can be used: the user did not disable it and the machine meets the minimum. */
   public static boolean isOpenglEnable() {
+    OpenGLInfo info = getOpenGLInfo();
+    return info != null && info.isSufficient() && isEnabledByUser();
+  }
+
+  /** The choice of the user alone, whatever the machine. */
+  public static boolean isEnabledByUser() {
     return GuiUtils.getUICore().getLocalPersistence().getBooleanProperty(P_OPENGL_ENABLE, true);
+  }
+
+  /** Enabling 3D looks for the adapter again; one below the minimum is still refused. */
+  public static synchronized void setEnabledByUser(boolean enabled) {
+    WProperties prefs = GuiUtils.getUICore().getLocalPersistence();
+    prefs.putBooleanProperty(P_OPENGL_ENABLE, enabled);
+    if (enabled && (openGLInfo == null || !openGLInfo.isSufficient())) {
+      OpenGLStartGuard.reset(prefs);
+      probed = false;
+    }
   }
 
   /**

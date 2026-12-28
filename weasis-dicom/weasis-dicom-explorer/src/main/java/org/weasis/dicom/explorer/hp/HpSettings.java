@@ -36,6 +36,34 @@ public final class HpSettings {
               "How a study opens: hung by its best hanging protocol, or on its first series")
           .declare();
 
+  /** Where the priors of a comparison protocol come from. */
+  public enum Priors {
+    /** The other loaded studies of the patient only. */
+    LOADED,
+    /**
+     * When no loaded study fills a prior image set, the archive the study came from is asked for
+     * the older studies of the patient and the ones the protocol takes are loaded.
+     */
+    ARCHIVE
+  }
+
+  public static final Setting<Priors> PRIORS =
+      Setting.builder(SettingType.of(Priors.class), GROUP, "weasis.hp.priors", Priors.LOADED)
+          .since("5.0") // NON-NLS
+          .description(
+              "Where the priors of a comparison protocol come from: the loaded studies only, or "
+                  + "also the archive the study was loaded from (a DICOM node or a DICOMweb "
+                  + "service), asked for the older studies of the patient")
+          .declare();
+
+  /** The most prior studies one opening fetches from the archive. */
+  public static final Setting<Integer> PRIORS_MAX =
+      Setting.builder(SettingType.INTEGER, GROUP, "weasis.hp.priors.max", 2) // NON-NLS
+          .since("5.0") // NON-NLS
+          .description(
+              "Maximum number of prior studies fetched from the archive for one opened study")
+          .declare();
+
   /** What happens when a study with a kept session is opened again. */
   public enum Restore {
     /** The latest session of the study is restored instead of hanging a protocol. */

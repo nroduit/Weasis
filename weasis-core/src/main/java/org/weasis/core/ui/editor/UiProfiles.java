@@ -70,6 +70,10 @@ public final class UiProfiles {
   private static final Map<ImageViewerEventManager<?>, Map<String, String>> USER_MOUSE =
       new LinkedHashMap<>();
 
+  /** The profile that gave its bindings to each event manager. */
+  private static final Map<ImageViewerEventManager<?>, UiProfile> MOUSE_PROFILE =
+      new LinkedHashMap<>();
+
   private UiProfiles() {}
 
   /** Reads the site and user documents; called once the document store is configured. */
@@ -132,7 +136,9 @@ public final class UiProfiles {
    * button goes back to its binding (a pan on a slide) instead of staying on the drawing action.
    */
   public static void afterDrawing(ImageViewerEventManager<?> manager) {
-    active().flatMap(UiProfile::leftActionAfterDrawing).ifPresent(manager::changeLeftMouseAction);
+    if (!manager.isLeftMouseActionHeld()) { // the release of the key brings the former action back
+      active().flatMap(UiProfile::leftActionAfterDrawing).ifPresent(manager::changeLeftMouseAction);
+    }
   }
 
   /**
@@ -262,12 +268,13 @@ public final class UiProfiles {
 
   // ---- mouse bindings
 
+  /** Gives the bindings of a profile once: an action the user chooses then stays, on every view. */
   private static void applyMouse(UiProfile profile, ImageViewerPlugin<?> plugin) {
     if (profile.mouse() == null || profile.mouse().isEmpty()) {
       return;
     }
     ImageViewerEventManager<?> manager = plugin.getEventManager();
-    if (manager == null) {
+    if (manager == null || profile.equals(MOUSE_PROFILE.put(manager, profile))) {
       return;
     }
     MouseActions actions = manager.getMouseActions();
@@ -300,6 +307,7 @@ public final class UiProfiles {
       }
     }
     USER_MOUSE.clear();
+    MOUSE_PROFILE.clear();
   }
 
   /** Gives the bindings to the viewer and shows them on its toolbar buttons. */

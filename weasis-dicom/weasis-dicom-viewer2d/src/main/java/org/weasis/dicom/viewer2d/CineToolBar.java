@@ -12,6 +12,7 @@ package org.weasis.dicom.viewer2d;
 import javax.swing.JButton;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.ShortcutManager;
 import org.weasis.core.api.gui.util.SliderCineListener;
 import org.weasis.core.api.service.WProperties;
 import org.weasis.core.api.util.ResourceUtil;
@@ -53,23 +54,11 @@ public class CineToolBar extends WtoolBar {
       }
 
       if (p.getBooleanProperty("weasis.cinetoolbar.start", true)) {
-        final JButton startButton = new JButton();
-        startButton.setActionCommand(ActionW.CINESTART.cmd());
-        startButton.setToolTipText(Messages.getString("CineToolBar.play"));
-        startButton.setIcon(ResourceUtil.getToolBarIcon(ActionIcon.EXECUTE));
-        startButton.addActionListener(EventManager.getInstance());
-        add(startButton);
-        sequence.registerActionState(startButton);
+        add(sequence.createCineButton(true));
       }
 
-      if (p.getBooleanProperty("weasis.cinetoolbar.stop", true)) {
-        final JButton stopButton = new JButton();
-        stopButton.setActionCommand(ActionW.CINESTOP.cmd());
-        stopButton.setToolTipText(Messages.getString("CineToolBar.stop"));
-        stopButton.setIcon(ResourceUtil.getToolBarIcon(ActionIcon.SUSPEND));
-        stopButton.addActionListener(EventManager.getInstance());
-        add(stopButton);
-        sequence.registerActionState(stopButton);
+      if (p.getBooleanProperty("weasis.cinetoolbar.all", true)) {
+        add(playAllButton(sequence));
       }
 
       if (p.getBooleanProperty("weasis.cinetoolbar.next", true)) {
@@ -94,6 +83,33 @@ public class CineToolBar extends WtoolBar {
         sequence.registerActionState(fwdButton);
       }
     }
+  }
+
+  /**
+   * Starts every view of the viewer that holds several images, or pauses them all when one plays:
+   * the button of the selected view beside it acts on that view only.
+   */
+  private static JButton playAllButton(SliderCineListener sequence) {
+    EventManager manager = EventManager.getInstance();
+    JButton button = new JButton();
+    // one command for both states: the id of the button in the actions of the interface is stable
+    button.setActionCommand(ShortcutManager.ID_VIEWER_CINE_ALL);
+    button.addActionListener(_ -> manager.toggleAllCine());
+    Runnable update =
+        () -> {
+          boolean playing = manager.isAnyCinePlaying(manager.getSelectedView2dContainer());
+          button.setIcon(
+              ResourceUtil.getToolBarIcon(playing ? ActionIcon.PAUSE_ALL : ActionIcon.EXECUTE_ALL));
+          // The text alone, as for the play button: it is also the label of the action
+          button.setToolTipText(
+              playing
+                  ? org.weasis.core.Messages.getString("Cine.stop_all")
+                  : org.weasis.core.Messages.getString("Cine.play_all"));
+        };
+    update.run();
+    manager.addCineStateListener(update);
+    sequence.registerActionState(button);
+    return button;
   }
 
   @Override

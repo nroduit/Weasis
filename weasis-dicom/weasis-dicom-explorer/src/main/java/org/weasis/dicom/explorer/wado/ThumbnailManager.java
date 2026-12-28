@@ -474,9 +474,10 @@ public record ThumbnailManager(
    * and its thumbnail already decoded from the images, which is the better one.
    */
   private boolean isBuiltFromDownloadedImages() {
-    return dicomSeries.getSeriesLoader() instanceof LoadSeries loader
-        && loader.isDone()
-        && dicomSeries.size(null) > 0;
+    return StreamedSeries.hasOwnPicture(dicomSeries)
+        || dicomSeries.getSeriesLoader() instanceof LoadSeries loader
+            && loader.isDone()
+            && dicomSeries.size(null) > 0;
   }
 
   /**

@@ -1,0 +1,111 @@
+{
+  "identifiers": [
+    "InstanceNumber", "SeriesNumber", "AcquisitionNumber", "AccessionNumber", "StudyID",
+    "RequestedProcedureID", "ScheduledProcedureStepID", "PerformedProcedureStepID",
+    "FillerOrderNumberImagingServiceRequest", "PlacerOrderNumberImagingServiceRequest"
+  ],
+  "comparedUIDs": [
+    "SOPClassUID", "TransferSyntaxUID", "ReferencedSOPClassUID", "FrameOfReferenceUID",
+    "ContextGroupExtensionCreatorUID", "MappingResourceUID", "ContextUID", "CodingSchemeUID"
+  ],
+  "comparedDates": [
+    "PatientBirthDate", "PatientBirthTime"
+  ],
+  "perImage": [
+    "ImagePositionPatient", "ImagePositionVolume", "SliceLocation", "TriggerTime", "TablePosition",
+    "NominalCardiacTriggerDelayTime", "ImageIndex", "InStackPositionNumber", "DimensionIndexValues",
+    "TemporalPositionIndex", "TemporalPositionIdentifier", "FrameReferenceTime", "DecayFactor",
+    "SmallestImagePixelValue", "LargestImagePixelValue", "FrameAcquisitionNumber",
+    "FrameAcquisitionDuration", "ContentQualification"
+  ],
+  "topics": [
+    {
+      "topic": "contrast",
+      "prefixes": ["Contrast"]
+    },
+    {
+      "topic": "reconstruction",
+      "keywords": [
+        "ConvolutionKernel", "ConvolutionKernelGroup", "ReconstructionDiameter",
+        "ReconstructionAlgorithm", "ReconstructionAlgorithmSequence", "ReconstructionMethod",
+        "ReconstructionType", "ReconstructionFieldOfView", "ReconstructionTargetCenterPatient",
+        "ReconstructionPixelSpacing", "ReconstructionAngle", "FilterType",
+        "AttenuationCorrectionMethod", "ScatterCorrectionMethod", "DecayCorrection",
+        "RandomsCorrectionMethod", "CorrectedImage", "ImageType", "FrameType",
+        "DerivationDescription", "DerivationCodeSequence", "ImageFilter",
+        "VolumetricProperties", "VolumeBasedCalculationTechnique"
+      ]
+    },
+    {
+      "topic": "geometry",
+      "keywords": [
+        "SliceThickness", "SpacingBetweenSlices", "PixelSpacing", "ImagerPixelSpacing",
+        "NominalScannedPixelSpacing", "ImageOrientationPatient", "ImagePositionPatient",
+        "SliceLocation", "FrameOfReferenceUID", "PositionReferenceIndicator", "PatientPosition",
+        "GantryDetectorTilt", "TableHeight", "DataCollectionDiameter",
+        "DataCollectionCenterPatient", "PatientOrientation", "PixelSpacingCalibrationType",
+        "Rows", "Columns", "NumberOfFrames", "ViewPosition", "ViewCodeSequence", "Laterality",
+        "ImageLaterality", "FrameLaterality", "PositionerPrimaryAngle",
+        "PositionerSecondaryAngle", "FieldOfViewShape", "FieldOfViewDimensions"
+      ]
+    },
+    {
+      "topic": "display",
+      "keywords": [
+        "WindowCenter", "WindowWidth", "WindowCenterWidthExplanation", "VOILUTFunction",
+        "VOILUTSequence", "PresentationLUTShape", "PresentationLUTSequence", "RescaleSlope",
+        "RescaleIntercept", "RescaleType", "ModalityLUTSequence", "PixelIntensityRelationship",
+        "PixelIntensityRelationshipSign", "RealWorldValueMappingSequence", "SoftcopyVOILUTSequence"
+      ],
+      "groups": ["2050", "2010", "2020"]
+    },
+    {
+      "topic": "equipment",
+      "keywords": [
+        "Manufacturer", "ManufacturerModelName", "InstitutionName", "InstitutionAddress",
+        "InstitutionalDepartmentName", "InstitutionCodeSequence", "StationName",
+        "DeviceSerialNumber", "SoftwareVersions", "SpatialResolution", "DateOfLastCalibration",
+        "TimeOfLastCalibration", "DetectorID", "DetectorType", "DetectorDescription",
+        "DetectorConfiguration", "DetectorManufacturerName", "DetectorManufacturerModelName",
+        "PixelPaddingValue", "GantryID", "MagneticFieldStrength", "UDISequence", "DeviceUID"
+      ]
+    },
+    {
+      "topic": "study-series",
+      "keywords": [
+        "BodyPartExamined", "ProtocolName", "AnatomicRegionSequence"
+      ]
+    },
+    {
+      "topic": "patient",
+      "keywords": ["PatientIdentityRemoved", "DeidentificationMethod", "DeidentificationMethodCodeSequence"],
+      "groups": ["0010"]
+    },
+    {
+      "topic": "pixel",
+      "groups": ["0028", "0002"]
+    },
+    {
+      "topic": "acquisition",
+      "keywords": ["AcquisitionContrast"],
+      "groups": ["0018", "0054"]
+    },
+    {
+      "topic": "study-series",
+      "groups": ["0008", "0032", "0040", "0020"]
+    }
+  ],
+  "patient": [
+    "PatientName", "PatientID", "IssuerOfPatientID", "PatientBirthDate", "PatientSex",
+    "OtherPatientIDs", "OtherPatientIDsSequence", "OtherPatientNames", "PatientBirthName",
+    "PatientMotherBirthName", "EthnicGroup", "PatientSpeciesDescription", "PatientBreedDescription"
+  ],
+  "patientOverTime": [
+    "PatientAge", "PatientSize", "PatientWeight"
+  ],
+  "study": [
+    "StudyDescription", "InstitutionName", "InstitutionalDepartmentName", "StationName",
+    "Manufacturer", "ManufacturerModelName", "SoftwareVersions", "MagneticFieldStrength",
+    "PatientPosition", "BodyPartExamined"
+  ]
+}

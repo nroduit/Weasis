@@ -73,18 +73,34 @@ public final class CaptureGuard {
       return;
     }
     for (ViewCanvas<?> pane : panes) {
-      ImageElement image = pane.getImage();
-      if (!(image instanceof DicomImageElement dicom)) {
-        continue;
-      }
-      String modality = TagD.getTagValue(dicom, Tag.Modality, String.class);
-      if (PixelPrivacy.requiresReview(dicom, modality)
-          && !Redaction.isRedacted(dicom, pane.getSeries())
-          && !PixelAttestation.covers(dicom, pane.getSeries())) {
+      if (needsReview(pane)) {
         throw new IllegalStateException(
             "An image of the capture may carry burned-in identification; apply a redaction, or"
                 + " have a person review it (redact:attest), before capturing it remotely");
       }
     }
+  }
+
+  /**
+   * Refuses a remote caller the pixel values of a pane whose image needs a review and has none:
+   * values read at chosen places draw the burned-in text as well as a capture does.
+   */
+  public static void requireReadablePixels(ViewCanvas<?> view) {
+    if (CommandContext.current().isRemote() && needsReview(view)) {
+      throw new IllegalStateException(
+          "The image may carry burned-in identification; apply a redaction, or have a person"
+              + " review it (redact:attest), before reading its pixels remotely");
+    }
+  }
+
+  private static boolean needsReview(ViewCanvas<?> pane) {
+    ImageElement image = pane.getImage();
+    if (!(image instanceof DicomImageElement dicom)) {
+      return false;
+    }
+    String modality = TagD.getTagValue(dicom, Tag.Modality, String.class);
+    return PixelPrivacy.requiresReview(dicom, modality)
+        && !Redaction.isRedacted(dicom, pane.getSeries())
+        && !PixelAttestation.covers(dicom, pane.getSeries());
   }
 }

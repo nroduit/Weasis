@@ -432,11 +432,7 @@ public final class EventBus {
           return;
         }
         long start = System.nanoTime();
-        try {
-          handler.accept(event);
-        } catch (RuntimeException e) {
-          LOGGER.warn("Event subscriber {} ({}) failed on {}", id, owner, event.name(), e);
-        }
+        handle(event);
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         if (delivery == Delivery.EDT && millis > SLOW_HANDLER_MS) {
           LOGGER.warn(
@@ -458,14 +454,16 @@ public final class EventBus {
       } finally {
         lock.unlock();
       }
-      for (Event event : rest) {
-        try {
-          handler.accept(event);
-        } catch (RuntimeException e) {
-          LOGGER.warn("Event subscriber {} ({}) failed on {}", id, owner, event.name(), e);
-        }
-      }
+      rest.forEach(this::handle);
       close();
+    }
+
+    private void handle(Event event) {
+      try {
+        handler.accept(event);
+      } catch (RuntimeException e) {
+        LOGGER.warn("Event subscriber {} ({}) failed on {}", id, owner, event.name(), e);
+      }
     }
 
     @Override

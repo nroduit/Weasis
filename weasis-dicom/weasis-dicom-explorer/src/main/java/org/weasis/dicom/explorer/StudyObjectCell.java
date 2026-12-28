@@ -103,11 +103,18 @@ public abstract class StudyObjectCell extends JPanel implements LayoutComponent 
       return;
     }
     shown = series;
+    // the content announces the series it shows through the viewer around it: it changes in its
+    // place
+    if (series == null) {
+      show(null);
+    }
     Component wanted = series == null ? none : content();
-    show(series);
     if (wanted.getParent() != this) {
       removeAll();
       add(wanted, BorderLayout.CENTER);
+    }
+    if (series != null) {
+      show(series);
     }
     revalidate();
     repaint();

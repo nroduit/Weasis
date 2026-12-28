@@ -235,4 +235,37 @@ class WeasisExtensionsTest {
         () -> assertEquals(Boolean.TRUE, back.displaySets().get(3).display().cine()),
         () -> assertEquals(extensions, back));
   }
+
+  @Test
+  void thePhaseOfACellSurvivesTheJsonRoundTripAsANumberOrAName() {
+    String text =
+        """
+        {"displaySets": {
+           "1": {"display": {"phase": 3}},
+           "2": {"display": {"phase": "Peak"}},
+           "3": {"display": {"phase": "LAST", "position": "middle"}},
+           "4": {"display": {"phase": "sometime"}},
+           "5": {"display": {"phase": 0}}}}
+        """;
+    WeasisExtensions extensions;
+    try (var reader = Json.createReader(new StringReader(text))) {
+      extensions = WeasisExtensions.fromJson(reader.readObject());
+    }
+    var json = extensions.toJson();
+    WeasisExtensions back = WeasisExtensions.fromJson(json);
+    assertAll(
+        () -> assertEquals("3", back.displaySets().get(1).display().phase()),
+        () ->
+            assertEquals(
+                3,
+                json.getJsonObject("displaySets")
+                    .getJsonObject("1")
+                    .getJsonObject("display")
+                    .getInt("phase")),
+        () -> assertEquals("peak", back.displaySets().get(2).display().phase()),
+        () -> assertEquals("last", back.displaySets().get(3).display().phase()),
+        () -> assertNull(back.displaySets().get(4).display().phase(), "an unknown name"),
+        () -> assertNull(back.displaySets().get(5).display().phase(), "phases start at 1"),
+        () -> assertEquals(extensions, back));
+  }
 }

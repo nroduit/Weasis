@@ -9,8 +9,12 @@
  */
 package org.weasis.dicom.explorer.main;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import javax.swing.SwingWorker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,18 +29,52 @@ import org.weasis.dicom.explorer.hp.Session;
 import org.weasis.dicom.explorer.hp.SessionActions;
 
 /**
- * The hint a study row shows after its title: the protocol that would hang the study and the kept
- * session offered for it. Computed off the event thread, since it matches the protocols.
+ * The hint a study shows after its title: the protocol that would hang the study and the kept
+ * session offered for it. Computed off the event thread, since it matches the protocols, and kept
+ * until the study leaves the explorer.
  */
-public final class StudyHints {
+final class StudyHints {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(StudyHints.class);
 
-  private StudyHints() {}
+  private final Map<MediaSeriesGroup, String> hints = new HashMap<>();
+  private final DicomModel model;
+  private final Predicate<MediaSeriesGroup> listed;
+  private final Runnable changed;
 
-  /** Computes the hint of a study pane and sets it. */
-  public static void refresh(StudyPane pane, DicomModel model) {
-    MediaSeriesGroup study = pane.getDicomStudy();
+  /**
+   * @param listed whether the explorer still lists a study when its hint is ready
+   * @param changed run on the event thread when a hint differs from the one before
+   */
+  StudyHints(DicomModel model, Predicate<MediaSeriesGroup> listed, Runnable changed) {
+    this.model = Objects.requireNonNull(model);
+    this.listed = Objects.requireNonNull(listed);
+    this.changed = Objects.requireNonNull(changed);
+  }
+
+  /** The last computed hint of a study, null when there is none. */
+  String get(MediaSeriesGroup study) {
+    return hints.get(study);
+  }
+
+  /** Forgets the hints of the studies the explorer no longer lists. */
+  void prune() {
+    hints.keySet().removeIf(listed.negate());
+  }
+
+  void set(MediaSeriesGroup study, String hint) {
+    if (listed.test(study) && !Objects.equals(hints.get(study), hint)) {
+      if (hint == null) {
+        hints.remove(study);
+      } else {
+        hints.put(study, hint);
+      }
+      changed.run();
+    }
+  }
+
+  /** Computes the hint of a study in the background, then keeps it. */
+  void refresh(MediaSeriesGroup study) {
     new SwingWorker<String, Void>() {
       @Override
       protected String doInBackground() {
@@ -53,7 +91,7 @@ public final class StudyHints {
       @Override
       protected void done() {
         try {
-          pane.setHint(get());
+          set(study, get());
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
         } catch (Exception e) {

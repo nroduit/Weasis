@@ -92,6 +92,30 @@ class AcceptCompletionHandlerTest {
     }
   }
 
+  @Test
+  void aCallbackWithAnotherStateIsRefused() throws Exception {
+    var handler = new AcceptCompletionHandler(dummyService());
+    handler.expectState("expected");
+    try (var server = new AsyncCallbackServerHandler(0, handler)) {
+      server.start();
+      int port = ((InetSocketAddress) server.getSocketChannel().getLocalAddress()).getPort();
+      String other = sendRequest(port, "GET /?code=FORGED&state=other HTTP/1.1\r\nHost: x\r\n\r\n");
+      assertTrue(other.startsWith("HTTP/1.1 404"), other);
+      String none = sendRequest(port, "GET /?code=FORGED HTTP/1.1\r\nHost: x\r\n\r\n");
+      assertTrue(none.startsWith("HTTP/1.1 404"), none);
+      String header =
+          sendRequest(
+              port, "GET /?code=FORGED HTTP/1.1\r\nReferer: http://x/?state=expected\r\n\r\n");
+      assertTrue(header.startsWith("HTTP/1.1 404"), header);
+      assertTrue(handler.code().isEmpty());
+
+      String good = sendRequest(port, "GET /?code=REAL&state=expected HTTP/1.1\r\nHost: x\r\n\r\n");
+      assertTrue(good.startsWith("HTTP/1.1 200 OK"), good);
+      Awaited.until(() -> handler.code().isPresent());
+      assertEquals("REAL", handler.code().orElseThrow());
+    }
+  }
+
   private static String sendRequest(int port, String request) throws IOException {
     try (Socket socket = new Socket()) {
       socket.connect(new InetSocketAddress("localhost", port), 5000);

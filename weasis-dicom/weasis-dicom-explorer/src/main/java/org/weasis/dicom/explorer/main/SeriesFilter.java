@@ -9,25 +9,30 @@
  */
 package org.weasis.dicom.explorer.main;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
-import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.items.DownloadState;
+import org.weasis.dicom.explorer.items.FacetCounts.Facet;
 import org.weasis.dicom.explorer.items.Interest;
 import org.weasis.dicom.explorer.items.InterestSource;
 import org.weasis.dicom.explorer.items.SeriesItem;
@@ -37,79 +42,51 @@ import org.weasis.dicom.ref.RegionGroup;
 
 /**
  * Stateful filter of the series shown by the DICOM explorer, made of <b>facets</b> combined with
- * AND: free text over series and study tags, one study (date), a set of modalities, the kinds of
- * non-image objects referencing the series, and the download state. The {@link Mode} names the
- * facet the filter field of the explorer edits; the other facets are set by code and by the
- * commands until the filter bar shows them as chips.
+ * AND: free text over series and study attributes, the studies, the modalities, the kinds of
+ * non-image objects referencing the series, the images of interest and the download state. The
+ * search field of the explorer edits the text, the menu of the filter button every other facet; the
+ * timeline strip sets the same studies as that menu.
  */
 public class SeriesFilter {
 
-  /** The facet the filter field edits. */
-  public enum Mode {
-    TEXT(Messages.getString("DicomExplorer.filter_mode_text")),
-    DATE(Messages.getString("DicomExplorer.filter_mode_date")),
-    MODALITY(Messages.common("modality"));
-
-    private final String title;
-
-    Mode(String title) {
-      this.title = title;
-    }
-
-    public String getTitle() {
-      return title;
-    }
-
-    @Override
-    public String toString() {
-      return title;
-    }
-  }
-
   private static final int[] SERIES_TEXT_TAGS = {
-    Tag.SeriesDescription,
-    Tag.Modality,
-    Tag.BodyPartExamined,
-    Tag.ProtocolName,
-    Tag.SeriesInstanceUID
+    Tag.SeriesDescription, Tag.Modality, Tag.BodyPartExamined, Tag.ProtocolName
   };
   private static final int[] STUDY_TEXT_TAGS = {
-    Tag.StudyDescription, Tag.StudyID, Tag.AccessionNumber, Tag.StudyInstanceUID
+    Tag.StudyDescription, Tag.StudyID, Tag.AccessionNumber
   };
 
-  private Mode mode = Mode.TEXT;
+  private static final Pattern SHORT_WORD = Pattern.compile("[a-z0-9]{1,2}"); // NON-NLS
+  private static final Pattern UID_PART = Pattern.compile("[0-9]*\\.[0-9.]*|[0-9]{10,}"); // NON-NLS
+  private static final DateTimeFormatter LONG_DATE =
+      DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG);
+
   private String text = StringUtil.EMPTY_STRING;
   private final Set<String> modalities = new LinkedHashSet<>();
-  private MediaSeriesGroup study;
   private final Set<MediaSeriesGroup> studies = new LinkedHashSet<>();
   private final Set<ObjectKind> objectKinds = EnumSet.noneOf(ObjectKind.class);
   private final Set<DownloadState> downloadStates = EnumSet.noneOf(DownloadState.class);
   private boolean interestAny;
   private final Set<InterestSource> interestSources = EnumSet.noneOf(InterestSource.class);
 
-  public Mode getMode() {
-    return mode;
-  }
-
-  /**
-   * Switches the facet the field edits, clearing the criteria of the field facets (text, study,
-   * modalities) since the field shows one of them at a time; the object and state facets stay.
-   */
-  public void setMode(Mode mode) {
-    this.mode = Objects.requireNonNull(mode);
-    clearFieldFacets();
-  }
-
   /** Returns true when at least one facet carries a criterion. */
   public boolean isActive() {
-    return !text.isEmpty()
-        || study != null
-        || !studies.isEmpty()
-        || !modalities.isEmpty()
-        || !objectKinds.isEmpty()
-        || !downloadStates.isEmpty()
-        || interestAny
-        || !interestSources.isEmpty();
+    return !text.isEmpty() || countMenuValues() > 0;
+  }
+
+  /** True when a criterion looks at the series themselves: any facet but the selected studies. */
+  public boolean hasSeriesCriteria() {
+    return !text.isEmpty() || countMenuValues() > studies.size();
+  }
+
+  /** The number of values chosen in the menu of the filter button: every facet but the text. */
+  public int countMenuValues() {
+    return studies.size()
+        + modalities.size()
+        + objectKinds.size()
+        + downloadStates.size()
+        + (interestAny ? 1 : 0)
+        + interestSources.size();
   }
 
   /**
@@ -136,18 +113,9 @@ public class SeriesFilter {
     interestSources.addAll(kept);
   }
 
-  /** Returns true when the facet the field edits carries a criterion. */
-  public boolean isFieldActive() {
-    return switch (mode) {
-      case TEXT -> !text.isEmpty();
-      case DATE -> study != null;
-      case MODALITY -> !modalities.isEmpty();
-    };
-  }
-
   /**
-   * The studies the timeline strip selected: a series must belong to one of them; empty means no
-   * such criterion. Independent of the single study of the {@link Mode#DATE} field.
+   * The studies selected on the timeline strip or in the menu: a series must belong to one of them;
+   * empty means no such criterion.
    */
   public Set<MediaSeriesGroup> getStudies() {
     return Collections.unmodifiableSet(studies);
@@ -158,6 +126,11 @@ public class SeriesFilter {
     if (selected != null) {
       selected.stream().filter(Objects::nonNull).forEach(studies::add);
     }
+  }
+
+  /** Forgets the selected studies that are not in {@code existing}; true when there were some. */
+  boolean retainStudies(Collection<MediaSeriesGroup> existing) {
+    return studies.retainAll(existing);
   }
 
   /** The kinds of objects a series must be referenced by; empty means no such criterion. */
@@ -188,6 +161,7 @@ public class SeriesFilter {
     return text;
   }
 
+  /** The words to find, in any order: a series must match every one of them. */
   public void setText(String value) {
     this.text = value == null ? StringUtil.EMPTY_STRING : value.trim().toLowerCase();
   }
@@ -203,28 +177,15 @@ public class SeriesFilter {
     }
   }
 
-  public MediaSeriesGroup getStudy() {
-    return study;
-  }
-
-  public void setStudy(MediaSeriesGroup study) {
-    this.study = study;
-  }
-
   /** Clears every facet. */
   public void clear() {
-    clearFieldFacets();
+    text = StringUtil.EMPTY_STRING;
+    modalities.clear();
     studies.clear();
     objectKinds.clear();
     downloadStates.clear();
     interestAny = false;
     interestSources.clear();
-  }
-
-  private void clearFieldFacets() {
-    text = StringUtil.EMPTY_STRING;
-    modalities.clear();
-    study = null;
   }
 
   /**
@@ -233,16 +194,56 @@ public class SeriesFilter {
    * @return true if the series passes every active facet
    */
   public boolean test(MediaSeriesGroup series, MediaSeriesGroup study) {
+    return (studies.isEmpty() || studies.contains(study)) && testSeries(series, study);
+  }
+
+  /**
+   * The test without the selected studies: which studies have something to show, whichever is
+   * selected.
+   */
+  public boolean testSeries(MediaSeriesGroup series, MediaSeriesGroup study) {
     if (series == null) {
       return false;
     }
     return (text.isEmpty() || matchesText(series, study))
-        && (this.study == null || this.study.equals(study))
-        && (studies.isEmpty() || studies.contains(study))
         && (modalities.isEmpty() || modalities.contains(modalityOf(series)))
         && matchesObjects(series)
         && matchesDownloadState(series)
         && matchesInterest(series);
+  }
+
+  /** The facets the series does not pass, for the counts of the menu. */
+  Set<Facet> failedFacets(MediaSeriesGroup series, MediaSeriesGroup study) {
+    Set<Facet> failed = EnumSet.noneOf(Facet.class);
+    if (!text.isEmpty() && !matchesText(series, study)) {
+      failed.add(Facet.TEXT);
+    }
+    if (!studies.isEmpty() && !studies.contains(study)) {
+      failed.add(Facet.STUDY);
+    }
+    if (!modalities.isEmpty() && !modalities.contains(modalityOf(series))) {
+      failed.add(Facet.MODALITY);
+    }
+    if (!matchesObjects(series)) {
+      failed.add(Facet.OBJECTS);
+    }
+    if (!matchesInterest(series)) {
+      failed.add(Facet.INTEREST);
+    }
+    if (!matchesDownloadState(series)) {
+      failed.add(Facet.STATE);
+    }
+    return failed;
+  }
+
+  /**
+   * Whether the explorer shows a study: one of the selected studies, with a series the filter
+   * keeps. Its objects alone keep it only while no criterion looks at the series, as the timeline
+   * strip dims it otherwise.
+   */
+  boolean keepsStudy(MediaSeriesGroup study, boolean anySeries, boolean hasObjects) {
+    return (studies.isEmpty() || studies.contains(study))
+        && (anySeries || (hasObjects && !hasSeriesCriteria()));
   }
 
   private boolean matchesInterest(MediaSeriesGroup series) {
@@ -291,37 +292,66 @@ public class SeriesFilter {
   }
 
   private boolean matchesText(MediaSeriesGroup series, MediaSeriesGroup study) {
+    for (String word : text.split("\\s+")) { // NON-NLS
+      if (!matchesWord(word, series, study)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static boolean matchesWord(String word, MediaSeriesGroup series, MediaSeriesGroup study) {
     for (int tag : SERIES_TEXT_TAGS) {
-      if (contains(TagD.getTagValue(series, tag, String.class))) {
+      if (contains(TagD.getTagValue(series, tag, String.class), word)) {
         return true;
       }
     }
     Integer number = TagD.getTagValue(series, Tag.SeriesNumber, Integer.class);
-    if (number != null && contains(number.toString())) {
+    if (number != null && contains(number.toString(), word)) {
       return true;
     }
-    if (matchesAnatomy(anatomyOf(series))) {
+    if (matchesAnatomy(anatomyOf(series), word)) {
       return true;
     }
     for (int tag : STUDY_TEXT_TAGS) {
-      if (contains(TagD.getTagValue(study, tag, String.class))) {
+      if (contains(TagD.getTagValue(study, tag, String.class), word)) {
         return true;
       }
     }
-    return false;
+    return matchesDate(study, word) || matchesUid(series, study, word);
+  }
+
+  /**
+   * The date of the study as the explorer shows it (masked under the identity policy), with the
+   * name of the month in full, or as 2024-03-15 and 20240315.
+   */
+  private static boolean matchesDate(MediaSeriesGroup study, String word) {
+    LocalDate date = study == null ? null : StudyStripPane.maskedDate(study);
+    return date != null
+        && (contains(TagUtil.formatDateTime(date), word)
+            || contains(LONG_DATE.format(date), word)
+            || date.toString().startsWith(word)
+            || DateTimeFormatter.BASIC_ISO_DATE.format(date).startsWith(word));
+  }
+
+  /** Only a word that looks like a part of a UID: a year or a number is found in most of them. */
+  private static boolean matchesUid(MediaSeriesGroup series, MediaSeriesGroup study, String word) {
+    return UID_PART.matcher(word).matches()
+        && (contains(TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class), word)
+            || contains(TagD.getTagValue(study, Tag.StudyInstanceUID, String.class), word));
   }
 
   // The meaning of the region, or the name of a region group it lies in: "chest" finds a lung CT
-  private boolean matchesAnatomy(AnatomicRegion anatomy) {
+  private static boolean matchesAnatomy(AnatomicRegion anatomy, String word) {
     if (anatomy == null) {
       return false;
     }
-    if (contains(anatomy.getRegion().getCodeMeaning())) {
+    if (contains(anatomy.getRegion().getCodeMeaning(), word)) {
       return true;
     }
     for (RegionGroup group : RegionGroup.values()) {
       if (anatomy.isIn(group)
-          && (contains(group.getLabel()) || contains(group.name().replace('_', ' ')))) {
+          && (contains(group.getLabel(), word) || contains(group.name().replace('_', ' '), word))) {
         return true;
       }
     }
@@ -351,7 +381,23 @@ public class SeriesFilter {
     return TagD.getTagValue(series, Tag.Modality, String.class);
   }
 
-  private boolean contains(String value) {
-    return value != null && value.toLowerCase().contains(text);
+  /**
+   * True when the value holds the word. One or two Latin letters or digits must start a word of the
+   * value: "ct" finds a CT, not a "reconstruction".
+   */
+  static boolean contains(String value, String word) {
+    if (value == null) {
+      return false;
+    }
+    String lower = value.toLowerCase();
+    if (!SHORT_WORD.matcher(word).matches()) {
+      return lower.contains(word);
+    }
+    for (int i = lower.indexOf(word); i >= 0; i = lower.indexOf(word, i + 1)) {
+      if (i == 0 || !Character.isLetterOrDigit(lower.charAt(i - 1))) {
+        return true;
+      }
+    }
+    return false;
   }
 }

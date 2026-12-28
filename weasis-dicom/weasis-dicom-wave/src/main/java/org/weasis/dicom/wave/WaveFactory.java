@@ -11,9 +11,7 @@ package org.weasis.dicom.wave;
 
 import javax.swing.Icon;
 import org.pf4j.Extension;
-import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
-import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.util.ResourceUtil;
@@ -63,11 +61,7 @@ public class WaveFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(WaveContainer container) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(container);
-    }
+    DicomExplorer.removeModelListener(container);
   }
 
   @Override

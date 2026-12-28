@@ -93,8 +93,8 @@ public final class CustomLayouts {
       String id, String name, int rows, int cols, List<Span> merged, List<Content> contents) {
     public Grid {
       Objects.requireNonNull(id, "id");
-      rows = clamp(rows, MAX_GRID);
-      cols = clamp(cols, MAX_GRID);
+      rows = Math.clamp(rows, 1, MAX_GRID);
+      cols = Math.clamp(cols, 1, MAX_GRID);
       name = name == null || name.isBlank() ? rows + "x" + cols : name.trim(); // NON-NLS
       merged = valid(merged, rows, cols);
       contents = validContents(contents, merged, rows, cols);
@@ -372,8 +372,8 @@ public final class CustomLayouts {
   /** A grid of tiles kept by the user for the viewports. */
   public record Tiles(int rows, int cols) {
     public Tiles {
-      rows = clamp(rows, MAX_TILES);
-      cols = clamp(cols, MAX_TILES);
+      rows = Math.clamp(rows, 1, MAX_TILES);
+      cols = Math.clamp(cols, 1, MAX_TILES);
     }
 
     String id() {
@@ -384,10 +384,6 @@ public final class CustomLayouts {
     public String toString() {
       return rows + "x" + cols; // NON-NLS
     }
-  }
-
-  private static int clamp(int value, int max) {
-    return Math.clamp(value, 1, max);
   }
 
   private static synchronized LayeredDocument doc() {

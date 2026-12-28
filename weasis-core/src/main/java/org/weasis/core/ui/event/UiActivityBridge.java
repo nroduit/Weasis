@@ -22,6 +22,7 @@ import java.util.function.ToIntFunction;
 import org.weasis.core.api.event.Event;
 import org.weasis.core.api.event.EventBus;
 import org.weasis.core.api.event.WeasisEvents;
+import org.weasis.core.api.gui.util.WinUtil;
 
 /**
  * Publishes {@code weasis:user.active} from the mouse and keyboard, at most once every two seconds,
@@ -51,6 +52,7 @@ public final class UiActivityBridge implements AWTEventListener {
     if (GraphicsEnvironment.isHeadless()) {
       return;
     }
+    org.weasis.core.api.command.DialogRegistry.global().install();
     Toolkit.getDefaultToolkit()
         .addAWTEventListener(
             new UiActivityBridge(windowNumber),
@@ -84,7 +86,7 @@ public final class UiActivityBridge implements AWTEventListener {
         return;
       }
       lastActivity = now;
-      Window window = windowOf(input.getComponent());
+      Window window = WinUtil.getParentWindow(input.getComponent());
       Event.Builder active = Event.of(WeasisEvents.USER_ACTIVE).coalesce(WeasisEvents.USER_ACTIVE);
       if (window != null) {
         int number = windowNumber.applyAsInt(window);
@@ -125,11 +127,5 @@ public final class UiActivityBridge implements AWTEventListener {
           true;
       default -> false;
     };
-  }
-
-  private static Window windowOf(java.awt.Component component) {
-    return component instanceof Window window
-        ? window
-        : component == null ? null : javax.swing.SwingUtilities.getWindowAncestor(component);
   }
 }

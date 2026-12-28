@@ -14,6 +14,7 @@ import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.prefs.Preferences;
+import org.weasis.core.api.service.SiteValues;
 
 /**
  * What the resolver reads from: the store of each setting, and the site values. Installed once by
@@ -37,7 +38,8 @@ public interface SettingEnvironment {
    * @param systemPreferences {@code weasis.properties}
    * @param localPersistence {@code UICore.getLocalPersistence()}, saved in the machine store
    * @param nodes the {@code java.util.prefs} root node of a group
-   * @param launchConfiguration the values of {@code base.json} after the Viewer Hub overrides
+   * @param launchConfiguration the values of {@code base.json} after the Viewer Hub overrides, with
+   *     the saved preferences the launcher transmits: see {@link SiteValues}
    */
   static SettingEnvironment of(
       Properties systemPreferences,
@@ -46,6 +48,7 @@ public interface SettingEnvironment {
       Map<String, String> launchConfiguration) {
     SettingStore system = SettingStore.of(systemPreferences);
     SettingStore local = SettingStore.of(localPersistence);
+    SiteValues siteValues = new SiteValues(launchConfiguration);
     return new SettingEnvironment() {
       @Override
       public SettingStore store(Setting<?> setting) {
@@ -65,8 +68,7 @@ public interface SettingEnvironment {
 
       @Override
       public String site(String key) {
-        String value = System.getProperty(key);
-        return value != null || launchConfiguration == null ? value : launchConfiguration.get(key);
+        return siteValues.get(key);
       }
     };
   }

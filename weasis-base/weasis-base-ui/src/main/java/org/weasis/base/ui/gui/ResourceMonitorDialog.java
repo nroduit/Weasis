@@ -21,7 +21,6 @@ import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.Timer;
@@ -42,6 +41,7 @@ import org.weasis.core.api.util.ResourceAdvisor.Recommendation;
 import org.weasis.core.api.util.ResourceAdvisor.Report;
 import org.weasis.core.api.util.ResourceMonitor;
 import org.weasis.core.api.util.ResourceMonitor.Snapshot;
+import org.weasis.core.ui.util.WindowNotice;
 import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.StringUtil;
 
@@ -224,28 +224,15 @@ public class ResourceMonitorDialog extends JDialog {
   }
 
   private void resetStatistics() {
-    int choice =
-        JOptionPane.showConfirmDialog(
-            this,
-            Messages.getString("ResourceMonitor.reset.confirm"),
-            getTitle(),
-            JOptionPane.YES_NO_OPTION,
-            JOptionPane.WARNING_MESSAGE);
-    if (choice == JOptionPane.YES_OPTION) {
-      ResourceMonitor.getInstance().resetStatistics();
-      refresh();
-    }
+    ResourceMonitor.getInstance().resetStatistics();
+    refresh();
   }
 
   private void copyReport() {
     Snapshot snapshot = ResourceMonitor.getInstance().snapshot();
     String report = buildTextReport(snapshot, ResourceAdvisor.evaluate(snapshot));
     Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(report), null);
-    JOptionPane.showMessageDialog(
-        this,
-        Messages.getString("ResourceMonitor.reportCopied"),
-        getTitle(),
-        JOptionPane.INFORMATION_MESSAGE);
+    WindowNotice.show(this, Messages.getString("ResourceMonitor.reportCopied"));
   }
 
   private String buildTextReport(Snapshot s, Report report) {

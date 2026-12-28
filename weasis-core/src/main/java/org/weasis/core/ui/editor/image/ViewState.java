@@ -12,7 +12,6 @@ package org.weasis.core.ui.editor.image;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonValue;
 import java.beans.PropertyChangeEvent;
 import java.util.Comparator;
 import java.util.List;
@@ -167,8 +166,12 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       canvas.setActionsInView(PENDING_CMD, null);
       return;
     }
-    Filter<E> filter = (Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd());
     ViewData data = pending.data();
+    if (data != null) {
+      canvas.getViewStateAdapter().locate(canvas, data);
+    }
+    pending.view().locatePhase(canvas, data);
+    Filter<E> filter = (Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd());
     ViewPresentation.Picked<E> picked =
         data != null && data.image() > 0
             ? pending.view().exactImage(canvas, series, data, filter)
@@ -231,11 +234,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
         return new ViewData(seriesId == null ? null : seriesId.toString(), 0, null, null);
       }
       Object instance = tagValue(image, "SOPInstanceUID"); // NON-NLS
-      Integer frames = tagValue(image, "NumberOfFrames") instanceof Integer n ? n : null; // NON-NLS
-      Integer frame =
-          frames != null && frames > 1 && image.getKey() instanceof Integer index
-              ? index + 1
-              : null;
+      Integer frame = ViewDisplayState.frame(image).orElse(null);
       return new ViewData(
           seriesId == null ? null : seriesId.toString(),
           canvas.getFrameIndex() + 1,
@@ -269,9 +268,22 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
 
   // ---- view part ---------------------------------------------------------------------------
 
-  /** Where the shown image sits in its stack, independent of the image count. */
-  public record Position(double relative, Double location) {
+  /**
+   * Where the shown image sits in its stack, independent of the image count.
+   *
+   * @param relative from 0 (the first image) to 1 (the last)
+   * @param location the position along the normal of the slices in mm ({@link TagW#SlicePosition}),
+   *     which wins over the relative one; null when unknown
+   * @param phase the phase of a dynamic series the view starts on when no exact image is given: its
+   *     number from 1, or a name the adapter of the viewer knows ({@code first}, {@code last},
+   *     {@code peak}); null for the phase the view is on
+   */
+  public record Position(double relative, Double location, String phase) {
     public static final Position START = new Position(0, null);
+
+    public Position(double relative, Double location) {
+      this(relative, location, null);
+    }
   }
 
   /** What the presentation was captured on, for the adapter to judge compatibility. */
@@ -396,6 +408,62 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       }
     }
 
+    /** The same presentation framed by an explicit scale and offset, on what it was captured on. */
+    public ViewPresentation withFraming(
+        Context on, double scale, double x, double y, int degrees, boolean mirrored) {
+      return new ViewPresentation(
+          position,
+          on,
+          ZoomType.CURRENT,
+          scale,
+          x,
+          y,
+          degrees,
+          mirrored,
+          window,
+          level,
+          preset,
+          lutShape,
+          colorMap,
+          invert,
+          sort,
+          inverseStack,
+          null,
+          null,
+          projection,
+          linkGroup);
+    }
+
+    /**
+     * The same presentation with other gray levels and colors, under no named preset.
+     *
+     * @param map id of the color map, as in {@link #colorMap()}
+     */
+    public ViewPresentation withGrayLevels(
+        Double width, Double center, String shape, String map, boolean inverse) {
+      return new ViewPresentation(
+          position,
+          context,
+          zoomType,
+          zoom,
+          panX,
+          panY,
+          rotation,
+          flip,
+          width,
+          center,
+          null,
+          shape,
+          map,
+          inverse,
+          sort,
+          inverseStack,
+          justify,
+          scaleGroup,
+          projection,
+          linkGroup);
+    }
+
     /** A presentation centered in its pane and outside any scale group. */
     public ViewPresentation(
         Position position,
@@ -481,8 +549,17 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
 
     /** The same presentation in a link group, or in none with null. */
     public ViewPresentation withLinkGroup(String group) {
+      return with(position, group);
+    }
+
+    /** The same presentation starting on another image of the stack. */
+    public ViewPresentation withPosition(Position start) {
+      return with(start, linkGroup);
+    }
+
+    private ViewPresentation with(Position start, String group) {
       return new ViewPresentation(
-          position,
+          start,
           context,
           zoomType,
           zoom,
@@ -619,19 +696,25 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       }
       int count = series.size((Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd()));
       double relative = count > 1 ? (double) canvas.getFrameIndex() / (count - 1) : 0;
-      Object location = tagValue(image, "SliceLocation"); // NON-NLS
+      // Not Slice Location (0020,1041), whose origin and direction are those of the manufacturer
+      Object location = image.getTagValue(TagW.SlicePosition);
       return new Position(
-          Math.clamp(relative, 0, 1), location instanceof Number n ? n.doubleValue() : null);
+          Math.clamp(relative, 0, 1),
+          location instanceof Number n ? n.doubleValue() : null,
+          canvas.getViewStateAdapter().phase(canvas).orElse(null));
     }
 
     private static Context context(MediaSeries<?> series, ImageElement image) {
+      return new Context(modality(series, image), image == null ? null : image.getPixelSize());
+    }
+
+    /** The modality of the series, else of the image; null when neither gives one. */
+    private static String modality(MediaSeries<?> series, ImageElement image) {
       Object modality = tagValue(series, "Modality"); // NON-NLS
       if (modality == null && image != null) {
         modality = tagValue(image, "Modality"); // NON-NLS
       }
-      return new Context(
-          modality == null ? null : modality.toString(),
-          image == null ? null : image.getPixelSize());
+      return modality == null ? null : modality.toString();
     }
 
     /**
@@ -661,6 +744,12 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       }
       boolean exact = data != null && data.image() > 0;
       ViewStateAdapter<E> adapter = canvas.getViewStateAdapter();
+      if (navigate && data != null) {
+        adapter.locate(canvas, data);
+      }
+      if (navigate) {
+        locatePhase(canvas, data);
+      }
       Filter<E> filter = (Filter<E>) canvas.getActionValue(ActionW.FILTERED_SERIES.cmd());
       // who the pane scrolls with is the layout's, whoever owns its presentation
       canvas.setActionsInView(ViewCanvas.LINK_GROUP_CMD, linkGroup);
@@ -673,10 +762,14 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
         order.put(ActionW.INVERSE_STACK.cmd(), inverseStack);
         fire(canvas, order);
 
-        Picked<E> picked =
-            exact
-                ? exactImage(canvas, series, data, filter)
-                : positionedImage(canvas, series, filter);
+        Picked<E> picked = exact ? exactImage(canvas, series, data, filter) : null;
+        if (!exact) {
+          // a template may name the instance it starts on (an image of interest of the series)
+          picked = data == null ? null : namedImage(canvas, series, data, filter);
+          if (picked == null) {
+            picked = positionedImage(canvas, series, filter);
+          }
+        }
         canvas.setActionsInView(
             PENDING_CMD, new Pending(this, data, picked == null ? null : picked.media()));
         if (picked != null && picked.media() != canvas.getImage()) {
@@ -779,12 +872,36 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       return media == null ? null : new Picked<>(media, index);
     }
 
-    /** The image at the slice location when both sides have one, else at the relative position. */
+    /** The image of the instance the data names, null when it names none or the stack lacks it. */
+    private static <E extends ImageElement> Picked<E> namedImage(
+        ViewCanvas<E> canvas, MediaSeries<E> series, ViewData data, Filter<E> filter) {
+      if (data.instance() == null) {
+        return null;
+      }
+      List<E> images = series.copyOfMedias(filter, canvas.getCurrentSortComparator());
+      for (int i = 0; i < images.size(); i++) {
+        Object sop = tagValue(images.get(i), "SOPInstanceUID"); // NON-NLS
+        if (sop != null && data.instance().equals(sop.toString())) {
+          return new Picked<>(images.get(i), i);
+        }
+      }
+      return null;
+    }
+
+    /** Without an exact image, the view goes to the phase the position names. */
+    <E extends ImageElement> void locatePhase(ViewCanvas<E> canvas, ViewData data) {
+      if (position.phase() != null && (data == null || data.instance() == null)) {
+        canvas.getViewStateAdapter().locatePhase(canvas, position.phase());
+      }
+    }
+
+    /** The image at the slice position when both sides have one, else at the relative position. */
     private <E extends ImageElement> Picked<E> positionedImage(
         ViewCanvas<E> canvas, MediaSeries<E> series, Filter<E> filter) {
       Comparator<E> sort = canvas.getCurrentSortComparator();
       if (position.location() != null
-          && tagValue(canvas.getImage(), "SliceLocation") != null // NON-NLS
+          && canvas.getImage() != null
+          && canvas.getImage().getTagValue(TagW.SlicePosition) != null
           && series instanceof Series<E> stack) {
         E nearest = series.getNearestImage(position.location(), 0, filter, sort);
         if (nearest != null) {
@@ -810,13 +927,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     }
 
     private boolean sameModality(MediaSeries<?> series, ImageElement image) {
-      Object modality = tagValue(series, "Modality"); // NON-NLS
-      if (modality == null && image != null) {
-        modality = tagValue(image, "Modality"); // NON-NLS
-      }
-      return context.modality() != null
-          && modality != null
-          && context.modality().equals(modality.toString());
+      return context.modality() != null && context.modality().equals(modality(series, image));
     }
 
     /**
@@ -834,16 +945,15 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       return lut.source() != null ? lut.source().id() : lut.name();
     }
 
-    private static Optional<ByteLut> colorMapOf(String id) {
-      return ViewState.colorMapOf(id);
-    }
-
     public JsonObject toJson() {
       JsonObjectBuilder json = JsonUtil.createObjectBuilder();
       JsonObjectBuilder pos =
           JsonUtil.createObjectBuilder().add("relative", position.relative()); // NON-NLS
       if (position.location() != null) {
         pos.add("location", position.location()); // NON-NLS
+      }
+      if (position.phase() != null) {
+        pos.add("phase", position.phase()); // NON-NLS
       }
       json.add("position", pos); // NON-NLS
       JsonObjectBuilder ctx = JsonUtil.createObjectBuilder();
@@ -908,7 +1018,10 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       return new ViewPresentation(
           pos == null
               ? Position.START
-              : new Position(number(pos, "relative"), optionalNumber(pos, "location")), // NON-NLS
+              : new Position(
+                  number(pos, "relative"), // NON-NLS
+                  optionalNumber(pos, "location"), // NON-NLS
+                  pos.getString("phase", null)), // NON-NLS
           ctx == null
               ? Context.UNKNOWN
               : new Context(
@@ -984,8 +1097,6 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
   }
 
   private static Double optionalNumber(JsonObject json, String key) {
-    return json.get(key) instanceof JsonNumber n && n.getValueType() == JsonValue.ValueType.NUMBER
-        ? n.doubleValue()
-        : null;
+    return json.get(key) instanceof JsonNumber n ? n.doubleValue() : null;
   }
 }

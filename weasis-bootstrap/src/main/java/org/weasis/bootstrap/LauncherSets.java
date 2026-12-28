@@ -92,7 +92,7 @@ final class LauncherSets {
                     return name.endsWith(".jar" + Contract.EMBEDDED_SUFFIX) // NON-NLS
                         || name.endsWith(".jar"); // NON-NLS
                   })
-              .sorted(LauncherSets::launcherFirst)
+              .sorted(Integrity::launcherFirst)
               .toList();
       if (jars.isEmpty()) {
         return Optional.empty();
@@ -101,15 +101,6 @@ final class LauncherSets {
     } catch (IOException e) {
       return Optional.empty();
     }
-  }
-
-  private static int launcherFirst(Path a, Path b) {
-    boolean la = a.getFileName().toString().startsWith("weasis-launcher"); // NON-NLS
-    boolean lb = b.getFileName().toString().startsWith("weasis-launcher"); // NON-NLS
-    if (la != lb) {
-      return la ? -1 : 1;
-    }
-    return a.getFileName().compareTo(b.getFileName());
   }
 
   /** The set the application ran last, for the client launcher that fetches nothing. */
@@ -374,7 +365,7 @@ final class LauncherSets {
       List<Path> jars =
           files
               .filter(p -> p.getFileName().toString().endsWith(".jar"))
-              .sorted(LauncherSets::launcherFirst)
+              .sorted(Integrity::launcherFirst)
               .toList(); // NON-NLS
       return new LauncherSet(id, dir, jars, false, shaOf(id));
     }

@@ -33,10 +33,10 @@ import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.ui.editor.image.ViewCanvas;
-import org.weasis.core.ui.editor.image.ViewSynchData;
 import org.weasis.core.util.FileUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.View2d;
 import org.weasis.dicom.viewer2d.subtraction.SubtractionBuilder.MaskVolume;
@@ -161,8 +161,8 @@ public class SubtractionView extends View2d {
     return new SubtractionSpec(
         SubtractionCommands.uidOf(series),
         SubtractionCommands.uidOf(mask),
-        PhaseGrouper.phaseOf(series).map(PhaseGrouper.Phase::index).orElse(null),
-        PhaseGrouper.phaseOf(mask).map(PhaseGrouper.Phase::index).orElse(null),
+        TimeAxis.phaseOf(series).map(TimeAxis.Phase::index).orElse(null),
+        TimeAxis.phaseOf(mask).map(TimeAxis.Phase::index).orElse(null),
         factor,
         0,
         false,
@@ -209,6 +209,11 @@ public class SubtractionView extends View2d {
   public void setSeries(MediaSeries<DicomImageElement> newSeries, DicomImageElement selectedMedia) {
     pendingSeriesChange = true;
     super.setSeries(newSeries, selectedMedia);
+  }
+
+  @Override
+  protected boolean followsDefaultPreset() {
+    return false;
   }
 
   @Override
@@ -471,7 +476,7 @@ public class SubtractionView extends View2d {
   public View2d exitPreview() {
     stopCurrentProcess();
     DicomImageElement target = sourceImage;
-    List<ViewCanvas<DicomImageElement>> manualSyncTargets = collectManualSyncTargets(this);
+    List<ViewCanvas<DicomImageElement>> manualSyncTargets = manualSyncTargets(this);
     ImageViewerPlugin<DicomImageElement> container = getEventManager().getSelectedView2dContainer();
     container.setSelectedAndGetFocus();
     View2d newView2d = new View2d(getEventManager());
@@ -501,7 +506,7 @@ public class SubtractionView extends View2d {
       MediaSeries<DicomImageElement> mask,
       double factor,
       Dsa dsa) {
-    List<ViewCanvas<DicomImageElement>> manualSyncTargets = collectManualSyncTargets(selView);
+    List<ViewCanvas<DicomImageElement>> manualSyncTargets = manualSyncTargets(selView);
     container.setSelectedAndGetFocus();
     SubtractionView view = new SubtractionView(selView.getEventManager());
     view.registerDefaultListeners();
@@ -518,19 +523,6 @@ public class SubtractionView extends View2d {
     }
     container.setSelectedImagePane(view);
     return view;
-  }
-
-  @SuppressWarnings("unchecked")
-  private static List<ViewCanvas<DicomImageElement>> collectManualSyncTargets(
-      ViewCanvas<DicomImageElement> view) {
-    List<ViewCanvas<DicomImageElement>> targets = new ArrayList<>();
-    if (view.getActionsInView().get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData data
-        && data.isManualSynchActivated()) {
-      for (ViewSynchData.ManualSyncData msd : data.getManualSyncDataSet()) {
-        targets.add((ViewCanvas<DicomImageElement>) msd.getTargetPane());
-      }
-    }
-    return targets;
   }
 
   private static Path createViewCacheDir() {

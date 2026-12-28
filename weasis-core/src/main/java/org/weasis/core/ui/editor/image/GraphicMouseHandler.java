@@ -119,6 +119,7 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
     Cursor newCursor = cursorSet.getDrawingCursor();
     if (ds == null) {
       created = null;
+      drawing = null;
     }
     // An Alt + click on a vertex is not a click in the void: the graphic stays selected, whether
     // or not the removal was allowed
@@ -170,7 +171,7 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
                   removeVertex(dragGraph, handlePtIndex, mouseEvt);
                 }
                 vertexGesture = true;
-                newCursor = cursorSet.getEditCursor();
+                newCursor = DefaultView2d.REMOVE_POINT_CURSOR;
 
               } else if (handlePtIndex >= 0) {
                 ds = dragGraph.createResizeDrag(handlePtIndex);
@@ -584,21 +585,29 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
       vImg.getGraphicManager().setSelectedGraphic(newSelectedGraphList);
     }
 
+    boolean drawnOnce = false;
     if (ds.completeDrag(mouseEvt)) {
+      // moving a graphic or selecting some also completes a drag
+      boolean drawn = drawing != null && !(drawing instanceof SelectGraphic);
+      boolean sequence = drawn && drawing.isSequenceTool();
       calibrateIfRequested(e);
-      vImg.getEventManager()
-          .getAction(ActionW.DRAW_ONLY_ONCE)
-          .filter(ToggleButtonListener::isSelected)
-          .ifPresent(
-              a -> {
-                vImg.getEventManager()
-                    .getAction(ActionW.DRAW_MEASURE)
-                    .ifPresent(c -> c.setSelectedItem(BuiltinGraphicTools.SELECTION));
-                vImg.getEventManager()
-                    .getAction(ActionW.DRAW_GRAPHICS)
-                    .ifPresent(c -> c.setSelectedItem(BuiltinGraphicTools.SELECTION));
-                UiProfiles.afterDrawing(vImg.getEventManager());
-              });
+      ImageViewerEventManager<?> manager = vImg.getEventManager();
+      boolean once =
+          !sequence
+              && manager
+                  .getAction(ActionW.DRAW_ONLY_ONCE)
+                  .filter(ToggleButtonListener::isSelected)
+                  .isPresent();
+      if (once) {
+        manager
+            .getAction(ActionW.DRAW_MEASURE)
+            .ifPresent(c -> c.setSelectedItem(BuiltinGraphicTools.SELECTION));
+        manager
+            .getAction(ActionW.DRAW_GRAPHICS)
+            .ifPresent(c -> c.setSelectedItem(BuiltinGraphicTools.SELECTION));
+        UiProfiles.afterDrawing(manager);
+      }
+      drawnOnce = once && drawn;
       ds = null;
     }
 
@@ -625,6 +634,11 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
 
     vImg.getJComponent()
         .setCursor(Optional.ofNullable(newCursor).orElse(cursorSet.getDrawingCursor()));
+
+    if (drawnOnce) {
+      // last, so that the cursor is the one of the action given back
+      vImg.getEventManager().giveBackAfterDrawing();
+    }
   }
 
   /**
@@ -657,9 +671,14 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
           newCursor = cursorSet.getHandCursor();
 
         } else {
-          if (dragGraph.getHandlePointIndex(mouseEvt) >= 0
-              || MidpointHandles.hitTest(dragGraph, mouseEvt) >= 0) {
-            newCursor = cursorSet.getEditCursor();
+          int handle = dragGraph.getHandlePointIndex(mouseEvt);
+          if (handle >= 0) {
+            newCursor =
+                removesVertex(dragGraph, handle, mouseEvt)
+                    ? DefaultView2d.REMOVE_POINT_CURSOR
+                    : cursorSet.getEditCursor();
+          } else if (MidpointHandles.hitTest(dragGraph, mouseEvt) >= 0) {
+            newCursor = DefaultView2d.ADD_POINT_CURSOR;
           } else {
             newCursor = cursorSet.getMoveCursor();
           }
@@ -673,6 +692,13 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
       }
     }
     return newCursor;
+  }
+
+  /** Whether a click on this handle, with the keys that are down, removes its vertex. */
+  static boolean removesVertex(DragGraphic graphic, int handle, MouseEvent mouseEvt) {
+    return mouseEvt.isAltDown()
+        && Boolean.TRUE.equals(graphic.getVariablePointsNumber())
+        && graphic.canRemoveHandlePoint(handle);
   }
 
   @Override
@@ -739,7 +765,9 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
   private boolean isGraphicCursor(Cursor cursor) {
     return cursor == cursorSet.getMoveCursor()
         || cursor == cursorSet.getHandCursor()
-        || cursor == cursorSet.getEditCursor();
+        || cursor == cursorSet.getEditCursor()
+        || cursor == DefaultView2d.ADD_POINT_CURSOR
+        || cursor == DefaultView2d.REMOVE_POINT_CURSOR;
   }
 
   public static class CursorSet {

@@ -46,11 +46,12 @@ public final class MontageStore {
       JsonArrayBuilder rows = JsonUtil.createArrayBuilder();
       for (Montage.Row row : montage.rows()) {
         JsonObjectBuilder object = JsonUtil.createObjectBuilder();
-        add(object, "label", row.label()); // NON-NLS
-        add(object, "active", row.active()); // NON-NLS
-        add(object, "reference", row.reference()); // NON-NLS
-        add(object, "type", row.type() == null ? null : row.type().name()); // NON-NLS
-        add(object, "color", row.color()); // NON-NLS
+        JsonUtil.addIfPresent(object, "label", row.label()); // NON-NLS
+        JsonUtil.addIfPresent(object, "active", row.active()); // NON-NLS
+        JsonUtil.addIfPresent(object, "reference", row.reference()); // NON-NLS
+        JsonUtil.addIfPresent(
+            object, "type", row.type() == null ? null : row.type().name()); // NON-NLS
+        JsonUtil.addIfPresent(object, "color", row.color()); // NON-NLS
         rows.add(object);
       }
       array.add(
@@ -63,12 +64,6 @@ public final class MontageStore {
       writer.writeObject(JsonUtil.createObjectBuilder().add("montages", array).build()); // NON-NLS
     }
     return text.toString();
-  }
-
-  private static void add(JsonObjectBuilder object, String key, String value) {
-    if (value != null && !value.isBlank()) {
-      object.add(key, value);
-    }
   }
 
   /** The montages of a JSON text; rows without an active electrode are skipped. */

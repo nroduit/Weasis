@@ -25,9 +25,6 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.TagD;
-import org.weasis.dicom.explorer.main.PatientPane;
-import org.weasis.dicom.explorer.main.SeriesPane;
-import org.weasis.dicom.explorer.main.StudyPane;
 import org.weasis.dicom.explorer.pref.download.DicomExplorerPrefView;
 
 /**
@@ -109,7 +106,6 @@ public final class DicomSorter {
 
   private static MediaSeriesGroup extractPatient(Object obj) {
     return switch (obj) {
-      case PatientPane patientPane -> patientPane.getCurrentPatient().orElse(null);
       case DefaultMutableTreeNode node
           when node.getUserObject() instanceof MediaSeriesGroup group ->
           group;
@@ -120,7 +116,6 @@ public final class DicomSorter {
 
   private static MediaSeriesGroup extractStudy(Object obj) {
     return switch (obj) {
-      case StudyPane studyPane -> studyPane.getDicomStudy();
       case DefaultMutableTreeNode node
           when node.getUserObject() instanceof MediaSeriesGroup group ->
           group;
@@ -131,7 +126,6 @@ public final class DicomSorter {
 
   private static MediaSeriesGroup extractSeries(Object obj) {
     return switch (obj) {
-      case SeriesPane seriesPane -> seriesPane.getDicomSeries();
       case DefaultMutableTreeNode node
           when node.getUserObject() instanceof MediaSeriesGroup group ->
           group;

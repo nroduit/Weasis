@@ -15,17 +15,23 @@ estimating them from a picture.
 
 Weasis must already be running on this machine. **Call `weasis-cli` plainly**: the installers and
 the development wrapper put it on the `PATH`, so there is nothing to look for. Only when the shell
-answers that the command is unknown, try the path of the platform:
+answers that the command is unknown, try the command of the platform:
 
-| Platform | Path |
+| Platform | Command |
 |---|---|
 | Linux | `/opt/weasis/bin/weasis-cli` |
+| Linux, snap | `weasis.weasis-cli` |
+| Linux, Flatpak | `flatpak run --command=weasis-cli io.github.nroduit.Weasis` |
 | macOS | `/Applications/Weasis.app/Contents/MacOS/weasis-cli` |
 | Windows | `C:\Program Files\Weasis\weasis-cli.exe` |
 | Development | `java -cp weasis-launcher.jar org.weasis.launcher.CommandClient` |
 
-This instance runs Weasis development with command API 2.57 and protocol
-2, and answers these namespaces: color, config, dicom, events, explorer, guide, hp, image, ko, measure, mpr, plugins, print, redact, script, setup, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
+A Weasis installed as a snap or a Flatpak is only reached by the client of the same package. With
+the snap, write files under the home folder (its `/tmp` is not the one of the machine) and start
+Weasis yourself: `--launch` is not available there.
+
+This instance runs Weasis development with command API 2.71 and protocol
+2, and answers these namespaces: color, config, dicom, events, explorer, fhir, guide, hp, image, ko, measure, mpr, plugins, print, redact, script, setup, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
 
 Check the connection first:
 
@@ -40,6 +46,17 @@ instance (`--launch` starts one), `4` timeout (`--timeout <s>`, default 30), `5`
 whether to build an MPR volume with geometric rectification from few slices): pass `-y`
 (`--assume-yes`) before the command to take the recommended answer without a dialog; the result
 then reports what was decided (`warnings`, `rectified`).
+
+A dialog is a question to a person, and you cannot see the screen. `-y` also takes the default
+answer of any question, and acknowledges any message, that opens while the command runs; a notice
+on stderr says so. A command that opens a window of its own (the preferences, a print dialog)
+returns at once with `waiting: true` and the dialog id: close the window with `ui:dialog --close`
+when you are done with it. A command that times out names the dialog it waits behind. `ui:dialogs` lists
+the open dialogs (id, kind, options with the default one; their texts are left out when identity
+is masked) and `ui:dialog --id <n> --accept | --answer <option-id> | --close` answers or closes
+one. On an unattended instance (`unattended` in `info`) a question that no `-y` covers is declined
+at once and the command fails with the code `declined`: run it again with `-y` if the default
+answer is what you want. What the command did before it asked is kept.
 
 ## How commands work
 
@@ -58,7 +75,7 @@ reading the whole reference: `help` to pick a namespace, `help <namespace>` to p
 `help <namespace>:<verb>` before running it. (In a terminal the same levels are browsed
 interactively; from an agent they print.)
 
-The command API is versioned (`major.minor`, 2.57 here): new verbs and options only add, and a
+The command API is versioned (`major.minor`, 2.71 here): new verbs and options only add, and a
 verb or option is never removed within a major. Verbs marked *since 5.0* need Weasis 5;
 `weasis:info` reports `commandApiVersion` when you have to check. The spellings of Weasis 4 were
 dropped by this major, except the six lines a hospital portal writes (`dicom:get`, `dicom:rs`,
@@ -97,8 +114,12 @@ line naming the current spelling. Use the current one everywhere.
 
 ## Workflow
 
-1. **Discover** what is open: `weasis-cli workspace:list` (viewers) and `weasis-cli dicom:list`
-   (patients, studies, series with UIDs and image counts).
+1. **Discover** what is open with one call: `weasis-cli weasis:state` returns the image views
+   with what each pane shows (series, image, zoom, window/level), the selected view and pane, and
+   the loaded patients, studies and series with their UIDs and image counts. `workspace:list`
+   (windows, tab groups, tools) and `dicom:list` (filters, a window of the list) give more of
+   one part. On any verb, `--fields a,b.c` keeps only the fields you name of the answer:
+   `weasis:state --fields selected,views.panes.image`.
 2. **Open** a series when needed: `weasis-cli dicom:open --series <uid>` returns the view id, and
    `--view <id> --pane <n>` puts it in a chosen pane of a view you already have.
    `dicom:info` lists the `viewerTypes` able to display the series; `weasis-cli -y dicom:open
@@ -106,10 +127,17 @@ line naming the current spelling. Use the current one everywhere.
    `3d`, …) and returns once the volume is built, so you can capture right away.
    `dicom:load --path <path>` loads files from disk and says what it queued; add
    `--wait first-series` to answer once one series is ready, or `--wait all` for everything.
+   The answer of a waited load lists in `problems` the DICOM files, the ZIP archives
+   and the images of a download that could not be read; `loaded` is then false.
 3. **Look**: `weasis-cli view2d:capture --out /tmp/weasis/view.png`, then read the PNG. The result
-   also gives `scale`, `crop`, the canvas size and `imageCorners` (see Coordinates). Use
-   `--crop x,y,width,height` to zoom into a region of the canvas; `--scope layout` captures the
+   gives the `capture` id you point into the picture with (see Coordinates). Add
+   `--coordinate-grid` to have labeled lines drawn on the picture and read positions from them.
+   Use `--crop x,y,width,height` to zoom into a region of the canvas; `--scope layout` captures the
    whole layout of the view and `--scope window` the application window as displayed.
+   To find the image of interest in a series, do not scroll and capture image by image:
+   `view2d:capture --montage 4x4 --out /tmp/weasis/series.png` shows sixteen images spread over
+   the series in one picture, each labeled with its image index; narrow down with
+   `--from <n> --to <n>` or `--step <n>`, then `view2d:scroll --image <n>`.
 4. **Navigate**: `view2d:scroll --image <n>` (or `--by 1`), `view2d:window-level --window 400
    --level 40` (or `--window-by` / `--level-by` in slider steps), `view2d:preset` (lists the
    presets with their ids) then `--preset <id>`,
@@ -123,6 +151,12 @@ line naming the current spelling. Use the current one everywhere.
    - `view2d:stats --rect x,y,width,height` (or `--ellipse`, `--polygon`, `--graphic <id>`) returns
      `statistics` (`stats.min`, `stats.max`, `stats.mean`, `stats.median`, `stats.stdev`, …) in the
      unit of the image values (`[hnsf'U]` for CT) and the `geometry` of the region.
+   - `view2d:profile --points x1,y1,x2,y2` returns the `values` along a line (or a polyline with
+     more points), one per image pixel crossed unless `--samples <n>` is given, with their
+     `minimum`, `maximum` and `mean` and the `length` of the path: read an edge or a peak from
+     one profile, never from many small `stats` regions. `view2d:probe --at x,y` returns the
+     `value` of one pixel, and `view2d:stats … --bins 16` adds the `histogram` of the region.
+     All of them take `--space capture:<id>` for coordinates read on a capture.
    - `view2d:graphics` lists every graphic with its measurements, including the user's own.
    - `measure:tools` lists every tool of the registry with the measurements it computes;
      `view2d:measure --tool-key <key> --points …` draws one `--type` does not name (bidirectional,
@@ -135,6 +169,11 @@ line naming the current spelling. Use the current one everywhere.
 6. **Read metadata**: `dicom:info --series <uid>` (modality, geometry, spacing, counts) and
    `dicom:tag --series <uid> --tag SliceLocation` (any standard attribute, by keyword or
    `(gggg,eeee)`; `--image <n>` selects the image, counting from 1).
+   To know what differs, do not read tags one by one: `dicom:compare --series <a> --with <b>`
+   lists how two series were acquired differently (add `--image <n>` for two images),
+   `dicom:variation --series <uid>` tells what changes inside a series and its odd images, and
+   `dicom:compare-studies` and `dicom:check-patient` do the same for studies and for a patient.
+   The expected differences (identifiers, dates, private attributes) are counted under `folded`.
 7. **Arrange** for comparison: `workspace:split --view <a> --anchor <b> --side right`,
    `workspace:stack`, `workspace:maximize`, `workspace:save --out layout.json` and
    `workspace:load --file layout.json`. `workspace:list` shows, for each view, its grid, its
@@ -165,6 +204,9 @@ line naming the current spelling. Use the current one everywhere.
 9. **Read a whole slide** (modality SM) in its own viewer: `dicom:open --series <uid>` opens it
    there. `wsi:info` describes the slide (size in base pixels, pixel spacing, objective
    magnification, pyramid levels) and what the pane shows (zoom, center, level, tiles loaded).
+   A slide of a DICOMweb server is not downloaded: its tiles are read as they are shown
+   (`streamed` is true, `rendered` when the server sends lossy copies of them), and
+   `dicom:export` leaves it out (`skipped`).
    `wsi:goto --at x,y` centers the view on a base pixel, `--objective 20` shows it at 20× and
    `--zoom 0.5` at a scale, `--focal-plane 2` and `--optical-path DAPI` pick the plane of a
    Z-stack and the channel of a multi-path slide (`wsi:info` lists them), `--complete` answers
@@ -248,12 +290,15 @@ payload in the next steps. Patient fields in the events are masked exactly as in
 
 - Image coordinates are pixels of the DICOM image: origin at the top-left pixel, x to the right, y
   down. This is the default for `--points`, `--rect`, `--at` and the values in `graphics`.
-- A capture shows the canvas after zoom, pan, rotation and flip. To act on something you located
-  in a capture, convert the capture pixel `(px, py)` to canvas pixels and pass `--canvas`:
-  `canvas_x = crop.x + px / scale`, `canvas_y = crop.y + py / scale` (`crop` is `0,0` when you did
-  not use `--crop`). Weasis then applies the view transform for you.
-- `imageCorners` gives the four image corners `(0,0)`, `(W,0)`, `(W,H)`, `(0,H)` in capture pixels,
-  so you can also map a capture pixel to image pixels with a linear interpolation.
+- To act on something you located in a capture, pass the pixel you read on the picture and name
+  the capture: `--space capture:<id>`, with the `capture` id of the result. Weasis undoes the
+  crop, the downscale, the zoom, the pan, the rotation and the flip for you, and the id stays
+  valid after the pane is zoomed or scrolled: `view2d:measure --type line --points 120,80,310,95
+  --space capture:c7`. If you see the picture resized or think on a 0 to 1000 grid, pass
+  `--space capture:<id>:norm` with x and y from 0 to 1000 across its width and height.
+- `--canvas` (or `--space canvas`) takes pixels of the pane as displayed now; `imageCorners` gives
+  the four image corners `(0,0)`, `(W,0)`, `(W,H)`, `(0,H)` in capture pixels. Neither is needed
+  when you name the capture.
 
 ## Rules
 
@@ -261,7 +306,10 @@ payload in the next steps. Patient fields in the events are masked exactly as in
   the result gives, written the way a person reads it: `mm`, `mm²`, `°`, `HU`.
 - Patient identifiers, names and dates are masked by Weasis according to its identity policy. Do
   not try to recover or guess them, and do not ask for a way to disable the masking: there is none.
-- A capture is refused when the image may carry burned-in identification and no redaction is set.
+  `weasis:masking --session on` (or `--profile <id>`) also hides them on the user's screen, for a
+  demonstration; you can raise that masking, never lower it or switch it off.
+- A capture is refused when the image may carry burned-in identification and no redaction is set,
+  and so is a reading of its pixel values (`view2d:stats`, `probe`, `profile`).
   Tell the user, and hide the burned-in text before capturing only when they ask: `redact:match`
   proposes the device entries that fit the view, `redact:apply --entry <id>` hides one of them, and
   `redact:add --rect x,y,width,height` hides an area you located. `redact:list` echoes what is hidden and
@@ -292,12 +340,14 @@ One word per concept, in option names, JSON keys and what you say to the user. `
 prints the definitions, `help types` the value types with the verbs that hand them out, and
 `help types view-id` one of them.
 
+- **agreement**: how the studies of a patient agree on an attribute
 - **amplitude**: the voltage scale of ECG paper, in millimeters per millivolt
 - **anatomic region**: the coded region of the anatomy a series shows, with Body Part Examined as alias
 - **anatomy**: the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups
 - **anchor**: the view a new split or stack is placed against
 - **annotation**: a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics
-- **baseline**: the slow wander of an ECG a display filter removes
+- **axis**: what a cine loop plays through: the slices of a series, or its phases over time
+- **baseline**: the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time
 - **canceled**: a cancellation request was accepted
 - **candidate**: a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare
 - **canvas**: the pixel space of a pane after zoom, pan, rotation and flip
@@ -313,17 +363,23 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **code**: the value of a task code
 - **color map**: a named mapping of the pixel values to colors applied to a pane
 - **companion**: a tool or action that serves an explorer and is shown with its family
+- **compared**: the side of a comparison set against the reference
 - **connect**: the opening of an association with a DICOM node
+- **constant**: an attribute with one value in all the images of a series
 - **current**: the study being read, as opposed to a prior
 - **destination**: where a print job goes: a system printer, a DICOM printer or a file
+- **deviation**: the standard deviation of the values of a region
 - **device entry**: a saved set of redaction regions matched by the attributes of a device (not template)
+- **dialog**: a window that asks or tells something and waits for an answer (a question, a message, an input) or a window of its own such as the preferences; its handle is the dialog id, from ui:dialogs
 - **dicomdir**: the DICOMDIR file that indexes a folder of DICOM files
 - **document**: a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers
 - **download**: transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol (not fetch)
 - **downloading**: how many downloads were already running when the request came
+- **enhancement**: the peak of a curve over time relative to its baseline, in percent
 - **entry**: one item of a document or a library, with its id
 - **event**: a change of state the instance publishes on its bus, named like the commands
 - **family**: an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown
+- **folded**: the expected differences, counted instead of listed
 - **format**: the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds
 - **frame**: one frame of a multiframe DICOM instance, or one picture of an exported animation
 - **graphic**: any drawn object on a pane (measurement, annotation, region) with a graphic id (not shape)
@@ -339,6 +395,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **legacy installation**: the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written
 - **lesson**: a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user
 - **level**: in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level
+- **link**: what makes the cine loops of several panes show the same image together
 - **load**: bring data into the explorer model, from files, a URL or an archive
 - **lowpass**: a display filter that removes the frequencies above its cut-off
 - **mask**: the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared
@@ -351,12 +408,16 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **motion correction**: the per-image translation that aligns the mask with the series before subtracting
 - **notch**: a display filter that removes the mains frequency
 - **object**: a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID
+- **odd**: the few images that depart from nearly all the others
 - **open**: show a series in a view
 - **outputs**: the result instances a completed workitem names
 - **page**: one printed page, with its cells; for a waveform, the stretch of the recording shown at a time
+- **pairing**: what makes two images of two series face each other
 - **pane**: one image canvas inside the grid of a view, addressed by its index within the view (not canvas index)
 - **param**: a parameter of a task: code, type and value
 - **patient**: the DICOM patient as loaded in the explorer model (not exam)
+- **pattern**: how a curve over time goes on after its peak: persistent, plateau or washout
+- **peak**: the value of a curve over time the furthest from its baseline
 - **phase**: one time point of a dynamic series
 - **plugin**: a module loaded by the plugin manager, with its id, version and signature
 - **policy**: what the instance allows a caller to do: files, network, remote verbs, masking
@@ -372,8 +433,10 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **reason**: why something was done or refused, as the why panel and the refusals say it
 - **recording**: the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes
 - **redaction**: pixels hidden over an image; masking is reserved for identity values in text
+- **reference**: the side of a comparison the other one is compared with
 - **references**: the instances a key object selects
 - **region**: a geometric area given by the caller (rect, ellipse, polygon) in a stated space (not roi, zone)
+- **relative**: a value given in percent of the baseline of its curve
 - **requested**: how many series a download request covered
 - **requester**: this user agent, as the server names who asks
 - **scheme**: the coding scheme designator of a task code
@@ -395,6 +458,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **target**: the view and pane a command resolved, echoed in every result bound to a view
 - **task**: what a workitem asks for: a code, its scheme and its meaning
 - **thickness**: the depth of a thick slab around its center, in millimeters
+- **threshold**: the baseline value under which a pixel of a map over time has no meaning and is 0
 - **tid offset**: time interval differencing: the number of frames between a frame and its mask
 - **tile**: in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode
 - **title**: the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010
@@ -402,10 +466,12 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **tool key**: the stable id of a measurement or drawing tool, from measure:tools
 - **uid**: a DICOM unique identifier, the handle of a study, a series, an object or a workitem
 - **unload**: remove data from the explorer model
+- **varying**: an attribute with several values in a series
 - **view**: one tab of the workspace, an instance of a viewer type showing series; its handle is the view id (not viewer id)
 - **viewer type**: a kind of view (2d, mpr, 3d, sr, …) able to open a given series
 - **viewport**: a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows
 - **volume**: the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering
+- **wash**: wash-in is the steepest change of a curve over time up to its peak, wash-out its change from the peak to the last phase
 - **window**: a top-level area of the application on a screen, the main one or a detached one
 - **window center**: DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it (not window centre)
 - **window level**: the window width and window center pair of a pane, always these words

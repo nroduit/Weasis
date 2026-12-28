@@ -56,18 +56,10 @@ public final class AuditTrail implements AutoCloseable {
                 config.port(),
                 config.isTls(),
                 "weasis", // NON-NLS
-                hostName(),
+                AuditRecords.localHost(),
                 config.isTls() ? sslContext : null)
             : null;
     return new AuditTrail(config, records, syslog, file);
-  }
-
-  private static String hostName() {
-    try {
-      return java.net.InetAddress.getLocalHost().getHostName();
-    } catch (IOException e) {
-      return "localhost"; // NON-NLS
-    }
   }
 
   /** Subscribes to the bus: the events of the table, delivered off the event thread. */

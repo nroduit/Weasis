@@ -53,6 +53,20 @@ When two ids share a binding the first one registered in the table wins.
 A key pressed on a view is offered, in this order, to the drawing in progress (which owns Escape and Backspace by default while a graphic is being drawn), to the shortcuts of the view (mouse action cycling, information layer, full screen, rotation, flip), to the keys of the left mouse actions, then to the event manager: the shortcuts common to all viewers in `ImageViewerEventManager`, those of the concrete viewer (`DICOM_VIEWER`, and `MPR` only while an MPR container is selected), the window/level preset keys and the keys of the graphic tools.
 The shortcuts that act on the workspace (tab navigation, maximize, detach, close) are handled globally by the main window.
 
+### Held keys
+
+The key of a left mouse action, or of a graphic tool, works in two ways (`HeldMouseAction`).
+Pressed and released, it changes the action for good.
+Held while the left button is used, it lends the action: the former one comes back at the release, once the drag and the drawing in progress are over.
+The events of the application are followed while a key is held, since the drag may start in another view.
+Two system behaviors need care: X11 repeats a held key as releases and presses, so a release counts only when no press follows within 60 ms, and a window that loses the focus never gets the release, so the loss counts as one.
+
+One key swaps the last two actions of the left button (`ID_VIEWER_FORMER_MOUSE_ACTION`, V by default) and can be held the same way.
+`MouseActions` keeps the former action for each viewer type, only while the application runs; a lent action does not count as one of the two.
+
+With the preference `weasis.draw.once.back` (off by default, page *Draw & measure*), a graphic drawn with *Draw only once* gives the left button back to its last action that does not draw.
+Moving or selecting a graphic does not count as a drawing.
+
 ## Menu accelerators
 
 A menu item that repeats a shortcut takes its accelerator from the registry, `ShortcutManager.getKeyStroke(id)`, never from a hard-coded keystroke, so the menus show the key the user chose.

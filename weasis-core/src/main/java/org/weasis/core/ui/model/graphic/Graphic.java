@@ -289,6 +289,14 @@ public interface Graphic extends UUIDable, GUIEntry, KeyActionValue, Copyable<Gr
     }
   }
 
+  /**
+   * True for a tool that draws a sequence, one graphic per click: it stays selected after each
+   * graphic, even when the user asked to go back to the selection once a graphic is drawn.
+   */
+  default boolean isSequenceTool() {
+    return false;
+  }
+
   void removeAllPropertyChangeListener();
 
   void setLayer(GraphicLayer layer);

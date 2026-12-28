@@ -14,12 +14,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.ui.editor.image.HangingLayout;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.SortSeriesStack;
+import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.DerivationTables;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
@@ -73,9 +76,26 @@ public final class HpStudies {
 
   /** The images of interest of a series as the features carry them. */
   static SeriesFeatures.Interest interestOf(MediaSeries<DicomImageElement> series) {
-    return series instanceof DicomSeries dicom
-        ? toFeature(Interest.of(dicom))
-        : SeriesFeatures.Interest.NONE;
+    if (!(series instanceof DicomSeries dicom)) {
+      return SeriesFeatures.Interest.NONE;
+    }
+    Interest interest = Interest.of(dicom);
+    SeriesFeatures.Interest feature = toFeature(interest);
+    return feature.count() == 0
+        ? feature
+        : new SeriesFeatures.Interest(
+            feature.count(), feature.sources(), firstInStack(dicom, interest.images()));
+  }
+
+  /** The first image of a set in the order the series is read, null when the series holds none. */
+  static String firstInStack(DicomSeries series, Set<String> images) {
+    for (DicomImageElement image : series.copyOfMedias(null, SortSeriesStack.instanceNumber)) {
+      String uid = TagD.getTagValue(image, Tag.SOPInstanceUID, String.class);
+      if (uid != null && images.contains(uid)) {
+        return uid;
+      }
+    }
+    return null;
   }
 
   /** The protocols that apply to a loaded study, best first, with its loaded priors. */

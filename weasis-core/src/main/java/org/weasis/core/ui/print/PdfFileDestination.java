@@ -154,11 +154,7 @@ public final class PdfFileDestination implements PrintDestination {
         || chooser.getSelectedFile() == null) {
       return false;
     }
-    Path chosen = chooser.getSelectedFile().toPath();
-    if (!chosen.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
-      chosen = chosen.resolveSibling(chosen.getFileName() + ".pdf"); // NON-NLS
-    }
-    setFile(chosen);
+    setFile(chooser.getSelectedFile().toPath());
     if (file.getParent() != null) {
       prefs.setProperty(PREF_DIR, file.getParent().toString());
     }

@@ -30,6 +30,7 @@ import org.weasis.core.api.command.CommandManager;
 import org.weasis.core.api.command.CommandOrigin;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.AutomaticOpening;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -82,11 +83,7 @@ public final class SessionActions {
    */
   public static Session capture(
       DicomModel model, WorkspaceManager manager, String label, boolean pin) {
-    WorkspaceSnapshot snapshot = manager.capture();
-    Shell shell = Shell.current();
-    if (shell != null) {
-      snapshot = snapshot.withShell(ShellState.capture(shell));
-    }
+    WorkspaceSnapshot snapshot = CheckpointService.snapshotOf(manager);
     List<Session.Source> sources = StateCommands.sourcesOf(model, snapshot);
     if (sources.isEmpty()) {
       throw new IllegalStateException("No loaded study is displayed");
@@ -293,6 +290,10 @@ public final class SessionActions {
 
   /** Restores a session by id from any thread; false when it is unknown or cannot be restored. */
   public static boolean restore(String sessionId) {
+    return restore(sessionId, false);
+  }
+
+  private static boolean restore(String sessionId, boolean automatic) {
     Optional<Session> session = store().find(sessionId);
     DicomModel model = HpCommands.findModel();
     WorkspaceManager manager = GuiUtils.getUICore().getWorkspaceManager();
@@ -301,7 +302,14 @@ public final class SessionActions {
     }
     try {
       rebuildDerived(session.get());
-      GuiExecutor.invokeAndRethrow(() -> restore(session.get(), model, manager));
+      GuiExecutor.invokeAndRethrow(
+          () -> {
+            if (automatic) {
+              AutomaticOpening.run(() -> restore(session.get(), model, manager));
+            } else {
+              restore(session.get(), model, manager);
+            }
+          });
       store().touch(session.get());
       return true;
     } catch (RuntimeException | IOException e) {
@@ -334,7 +342,7 @@ public final class SessionActions {
         || session.studies().stream().anyMatch(uid -> model.getStudyNode(uid) == null)) {
       return false;
     }
-    return restore(session.id());
+    return restore(session.id(), true);
   }
 
   /**

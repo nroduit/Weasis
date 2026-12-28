@@ -35,6 +35,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.EscapeChars;
 import org.weasis.core.util.StringUtil;
+import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.WaveformAnnotation;
@@ -182,11 +183,8 @@ public class SRReader {
     html.append("</font>"); // NON-NLS
     html.append("<BR>");
     writeItem(Tag.PatientName, html);
-    html.append("<BR>");
     writeItem(Tag.PatientID, html);
-    html.append("<BR>");
     writeItem(Tag.PatientBirthDate, html);
-    html.append("<BR>");
     writeItem(Tag.PatientSex, html);
 
     html.append("</td><td width=\"33%\" >"); // NON-NLS
@@ -195,11 +193,8 @@ public class SRReader {
     html.append("</font>"); // NON-NLS
     html.append("<BR>");
     writeStudyDateTime(html);
-    html.append("<BR>");
     writeItem(Tag.StudyID, html);
-    html.append("<BR>");
     writeItem(Tag.AccessionNumber, html);
-    html.append("<BR>");
     writeItem(Tag.ReferringPhysicianName, html);
 
     html.append("</td><td width=\"33%\" >"); // NON-NLS
@@ -207,12 +202,9 @@ public class SRReader {
     html.append(Messages.getString("SRReader.report_status"));
     html.append("</font><BR>"); // NON-NLS
     writeItem(Tag.CompletionFlag, html);
-    html.append("<BR>");
     writeItem(Tag.VerificationFlag, html);
-    html.append("<BR>");
     if (dcmItems.containsValue(Tag.PreliminaryFlag)) {
       writeItem(Tag.PreliminaryFlag, html);
-      html.append("<BR>");
     }
     writeTemplate(html, content.getContentTemplate());
     writeVerifyingObservers(html);
@@ -237,16 +229,18 @@ public class SRReader {
     }
   }
 
+  /** Writes a line with the label and the value of a tag, nothing when it has no value. */
   private void writeItem(int tagID, StringBuilder html) {
     TagW tag = TagD.getNullable(tagID, null);
     if (tag != null && html != null && dcmItems != null) {
       String format = dicomSR == null ? null : tag.addGMTOffset(null, dicomSR);
-      html.append(
-          Bundles.labeled(
-              "<B>" + tag.getDisplayedName() + "</B>",
-              EscapeChars.forHTML(
-                  tag.getFormattedTagValue(
-                      IdentityMask.maskValue(tag, tag.getValue(dcmItems)), format))));
+      String value =
+          tag.getFormattedTagValue(IdentityMask.maskValue(tag, tag.getValue(dcmItems)), format);
+      if (StringUtil.hasText(value)) {
+        html.append(
+            Bundles.labeled("<B>" + tag.getDisplayedName() + "</B>", EscapeChars.forHTML(value)));
+        html.append("<BR>");
+      }
     }
   }
 
@@ -258,6 +252,7 @@ public class SRReader {
         html.append(
             Bundles.labeled(
                 "<B>" + tagDate.getDisplayedName() + "</B>", TagUtil.formatDateTime(date)));
+        html.append("<BR>");
       }
     }
   }
@@ -895,8 +890,8 @@ public class SRReader {
     if (parent != null && parent.isValueType("TEXT")) { // NON-NLS
       String text = parent.content.getTextValue();
       if (StringUtil.hasText(text)) {
-        String line = text.strip().replaceAll("\\s+", " ");
-        return line.length() > 60 ? line.substring(0, 57) + "..." : line;
+        return StringUtil.getTruncatedString(
+            text.strip().replaceAll("\\s+", " "), 60, Suffix.THREE_PTS);
       }
     }
     Code name = node.content.getConceptNameCode();

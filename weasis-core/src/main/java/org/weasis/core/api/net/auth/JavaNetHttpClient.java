@@ -104,7 +104,7 @@ public class JavaNetHttpClient {
 
   private static HttpRequest.Builder createRequestBuilder(
       WebRequest request, RequestStallGuard stallGuard) {
-    var builder = HttpRequest.newBuilder(URI.create(request.getUrl()));
+    var builder = HttpUtils.newRequest(URI.create(request.getUrl()));
     boolean callerSetContentType = false;
     for (var entry : request.getHeaders().entrySet()) {
       builder.setHeader(entry.getKey(), entry.getValue());
