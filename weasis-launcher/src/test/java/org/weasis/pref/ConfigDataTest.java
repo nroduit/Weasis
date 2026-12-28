@@ -155,6 +155,7 @@ class ConfigDataTest {
             "weasis.integrity", // NON-NLS
             "weasis.integrity.keys.dir", // NON-NLS
             "weasis.config.cache", // NON-NLS
+            "weasis.video.external.player", // NON-NLS
             OriginPolicy.P_BOOTSTRAP_ALLOWED);
     refused.forEach(System::clearProperty);
 

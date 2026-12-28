@@ -66,6 +66,7 @@ import org.weasis.core.ui.editor.image.LineProfileView;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.HangingEngine;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
@@ -613,14 +614,19 @@ public final class HangingPlanApplier {
         oneWindow ? Map.of() : nominalScreens(context, plan, stepPlan, screens, warnings);
     for (CellPlan cell : stepPlan.cells()) {
       ViewerType type = cell.viewer() == null ? ViewerType.VIEWER_2D : cell.viewer();
+      if (type == ViewerType.VIDEO && DicomVideoElement.hasFrameSource()) {
+        // a video is played in a cell of the 2D viewer where this computer decodes it
+        type = ViewerType.VIEWER_2D;
+      }
       String screen = screens.getOrDefault(cell.displaySet(), "");
       switch (type) {
         case VIEWER_2D -> flatByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
         case MPR, VOLUME_3D, WAVEFORM, SR, AUDIO ->
             ownByScreen.computeIfAbsent(screen, k -> new ArrayList<>()).add(cell);
         default -> {
-          // a video or an encapsulated document opens in an application of the system, which
-          // has no place in the layout; a curved reformat needs a path drawn by the reader
+          // a video without a decoder and an encapsulated document open in an application of the
+          // system, which has no place in the layout; a curved reformat needs a path drawn by the
+          // reader
           warnings.add(
               "cell "
                   + (cell.cell() + 1)

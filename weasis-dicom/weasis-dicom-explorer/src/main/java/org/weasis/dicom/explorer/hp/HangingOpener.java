@@ -333,15 +333,15 @@ public final class HangingOpener {
   }
 
   /**
-   * Whether the engine can hang this series: an image series the 2D viewer shows. A whole slide
-   * series has its thumbnail as image but opens in the slide viewer, and a video or an encapsulated
-   * document opens in an application of the system.
+   * Whether the engine can hang this series: an image series the 2D viewer shows, or a video where
+   * this computer decodes it. A whole slide series has its thumbnail as image but opens in the
+   * slide viewer, and an encapsulated document opens in an application of the system.
    */
   public static boolean isImageSeries(Series<?> series) {
     return series instanceof DicomSeries ds
         && !DicomModel.isHiddenModality(ds)
         && !ds.isWholeSlide()
-        && StudySeries.viewerOf(ds) == null
+        && (StudySeries.viewerOf(ds) == null || StudySeries.playsInImageView(ds))
         && ds.size(null) > 0
         && ds.getMedia(0, null, null) instanceof DicomImageElement;
   }

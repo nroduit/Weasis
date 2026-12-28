@@ -644,6 +644,12 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
                 }
               });
     }
+    // a video cell plays or stops with the step, in the selected viewer or not
+    for (ViewCanvas<E> slot : slots) {
+      if (slot instanceof PlayableView playable && playable.isPlayable()) {
+        playable.setPlaying(layout.cine());
+      }
+    }
     String synch = layout.synch();
     if (synch != null) {
       boolean none = NO_SYNCH.equalsIgnoreCase(synch);

@@ -464,6 +464,7 @@ public final class Integrity {
           "weasis.plugin.", // NON-NLS
           "weasis.commands.", // NON-NLS
           "weasis.integrity", // NON-NLS
+          "weasis.video.external.", // NON-NLS
           "weasis.config.", // NON-NLS
           "weasis.bootstrap.", // NON-NLS
           "weasis.launcher.", // NON-NLS

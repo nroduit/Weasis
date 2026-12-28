@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
@@ -31,7 +32,9 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
 import org.weasis.dicom.codec.hp.HangingEngine.ProtocolScore;
@@ -232,5 +235,30 @@ class NonImageSeriesTest {
                 "weasis.ecg",
                 forMixed.getLast().candidate().document().id(),
                 "after the last resort, which hangs the images"));
+  }
+
+  @Test
+  void aVideoIsHungByAnImageDisplaySetOnlyWhereAnImageViewPlaysIt() {
+    List<MediaSeries<DicomImageElement>> series = new ArrayList<>();
+    series.add(ct("CT1")); // NON-NLS
+    series.add(
+        object(
+            "VID1", "XC", UID.VideoPhotographicImageStorage, DicomMediaIO.SERIES_VIDEO_MIMETYPE));
+    List<StudySeries> study = StudySeries.of(series, EXTRACTOR);
+    java.util.function.Function<Set<ViewerType>, List<String>> shown =
+        viewers -> HangingEngine.shownBy(study, viewers).stream().map(StudySeries::uid).toList();
+
+    // no decoder: the video belongs to a video display set alone
+    assertEquals(List.of("CT1"), shown.apply(Set.of(ViewerType.VIEWER_2D)));
+    assertEquals(List.of("VID1"), shown.apply(Set.of(ViewerType.VIDEO)));
+    DicomVideoElement.setFrameSource(video -> null);
+    try {
+      assertEquals(List.of("CT1", "VID1"), shown.apply(Set.of(ViewerType.VIEWER_2D)));
+      assertEquals(List.of("VID1"), shown.apply(Set.of(ViewerType.VIDEO)));
+      // a cell of another viewer of objects still does not take it
+      assertEquals(List.of(), shown.apply(Set.of(ViewerType.WAVEFORM)));
+    } finally {
+      DicomVideoElement.setFrameSource(null);
+    }
   }
 }

@@ -38,6 +38,7 @@ public final class Setting<T> {
   private final Backing backing;
   private final boolean lockable;
   private final boolean secret;
+  private final boolean program;
   private final boolean contextual;
   private final String since;
   private final String description;
@@ -51,6 +52,7 @@ public final class Setting<T> {
     this.backing = builder.backing == null ? Backing.defaultOf(scope) : builder.backing;
     this.lockable = builder.lockable == null ? scope != Scope.SITE : builder.lockable;
     this.secret = builder.secret;
+    this.program = builder.program;
     this.contextual = builder.contextual;
     this.since = builder.since;
     this.description = builder.description;
@@ -59,6 +61,9 @@ public final class Setting<T> {
     }
     if (scope != Scope.SITE && backing == Backing.NONE) {
       throw new IllegalArgumentException(key + ": a " + scope.id() + " setting needs a store");
+    }
+    if (program && contextual) {
+      throw new IllegalArgumentException(key + ": a program cannot be set by a protocol");
     }
     if (secret && contextual) {
       throw new IllegalArgumentException(key + ": a secret cannot be overridden by a protocol");
@@ -124,6 +129,14 @@ public final class Setting<T> {
     return secret;
   }
 
+  /**
+   * Whether the value names a program Weasis starts. Such a value is set by the person at the
+   * workstation or by the site, never by a remote caller; the launcher refuses its key from a link.
+   */
+  public boolean program() {
+    return program;
+  }
+
   /** Whether a hanging protocol may override it while the protocol is active. */
   public boolean contextual() {
     return contextual;
@@ -171,6 +184,7 @@ public final class Setting<T> {
     private Backing backing;
     private Boolean lockable;
     private boolean secret;
+    private boolean program;
     private boolean contextual;
     private String since;
     private String description;
@@ -201,6 +215,12 @@ public final class Setting<T> {
 
     public Builder<T> secret() {
       this.secret = true;
+      return this;
+    }
+
+    /** The value names a program Weasis starts, see {@link Setting#program()}. */
+    public Builder<T> program() {
+      this.program = true;
       return this;
     }
 

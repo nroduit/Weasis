@@ -403,7 +403,8 @@ public final class HangingEngine {
    * The series the viewers of an image set can show: a series that holds no image (a waveform, a
    * report, an audio object, a video, a document) is a candidate only for a display set of its own
    * viewer type, and an image series only where an image viewer shows the set. So a protocol made
-   * for images never hangs a report in an image cell.
+   * for images never hangs a report in an image cell. A video that an image view plays is the
+   * exception: it is a candidate for an image display set as well.
    */
   private static PriorStudy shownBy(PriorStudy prior, Set<ViewerType> viewers) {
     List<StudySeries> series = shownBy(prior.series(), viewers);
@@ -415,7 +416,11 @@ public final class HangingEngine {
   static List<StudySeries> shownBy(List<StudySeries> study, Set<ViewerType> viewers) {
     boolean images = viewers.isEmpty() || !NON_IMAGE_VIEWERS.containsAll(viewers);
     return study.stream()
-        .filter(s -> s.viewer() == null ? images : viewers.contains(s.viewer()))
+        .filter(
+            s ->
+                s.viewer() == null
+                    ? images
+                    : viewers.contains(s.viewer()) || (images && s.playsInImageView()))
         .toList();
   }
 

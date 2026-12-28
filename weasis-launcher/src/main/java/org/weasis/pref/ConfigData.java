@@ -166,6 +166,8 @@ public class ConfigData {
           "weasis.commands.", // NON-NLS
           "weasis.integrity", // NON-NLS
           "weasis.config.cache", // NON-NLS
+          // The program that opens a video outside the application
+          "weasis.video.external.", // NON-NLS
           "flatlaf.", // NON-NLS
           "jogamp.", // NON-NLS
           "jnlp.", // NON-NLS

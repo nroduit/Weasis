@@ -288,6 +288,104 @@ public class SeriesDownloadManager {
     }
   }
 
+  /**
+   * Fills a series of videos of a DICOMweb server from its headers, leaving the streams on the
+   * server: the player reads the part it plays, by range requests ({@link StreamedSeries}).
+   *
+   * <p>The series is one of videos when its server lists only video transfer syntaxes for it, and
+   * its videos are left there when the server answers a range request on each of them.
+   *
+   * @return false when the series is not read that way: it is then downloaded
+   */
+  private boolean streamVideo(WadoParameters wado) {
+    if (dicomSeries.getTagValue(StreamedSeries.TAG) != null && !isEmptySeries()) {
+      return true; // nothing left to fetch
+    }
+    String syntax = videoSyntax();
+    if (syntax == null
+        || !wado.isWadoRS()
+        || !DicomVideoElement.canStream(syntax)
+        || !Settings.get(ExplorerSettings.STREAM_VIDEOS)) {
+      return false;
+    }
+    StreamedSeries streamed = streamedLocation(wado);
+    if (streamed == null || !isEmptySeries()) {
+      return false;
+    }
+    SeriesInstanceList listed = loadSeries.getSeriesInstanceList();
+    int[] overrideList = wado.getOverrideDicomTagIDList();
+    SlideHeaders reader =
+        new SlideHeaders(
+            streamed,
+            DicomMediaIO.DICOM_EXPORT_DIR,
+            uid -> listed.isEmpty() || listed.getSopInstance(uid) != null,
+            dataset -> applyOverrides(dataset, overrideList),
+            loadSeries::isCancelled,
+            syntax);
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    GuiExecutor.execute(() -> progressBar.setIndeterminate(true));
+    try {
+      List<SlideHeaders.Header> headers = reader.read();
+      if (headers.isEmpty()) {
+        return false;
+      }
+      String type = StreamedSeries.videoType(syntax);
+      for (SlideHeaders.Header header : headers) {
+        if (!streamed.answersRanges(streamed.videoUrl(header.sopInstanceUID()), type)) {
+          LOGGER.info("No range requests on the videos of {}, downloading them", dicomSeries);
+          reader.discard();
+          return false;
+        }
+      }
+      LOGGER.info("The videos of {} are read from the server while they play", dicomSeries);
+      dicomSeries.setTag(StreamedSeries.TAG, streamed);
+      initializeProgressBar(headers.size());
+      for (SlideHeaders.Header header : headers) {
+        addVideoHeader(header, streamed);
+      }
+      return true;
+    } catch (IOException | RuntimeException e) {
+      if (loadSeries.isCancelled()) {
+        return true;
+      }
+      LOGGER.warn("Cannot read the headers of the videos of {}, downloading it", dicomSeries, e);
+      return false;
+    } finally {
+      GuiExecutor.execute(() -> progressBar.setIndeterminate(false));
+    }
+  }
+
+  /** The video transfer syntax of the series, null when its server tells another or none. */
+  private String videoSyntax() {
+    if (!(dicomSeries.getTagValue(StreamedSeries.STORED_SYNTAXES) instanceof String[] syntaxes)
+        || syntaxes.length == 0) {
+      return null;
+    }
+    for (String syntax : syntaxes) {
+      if (!StreamedSeries.isVideoSyntax(syntax)) {
+        return null;
+      }
+    }
+    return syntaxes[0];
+  }
+
+  private void addVideoHeader(SlideHeaders.Header header, StreamedSeries streamed) {
+    DicomMediaIO reader = DicomMediaIO.ofVideoHeader(header.file());
+    if (!reader.isReadableDicom()) {
+      markAsError();
+      return;
+    }
+    // The player finds there where the stream is, with the credentials to ask for it
+    reader.setTag(StreamedSeries.TAG, streamed);
+    boolean first = seriesInitialized.compareAndSet(false, true);
+    if (first) {
+      updateSeriesMetadata(reader);
+    }
+    if (handleReadableFile(reader, header.file(), first)) {
+      incrementProgressBarValue();
+    }
+  }
+
   /** How to read the series on demand, null when it is not a slide of a DICOMweb server. */
   private StreamedSeries streamedSeries(WadoParameters wado) {
     if (!wado.isWadoRS()

@@ -297,7 +297,8 @@ public class ConfigCommands implements CommandExtension {
    */
   static <T> void store(
       org.weasis.core.api.setting.Setting<T> setting, String text, boolean remote) {
-    if (remote && (setting.secret() || setting.key().startsWith(COMMANDS_PREFIX))) {
+    if (remote
+        && (setting.secret() || setting.program() || setting.key().startsWith(COMMANDS_PREFIX))) {
       throw refused(setting.key() + " is not set by a remote caller");
     }
     if (setting.scope() == org.weasis.core.api.setting.Scope.SITE) {

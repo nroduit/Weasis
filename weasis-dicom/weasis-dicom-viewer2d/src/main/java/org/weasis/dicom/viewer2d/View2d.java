@@ -155,7 +155,8 @@ import org.weasis.opencv.data.PlanarImage;
 import org.weasis.opencv.op.lut.ByteLut;
 import org.weasis.opencv.op.lut.WlPresentation;
 
-public class View2d extends DefaultView2d<DicomImageElement> {
+public class View2d extends DefaultView2d<DicomImageElement>
+    implements org.weasis.core.ui.editor.image.PlayableView {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(View2d.class);
 
@@ -179,6 +180,8 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   protected Vector3d lastCrosshairPosition;
 
   protected final KOViewButton koStarButton;
+  private SeriesPlaybackProvider.Playback playback;
+  private MediaSeries<DicomImageElement> playbackSeries;
 
   /** How long the slab is shown on the image after a change, when the corner text hides it. */
   private static final int SLAB_FLASH_MS = 1500;
@@ -226,6 +229,13 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     // After the focus handler (which selects the view), before the mouse actions it must preempt.
     addMouseListener(fusionScaleHandler);
     addMouseMotionListener(fusionScaleHandler);
+    addMouseWheelListener(
+        e -> {
+          SeriesPlaybackProvider.Playback current = playback;
+          if (current != null) {
+            current.mouseWheelMoved(e);
+          }
+        });
   }
 
   private List<MeasurableLayer> getFusionStatsLayers() {
@@ -866,18 +876,102 @@ public class View2d extends DefaultView2d<DicomImageElement> {
 
   @Override
   public void disposeView() {
+    detachPlayback();
     super.disposeView();
     FusionController.release(this);
   }
 
   @Override
+  public void keyPressed(java.awt.event.KeyEvent e) {
+    SeriesPlaybackProvider.Playback current = playback;
+    if (current != null && current.keyPressed(e)) {
+      e.consume();
+      return;
+    }
+    super.keyPressed(e);
+  }
+
+  @Override
+  public boolean isPlayable() {
+    return playback != null;
+  }
+
+  @Override
+  public void setPlaying(boolean playing) {
+    SeriesPlaybackProvider.Playback current = playback;
+    if (current != null) {
+      current.setPlaying(playing);
+    }
+  }
+
+  /** The height kept free at the bottom of the view for the controls of what it plays. */
+  public int playbackInset() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? 0 : Math.max(0, current.bottomInset());
+  }
+
+  /** The corner lines of what the view plays, empty for a view of images. */
+  public List<String> playbackInfo() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? List.of() : current.infoLines();
+  }
+
+  private void detachPlayback() {
+    if (playback != null) {
+      SeriesPlaybackProvider.Playback old = playback;
+      playback = null;
+      try {
+        old.detach();
+      } catch (RuntimeException e) {
+        LOGGER.error("Detaching the playback of a view", e);
+      }
+    }
+  }
+
+  /** Gives the view to the plugin that plays its series, when the series is a video. */
+  private void attachPlayback(MediaSeries<DicomImageElement> series) {
+    if (series == null || playbackSeries == series && playback != null) {
+      return;
+    }
+    detachPlayback();
+    playbackSeries = series;
+    SeriesPlaybackProvider provider = playbackProvider(series);
+    if (provider != null) {
+      try {
+        playback = provider.attach(this, series);
+      } catch (RuntimeException e) {
+        LOGGER.error("Attaching the playback of a series", e);
+      }
+    }
+  }
+
+  /** The plugin that plays this series in a view, or null for a series of images. */
+  public static SeriesPlaybackProvider playbackProvider(MediaSeries<?> series) {
+    if (!(series instanceof org.weasis.dicom.codec.DicomVideoSeries)) {
+      return null;
+    }
+    try {
+      for (SeriesPlaybackProvider provider :
+          GuiUtils.getUICore().getPluginManager().getExtensions(SeriesPlaybackProvider.class)) {
+        if (provider.accepts(series)) {
+          return provider;
+        }
+      }
+    } catch (RuntimeException e) {
+      LOGGER.error("Looking for a playback provider", e);
+    }
+    return null;
+  }
+
+  @Override
   public void setSeries(MediaSeries<DicomImageElement> series, DicomImageElement selectedDicom) {
     overlayElements = null;
-    if (series != this.series) {
-      // The choice of the graphics only is made for the states of a series
-      actionsInView.remove(PresentationStateReader.TAG_PR_GRAPHICS_ONLY);
+    if (series != getSeries()) {
+      detachPlayback();
+      playbackSeries = null;
     }
     super.setSeries(series, selectedDicom);
+    attachPlayback(series);
 
     // TODO
     // JFrame frame = new JFrame();
@@ -1619,6 +1713,10 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     GraphicEditActions.addSelectUnderCursorMenu(popupMenu, this, evt);
     count = addGroup(popupMenu, count, SegmentMenu.items(this, findSegRegionAt(evt)));
     count = addGroup(popupMenu, count, pointerItems(evt));
+    SeriesPlaybackProvider.Playback played = playback;
+    if (played != null) {
+      count = addGroup(popupMenu, count, played.contextItems());
+    }
     GraphicEditActions.addPasteItems(popupMenu, this, evt);
     count = addSeparatorToPopupMenu(popupMenu, count);
 

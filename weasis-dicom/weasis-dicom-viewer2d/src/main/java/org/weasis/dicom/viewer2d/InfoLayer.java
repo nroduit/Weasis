@@ -192,6 +192,10 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     FontMetrics fontMetrics =
         view2DPane.getJComponent().getFontMetrics(FontItem.MICRO_SEMIBOLD.getFont());
     Rectangle bound = view2DPane.getJComponent().getBounds();
+    if (view2DPane instanceof View2d live) {
+      // The controls of a video lie over the bottom of the view: the text stays above them
+      bound.height = Math.max(bound.height / 2, bound.height - live.playbackInset());
+    }
     FusionColorBar.clearHitArea(view2DPane);
 
     if (image == null || (!visible && !editable())) {
@@ -272,14 +276,15 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
 
   private int valueRows() {
     return (int)
-        Stream.of(
-                LayerItem.PIXEL,
-                LayerItem.WINDOW_LEVEL,
-                LayerItem.ZOOM,
-                LayerItem.ROTATION,
-                LayerItem.FRAME)
-            .filter(this::getDisplayPreferences)
-            .count();
+            Stream.of(
+                    LayerItem.PIXEL,
+                    LayerItem.WINDOW_LEVEL,
+                    LayerItem.ZOOM,
+                    LayerItem.ROTATION,
+                    LayerItem.FRAME)
+                .filter(this::getDisplayPreferences)
+                .count()
+        + (getDisplayPreferences(LayerItem.FRAME) ? Math.max(0, playbackLines().size() - 1) : 0);
   }
 
   /** The height of the buttons drawn between the trailing corners. */
@@ -686,6 +691,12 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   protected void drawScales(
       Graphics2D g2, DicomImageElement image, Rectangle bound, int fontHeight) {
     PlanarImage source = image.getImage();
+    if (view2DPane instanceof View2d live
+        && live.isPlayable()
+        && org.weasis.core.api.image.util.Unit.PIXEL.equals(image.getPixelSpacingUnit())) {
+      // A video without calibration: a scale in pixels of a moving picture tells nothing
+      return;
+    }
     if (source != null) {
       ImageProperties props = createImageProperties(image, source);
       // One line high; the description of the calibration is above the label, at its end
@@ -1047,7 +1058,23 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     return drawY - fontHeight;
   }
 
+  /** The lines of a view that plays a video, empty for a view of images and for a copy. */
+  private List<String> playbackLines() {
+    return view2DPane instanceof View2d live ? live.playbackInfo() : List.of();
+  }
+
   private float paintFrame(Graphics2D g2, DicomImageElement image, float drawY, int fontHeight) {
+    List<String> playback = playbackLines();
+    if (!playback.isEmpty()) {
+      // A video is one image: its position in time takes the place of the image number
+      for (String line : playback) {
+        String text = fitToView(g2, line);
+        FontTools.paintFontOutline(g2, text, border, drawY);
+        addTextArea(g2, text, border, drawY);
+        drawY -= fontHeight;
+      }
+      return drawY;
+    }
     String frameText = buildFrameText(image);
     // The position "12 / 353" ends the line, after the instance number
     int slash = frameText.lastIndexOf(" / ");

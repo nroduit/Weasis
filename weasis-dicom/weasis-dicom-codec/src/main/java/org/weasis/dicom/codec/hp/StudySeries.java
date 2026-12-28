@@ -23,6 +23,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.WeasisExtensions.ViewerType;
@@ -222,6 +223,19 @@ public record StudySeries(
    */
   public ViewerType viewer() {
     return viewerOf(series);
+  }
+
+  /**
+   * Whether the entry is a video that an image view plays: a display set for images takes it as it
+   * takes an image series, beside a display set of the video type.
+   */
+  public boolean playsInImageView() {
+    return playsInImageView(series);
+  }
+
+  /** Whether the series is a video and a decoder of this computer plays it in an image view. */
+  public static boolean playsInImageView(MediaSeries<?> series) {
+    return viewerOf(series) == ViewerType.VIDEO && DicomVideoElement.hasFrameSource();
   }
 
   /** Whether the entry is one view of a multi-view series. */

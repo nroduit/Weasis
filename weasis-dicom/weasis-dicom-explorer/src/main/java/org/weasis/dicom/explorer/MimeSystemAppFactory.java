@@ -51,6 +51,10 @@ public class MimeSystemAppFactory implements SeriesViewerFactory {
             // https://bugs.java.com/bugdatabase/view_bug.do?bug_id=6486393
             boolean opened = false;
             for (File file : extractor.getExtractFiles()) {
+              if (file == null) {
+                // A video left on its server has no file here
+                continue;
+              }
               if (SystemInfo.isLinux) {
                 opened |= startAssociatedProgramFromLinux(file.toPath());
               } else if (Desktop.isDesktopSupported()) {
