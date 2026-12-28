@@ -23,6 +23,7 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.TagW.TagType;
+import org.weasis.core.ui.model.FrameGraphics;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicLabel;
@@ -83,9 +84,8 @@ public final class NewObjects {
   /** Whether the graphics of an image differ from what the last send stored for it. */
   public static boolean hasNewGraphics(MediaElement image) {
     return image != null
-        && image.getTagValue(TagW.PresentationModel) instanceof GraphicModel model
-        && model.hasSerializableGraphics()
-        && !Objects.equals(signature(model), image.getTagValue(StoredGraphics));
+        && hasGraphics(image)
+        && !Objects.equals(signature(image), image.getTagValue(StoredGraphics));
   }
 
   /**
@@ -112,8 +112,7 @@ public final class NewObjects {
   }
 
   private static boolean hasGraphics(MediaElement image) {
-    return image.getTagValue(TagW.PresentationModel) instanceof GraphicModel model
-        && model.hasSerializableGraphics();
+    return !FrameGraphics.modelsOf(image).isEmpty();
   }
 
   /**
@@ -183,6 +182,21 @@ public final class NewObjects {
     List<DicomSpecialElement> special =
         series instanceof DicomSeries dicomSeries ? dicomSeries.getAllDicomSpecialElement() : null;
     return series.size(null) + (special == null ? 0 : special.size());
+  }
+
+  /** What the graphics of an image say once written, on all its frames for a video. */
+  public static long signature(MediaElement image) {
+    List<GraphicModel> models = FrameGraphics.modelsOf(image);
+    if (models.size() == 1) {
+      return signature(models.getFirst());
+    }
+    // A video has the graphics of each of its frames
+    long hash = 17;
+    for (GraphicModel model : models) {
+      hash = 31 * hash + FrameGraphics.frameOf(model);
+      hash = 31 * hash + signature(model);
+    }
+    return hash;
   }
 
   /**

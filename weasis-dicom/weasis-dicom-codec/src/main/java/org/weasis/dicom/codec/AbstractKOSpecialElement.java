@@ -273,6 +273,18 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
         .sum();
   }
 
+  /**
+   * The frames of an object that the document references, in increasing order: empty when the
+   * object is not referenced or is referenced as a whole.
+   */
+  public int[] getReferencedFrames(String seriesInstanceUID, String sopInstanceUID) {
+    Map<String, SOPInstanceReferenceAndMAC> objects =
+        getReferencedSOPInstanceUIDObject(seriesInstanceUID);
+    SOPInstanceReferenceAndMAC reference = objects == null ? null : objects.get(sopInstanceUID);
+    int[] frames = reference == null ? null : reference.getReferencedFrameNumber();
+    return frames == null ? new int[0] : Arrays.stream(frames).sorted().toArray();
+  }
+
   public boolean containsSopInstanceUIDReference(
       String seriesInstanceUID, String sopInstanceUIDReference, Integer frame) {
     return isSopuidInReferencedSeriesSequence(
@@ -651,7 +663,11 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
           return false;
         }
         String sopInstanceUID = TagD.getTagValue(dicom, Tag.SOPInstanceUID, String.class);
-        Integer frame = TagD.getTagValue(dicom, Tag.InstanceNumber, Integer.class);
+        // A video is one element whatever its frames: it passes when any of them is referenced
+        Integer frame =
+            dicom instanceof DicomVideoElement
+                ? null
+                : TagD.getTagValue(dicom, Tag.InstanceNumber, Integer.class);
         return isSopuidInReferencedSeriesSequence(
             getReferencedSOPInstanceUIDObject(seriesInstanceUID), sopInstanceUID, frame);
       }
@@ -675,7 +691,7 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
       result.add(i);
     }
     result.addAll(frameList);
-    return result.stream().mapToInt(i -> i).toArray();
+    return result.stream().mapToInt(i -> i).sorted().toArray();
   }
 
   private static int[] removeFrames(int[] arr1, List<Integer> frameList) {
@@ -686,7 +702,7 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
     for (Integer integer : frameList) {
       result.remove(integer);
     }
-    return result.stream().mapToInt(i -> i).toArray();
+    return result.stream().mapToInt(i -> i).sorted().toArray();
   }
 
   /**

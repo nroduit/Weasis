@@ -10,7 +10,9 @@
 package org.weasis.dicom.video.internal;
 
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.ui.editor.image.export.FrameSinks;
 import org.weasis.dicom.codec.DicomVideoElement;
+import org.weasis.dicom.video.Mp4SinkFactory;
 import org.weasis.dicom.video.VideoContainer;
 import org.weasis.dicom.video.VideoSettings;
 import org.weasis.plugin.WeasisPlugin;
@@ -25,11 +27,14 @@ public class Activator extends WeasisPlugin {
   public void start() {
     // With a decoder on this computer a video has an image, the frame its player is on
     VideoSettings.apply();
+    // With an encoder, a video file is one of the formats of the animation export
+    Mp4SinkFactory.register();
   }
 
   @Override
   public void stop() {
     DicomVideoElement.setFrameSource(null);
+    FrameSinks.unregister(Mp4SinkFactory.EXTENSION);
     GuiUtils.getUICore().closeSeriesViewerType(VideoContainer.class);
   }
 }

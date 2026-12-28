@@ -57,6 +57,8 @@ import org.weasis.core.ui.editor.image.export.AnimationRecorder;
 import org.weasis.core.ui.editor.image.export.CaptureScope;
 import org.weasis.core.ui.editor.image.export.FrameGrabber;
 import org.weasis.core.ui.editor.image.export.FrameSink;
+import org.weasis.core.ui.editor.image.export.FrameSinkFactory;
+import org.weasis.core.ui.editor.image.export.FrameSinks;
 import org.weasis.core.ui.editor.image.export.RecordingState;
 import org.weasis.launcher.CommandProtocol;
 import org.weasis.launcher.Prerelease;
@@ -475,7 +477,9 @@ public class WeasisCommands implements CommandExtension {
     @Option(
         names = "--out",
         paramLabel = "<output-path>",
-        description = "File to write (start); the extension selects APNG (.apng, .png) or GIF.")
+        description =
+            "File to write (start); the extension selects APNG (.apng, .png), GIF, or MP4"
+                + " (.mp4) where the computer has an H.264 encoder.")
     OutputPath out;
 
     @Option(
@@ -555,12 +559,19 @@ public class WeasisCommands implements CommandExtension {
           };
       Path file = out.value();
       String extension = extensionOf(file);
-      AnimationFormat format =
+      FrameSinkFactory format =
           switch (extension) {
-            case "apng", "png" -> AnimationFormat.APNG; // NON-NLS
-            case "gif" -> AnimationFormat.GIF; // NON-NLS
-            default -> throw invalid("--out must end with .apng, .png or .gif");
+            case "apng", "png" -> AnimatedImageSink.factory(AnimationFormat.APNG); // NON-NLS
+            case "gif" -> AnimatedImageSink.factory(AnimationFormat.GIF); // NON-NLS
+            default -> FrameSinks.forExtension(extension);
           };
+      if (format == null) {
+        String formats = FrameSinks.extensions(List.of(".apng", ".png", ".gif")); // NON-NLS
+        throw invalid(
+            "mp4".equals(extension) // NON-NLS
+                ? "No H.264 encoder was found on this computer: --out must end with " + formats
+                : "--out must end with " + formats);
+      }
       if (Files.exists(file) && !force && !CommandContext.wasWritten(file)) {
         throw invalid("The file exists: " + file + " (--force replaces it)");
       }
@@ -594,7 +605,7 @@ public class WeasisCommands implements CommandExtension {
                 grabber.prepare();
                 FrameSink sink;
                 try {
-                  sink = AnimatedImageSink.factory(format).create(file, profile);
+                  sink = format.create(file, profile);
                 } catch (IOException e) {
                   grabber.release();
                   throw new IllegalStateException(
@@ -616,7 +627,7 @@ public class WeasisCommands implements CommandExtension {
                     new Recording(
                         recorder,
                         file,
-                        format.getExtension(),
+                        format.extension(),
                         captureScope == CaptureScope.CONTAINER ? "layout" : "window", // NON-NLS
                         System.currentTimeMillis());
                 RECORDING.set(started);

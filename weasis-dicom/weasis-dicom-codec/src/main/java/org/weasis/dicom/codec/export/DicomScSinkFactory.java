@@ -20,6 +20,7 @@ import org.weasis.core.ui.editor.image.export.AnimatedImageSink;
 import org.weasis.core.ui.editor.image.export.AnimationFormat;
 import org.weasis.core.ui.editor.image.export.FrameSink;
 import org.weasis.core.ui.editor.image.export.FrameSinkFactory;
+import org.weasis.core.ui.editor.image.export.FrameSinks;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.Messages;
@@ -61,11 +62,12 @@ public class DicomScSinkFactory implements FrameSinkFactory {
   public static List<FrameSinkFactory> defaultSinks(
       MediaSeries<DicomImageElement> series, String seriesDescription) {
     DicomImageElement image = middleImage(series);
-    return List.of(
-        AnimatedImageSink.factory(AnimationFormat.APNG),
-        AnimatedImageSink.factory(AnimationFormat.GIF),
-        new DicomScSinkFactory(
-            headerOf(image), seriesDescription, PixelReviewAdvisor.review(image, series)));
+    return FrameSinks.with(
+        List.of(
+            AnimatedImageSink.factory(AnimationFormat.APNG),
+            AnimatedImageSink.factory(AnimationFormat.GIF),
+            new DicomScSinkFactory(
+                headerOf(image), seriesDescription, PixelReviewAdvisor.review(image, series))));
   }
 
   private static DicomImageElement middleImage(MediaSeries<DicomImageElement> series) {

@@ -468,9 +468,17 @@ public final class GstVideoStream implements VideoStream {
             Gst.bufferUnmap.invoke(buffer, mapInfo);
           }
         }
-        frameDuration = length == Gst.CLOCK_TIME_NONE ? 0 : length;
+        long nominal = frameRate > 0 ? (long) (SECOND / frameRate) : 0;
+        boolean clipped =
+            length != Gst.CLOCK_TIME_NONE && nominal > 0 && length < nominal - nominal / 8;
+        if (!clipped) {
+          frameDuration = length == Gst.CLOCK_TIME_NONE ? 0 : length;
+        }
         if (raw != Gst.CLOCK_TIME_NONE && time != Gst.CLOCK_TIME_NONE) {
-          position = time;
+          // The first frame after a seek into a frame is cut at the time asked for: its time is
+          // then that time and its duration what is left of it. Its own time is told, so that the
+          // frame is numbered as the one it is.
+          position = clipped ? Math.max(0, time + length - nominal) : time;
         } else {
           // No time in the stream: the frames are counted
           position = frames * frameDuration();

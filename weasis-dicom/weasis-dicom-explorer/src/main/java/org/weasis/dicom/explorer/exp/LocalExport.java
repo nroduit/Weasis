@@ -81,6 +81,7 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
+import org.weasis.core.ui.model.FrameGraphics;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.core.ui.util.MaskingProfileSelector;
@@ -1014,12 +1015,13 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
     for (MediaElement img : images) {
       if (img instanceof DicomImageElement dicom
           && img.getMediaReader() instanceof DcmMediaReader reader
-          && reader.getDicomObject() != null
-          && img.getTagValue(TagW.PresentationModel) instanceof GraphicModel grModel
-          && grModel.hasSerializableGraphics()) {
-        DicomPrSerializer.Source source = DicomPrSerializer.Source.of(dicom, grModel);
-        sources.add(source);
-        imageOf.put(source, img);
+          && reader.getDicomObject() != null) {
+        // One source per image, and per frame of a video that has drawings
+        for (GraphicModel grModel : FrameGraphics.modelsOf(img)) {
+          DicomPrSerializer.Source source = DicomPrSerializer.Source.of(dicom, grModel);
+          sources.add(source);
+          imageOf.put(source, img);
+        }
       }
     }
     List<WrittenPr> written = new ArrayList<>();
@@ -1033,7 +1035,9 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
       if (prAttributes != null) {
         try {
           writeInDicomDir(writer, prAttributes, node, outputFile.getName(), outputFile);
-          written.add(new WrittenPr(outputFile, prUid, group.stream().map(imageOf::get).toList()));
+          written.add(
+              new WrittenPr(
+                  outputFile, prUid, group.stream().map(imageOf::get).distinct().toList()));
         } catch (IOException e) {
           LOGGER.error("Writing DICOMDIR", e);
         }

@@ -92,6 +92,10 @@ public final class Gst {
   static MethodHandle seek;
   static MethodHandle getBus;
   static MethodHandle busPop;
+  static MethodHandle busTimedPop;
+  static MethodHandle elementFactoryFind;
+  static MethodHandle getStaticPad;
+  static MethodHandle padAddProbe;
   static MethodHandle messageParseError;
   static MethodHandle miniObjectUnref;
   static MethodHandle objectUnref;
@@ -111,6 +115,10 @@ public final class Gst {
   static MethodHandle bufferUnmap;
   static MethodHandle eventNewStep;
   static MethodHandle sendEvent;
+  static MethodHandle appSrcPush;
+  static MethodHandle appSrcEnd;
+  static MethodHandle bufferNewAllocate;
+  static MethodHandle bufferFill;
   static MethodHandle objectGetInt;
   static MethodHandle objectSetInt;
   static MethodHandle objectSetDouble;
@@ -137,6 +145,10 @@ public final class Gst {
       seek = b.bind("gst_element_seek", I, P, D, I, I, I, J, I, J); // NON-NLS
       getBus = b.bind("gst_element_get_bus", P, P); // NON-NLS
       busPop = b.bind("gst_bus_pop_filtered", P, P, I); // NON-NLS
+      busTimedPop = b.bind("gst_bus_timed_pop_filtered", P, P, J, I); // NON-NLS
+      elementFactoryFind = b.bind("gst_element_factory_find", P, P); // NON-NLS
+      getStaticPad = b.bind("gst_element_get_static_pad", P, P, P); // NON-NLS
+      padAddProbe = b.bind("gst_pad_add_probe", J, P, I, P, P, P); // NON-NLS
       messageParseError = b.bind("gst_message_parse_error", null, P, P, P); // NON-NLS
       miniObjectUnref = b.bind("gst_mini_object_unref", null, P); // NON-NLS
       objectUnref = b.bind("gst_object_unref", null, P); // NON-NLS
@@ -154,6 +166,10 @@ public final class Gst {
       structureGetFraction = b.bind("gst_structure_get_fraction", I, P, P, P, P); // NON-NLS
       bufferMap = b.bind("gst_buffer_map", I, P, P, I); // NON-NLS
       bufferUnmap = b.bind("gst_buffer_unmap", null, P, P); // NON-NLS
+      appSrcPush = b.bind("gst_app_src_push_buffer", I, P, P); // NON-NLS
+      appSrcEnd = b.bind("gst_app_src_end_of_stream", I, P); // NON-NLS
+      bufferNewAllocate = b.bind("gst_buffer_new_allocate", P, P, J, P); // NON-NLS
+      bufferFill = b.bind("gst_buffer_fill", J, P, J, P, J); // NON-NLS
       eventNewStep = b.bind("gst_event_new_step", P, I, J, D, I, I); // NON-NLS
       sendEvent = b.bind("gst_element_send_event", I, P, P); // NON-NLS
       // g_object_get and g_object_set take a list of names and values ended by NULL
@@ -214,6 +230,23 @@ public final class Gst {
 
   public static String version() {
     return version;
+  }
+
+  /** Whether the framework has an element of this name: a decoder, a demuxer. */
+  public static boolean hasElement(String name) {
+    if (FAILURE != null) {
+      return false;
+    }
+    try (Arena a = Arena.ofConfined()) {
+      MemorySegment factory = (MemorySegment) elementFactoryFind.invoke(a.allocateFrom(name));
+      if (MemorySegment.NULL.equals(factory)) {
+        return false;
+      }
+      objectUnref.invoke(factory);
+      return true;
+    } catch (Throwable e) {
+      return false;
+    }
   }
 
   static String string(MemorySegment pointer) {

@@ -81,7 +81,20 @@ public class VideoControls extends JPanel
   private final JButton next = button(ActionIcon.NEXT, "VideoView.next_frame");
   private final JButton forward = button(ActionIcon.CHEVRON_DOUBLE_RIGHT, "VideoView.forward");
   private final JButton end = button(ActionIcon.SKIP_END, "VideoView.end");
-  private final JSlider progress = new JSlider(0, 1000, 0);
+  private final JButton capture = button(ActionIcon.SCREENSHOT, "VideoView.capture");
+  private final JSlider progress =
+      new JSlider(0, 1000, 0) {
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+          super.paintComponent(g);
+          paintClipMarks(g, this);
+        }
+      };
+
+  /** Times of the two ends of the clip to export, in nanoseconds; -1 when not set. */
+  private long clipStart = -1;
+
+  private long clipEnd = -1;
   private final JLabel time = new JLabel(timeText(0, 0));
   private final JComboBox<String> speed = new JComboBox<>();
   private final JToggleButton loop =
@@ -106,6 +119,7 @@ public class VideoControls extends JPanel
   private boolean updating;
   private boolean detached;
   private boolean playWhenOpened;
+  private int[] shownKeys;
   private final String coding;
   private long shownUntil;
 
@@ -113,6 +127,7 @@ public class VideoControls extends JPanel
     this.view = view;
     this.video = video;
     this.coding = codingOf(TagD.getTagValue(video, Tag.TransferSyntaxUID, String.class));
+    // absolute side: the time of a video runs from left to right in every language
     setLayout(new javax.swing.BoxLayout(this, javax.swing.BoxLayout.X_AXIS));
     setBorder(GuiUtils.getEmptyBorder(4, 8, 4, 8));
     setCursor(Cursor.getDefaultCursor());
@@ -148,8 +163,8 @@ public class VideoControls extends JPanel
     progress.setPreferredSize(size);
 
     Component[] order = {
-      start, back, previous, play, next, forward, end, progress, time, speed, loop, soundOn, volume,
-      message
+      start, back, previous, play, next, forward, end, progress, time, speed, loop, capture,
+      soundOn, volume, message
     };
     for (Component c : order) {
       add(c);
@@ -157,13 +172,14 @@ public class VideoControls extends JPanel
     }
     message.setVisible(false);
 
-    start.addActionListener(e -> withPlayer(p -> p.seek(0)));
-    previous.addActionListener(e -> withPlayer(p -> p.step(false)));
-    play.addActionListener(e -> withPlayer(VideoPlayer::togglePlaying));
-    next.addActionListener(e -> withPlayer(p -> p.step(true)));
-    end.addActionListener(e -> withPlayer(VideoPlayer::seekToEnd));
-    back.addActionListener(e -> withPlayer(p -> p.jump(-JUMP)));
-    forward.addActionListener(e -> withPlayer(p -> p.jump(JUMP)));
+    start.addActionListener(e -> toEdge(false));
+    previous.addActionListener(e -> stepFrame(false));
+    play.addActionListener(e -> togglePlaying());
+    next.addActionListener(e -> stepFrame(true));
+    end.addActionListener(e -> toEdge(true));
+    capture.addActionListener(e -> captureFrame());
+    back.addActionListener(e -> jump(-JUMP));
+    forward.addActionListener(e -> jump(JUMP));
     progress.addChangeListener(
         e ->
             withPlayer(
@@ -229,16 +245,26 @@ public class VideoControls extends JPanel
                 | KeyEvent.ALT_DOWN_MASK
                 | KeyEvent.META_DOWN_MASK);
     boolean shift = modifiers == KeyEvent.SHIFT_DOWN_MASK;
+    boolean left = e.getKeyCode() == KeyEvent.VK_LEFT;
+    if (modifiers == KeyEvent.CTRL_DOWN_MASK && (left || e.getKeyCode() == KeyEvent.VK_RIGHT)) {
+      // Ctrl with an arrow goes to the key image before or after the frame shown
+      int target = neighbor(view.playbackKeyFrames(), frameNumber(), !left);
+      if (target > 0) {
+        shownUntil = System.currentTimeMillis() + SHOWN_AFTER_USE;
+        showFrame(target);
+      }
+      return true;
+    }
     if (modifiers != 0 && !shift) {
       return false;
     }
     Consumer<VideoPlayer> action =
         switch (e.getKeyCode()) {
-          case KeyEvent.VK_SPACE -> shift ? null : VideoPlayer::togglePlaying;
-          case KeyEvent.VK_LEFT -> shift ? p -> p.jump(-JUMP) : p -> p.step(false);
-          case KeyEvent.VK_RIGHT -> shift ? p -> p.jump(JUMP) : p -> p.step(true);
-          case KeyEvent.VK_HOME -> shift ? null : p -> p.seek(0);
-          case KeyEvent.VK_END -> shift ? null : VideoPlayer::seekToEnd;
+          case KeyEvent.VK_SPACE -> shift ? null : p -> togglePlaying();
+          case KeyEvent.VK_LEFT -> shift ? p -> jump(-JUMP) : p -> stepFrame(false);
+          case KeyEvent.VK_RIGHT -> shift ? p -> jump(JUMP) : p -> stepFrame(true);
+          case KeyEvent.VK_HOME -> shift ? null : p -> toEdge(false);
+          case KeyEvent.VK_END -> shift ? null : p -> toEdge(true);
           default -> null;
         };
     if (action == null || session.failure() != null) {
@@ -520,7 +546,7 @@ public class VideoControls extends JPanel
     VideoPlayer p = session.player();
     if (p == null || !session.isOpened()) {
       playWhenOpened = playing;
-    } else if (playing != p.isPlaying()) {
+    } else if (playing != p.isPlaying() && !(playing && keyOnly() != null)) {
       p.togglePlaying();
     }
   }
@@ -534,8 +560,17 @@ public class VideoControls extends JPanel
     }
     long duration = Math.max(0, p.duration()) / MILLI;
     String position = positionText(p.position() / MILLI, duration, p.frameIndex(), p.frameCount());
+    int[] keys = keyOnly();
+    int rank = keys == null ? 0 : rankOf(keys, frameNumber());
+    if (rank > 0) {
+      position = keyText(rank, keys.length) + "  \u00B7  " + position; // NON-NLS
+    }
     String stream = streamText(coding, p.frameRate());
     return stream.isEmpty() ? List.of(position) : List.of(position, stream);
+  }
+
+  static String keyText(int rank, int count) {
+    return Messages.format("VideoView.key_of", String.valueOf(rank), String.valueOf(count));
   }
 
   /** The coding and the frame rate of a stream; a part that is not known is left out. */
@@ -585,7 +620,7 @@ public class VideoControls extends JPanel
         && !e.isControlDown()) {
       int notches = e.getWheelRotation();
       for (int i = 0; i < Math.min(Math.abs(notches), 5); i++) {
-        withPlayer(p -> p.step(notches > 0));
+        stepFrame(notches > 0);
       }
     }
   }
@@ -594,6 +629,58 @@ public class VideoControls extends JPanel
     VideoPlayer p = session == null ? null : session.player();
     if (p != null && session.isOpened() && !detached) {
       action.accept(p);
+    }
+  }
+
+  // ------------------------------------------------------------------------- for the commands
+
+  String coding() {
+    return coding;
+  }
+
+  boolean isLoop() {
+    return loop.isSelected();
+  }
+
+  boolean isSoundOn() {
+    return soundOn.isSelected();
+  }
+
+  int volumeLevel() {
+    return volume.getValue();
+  }
+
+  /** Sets the loop as a click on its button does, so the bar and the preference follow. */
+  void setLoop(boolean on) {
+    if (loop.isSelected() != on) {
+      loop.doClick(0);
+    }
+  }
+
+  void setSoundOn(boolean on) {
+    if (soundOn.isSelected() != on) {
+      soundOn.doClick(0);
+    }
+  }
+
+  void setVolumeLevel(int level) {
+    volume.setValue(Math.clamp(level, 0, 100));
+  }
+
+  /** The place of a speed in the list of the bar, -1 when the bar does not offer it. */
+  static int rateIndex(double rate) {
+    for (int i = 0; i < RATES.length; i++) {
+      if (RATES[i] == rate) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  void setSpeed(double rate) {
+    int index = rateIndex(rate);
+    if (index >= 0) {
+      speed.setSelectedIndex(index);
     }
   }
 
@@ -609,7 +696,7 @@ public class VideoControls extends JPanel
    */
   private void place() {
     int width = view.getWidth();
-    Component[] byUse = {volume, start, end, back, forward, speed, loop, soundOn, time};
+    Component[] byUse = {volume, start, end, back, forward, speed, loop, soundOn, capture, time};
     for (Component c : byUse) {
       c.setVisible(c != volume && c != soundOn || hasSound);
     }
@@ -726,6 +813,7 @@ public class VideoControls extends JPanel
       }
       layer.getDisplayOpManager().setFirstNode(layer.getSourceRenderedImage());
       layer.updateDisplayOperations();
+      view.playbackFrameChanged();
       view.getJComponent().repaint();
     } catch (RuntimeException e) {
       LOGGER.error("Showing a video frame", e);
@@ -795,18 +883,34 @@ public class VideoControls extends JPanel
       view.repaint();
     }
     VideoPlayer p = session.player();
+    if (p != null && session.isOpened()) {
+      followKeyFilter(p);
+    }
     if (p == null || !session.isOpened() || !show) {
       return;
     }
     refreshAbilities(p);
+    int[] keys = keyOnly();
+    if (keys != null) {
+      // Only the key frames show: nothing plays, and the bar goes from one to the next
+      play.setEnabled(false);
+      back.setEnabled(false);
+      forward.setEnabled(false);
+      progress.setEnabled(false);
+      previous.setEnabled(true);
+    } else {
+      play.setEnabled(true);
+    }
     boolean playing = p.isPlaying();
     play.setIcon(ResourceUtil.getToolBarIcon(playing ? ActionIcon.PAUSE : ActionIcon.EXECUTE));
     play.setToolTipText(Messages.getString(playing ? "VideoView.pause" : "VideoView.play"));
     long duration = p.duration();
     long position = p.position();
-    time.setText(
+    String text =
         positionText(
-            position / MILLI, Math.max(0, duration) / MILLI, p.frameIndex(), p.frameCount()));
+            position / MILLI, Math.max(0, duration) / MILLI, p.frameIndex(), p.frameCount());
+    int rank = keys == null ? 0 : rankOf(keys, frameNumber());
+    time.setText(rank > 0 ? keyText(rank, keys.length) + "  \u00B7  " + text : text); // NON-NLS
     if (duration > 0 && !progress.getValueIsAdjusting()) {
       updating = true;
       progress.setValue((int) (position * progress.getMaximum() / duration));

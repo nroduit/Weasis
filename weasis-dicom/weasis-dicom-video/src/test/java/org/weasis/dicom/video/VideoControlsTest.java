@@ -69,4 +69,31 @@ class VideoControlsTest {
         () -> assertEquals("HEVC", VideoControls.streamText("HEVC", 0)),
         () -> assertEquals("25 fps", VideoControls.streamText(null, 25)));
   }
+
+  @Test
+  void the_key_frame_before_or_after_a_frame() {
+    int[] keys = {12, 40, 300};
+    assertAll(
+        () -> assertEquals(40, VideoControls.neighbor(keys, 12, true)),
+        () -> assertEquals(12, VideoControls.neighbor(keys, 13, false)),
+        () -> assertEquals(300, VideoControls.neighbor(keys, 1000, false)),
+        // none on that side
+        () -> assertEquals(0, VideoControls.neighbor(keys, 300, true)),
+        () -> assertEquals(0, VideoControls.neighbor(keys, 12, false)),
+        () -> assertEquals(0, VideoControls.neighbor(new int[0], 5, true)));
+  }
+
+  @Test
+  void only_the_key_frames_show_the_nearest_one_and_its_rank() {
+    int[] keys = {12, 40, 300};
+    assertAll(
+        () -> assertEquals(40, VideoControls.nearestKey(keys, 40)),
+        () -> assertEquals(40, VideoControls.nearestKey(keys, 13)),
+        () -> assertEquals(12, VideoControls.nearestKey(keys, 1)),
+        // past the last one
+        () -> assertEquals(300, VideoControls.nearestKey(keys, 900)),
+        () -> assertEquals(2, VideoControls.rankOf(keys, 40)),
+        () -> assertEquals(0, VideoControls.rankOf(keys, 41)),
+        () -> assertEquals("key image 2 / 3", VideoControls.keyText(2, 3)));
+  }
 }

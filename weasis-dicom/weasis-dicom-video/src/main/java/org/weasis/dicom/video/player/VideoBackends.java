@@ -9,6 +9,8 @@
  */
 package org.weasis.dicom.video.player;
 
+import com.formdev.flatlaf.util.SystemInfo;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -16,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.dicom.video.Messages;
 import org.weasis.dicom.video.player.linux.Gst;
 import org.weasis.dicom.video.player.linux.GstFrameScanner;
+import org.weasis.dicom.video.player.linux.GstVideoEncoder;
 import org.weasis.dicom.video.player.linux.GstVideoStream;
 
 /**
@@ -107,17 +110,7 @@ public final class VideoBackends {
 
   /** Whether a clip can be cut out of an MP4 video without decoding it. */
   public static boolean canCutClips() {
-    if (disabled) {
-      return false;
-    }
-    if (SystemInfo.isMacOS) {
-      return Av.cutsClips();
-    }
-    if (SystemInfo.isLinux) {
-      // The reader and the writer of MP4 files come with the plugin set called "good"
-      return Gst.isAvailable() && Gst.hasElement("qtdemux") && Gst.hasElement("mp4mux"); // NON-NLS
-    }
-    return SystemInfo.isWindows && Mf.isAvailable();
+    return LINUX && !DISABLED && Gst.isAvailable();
   }
 
   /**
@@ -158,6 +151,31 @@ public final class VideoBackends {
    * @param last time in the video of its last frame
    */
   public record Clip(long first, long last, int frames) {}
+
+  /**
+   * The H.264 encoder of this computer, or null when it has none: a video file is then not among
+   * the formats of an export. Only the Linux backend encodes for now.
+   */
+  public static String encoder() {
+    return SystemInfo.isLinux ? GstVideoEncoder.encoderName() : null;
+  }
+
+  /**
+   * Opens a video file to write pictures into.
+   *
+   * @param width of the pictures, even
+   * @param height of the pictures, even
+   * @param rateNum pictures in {@code rateDen} seconds
+   * @throws IOException when there is no encoder, or when it refuses these pictures
+   */
+  public static VideoEncoder openEncoder(
+      Path file, int width, int height, int rateNum, int rateDen, VideoEncoder.Quality quality)
+      throws IOException {
+    if (encoder() == null) {
+      throw new IOException("no H.264 encoder"); // NON-NLS
+    }
+    return new GstVideoEncoder(file, width, height, rateNum, rateDen, quality);
+  }
 
   public static VideoStream open(Path file) throws VideoUnavailableException {
     return open(VideoLocation.of(file));

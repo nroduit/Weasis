@@ -606,7 +606,8 @@ public class VideoCommands implements CommandExtension {
       name = "backends",
       description =
           "What plays videos on this computer, for a support request: the video framework Weasis"
-              + " found and its version, the decoders it has for each coding, whether clips can"
+              + " found and its version, the decoders it has for each coding, the H.264 encoder"
+              + " that writes the MP4 files of an export (absent when there is none), whether clips can"
               + " be cut, whether the site keeps the videos out of the views, and the external"
               + " player found (VLC) and the program that opens a video outside Weasis (opensWith; absent when"
               + " the system chooses by the type of the file).")
@@ -630,6 +631,11 @@ public class VideoCommands implements CommandExtension {
         decoders.add(entry.getKey(), names);
       }
       json.add("decoders", decoders); // NON-NLS
+      // What writes a video file: none means that MP4 is not among the formats of an export
+      String encoder = VideoBackends.encoder();
+      if (encoder != null) {
+        json.add("encoder", encoder); // NON-NLS
+      }
       ExternalPlayers.vlc(true)
           .ifPresent(vlc -> json.add("vlc", String.join(" ", vlc.command()))); // NON-NLS
       VideoSettings.externalPlayer(false)

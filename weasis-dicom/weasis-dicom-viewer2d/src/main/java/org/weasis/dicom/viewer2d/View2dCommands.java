@@ -3234,7 +3234,8 @@ public class View2dCommands implements CommandExtension {
         required = true,
         paramLabel = "<output-path>",
         description =
-            "File to write; the extension selects APNG (.apng, .png), GIF or DICOM (.dcm).")
+            "File to write; the extension selects APNG (.apng, .png), GIF, DICOM (.dcm), or MP4"
+                + " (.mp4) where the computer has an H.264 encoder.")
     OutputPath out;
 
     @Option(

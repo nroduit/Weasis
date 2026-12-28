@@ -29,7 +29,6 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.TagReadable;
-import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.dicom.codec.DicomElement;
 import org.weasis.dicom.codec.DicomElement.DicomExportParameters;
 import org.weasis.dicom.codec.TagD;
@@ -106,7 +105,7 @@ public final class SendFiles {
     // read before the writing: what is stored is the graphics as they are now
     Map<MediaElement, Long> signatures = new LinkedHashMap<>();
     for (GraphicsNode node : nodes) {
-      signatures.put(node.getImage(), NewObjects.signature((GraphicModel) node.getUserObject()));
+      signatures.put(node.getImage(), NewObjects.signature(node.getImage()));
     }
     GraphicsNode first = nodes.getFirst();
     String path = LocalExport.buildPath(first.getImage(), false, false, first, null);

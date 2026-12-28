@@ -105,6 +105,8 @@ import org.weasis.core.ui.editor.image.export.CineSourceBuilder;
 import org.weasis.core.ui.editor.image.export.FrameSourceBuilder;
 import org.weasis.core.ui.editor.image.export.RecorderSourceBuilder;
 import org.weasis.core.ui.model.AbstractGraphicModel;
+import org.weasis.core.ui.model.FrameGraphics;
+import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.imp.area.PolygonGraphic;
 import org.weasis.core.ui.model.graphic.imp.area.RectangleGraphic;
@@ -190,6 +192,11 @@ public class View2d extends DefaultView2d<DicomImageElement>
   private boolean slabSummaryKnown;
   private long slabFlashUntil;
   private Timer slabFlashTimer;
+  private int graphicHoldFrame;
+  private boolean graphicsSeenPlaying;
+  private String noticeText;
+  private long noticeUntil;
+  private Timer noticeTimer;
 
   public View2d(ImageViewerEventManager<DicomImageElement> eventManager) {
     super(eventManager);
@@ -849,6 +856,11 @@ public class View2d extends DefaultView2d<DicomImageElement>
 
       if (sopInstanceUID != null && seriesInstanceUID != null) {
         Integer frame = TagD.getTagValue(img, Tag.InstanceNumber, Integer.class);
+        if (playback != null) {
+          // A video is one object: the frame its player is on is the one a key object names
+          int shown = playbackFrame();
+          frame = shown > 0 ? shown : null;
+        }
         if (selectedKO instanceof KOSpecialElement koElement) {
           if (koElement.containsSopInstanceUIDReference(seriesInstanceUID, sopInstanceUID, frame)) {
             newSelectionState = eState.SELECTED;
@@ -896,12 +908,160 @@ public class View2d extends DefaultView2d<DicomImageElement>
     return playback != null;
   }
 
+  /** What plays the object shown, null for a view of still images. */
+  public SeriesPlaybackProvider.Playback getPlayback() {
+    return playback;
+  }
+
   @Override
   public void setPlaying(boolean playing) {
     SeriesPlaybackProvider.Playback current = playback;
     if (current != null) {
       current.setPlaying(playing);
     }
+  }
+
+  /** The frame of the video shown, from 1; 0 for a view of images or when it cannot be told. */
+  public int playbackFrame() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? 0 : Math.max(0, current.frameNumber());
+  }
+
+  /** The time of the frame shown from the start of the video, in seconds; negative if unknown. */
+  public double playbackSeconds() {
+    SeriesPlaybackProvider.Playback current = playback;
+    return current == null ? -1 : current.positionSeconds();
+  }
+
+  /**
+   * Keeps the frame shown as an image of the study, see {@link FrameCapture}; the view tells it for
+   * a moment, and tells why when it cannot be done.
+   *
+   * @return the capture, null when there is none
+   */
+  public FrameCapture.Captured captureFrame() {
+    FrameCapture.Captured captured = null;
+    String message;
+    try {
+      captured = FrameCapture.capture(this);
+      message =
+          Messages.format(
+              captured.added() ? "FrameCapture.done" : "FrameCapture.known",
+              String.valueOf(captured.frame()));
+    } catch (java.io.IOException | RuntimeException e) {
+      LOGGER.error("Capturing the frame of a video", e);
+      message = Messages.getString("FrameCapture.failed");
+    }
+    showNotice(message);
+    return captured;
+  }
+
+  /** Tells something for a moment in the middle of the view, as the result of an action on it. */
+  public void showNotice(String message) {
+    noticeText = message;
+    noticeUntil = System.currentTimeMillis() + SLAB_FLASH_MS;
+    if (noticeTimer == null) {
+      noticeTimer = new Timer(SLAB_FLASH_MS + 50, _ -> repaint());
+      noticeTimer.setRepeats(false);
+    }
+    noticeTimer.restart();
+    repaint();
+  }
+
+  /** The message of {@link #captureFrame()}, for a moment in the middle of the view. */
+  private void drawNotice(Graphics2D g2d) {
+    if (noticeText == null || System.currentTimeMillis() >= noticeUntil) {
+      return;
+    }
+    g2d.setFont(getLayerFont());
+    FontMetrics fm = g2d.getFontMetrics();
+    int pad = GuiUtils.getScaleLength(6);
+    int w = fm.stringWidth(noticeText) + 2 * pad;
+    int h = fm.getHeight() + pad;
+    int x = (getWidth() - w) / 2;
+    int y = (getHeight() - h) / 2;
+    Color old = g2d.getColor();
+    g2d.setColor(new Color(0, 0, 0, 160));
+    int arc = GuiUtils.getScaleLength(10);
+    g2d.fillRoundRect(x, y, w, h, arc, arc);
+    g2d.setColor(old);
+    FontTools.paintFontOutline(g2d, noticeText, (float) x + pad, y + pad / 2f + fm.getAscent());
+  }
+
+  /**
+   * The drawings of a video belong to the frame they were made on: the view shows those of the
+   * frame displayed. A drawing started on a video that plays stops the video on its frame.
+   */
+  private void showGraphicsOfFrame() {
+    DicomImageElement img = getImage();
+    SeriesPlaybackProvider.Playback current = playback;
+    int frame = playbackFrame();
+    if (img == null || current == null || frame <= 0) {
+      return;
+    }
+    FrameGraphics frames = FrameGraphics.of(img);
+    GraphicModel shown =
+        img.getTagValue(TagW.PresentationModel) instanceof GraphicModel model ? model : null;
+    int held = frames.shownFrame();
+    if (graphicHoldFrame > 0) {
+      if (frame != graphicHoldFrame) {
+        return;
+      }
+      graphicHoldFrame = 0;
+    } else if (held > 0
+        && frame != held
+        && graphicsSeenPlaying
+        && current.isPlaying()
+        && frames.changedSinceShown(shown)) {
+      // Drawn while the video plays: the video comes back to the frame of the drawing
+      graphicHoldFrame = held;
+      graphicsSeenPlaying = false;
+      current.showFrame(held);
+      return;
+    }
+    // What was drawn on a frame the video stayed on is not drawn while it plays
+    graphicsSeenPlaying = current.isPlaying();
+    GraphicModel next = frames.show(frame, img, shown);
+    if (next != shown) {
+      img.setTag(TagW.PresentationModel, next);
+    }
+    if (next != null && getGraphicManager() != next) {
+      updateGraphicManager(img, true);
+    }
+  }
+
+  /** The video went to another frame: the star tells whether that frame is a key image. */
+  public void playbackFrameChanged() {
+    showGraphicsOfFrame();
+    if (koStarButton.isVisible() && updateKOSelectedState(getImage())) {
+      if (eventManager.getSelectedViewPane() == this
+          && eventManager instanceof EventManager manager) {
+        manager.updateKeyObjectComponentsListener(this);
+      }
+      repaint();
+    }
+  }
+
+  /**
+   * The frames of the video shown that are key images, in increasing order: those of the selected
+   * key object, or of every key object of the series when none is selected.
+   */
+  public int[] playbackKeyFrames() {
+    DicomImageElement img = getImage();
+    if (playback == null || img == null) {
+      return new int[0];
+    }
+    String sop = TagD.getTagValue(img, Tag.SOPInstanceUID, String.class);
+    String seriesUid = TagD.getTagValue(img, Tag.SeriesInstanceUID, String.class);
+    Collection<KOSpecialElement> documents =
+        getActionValue(ActionW.KO_SELECTION.cmd()) instanceof KOSpecialElement selected
+            ? List.of(selected)
+            : DicomModel.getKoSpecialElements(getSeries());
+    return documents.stream()
+        .flatMapToInt(ko -> java.util.Arrays.stream(ko.getReferencedFrames(seriesUid, sop)))
+        .distinct()
+        .sorted()
+        .toArray();
   }
 
   /** The height kept free at the bottom of the view for the controls of what it plays. */
@@ -969,6 +1129,8 @@ public class View2d extends DefaultView2d<DicomImageElement>
     if (series != getSeries()) {
       detachPlayback();
       playbackSeries = null;
+      // The choice of the graphics only is made for the states of a series
+      actionsInView.remove(PresentationStateReader.TAG_PR_GRAPHICS_ONLY);
     }
     super.setSeries(series, selectedDicom);
     attachPlayback(series);
@@ -1329,6 +1491,7 @@ public class View2d extends DefaultView2d<DicomImageElement>
     }
     drawLoadingMessages(g2d);
     drawSlabFlash(g2d);
+    drawNotice(g2d);
   }
 
   /**
@@ -1884,6 +2047,14 @@ public class View2d extends DefaultView2d<DicomImageElement>
   @Override
   public List<Action> getExportActions() {
     List<Action> actions = new ArrayList<>(super.getExportActions());
+    if (playback != null) {
+      actions.add(
+          new org.weasis.core.ui.util.DefaultAction(
+              Messages.getString("FrameCapture.action"),
+              ResourceUtil.getIcon(ActionIcon.CAPTURE),
+              _ -> captureFrame()));
+      actions.addAll(playback.exportActions());
+    }
     eventManager
         .getAction(ActionW.SCROLL_SERIES)
         .filter(cine -> cine.getSliderMax() > cine.getSliderMin())

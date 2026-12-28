@@ -22,6 +22,7 @@ import org.pf4j.Extension;
 import org.weasis.core.api.image.util.MeasurableLayer;
 import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.ui.editor.image.ViewCanvas;
+import org.weasis.core.ui.model.FrameGraphics;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicsExporter;
@@ -52,6 +53,18 @@ public final class DicomGraphicsExporters {
     throw new IllegalStateException("The pane shows no DICOM image");
   }
 
+  /**
+   * The frame the drawings of the pane belong to, for an object shown frame by frame as a video;
+   * null for an image, whose own frame the element tells.
+   */
+  static int[] framesOf(ViewCanvas<?> view) {
+    int frame =
+        view.getImage() != null && view.getImage().getTagValue(FrameGraphics.TAG) != null
+            ? FrameGraphics.frameOf(view.getGraphicManager())
+            : 0;
+    return frame > 0 ? new int[] {frame} : null;
+  }
+
   /** The measurement report of the graphics of the pane. */
   @Extension
   public static final class Sr implements GraphicsExporter {
@@ -77,7 +90,7 @@ public final class DicomGraphicsExporters {
               TagD.getTagValue(img, Tag.SeriesInstanceUID, String.class),
               TagD.getTagValue(img, Tag.SOPClassUID, String.class),
               TagD.getTagValue(img, Tag.SOPInstanceUID, String.class),
-              null,
+              framesOf(view),
               false);
       Unit spatial = img.getPixelSpacingUnit() == null ? Unit.PIXEL : img.getPixelSpacingUnit();
       MeasurableLayer measurable = view.getMeasurableLayer();

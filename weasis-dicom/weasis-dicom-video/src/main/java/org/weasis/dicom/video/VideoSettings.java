@@ -19,6 +19,7 @@ import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.video.player.ExternalPlayers;
 import org.weasis.dicom.video.player.ExternalPlayers.Player;
 import org.weasis.dicom.video.player.VideoBackends;
+import org.weasis.dicom.video.player.VideoEncoder;
 
 /**
  * The settings of the videos: whether Weasis plays them itself, and which program outside Weasis
@@ -63,7 +64,28 @@ public final class VideoSettings {
                   + " with the file")
           .declare();
 
+  /** How much a video that Weasis writes is compressed. */
+  public static final Setting<String> RECORD_QUALITY =
+      Setting.builder(
+              SettingType.STRING, GROUP, "weasis.video.record.quality", "balanced") // NON-NLS
+          .since("5.0") // NON-NLS
+          .description(
+              "Quality of the MP4 files of the animation export and of the recording: smaller"
+                  + " (smaller file), balanced or higher (higher quality)")
+          .declare();
+
   private VideoSettings() {}
+
+  /** The quality of the setting; balanced for a value that is not one of the three. */
+  public static VideoEncoder.Quality recordQuality() {
+    String value = Settings.get(RECORD_QUALITY);
+    for (VideoEncoder.Quality quality : VideoEncoder.Quality.values()) {
+      if (quality.name().equalsIgnoreCase(value == null ? "" : value.trim())) {
+        return quality;
+      }
+    }
+    return VideoEncoder.Quality.BALANCED;
+  }
 
   /** Whether the videos are left to a player outside Weasis. */
   public static boolean external() {

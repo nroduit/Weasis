@@ -24,6 +24,7 @@ import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.media.data.*;
 import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.util.Bundles;
+import org.weasis.core.ui.model.FrameGraphics;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.util.tree.DefaultTreeCheckingModel;
 import org.weasis.core.ui.util.tree.TreeCheckingModel;
@@ -269,15 +270,16 @@ public class CheckTreeModel {
     DefaultMutableTreeNode prVirtualNode = null;
     synchronized (series) { // NOSONAR lock object is the list for iterating its elements safely
       for (MediaElement dicom : series.getMedias(null, null)) {
-        GraphicModel grModel = (GraphicModel) dicom.getTagValue(TagW.PresentationModel);
-        if (grModel == null || !grModel.hasSerializableGraphics()) {
+        // The graphics of the image, or of every frame of a video that has drawings
+        List<GraphicModel> models = FrameGraphics.modelsOf(dicom);
+        if (models.isEmpty()) {
           continue;
         }
         if (prVirtualNode == null) {
           prVirtualNode = new ToolTipSeriesNode(graphicsSeries(series), true);
           studyNode.insert(prVirtualNode, graphicsIndex(studyNode, series));
         }
-        prVirtualNode.add(new GraphicsNode(dicom, grModel));
+        prVirtualNode.add(new GraphicsNode(dicom, models.getFirst()));
       }
     }
   }

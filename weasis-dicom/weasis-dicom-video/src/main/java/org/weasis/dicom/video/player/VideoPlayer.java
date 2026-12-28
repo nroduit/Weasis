@@ -42,6 +42,9 @@ import org.weasis.opencv.data.PlanarImage;
  * </ul>
  */
 public final class VideoPlayer implements AutoCloseable {
+  /** How long a step waits for a frame later than the one it started from. */
+  private static final long STEP_WAIT = 500 * 1_000_000L;
+
   private static final Logger LOGGER = LoggerFactory.getLogger(VideoPlayer.class);
 
   private static final long MILLI = 1_000_000L;
@@ -109,6 +112,11 @@ public final class VideoPlayer implements AutoCloseable {
   private boolean duplicate;
   private boolean stepped;
   private long pendingSteps;
+
+  /** Time of the frame a step started from, -1 when no step waits for its frame. */
+  private long stepFrom = -1;
+
+  private long stepDeadline;
   private long frameNumber;
   private long nextFrameDue;
   private boolean muted;
@@ -200,12 +208,35 @@ public final class VideoPlayer implements AutoCloseable {
               pendingSteps += 1;
               stepped = true;
               still = true;
+              if (access != Access.RESTART) {
+                // The frame of the step is later than the one shown: the sink may still hand
+                // out the frame it held before the step
+                stepFrom = position;
+                stepDeadline = System.nanoTime() + STEP_WAIT;
+              }
             }
           } else if (canStepBack()) {
             long current = frameIndex();
             if (current > 0) {
               goToFrame(current - 1);
             }
+          }
+        });
+  }
+
+  /**
+   * Shows this frame, counted from 0, and stays suspended on it. A stream whose frames are not
+   * indexed yet goes to the time of the frame, which may land beside it.
+   */
+  public void seekToFrame(long frame) {
+    requests.add(
+        () -> {
+          setPlaying(false);
+          long target = Math.max(0, frame);
+          if (access == Access.INDEXED || index != null) {
+            goToFrame(target);
+          } else if (frameRate > 0) {
+            doSeek((long) ((target + 0.5) * SECOND / frameRate));
           }
         });
   }
@@ -235,7 +266,8 @@ public final class VideoPlayer implements AutoCloseable {
           if (access != Access.INDEXED && frames != null) {
             goToFrame(frames.size() - 1L);
           } else if (duration > 0) {
-            doSeek(duration - Math.max(stream.frameDuration(), MILLI));
+            // The middle of the last frame: a seek shows the frame that covers its time
+            doSeek(duration - Math.max(stream.frameDuration(), 2 * MILLI) / 2);
           }
         });
   }
@@ -553,6 +585,7 @@ public final class VideoPlayer implements AutoCloseable {
       if (stream.seek(target)) {
         atEnd = false;
         stepped = false;
+        stepFrom = -1;
         // A playing stream goes on from the new place; a suspended one shows the frame there
         still = !playing;
       }
@@ -669,6 +702,13 @@ public final class VideoPlayer implements AutoCloseable {
     long time = stream.readFrame(copy ? pixels[back] : null, suspended, timeout);
     if (time < 0) {
       return false;
+    }
+    if (stepFrom >= 0) {
+      if (suspended && time <= stepFrom && System.nanoTime() < stepDeadline) {
+        // The frame held before the step: the one of the step is still to come
+        return false;
+      }
+      stepFrom = -1;
     }
     if (copy) {
       written = back;

@@ -27,6 +27,7 @@ import org.weasis.core.ui.editor.image.export.AnimationFormat;
 import org.weasis.core.ui.editor.image.export.FrameGrabber;
 import org.weasis.core.ui.editor.image.export.FrameSink;
 import org.weasis.core.ui.editor.image.export.FrameSinkFactory;
+import org.weasis.core.ui.editor.image.export.FrameSinks;
 import org.weasis.core.ui.editor.image.export.FrameSource;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.export.DicomScSinkFactory;
@@ -73,18 +74,28 @@ public final class AnimationVerbs {
     List<FrameSinkFactory> sinks =
         dicom
             ? DicomScSinkFactory.defaultSinks(series, title)
-            : List.of(
-                AnimatedImageSink.factory(AnimationFormat.APNG),
-                AnimatedImageSink.factory(AnimationFormat.GIF));
+            : FrameSinks.with(
+                List.of(
+                    AnimatedImageSink.factory(AnimationFormat.APNG),
+                    AnimatedImageSink.factory(AnimationFormat.GIF)));
     for (FrameSinkFactory factory : sinks) {
       if (factory.extension().equalsIgnoreCase(extension)) {
         return factory;
       }
     }
+    if ("mp4".equals(extension)) { // NON-NLS
+      throw new IllegalArgumentException(
+          "No H.264 encoder was found on this computer: --out must end with "
+              + FrameSinks.extensions(always(dicom)));
+    }
     throw new IllegalArgumentException(
-        dicom
-            ? "--out must end with .apng, .png, .gif or .dcm"
-            : "--out must end with .apng, .png or .gif");
+        "--out must end with " + FrameSinks.extensions(always(dicom)));
+  }
+
+  private static List<String> always(boolean dicom) {
+    return dicom
+        ? List.of(".apng", ".png", ".gif", ".dcm") // NON-NLS
+        : List.of(".apng", ".png", ".gif"); // NON-NLS
   }
 
   /** Whether the series holds DICOM images, and not plain images of the default viewer. */
