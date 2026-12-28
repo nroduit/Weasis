@@ -21,6 +21,10 @@ public class DesktopAdapter {
 
   static void buildDesktopMenu(WeasisWin win) {
 
+    // No desktop integration where its libraries are missing (GTK on Linux, e.g. in a container)
+    if (!Desktop.isDesktopSupported()) {
+      return;
+    }
     // Works from Java 9 on specific Mac Menu
     Desktop app = Desktop.getDesktop();
     if (app.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {

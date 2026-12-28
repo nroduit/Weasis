@@ -1,4 +1,4 @@
-# jpackage spec template of JDK 25/26 (jdk.jpackage/internal/resources/template.spec) with the
+# jpackage spec template of JDK 25 to 27 (jdk.jpackage/internal/resources/template.spec) with the
 # weasis-cli symlink added to %post and %preun. Re-diff against the JDK template on a JDK upgrade.
 Summary: APPLICATION_SUMMARY
 Name: APPLICATION_PACKAGE
@@ -105,8 +105,10 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 DESKTOP_COMMANDS_UNINSTALL
 LAUNCHER_AS_SERVICE_COMMANDS_UNINSTALL
 
-# remove the weasis-cli symlink created at install time
-if [ -L /usr/bin/weasis-cli ]; then
+# remove the weasis-cli symlink created at install time, on an uninstall only ($1 = 0): on an
+# upgrade this scriptlet of the old package runs after the %post of the new one, and would remove
+# the link the new package has just made
+if [ "$1" = 0 ] && [ -L /usr/bin/weasis-cli ]; then
     rm -f /usr/bin/weasis-cli
 fi
 

@@ -143,3 +143,17 @@ apps:
       - mount-observe
       - removable-media
       - cups-control
+
+  # Command-line client of the running instance: `weasis.weasis-cli weasis:info`. The launcher is
+  # in the image from Weasis 5 (the 4.x package has no bin/weasis-cli, and snapcraft refuses a
+  # command that is missing). Same user home as the viewer, where the file naming the running
+  # instance is; the connection is on the loopback interface. No desktop extension: the client
+  # shows nothing, so `--launch` is not served here, start `weasis` first.
+  weasis-cli:
+    command: bin/weasis-cli
+    environment:
+      _JAVA_OPTIONS: -Duser.home=$SNAP_USER_DATA
+    plugs:
+      - network
+      - home
+      - removable-media

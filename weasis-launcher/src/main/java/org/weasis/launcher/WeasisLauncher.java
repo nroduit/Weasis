@@ -815,14 +815,18 @@ Starting PF4J Plugins...
     }
 
     // Init handler for open URI and open file events (after setting the locale for Toolkit init)
-    Desktop desktopApp = Desktop.getDesktop();
-    if (desktopApp.isSupported(Action.APP_OPEN_URI)) {
-      long time = System.currentTimeMillis();
-      boolean noArgs = configData.getArguments().isEmpty();
-      desktopApp.setOpenURIHandler(e -> handleOpenURI(e, time, noArgs, this));
-    }
-    if (desktopApp.isSupported(Action.APP_OPEN_FILE)) {
-      desktopApp.setOpenFileHandler(e -> handleOpenFile(e, this));
+    // The desktop integration is missing where its libraries are (GTK on Linux: a container, a
+    // minimal session); the application then starts without these handlers
+    if (Desktop.isDesktopSupported()) {
+      Desktop desktopApp = Desktop.getDesktop();
+      if (desktopApp.isSupported(Action.APP_OPEN_URI)) {
+        long time = System.currentTimeMillis();
+        boolean noArgs = configData.getArguments().isEmpty();
+        desktopApp.setOpenURIHandler(e -> handleOpenURI(e, time, noArgs, this));
+      }
+      if (desktopApp.isSupported(Action.APP_OPEN_FILE)) {
+        desktopApp.setOpenFileHandler(e -> handleOpenFile(e, this));
+      }
     }
 
     /*

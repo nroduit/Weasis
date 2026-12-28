@@ -15,11 +15,13 @@ estimating them from a picture.
 
 Weasis must already be running on this machine. **Call `weasis-cli` plainly**: the installers and
 the development wrapper put it on the `PATH`, so there is nothing to look for. Only when the shell
-answers that the command is unknown, try the path of the platform:
+answers that the command is unknown, try the command of the platform:
 
-| Platform | Path |
+| Platform | Command |
 |---|---|
 | Linux | `/opt/weasis/bin/weasis-cli` |
+| Linux, snap | `weasis.weasis-cli` |
+| Linux, Flatpak | `flatpak run --command=weasis-cli io.github.nroduit.Weasis` |
 | macOS | `/Applications/Weasis.app/Contents/MacOS/weasis-cli` |
 | Windows | `C:\Program Files\Weasis\weasis-cli.exe` |
 | Development | `java -cp weasis-launcher.jar org.weasis.launcher.CommandClient` |
