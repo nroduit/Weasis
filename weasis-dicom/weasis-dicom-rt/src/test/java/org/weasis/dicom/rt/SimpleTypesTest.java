@@ -44,11 +44,4 @@ class SimpleTypesTest {
     assertEquals(a.hashCode(), b.hashCode());
     assertNotEquals(new DoseLut(new double[] {0, 2}, new double[] {0, 1}), a);
   }
-
-  @Test
-  void largest_contour_record_exposes_index_and_area() {
-    LargestContour lc = new LargestContour(3, 12.5);
-    assertEquals(3, lc.index());
-    assertEquals(12.5, lc.area());
-  }
 }

@@ -105,18 +105,12 @@ public class StructRegion extends SegRegion<DicomImageElement> {
     this.volumeSource = DataSource.PROVIDED;
   }
 
-  /** Returns the index and area of the largest contour in the given plane. */
-  public LargestContour calculateLargestContour(List<StructContour> planeContours) {
-    double maxContourArea = 0.0;
-    int maxContourIndex = 0;
-    for (int i = 0; i < planeContours.size(); i++) {
-      double area = planeContours.get(i).getArea();
-      if (area > maxContourArea) {
-        maxContourArea = area;
-        maxContourIndex = i;
-      }
-    }
-    return new LargestContour(maxContourIndex, maxContourArea);
+  /**
+   * Returns {@code true} when {@code contour} is the outline of a hole: an odd number of the
+   * contours of its plane enclose it. A part of the structure inside a hole is not a hole.
+   */
+  static boolean isHole(StructContour contour, List<StructContour> planeContours) {
+    return planeContours.stream().filter(c -> c != contour && c.encloses(contour)).count() % 2 == 1;
   }
 
   public String getSortLabel() {
@@ -141,19 +135,23 @@ public class StructRegion extends SegRegion<DicomImageElement> {
     double structureVolume = 0.0;
     int n = 0;
     int last = planes.size() - 1;
-    for (List<StructContour> planeContours : planes.values()) {
+    // The map has no order: sort the planes to find the two ends of the structure
+    List<KeyDouble> positions = planes.keySet().stream().sorted().toList();
+    for (KeyDouble position : positions) {
       double weight = (n == 0 || n == last) ? 0.5 : 1.0;
-      structureVolume += planeArea(planeContours) * thickness * weight;
+      structureVolume += planeArea(planes.get(position)) * thickness * weight;
       n++;
     }
     // DICOM uses millimeters -> convert from mm^3 to cm^3
     return structureVolume / 1000;
   }
 
+  /** Returns the area of the contours of a plane in mm², without the holes. */
   private static double planeArea(List<StructContour> planeContours) {
     double area = 0.0;
     for (StructContour c : planeContours) {
-      area += c.getArea();
+      double contourArea = c.getAreaInSquareMm();
+      area += isHole(c, planeContours) ? -contourArea : contourArea;
     }
     return area;
   }
