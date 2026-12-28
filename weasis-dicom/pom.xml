@@ -31,6 +31,7 @@
     <module>weasis-dicom-qr</module>
     <module>weasis-dicom-rt</module>
     <module>weasis-dicom-aiw</module>
+    <module>weasis-dicom-fhir</module>
     <module>weasis-dicom-isowriter</module>
     <module>weasis-dicom-3d</module>
   </modules>

@@ -489,4 +489,12 @@ class HttpUtilsTest {
       assertEquals(200, stream.getResponseCode());
     }
   }
+
+  @Test
+  void aClearTextRequestStaysInHttp11AndTlsNegotiates() {
+    var clear = HttpUtils.newRequest(java.net.URI.create("http://localhost:1/a")).build();
+    assertEquals(java.util.Optional.of(java.net.http.HttpClient.Version.HTTP_1_1), clear.version());
+    var tls = HttpUtils.newRequest(java.net.URI.create("https://localhost:1/a")).build();
+    assertEquals(java.util.Optional.empty(), tls.version());
+  }
 }

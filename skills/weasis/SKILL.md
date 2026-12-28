@@ -30,8 +30,8 @@ A Weasis installed as a snap or a Flatpak is only reached by the client of the s
 the snap, write files under the home folder (its `/tmp` is not the one of the machine) and start
 Weasis yourself: `--launch` is not available there.
 
-This instance runs Weasis development with command API 2.68 and protocol
-2, and answers these namespaces: color, config, dicom, events, explorer, guide, hp, image, ko, measure, mpr, plugins, print, redact, script, setup, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
+This instance runs Weasis development with command API 2.71 and protocol
+2, and answers these namespaces: color, config, dicom, events, explorer, fhir, guide, hp, image, ko, measure, mpr, plugins, print, redact, script, setup, state, subtraction, ui, ups, view2d, view3d, wave, weasis, workspace, wsi.
 
 Check the connection first:
 
@@ -75,7 +75,7 @@ reading the whole reference: `help` to pick a namespace, `help <namespace>` to p
 `help <namespace>:<verb>` before running it. (In a terminal the same levels are browsed
 interactively; from an agent they print.)
 
-The command API is versioned (`major.minor`, 2.68 here): new verbs and options only add, and a
+The command API is versioned (`major.minor`, 2.71 here): new verbs and options only add, and a
 verb or option is never removed within a major. Verbs marked *since 5.0* need Weasis 5;
 `weasis:info` reports `commandApiVersion` when you have to check. The spellings of Weasis 4 were
 dropped by this major, except the six lines a hospital portal writes (`dicom:get`, `dicom:rs`,

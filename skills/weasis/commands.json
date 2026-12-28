@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.68",
+  "apiVersion": "2.71",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -3902,6 +3902,981 @@
               "arity": "0",
               "required": false,
               "description": "Structured JSON output (default for remote calls)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fhir",
+      "description": "FHIR imaging: find the studies of a FHIR server (ImagingStudy) and open them from the configured DICOMweb archive, read the SMART configuration of a server, and share the opened study with a FHIRcast hub. Servers come from fhirNodes.json.",
+      "since": "5.1",
+      "verbs": [
+        {
+          "name": "cast",
+          "description": "The state of the FHIRcast session.",
+          "since": "5.1",
+          "usage": "fhir:cast [-h] [--json] [--fields=<names>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "active",
+                "type": "boolean",
+                "description": "a session is running"
+              },
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server of the session"
+              },
+              {
+                "name": "hub",
+                "type": "string",
+                "description": "host of the hub"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "connecting, connected, failed or stopped"
+              },
+              {
+                "name": "publish",
+                "type": "boolean",
+                "description": "the studies opened here are sent"
+              },
+              {
+                "name": "follow",
+                "type": "boolean",
+                "description": "the studies opened elsewhere open here"
+              },
+              {
+                "name": "sent",
+                "type": "integer",
+                "description": "events sent"
+              },
+              {
+                "name": "received",
+                "type": "integer",
+                "description": "events applied"
+              },
+              {
+                "name": "withheld",
+                "type": "integer",
+                "description": "events not sent (de-identified display)"
+              },
+              {
+                "name": "error",
+                "type": "string",
+                "description": "the last failure"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cast-connect",
+          "description": "Starts the FHIRcast session of a server, replacing the running one: the studies opened and closed here are sent to its hub (publish) and the study another application opens is opened here (follow), as its entry of fhirNodes.json says. Nothing is sent while the de-identified display is on.",
+          "since": "5.1",
+          "usage": "fhir:cast-connect [-h] [--json] [--fields=<names>] --server=<server-id> [--topic=<text>]",
+          "needs": [
+            "network-write"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--server"
+              ],
+              "label": "<server-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Id of the FHIR server, from 'fhir:nodes'."
+            },
+            {
+              "names": [
+                "--topic"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Topic to join (default: the one of the entry)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "active",
+                "type": "boolean",
+                "description": "a session is running"
+              },
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server of the session"
+              },
+              {
+                "name": "hub",
+                "type": "string",
+                "description": "host of the hub"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "connecting, connected, failed or stopped"
+              },
+              {
+                "name": "publish",
+                "type": "boolean",
+                "description": "the studies opened here are sent"
+              },
+              {
+                "name": "follow",
+                "type": "boolean",
+                "description": "the studies opened elsewhere open here"
+              },
+              {
+                "name": "sent",
+                "type": "integer",
+                "description": "events sent"
+              },
+              {
+                "name": "received",
+                "type": "integer",
+                "description": "events applied"
+              },
+              {
+                "name": "withheld",
+                "type": "integer",
+                "description": "events not sent (de-identified display)"
+              },
+              {
+                "name": "error",
+                "type": "string",
+                "description": "the last failure"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cast-disconnect",
+          "description": "Stops the FHIRcast session.",
+          "since": "5.1",
+          "usage": "fhir:cast-disconnect [-h] [--json] [--fields=<names>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "active",
+                "type": "boolean",
+                "description": "a session is running"
+              },
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server of the session"
+              },
+              {
+                "name": "hub",
+                "type": "string",
+                "description": "host of the hub"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "connecting, connected, failed or stopped"
+              },
+              {
+                "name": "publish",
+                "type": "boolean",
+                "description": "the studies opened here are sent"
+              },
+              {
+                "name": "follow",
+                "type": "boolean",
+                "description": "the studies opened elsewhere open here"
+              },
+              {
+                "name": "sent",
+                "type": "integer",
+                "description": "events sent"
+              },
+              {
+                "name": "received",
+                "type": "integer",
+                "description": "events applied"
+              },
+              {
+                "name": "withheld",
+                "type": "integer",
+                "description": "events not sent (de-identified display)"
+              },
+              {
+                "name": "error",
+                "type": "string",
+                "description": "the last failure"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cast-follow",
+          "description": "Joins a topic of the FHIRcast hub of a server to follow it only, replacing the running session: the study another application opens is opened here, and nothing is sent to the hub. The entry of fhirNodes.json must allow follow. A weasis:// link may call it, to hand over the topic of a launch.",
+          "since": "5.1",
+          "usage": "fhir:cast-follow [-h] [--json] [--fields=<names>] --server=<server-id> --topic=<text>",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--server"
+              ],
+              "label": "<server-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Id of the FHIR server, from 'fhir:nodes'."
+            },
+            {
+              "names": [
+                "--topic"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Topic to join."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "active",
+                "type": "boolean",
+                "description": "a session is running"
+              },
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server of the session"
+              },
+              {
+                "name": "hub",
+                "type": "string",
+                "description": "host of the hub"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "connecting, connected, failed or stopped"
+              },
+              {
+                "name": "publish",
+                "type": "boolean",
+                "description": "the studies opened here are sent"
+              },
+              {
+                "name": "follow",
+                "type": "boolean",
+                "description": "the studies opened elsewhere open here"
+              },
+              {
+                "name": "sent",
+                "type": "integer",
+                "description": "events sent"
+              },
+              {
+                "name": "received",
+                "type": "integer",
+                "description": "events applied"
+              },
+              {
+                "name": "withheld",
+                "type": "integer",
+                "description": "events not sent (de-identified display)"
+              },
+              {
+                "name": "error",
+                "type": "string",
+                "description": "the last failure"
+              }
+            ]
+          }
+        },
+        {
+          "name": "nodes",
+          "description": "The FHIR servers of fhirNodes.json, with their archive and FHIRcast hub.",
+          "since": "5.1",
+          "usage": "fhir:nodes [-h] [--json] [--fields=<names>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "nodes",
+                "type": "object[]",
+                "description": "one entry per server"
+              },
+              {
+                "name": "nodes[].id",
+                "type": "string",
+                "description": "id of the server"
+              },
+              {
+                "name": "nodes[].url",
+                "type": "string",
+                "description": "base URL"
+              },
+              {
+                "name": "nodes[].enabled",
+                "type": "boolean",
+                "description": "usable by the verbs"
+              },
+              {
+                "name": "nodes[].authenticated",
+                "type": "boolean",
+                "description": "has an authentication method"
+              },
+              {
+                "name": "nodes[].archive",
+                "type": "string",
+                "description": "id of its DICOMweb node"
+              },
+              {
+                "name": "nodes[].cast",
+                "type": "object",
+                "description": "hubUrl, topic, publish, follow, closeStudies, auto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "open",
+          "description": "Finds studies on a FHIR server as 'fhir:search' does and loads them from the configured DICOMweb archive, where they open as any loaded study. The address an ImagingStudy gives only selects a configured archive: a study whose endpoints are under none is not loaded.",
+          "since": "5.1",
+          "usage": "fhir:open [-h] [--json] [--accession=<accession>] [--fields=<names>] [--identifier=<text>] [--imaging-study=<id>] [--limit=<count>] [--patient=<patient-id>] --server=<server-id> [--study=<study-uid>]",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--accession"
+              ],
+              "label": "<accession>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Accession number of the study."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--identifier"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Patient identifier whose studies are wanted: system|value, or a value."
+            },
+            {
+              "names": [
+                "--imaging-study"
+              ],
+              "label": "<id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Logical id of an ImagingStudy resource."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--limit"
+              ],
+              "label": "<count>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "5",
+              "description": "Most studies loaded, the most recent first (default: 5)."
+            },
+            {
+              "names": [
+                "--patient"
+              ],
+              "label": "<patient-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Logical id of the Patient resource whose studies are wanted."
+            },
+            {
+              "names": [
+                "--server"
+              ],
+              "label": "<server-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Id of the FHIR server, from 'fhir:nodes'."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Study Instance UID."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server"
+              },
+              {
+                "name": "studies",
+                "type": "object[]",
+                "description": "one entry per study, most recent first"
+              },
+              {
+                "name": "studies[].study",
+                "type": "string",
+                "description": "Study Instance UID"
+              },
+              {
+                "name": "studies[].imagingStudy",
+                "type": "string",
+                "description": "id of the resource"
+              },
+              {
+                "name": "studies[].located",
+                "type": "string",
+                "description": "endpoint (an endpoint of the study is a configured archive), archive (the archive of the server entry), not-configured (its endpoints are under no configured archive), no-endpoint"
+              },
+              {
+                "name": "studies[].archive",
+                "type": "string",
+                "description": "id of the DICOMweb node"
+              },
+              {
+                "name": "studies[].loading",
+                "type": "boolean",
+                "description": "the study is being loaded"
+              }
+            ]
+          }
+        },
+        {
+          "name": "patients",
+          "description": "The patients of a FHIR server (Patient) for a part of a name, an identifier or a birth date; the id of a patient is what 'fhir:search --patient' takes. A remote caller gets the ids only, without names, birth dates or identifiers.",
+          "since": "5.1",
+          "usage": "fhir:patients [-h] [--json] [--birthdate=<date>] [--fields=<names>] [--identifier=<text>] [--name=<text>] --server=<server-id>",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--birthdate"
+              ],
+              "label": "<date>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Birth date: yyyy, yyyy-MM or yyyy-MM-dd."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--identifier"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Patient identifier: system|value, or a value."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--name"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "A part of the name."
+            },
+            {
+              "names": [
+                "--server"
+              ],
+              "label": "<server-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Id of the FHIR server, from 'fhir:nodes'."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server"
+              },
+              {
+                "name": "patients",
+                "type": "object[]",
+                "description": "one entry per patient"
+              },
+              {
+                "name": "patients[].patient",
+                "type": "string",
+                "description": "logical id of the resource"
+              },
+              {
+                "name": "patients[].name",
+                "type": "string",
+                "description": "name (local caller only)"
+              },
+              {
+                "name": "patients[].birthDate",
+                "type": "string",
+                "description": "birth date (local caller only)"
+              },
+              {
+                "name": "patients[].gender",
+                "type": "string",
+                "description": "gender code (local caller only)"
+              },
+              {
+                "name": "patients[].identifiers",
+                "type": "array",
+                "description": "identifier values (local caller only)"
+              }
+            ]
+          }
+        },
+        {
+          "name": "search",
+          "description": "The studies of a FHIR server (ImagingStudy) for a patient, an accession number or a Study Instance UID, each with the configured DICOMweb archive holding its images. Loads nothing.",
+          "since": "5.1",
+          "usage": "fhir:search [-h] [--json] [--accession=<accession>] [--fields=<names>] [--identifier=<text>] [--imaging-study=<id>] [--patient=<patient-id>] --server=<server-id> [--study=<study-uid>]",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--accession"
+              ],
+              "label": "<accession>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Accession number of the study."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--identifier"
+              ],
+              "label": "<text>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Patient identifier whose studies are wanted: system|value, or a value."
+            },
+            {
+              "names": [
+                "--imaging-study"
+              ],
+              "label": "<id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Logical id of an ImagingStudy resource."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--patient"
+              ],
+              "label": "<patient-id>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Logical id of the Patient resource whose studies are wanted."
+            },
+            {
+              "names": [
+                "--server"
+              ],
+              "label": "<server-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Id of the FHIR server, from 'fhir:nodes'."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Study Instance UID."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server"
+              },
+              {
+                "name": "studies",
+                "type": "object[]",
+                "description": "one entry per study, most recent first"
+              },
+              {
+                "name": "studies[].study",
+                "type": "string",
+                "description": "Study Instance UID"
+              },
+              {
+                "name": "studies[].imagingStudy",
+                "type": "string",
+                "description": "id of the resource"
+              },
+              {
+                "name": "studies[].located",
+                "type": "string",
+                "description": "endpoint (an endpoint of the study is a configured archive), archive (the archive of the server entry), not-configured (its endpoints are under no configured archive), no-endpoint"
+              },
+              {
+                "name": "studies[].archive",
+                "type": "string",
+                "description": "id of the DICOMweb node"
+              }
+            ]
+          }
+        },
+        {
+          "name": "smart",
+          "description": "The SMART App Launch configuration a FHIR server publishes (.well-known/smart-configuration), and whether the authentication method of its entry uses those endpoints. Changes nothing.",
+          "since": "5.1",
+          "usage": "fhir:smart [-h] [--json] [--fields=<names>] --server=<server-id>",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--server"
+              ],
+              "label": "<server-id>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "Id of the FHIR server, from 'fhir:nodes'."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "server",
+                "type": "string",
+                "description": "id of the FHIR server"
+              },
+              {
+                "name": "authorizationEndpoint",
+                "type": "string",
+                "description": "where the user signs in"
+              },
+              {
+                "name": "tokenEndpoint",
+                "type": "string",
+                "description": "where the code is exchanged"
+              },
+              {
+                "name": "pkce",
+                "type": "boolean",
+                "description": "S256 code challenge supported"
+              },
+              {
+                "name": "standalone",
+                "type": "boolean",
+                "description": "standalone launch supported"
+              },
+              {
+                "name": "publicClient",
+                "type": "boolean",
+                "description": "clients without a secret accepted"
+              },
+              {
+                "name": "capabilities",
+                "type": "array",
+                "description": "the capabilities the server lists"
+              },
+              {
+                "name": "configured",
+                "type": "boolean",
+                "description": "the authentication method of the entry uses these two endpoints"
+              }
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "name": "fhir:cast.received",
+          "since": "5.1",
+          "description": "A context event of the FHIRcast hub was applied.",
+          "coalesced": false,
+          "fields": [
+            {
+              "name": "event",
+              "type": "string",
+              "description": "the FHIRcast event, e.g. ImagingStudy-open"
+            },
+            {
+              "name": "studyInstanceUID",
+              "type": "string",
+              "description": "study instance UID"
+            },
+            {
+              "name": "hub",
+              "type": "string",
+              "description": "host of the hub"
+            }
+          ]
+        },
+        {
+          "name": "fhir:cast.sent",
+          "since": "5.1",
+          "description": "A context event was sent to the FHIRcast hub.",
+          "coalesced": false,
+          "fields": [
+            {
+              "name": "event",
+              "type": "string",
+              "description": "the FHIRcast event, e.g. ImagingStudy-open"
+            },
+            {
+              "name": "studyInstanceUID",
+              "type": "string",
+              "description": "study instance UID"
+            },
+            {
+              "name": "hub",
+              "type": "string",
+              "description": "host of the hub"
             }
           ]
         }
@@ -20862,6 +21837,54 @@
         ]
       }
     ],
+    "fhir": [
+      {
+        "name": "fhir:cast.received",
+        "since": "5.1",
+        "description": "A context event of the FHIRcast hub was applied.",
+        "coalesced": false,
+        "fields": [
+          {
+            "name": "event",
+            "type": "string",
+            "description": "the FHIRcast event, e.g. ImagingStudy-open"
+          },
+          {
+            "name": "studyInstanceUID",
+            "type": "string",
+            "description": "study instance UID"
+          },
+          {
+            "name": "hub",
+            "type": "string",
+            "description": "host of the hub"
+          }
+        ]
+      },
+      {
+        "name": "fhir:cast.sent",
+        "since": "5.1",
+        "description": "A context event was sent to the FHIRcast hub.",
+        "coalesced": false,
+        "fields": [
+          {
+            "name": "event",
+            "type": "string",
+            "description": "the FHIRcast event, e.g. ImagingStudy-open"
+          },
+          {
+            "name": "studyInstanceUID",
+            "type": "string",
+            "description": "study instance UID"
+          },
+          {
+            "name": "hub",
+            "type": "string",
+            "description": "host of the hub"
+          }
+        ]
+      }
+    ],
     "graphic": [
       {
         "name": "graphic:added",
@@ -22059,6 +23082,14 @@
   ],
   "glossary": [
     {
+      "term": "accession",
+      "definition": "the accession number of a study"
+    },
+    {
+      "term": "active",
+      "definition": "a FHIRcast session is running"
+    },
+    {
       "term": "agreement",
       "definition": "how the studies of a patient agree on an attribute"
     },
@@ -22083,12 +23114,32 @@
       "definition": "a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics"
     },
     {
+      "term": "archive",
+      "definition": "the DICOMweb node of the configuration holding the images"
+    },
+    {
+      "term": "authenticated",
+      "definition": "an authentication method of the user is set"
+    },
+    {
+      "term": "authorization",
+      "definition": "the OAuth 2 authorization of the user"
+    },
+    {
       "term": "axis",
       "definition": "what a cine loop plays through: the slices of a series, or its phases over time"
     },
     {
       "term": "baseline",
       "definition": "the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time"
+    },
+    {
+      "term": "birth",
+      "definition": "the birth date of a patient"
+    },
+    {
+      "term": "birthdate",
+      "definition": "a birth date: a year, a month or a day"
     },
     {
       "term": "canceled",
@@ -22109,6 +23160,10 @@
     {
       "term": "capture",
       "definition": "the pixels of a pane, a layout or a window written to an image file"
+    },
+    {
+      "term": "cast",
+      "definition": "the FHIRcast session with the hub of a server"
     },
     {
       "term": "catalog",
@@ -22135,6 +23190,10 @@
       "definition": "the handle of a checkpoint, from state:checkpoints"
     },
     {
+      "term": "client",
+      "definition": "this application, as the authorization server knows it"
+    },
+    {
       "term": "close",
       "definition": "remove a view, a study or a patient from the workspace"
     },
@@ -22153,6 +23212,10 @@
     {
       "term": "compared",
       "definition": "the side of a comparison set against the reference"
+    },
+    {
+      "term": "configured",
+      "definition": "set in the configuration of the user"
     },
     {
       "term": "connect",
@@ -22205,12 +23268,20 @@
       "definition": "how many downloads were already running when the request came"
     },
     {
+      "term": "endpoint",
+      "definition": "an address of the authorization server"
+    },
+    {
       "term": "enhancement",
       "definition": "the peak of a curve over time relative to its baseline, in percent"
     },
     {
       "term": "entry",
       "definition": "one item of a document or a library, with its id"
+    },
+    {
+      "term": "error",
+      "definition": "the last failure of the session"
     },
     {
       "term": "event",
@@ -22225,12 +23296,20 @@
       "definition": "the expected differences, counted instead of listed"
     },
     {
+      "term": "follow",
+      "definition": "opening here the study another application opened"
+    },
+    {
       "term": "format",
       "definition": "the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds"
     },
     {
       "term": "frame",
       "definition": "one frame of a multiframe DICOM instance, or one picture of an exported animation"
+    },
+    {
+      "term": "gender",
+      "definition": "the administrative gender of a patient"
     },
     {
       "term": "graphic",
@@ -22252,8 +23331,24 @@
       "definition": "a display filter that removes the frequencies below its cut-off"
     },
     {
+      "term": "hub",
+      "definition": "the FHIRcast hub of a server"
+    },
+    {
+      "term": "identifier",
+      "definition": "a patient identifier: system|value, or a value"
+    },
+    {
+      "term": "identifiers",
+      "definition": "the values of the identifiers of a patient"
+    },
+    {
       "term": "image",
       "definition": "one displayable item of a series: an instance, or one frame of a multiframe instance"
+    },
+    {
+      "term": "imaging",
+      "definition": "the FHIR ImagingStudy resource of a study"
     },
     {
       "term": "job",
@@ -22288,12 +23383,24 @@
       "definition": "in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level"
     },
     {
+      "term": "limit",
+      "definition": "the most studies opened by one call"
+    },
+    {
       "term": "link",
       "definition": "what makes the cine loops of several panes show the same image together"
     },
     {
       "term": "load",
       "definition": "bring data into the explorer model, from files, a URL or an archive"
+    },
+    {
+      "term": "loading",
+      "definition": "the study is being read from its archive"
+    },
+    {
+      "term": "located",
+      "definition": "how the archive of a study was found, or why not"
     },
     {
       "term": "lowpass",
@@ -22333,6 +23440,10 @@
     {
       "term": "motion correction",
       "definition": "the per-image translation that aligns the mask with the series before subtracting"
+    },
+    {
+      "term": "name",
+      "definition": "a part of the name of a patient"
     },
     {
       "term": "notch",
@@ -22381,6 +23492,10 @@
       ]
     },
     {
+      "term": "patients",
+      "definition": "the Patient resources of a FHIR server"
+    },
+    {
       "term": "pattern",
       "definition": "how a curve over time goes on after its peak: persistent, plateau or washout"
     },
@@ -22391,6 +23506,10 @@
     {
       "term": "phase",
       "definition": "one time point of a dynamic series"
+    },
+    {
+      "term": "pkce",
+      "definition": "proof key for code exchange (RFC 7636)"
     },
     {
       "term": "plugin",
@@ -22425,6 +23544,14 @@
       "definition": "where a derived value comes from: the providers, objects and calibration behind it"
     },
     {
+      "term": "public",
+      "definition": "a client that holds no secret"
+    },
+    {
+      "term": "publish",
+      "definition": "telling the hub which study is opened or closed here"
+    },
+    {
       "term": "qtc",
       "definition": "the QT interval corrected for the heart rate by a named formula"
     },
@@ -22439,6 +23566,10 @@
     {
       "term": "reason",
       "definition": "why something was done or refused, as the why panel and the refusals say it"
+    },
+    {
+      "term": "received",
+      "definition": "events of the hub applied here"
     },
     {
       "term": "recording",
@@ -22508,8 +23639,16 @@
       "definition": "the voltage scale of traces, in microvolts per millimeter"
     },
     {
+      "term": "sent",
+      "definition": "events told to the hub"
+    },
+    {
       "term": "series",
       "definition": "the DICOM series as loaded in the explorer model"
+    },
+    {
+      "term": "server",
+      "definition": "a FHIR server of fhirNodes.json, by its id"
     },
     {
       "term": "session",
@@ -22524,8 +23663,16 @@
       "definition": "one of the two places of a side of the shell that holds a tool"
     },
     {
+      "term": "smart",
+      "definition": "the SMART App Launch configuration of a FHIR server"
+    },
+    {
       "term": "speed",
       "definition": "the time scale of the leads, in millimeters per second"
+    },
+    {
+      "term": "standalone",
+      "definition": "a launch that does not start in the EHR"
     },
     {
       "term": "started",
@@ -22580,12 +23727,20 @@
       "definition": "the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010"
     },
     {
+      "term": "token",
+      "definition": "an OAuth 2 access token"
+    },
+    {
       "term": "tool",
       "definition": "a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key"
     },
     {
       "term": "tool key",
       "definition": "the stable id of a measurement or drawing tool, from measure:tools"
+    },
+    {
+      "term": "topic",
+      "definition": "the FHIRcast session the applications of a user share"
     },
     {
       "term": "uid",
@@ -22640,6 +23795,10 @@
     {
       "term": "window width",
       "definition": "DICOM Window Width (0028,1051), the range of the pixel values shown; --window and the key window carry it"
+    },
+    {
+      "term": "withheld",
+      "definition": "events not sent, the de-identified display being on"
     },
     {
       "term": "workitem",

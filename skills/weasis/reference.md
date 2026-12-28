@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.68, protocol 2, application development.
+Command API 2.71, protocol 2, application development.
 
 ## acquire
 
@@ -843,6 +843,253 @@ Usage: `explorer:state [-h] [--json] [--fields=<names>]`
 |---|---|---|---|
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+
+
+## fhir
+
+FHIR imaging: find the studies of a FHIR server (ImagingStudy) and open them from the configured DICOMweb archive, read the SMART configuration of a server, and share the opened study with a FHIRcast hub. Servers come from fhirNodes.json.
+
+### fhir:cast (since 5.1)
+
+The state of the FHIRcast session.
+
+Usage: `fhir:cast [-h] [--json] [--fields=<names>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| active | boolean | a session is running |
+| server | string | id of the FHIR server of the session |
+| hub | string | host of the hub |
+| state | string | connecting, connected, failed or stopped |
+| publish | boolean | the studies opened here are sent |
+| follow | boolean | the studies opened elsewhere open here |
+| sent | integer | events sent |
+| received | integer | events applied |
+| withheld | integer | events not sent (de-identified display) |
+| error | string | the last failure |
+
+### fhir:cast-connect (since 5.1)
+
+Starts the FHIRcast session of a server, replacing the running one: the studies opened and closed here are sent to its hub (publish) and the study another application opens is opened here (follow), as its entry of fhirNodes.json says. Nothing is sent while the de-identified display is on.
+
+Usage: `fhir:cast-connect [-h] [--json] [--fields=<names>] --server=<server-id> [--topic=<text>]`
+
+Needs: network write
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --server | string |  | Id of the FHIR server, from 'fhir:nodes'. |
+| --topic | string |  | Topic to join (default: the one of the entry). |
+
+| Result | Type | Description |
+|---|---|---|
+| active | boolean | a session is running |
+| server | string | id of the FHIR server of the session |
+| hub | string | host of the hub |
+| state | string | connecting, connected, failed or stopped |
+| publish | boolean | the studies opened here are sent |
+| follow | boolean | the studies opened elsewhere open here |
+| sent | integer | events sent |
+| received | integer | events applied |
+| withheld | integer | events not sent (de-identified display) |
+| error | string | the last failure |
+
+### fhir:cast-disconnect (since 5.1)
+
+Stops the FHIRcast session.
+
+Usage: `fhir:cast-disconnect [-h] [--json] [--fields=<names>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| active | boolean | a session is running |
+| server | string | id of the FHIR server of the session |
+| hub | string | host of the hub |
+| state | string | connecting, connected, failed or stopped |
+| publish | boolean | the studies opened here are sent |
+| follow | boolean | the studies opened elsewhere open here |
+| sent | integer | events sent |
+| received | integer | events applied |
+| withheld | integer | events not sent (de-identified display) |
+| error | string | the last failure |
+
+### fhir:cast-follow (since 5.1)
+
+Joins a topic of the FHIRcast hub of a server to follow it only, replacing the running session: the study another application opens is opened here, and nothing is sent to the hub. The entry of fhirNodes.json must allow follow. A weasis:// link may call it, to hand over the topic of a launch.
+
+Usage: `fhir:cast-follow [-h] [--json] [--fields=<names>] --server=<server-id> --topic=<text>`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --server | string |  | Id of the FHIR server, from 'fhir:nodes'. |
+| --topic | string |  | Topic to join. |
+
+| Result | Type | Description |
+|---|---|---|
+| active | boolean | a session is running |
+| server | string | id of the FHIR server of the session |
+| hub | string | host of the hub |
+| state | string | connecting, connected, failed or stopped |
+| publish | boolean | the studies opened here are sent |
+| follow | boolean | the studies opened elsewhere open here |
+| sent | integer | events sent |
+| received | integer | events applied |
+| withheld | integer | events not sent (de-identified display) |
+| error | string | the last failure |
+
+### fhir:nodes (since 5.1)
+
+The FHIR servers of fhirNodes.json, with their archive and FHIRcast hub.
+
+Usage: `fhir:nodes [-h] [--json] [--fields=<names>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+| Result | Type | Description |
+|---|---|---|
+| nodes | object[] | one entry per server |
+| nodes[].id | string | id of the server |
+| nodes[].url | string | base URL |
+| nodes[].enabled | boolean | usable by the verbs |
+| nodes[].authenticated | boolean | has an authentication method |
+| nodes[].archive | string | id of its DICOMweb node |
+| nodes[].cast | object | hubUrl, topic, publish, follow, closeStudies, auto |
+
+### fhir:open (since 5.1)
+
+Finds studies on a FHIR server as 'fhir:search' does and loads them from the configured DICOMweb archive, where they open as any loaded study. The address an ImagingStudy gives only selects a configured archive: a study whose endpoints are under none is not loaded.
+
+Usage: `fhir:open [-h] [--json] [--accession=<accession>] [--fields=<names>] [--identifier=<text>] [--imaging-study=<id>] [--limit=<count>] [--patient=<patient-id>] --server=<server-id> [--study=<study-uid>]`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --accession | string |  | Accession number of the study. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --identifier | string |  | Patient identifier whose studies are wanted: system\|value, or a value. |
+| --imaging-study | string |  | Logical id of an ImagingStudy resource. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --limit | integer | 5 | Most studies loaded, the most recent first (default: 5). |
+| --patient | string |  | Logical id of the Patient resource whose studies are wanted. |
+| --server | string |  | Id of the FHIR server, from 'fhir:nodes'. |
+| --study | string |  | Study Instance UID. |
+
+| Result | Type | Description |
+|---|---|---|
+| server | string | id of the FHIR server |
+| studies | object[] | one entry per study, most recent first |
+| studies[].study | string | Study Instance UID |
+| studies[].imagingStudy | string | id of the resource |
+| studies[].located | string | endpoint (an endpoint of the study is a configured archive), archive (the archive of the server entry), not-configured (its endpoints are under no configured archive), no-endpoint |
+| studies[].archive | string | id of the DICOMweb node |
+| studies[].loading | boolean | the study is being loaded |
+
+### fhir:patients (since 5.1)
+
+The patients of a FHIR server (Patient) for a part of a name, an identifier or a birth date; the id of a patient is what 'fhir:search --patient' takes. A remote caller gets the ids only, without names, birth dates or identifiers.
+
+Usage: `fhir:patients [-h] [--json] [--birthdate=<date>] [--fields=<names>] [--identifier=<text>] [--name=<text>] --server=<server-id>`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --birthdate | string |  | Birth date: yyyy, yyyy-MM or yyyy-MM-dd. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --identifier | string |  | Patient identifier: system\|value, or a value. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --name | string |  | A part of the name. |
+| --server | string |  | Id of the FHIR server, from 'fhir:nodes'. |
+
+| Result | Type | Description |
+|---|---|---|
+| server | string | id of the FHIR server |
+| patients | object[] | one entry per patient |
+| patients[].patient | string | logical id of the resource |
+| patients[].name | string | name (local caller only) |
+| patients[].birthDate | string | birth date (local caller only) |
+| patients[].gender | string | gender code (local caller only) |
+| patients[].identifiers | array | identifier values (local caller only) |
+
+### fhir:search (since 5.1)
+
+The studies of a FHIR server (ImagingStudy) for a patient, an accession number or a Study Instance UID, each with the configured DICOMweb archive holding its images. Loads nothing.
+
+Usage: `fhir:search [-h] [--json] [--accession=<accession>] [--fields=<names>] [--identifier=<text>] [--imaging-study=<id>] [--patient=<patient-id>] --server=<server-id> [--study=<study-uid>]`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --accession | string |  | Accession number of the study. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --identifier | string |  | Patient identifier whose studies are wanted: system\|value, or a value. |
+| --imaging-study | string |  | Logical id of an ImagingStudy resource. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --patient | string |  | Logical id of the Patient resource whose studies are wanted. |
+| --server | string |  | Id of the FHIR server, from 'fhir:nodes'. |
+| --study | string |  | Study Instance UID. |
+
+| Result | Type | Description |
+|---|---|---|
+| server | string | id of the FHIR server |
+| studies | object[] | one entry per study, most recent first |
+| studies[].study | string | Study Instance UID |
+| studies[].imagingStudy | string | id of the resource |
+| studies[].located | string | endpoint (an endpoint of the study is a configured archive), archive (the archive of the server entry), not-configured (its endpoints are under no configured archive), no-endpoint |
+| studies[].archive | string | id of the DICOMweb node |
+
+### fhir:smart (since 5.1)
+
+The SMART App Launch configuration a FHIR server publishes (.well-known/smart-configuration), and whether the authentication method of its entry uses those endpoints. Changes nothing.
+
+Usage: `fhir:smart [-h] [--json] [--fields=<names>] --server=<server-id>`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --server | string |  | Id of the FHIR server, from 'fhir:nodes'. |
+
+| Result | Type | Description |
+|---|---|---|
+| server | string | id of the FHIR server |
+| authorizationEndpoint | string | where the user signs in |
+| tokenEndpoint | string | where the code is exchanged |
+| pkce | boolean | S256 code challenge supported |
+| standalone | boolean | standalone launch supported |
+| publicClient | boolean | clients without a secret accepted |
+| capabilities | array | the capabilities the server lists |
+| configured | boolean | the authentication method of the entry uses these two endpoints |
+
+### Events of fhir:
+
+| Event | Since | Payload | Description |
+|---|---|---|---|
+| `fhir:cast.received` | 5.1 | event: string, studyInstanceUID: string, hub: string | A context event of the FHIRcast hub was applied. |
+| `fhir:cast.sent` | 5.1 | event: string, studyInstanceUID: string, hub: string | A context event was sent to the FHIRcast hub. |
 
 
 ## guide
@@ -4641,6 +4888,13 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | `dicom:study.opened` | 5.0 | studyInstanceUID: study-uid, view: string, series: series-uid, patientID: patient-handle, issuerOfPatientID: string, patientName: string | A first pane shows a series of this study, or a document of it (PDF, video) was handed to an application of the system. |
 | `dicom:study.removed` | 5.0 | studyInstanceUID: study-uid | A study and its series left the explorer. |
 
+### fhir:
+
+| Event | Since | Payload | Description |
+|---|---|---|---|
+| `fhir:cast.received` | 5.1 | event: string, studyInstanceUID: string, hub: string | A context event of the FHIRcast hub was applied. |
+| `fhir:cast.sent` | 5.1 | event: string, studyInstanceUID: string, hub: string | A context event was sent to the FHIRcast hub. |
+
 ### graphic:
 
 | Event | Since | Payload | Description |
@@ -4736,30 +4990,40 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 
 | Term | Definition | Do not use |
 |---|---|---|
+| accession | the accession number of a study |  |
+| active | a FHIRcast session is running |  |
 | agreement | how the studies of a patient agree on an attribute |  |
 | amplitude | the voltage scale of ECG paper, in millimeters per millivolt |  |
 | anatomic region | the coded region of the anatomy a series shows, with Body Part Examined as alias |  |
 | anatomy | the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups |  |
 | anchor | the view a new split or stack is placed against |  |
 | annotation | a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics |  |
+| archive | the DICOMweb node of the configuration holding the images |  |
+| authenticated | an authentication method of the user is set |  |
+| authorization | the OAuth 2 authorization of the user |  |
 | axis | what a cine loop plays through: the slices of a series, or its phases over time |  |
 | baseline | the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time |  |
+| birth | the birth date of a patient |  |
+| birthdate | a birth date: a year, a month or a day |  |
 | canceled | a cancellation request was accepted |  |
 | candidate | a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare |  |
 | canvas | the pixel space of a pane after zoom, pan, rotation and flip |  |
 | caption | a text shown to the person at the screen by a script or an agent, in the guide bar or next to what it points at |  |
 | capture | the pixels of a pane, a layout or a window written to an image file |  |
+| cast | the FHIRcast session with the hub of a server |  |
 | catalog | the tasks a server offers |  |
 | cd | the layout of a disc: a DICOMDIR and a DICOM folder |  |
 | cell | one image place of a printed page, of a protocol layout or of a hang |  |
 | channel | the notification channel of a UPS-RS server |  |
 | checkpoint | a saved display state a transaction can roll back to |  |
 | checkpoint id | the handle of a checkpoint, from state:checkpoints |  |
+| client | this application, as the authorization server knows it |  |
 | close | remove a view, a study or a patient from the workspace |  |
 | code | the value of a task code |  |
 | color map | a named mapping of the pixel values to colors applied to a pane |  |
 | companion | a tool or action that serves an explorer and is shown with its family |  |
 | compared | the side of a comparison set against the reference |  |
+| configured | set in the configuration of the user |  |
 | connect | the opening of an association with a DICOM node |  |
 | constant | an attribute with one value in all the images of a series |  |
 | current | the study being read, as opposed to a prior |  |
@@ -4771,18 +5035,26 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | document | a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers |  |
 | download | transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol | fetch |
 | downloading | how many downloads were already running when the request came |  |
+| endpoint | an address of the authorization server |  |
 | enhancement | the peak of a curve over time relative to its baseline, in percent |  |
 | entry | one item of a document or a library, with its id |  |
+| error | the last failure of the session |  |
 | event | a change of state the instance publishes on its bus, named like the commands |  |
 | family | an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown |  |
 | folded | the expected differences, counted instead of listed |  |
+| follow | opening here the study another application opened |  |
 | format | the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds |  |
 | frame | one frame of a multiframe DICOM instance, or one picture of an exported animation |  |
+| gender | the administrative gender of a patient |  |
 | graphic | any drawn object on a pane (measurement, annotation, region) with a graphic id | shape |
 | grid | the arrangement of panes inside a view; a grid size is written <rows>x<cols> everywhere (2x3 is two rows of three): grid ids, tiles of a viewport, cells of a printed page |  |
 | handle | an id a verb returns and another verb accepts; never invented by the caller |  |
 | highpass | a display filter that removes the frequencies below its cut-off |  |
+| hub | the FHIRcast hub of a server |  |
+| identifier | a patient identifier: system\|value, or a value |  |
+| identifiers | the values of the identifiers of a patient |  |
 | image | one displayable item of a series: an instance, or one frame of a multiframe instance |  |
+| imaging | the FHIR ImagingStudy resource of a study |  |
 | job | a print job: the pages prepared for a destination |  |
 | later | a waveform acquired after the displayed one |  |
 | layer | the named group a graphic belongs to, the AI layer holding what a remote caller drew; for a document, one of its sources: built-in, site, machine or user |  |
@@ -4791,8 +5063,11 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | legacy installation | the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written |  |
 | lesson | a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user |  |
 | level | in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level |  |
+| limit | the most studies opened by one call |  |
 | link | what makes the cine loops of several panes show the same image together |  |
 | load | bring data into the explorer model, from files, a URL or an archive |  |
+| loading | the study is being read from its archive |  |
+| located | how the archive of a study was found, or why not |  |
 | lowpass | a display filter that removes the frequencies above its cut-off |  |
 | mask | the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared |  |
 | masking | identity values hidden in text, lists and events; redaction is reserved for pixels |  |
@@ -4802,6 +5077,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | mip | a maximum intensity projection through a stack of images |  |
 | modifier | the Document Title Modifier that qualifies a title: a CID 7011 reason for Quality Issue, the CID 7012 scope of Best In Set |  |
 | motion correction | the per-image translation that aligns the mask with the series before subtracting |  |
+| name | a part of the name of a patient |  |
 | notch | a display filter that removes the mains frequency |  |
 | object | a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID |  |
 | odd | the few images that depart from nearly all the others |  |
@@ -4812,9 +5088,11 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | pane | one image canvas inside the grid of a view, addressed by its index within the view | canvas index |
 | param | a parameter of a task: code, type and value |  |
 | patient | the DICOM patient as loaded in the explorer model | exam |
+| patients | the Patient resources of a FHIR server |  |
 | pattern | how a curve over time goes on after its peak: persistent, plateau or washout |  |
 | peak | the value of a curve over time the furthest from its baseline |  |
 | phase | one time point of a dynamic series |  |
+| pkce | proof key for code exchange (RFC 7636) |  |
 | plugin | a module loaded by the plugin manager, with its id, version and signature |  |
 | policy | what the instance allows a caller to do: files, network, remote verbs, masking |  |
 | poll | reading the tasks again at an interval |  |
@@ -4823,10 +5101,13 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | prior | an earlier study of the same patient hung beside the current one |  |
 | protocol | a hanging protocol: the rules that hang a study, with its display sets and steps |  |
 | provenance | where a derived value comes from: the providers, objects and calibration behind it |  |
+| public | a client that holds no secret |  |
+| publish | telling the hub which study is opened or closed here |  |
 | qtc | the QT interval corrected for the heart rate by a named formula |  |
 | quality | the quality of a lossy compression, from 1 to 100 |  |
 | ready | a workitem completed with results to open |  |
 | reason | why something was done or refused, as the why panel and the refusals say it |  |
+| received | events of the hub applied here |  |
 | recording | the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes |  |
 | redaction | pixels hidden over an image; masking is reserved for identity values in text |  |
 | reference | the side of a comparison the other one is compared with |  |
@@ -4841,11 +5122,15 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | script | a file of commands run in one call, with variables and expectations |  |
 | selected | the view, pane or series that receives a command when no handle is given | current view, active view, current pane, active pane, focused view |
 | sensitivity | the voltage scale of traces, in microvolts per millimeter |  |
+| sent | events told to the hub |  |
 | series | the DICOM series as loaded in the explorer model |  |
+| server | a FHIR server of fhirNodes.json, by its id |  |
 | session | a reading state kept as an exact restore of a study: views, panes, protocol and sidecar; this session, in a description, is the run of the instance |  |
 | slide | a whole slide image (wsi), with its pyramid of levels |  |
 | slot | one of the two places of a side of the shell that holds a tool |  |
+| smart | the SMART App Launch configuration of a FHIR server |  |
 | speed | the time scale of the leads, in millimeters per second |  |
+| standalone | a launch that does not start in the EHR |  |
 | started | how many downloads a request started |  |
 | step | one reading step of a protocol, or one line of a script; with a number, an increment: slider steps, images between two frames |  |
 | study | the DICOM study as loaded in the explorer model |  |
@@ -4858,8 +5143,10 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | tid offset | time interval differencing: the number of frames between a frame and its mask |  |
 | tile | in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode |  |
 | title | the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010 |  |
+| token | an OAuth 2 access token |  |
 | tool | a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key |  |
 | tool key | the stable id of a measurement or drawing tool, from measure:tools |  |
+| topic | the FHIRcast session the applications of a user share |  |
 | uid | a DICOM unique identifier, the handle of a study, a series, an object or a workitem |  |
 | unload | remove data from the explorer model |  |
 | varying | an attribute with several values in a series |  |
@@ -4872,6 +5159,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | window center | DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it | window centre |
 | window level | the window width and window center pair of a pane, always these words |  |
 | window width | DICOM Window Width (0028,1051), the range of the pixel values shown; --window and the key window carry it |  |
+| withheld | events not sent, the de-identified display being on |  |
 | workitem | a task on a UPS-RS server, by its SOP Instance UID |  |
 | writable | tasks may be created and canceled on the server |  |
 

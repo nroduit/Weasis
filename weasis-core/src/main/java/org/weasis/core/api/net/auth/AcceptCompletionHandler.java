@@ -16,6 +16,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.AsynchronousSocketChannel;
 import java.nio.channels.CompletionHandler;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -30,11 +31,13 @@ public class AcceptCompletionHandler implements AcceptCallbackHandler {
   private static final Logger LOGGER = LoggerFactory.getLogger(AcceptCompletionHandler.class);
   private static final int BUFFER_SIZE = 1024;
   private static final String CODE_PARAM = "code=";
+  private static final String STATE_PARAM = "state="; // NON-NLS
   private static final String HTTP_OK = "HTTP/1.1 200 OK\r\n";
   private static final String HTTP_NOT_FOUND = "HTTP/1.1 404 Not Found\r\n";
 
   private final OAuth2Service service;
   private String code;
+  private volatile String expectedState;
 
   public AcceptCompletionHandler(OAuth2Service service) {
     this.service = service;
@@ -55,6 +58,11 @@ public class AcceptCompletionHandler implements AcceptCallbackHandler {
   @Override
   public void code(String code) {
     this.code = code;
+  }
+
+  @Override
+  public void expectState(String state) {
+    this.expectedState = state;
   }
 
   @Override
@@ -83,12 +91,29 @@ public class AcceptCompletionHandler implements AcceptCallbackHandler {
   }
 
   private static String parseCodeFromLine(String line) {
-    int codeIndex = line.indexOf(CODE_PARAM);
-    if (codeIndex < 0) {
+    return parseParam(line, CODE_PARAM);
+  }
+
+  private static String parseParam(String line, String param) {
+    int index = line.indexOf(param);
+    if (index < 0) {
       return null;
     }
-    // The authorization code is delimited by either '&' (next param) or ' ' (end of HTTP path).
-    return line.substring(codeIndex + CODE_PARAM.length()).trim().split("[ &]", 2)[0];
+    // The value is delimited by either '&' (next param) or ' ' (end of HTTP path).
+    return line.substring(index + param.length()).trim().split("[ &]", 2)[0];
+  }
+
+  /** Whether the request line returns the state of the authorization request, when one is set. */
+  private boolean hasExpectedState(String request) {
+    String expected = expectedState;
+    if (expected == null) {
+      return true;
+    }
+    String requestLine = request.lines().findFirst().orElse("");
+    String state = parseParam(requestLine, STATE_PARAM);
+    return state != null
+        && MessageDigest.isEqual(
+            state.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8));
   }
 
   private static byte[] createResponse(boolean success) {
@@ -124,6 +149,10 @@ public class AcceptCompletionHandler implements AcceptCallbackHandler {
       buffer.flip();
       String request = StandardCharsets.UTF_8.decode(buffer).toString();
       String extractedCode = extractCodeFromRequest(request);
+      if (extractedCode != null && !hasExpectedState(request)) {
+        LOGGER.warn("Authorization callback refused: the state parameter does not match");
+        extractedCode = null;
+      }
       if (extractedCode != null) {
         code(extractedCode);
       }

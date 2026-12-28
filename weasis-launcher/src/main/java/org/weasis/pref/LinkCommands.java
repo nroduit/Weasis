@@ -40,8 +40,11 @@ public final class LinkCommands {
    * The verbs a link may call in a namespace that is otherwise closed to links. {@code guide:run}
    * starts a lesson by its name: a lesson packaged with Weasis or shipped by the site, never a file
    * or an address the link gives, so whoever writes the link only chooses which of them plays.
+   * {@code fhir:cast-follow} joins a topic of the FHIRcast hub of a server of the configuration, to
+   * follow it only (the link of a SMART launch hands over the topic of the session): the link gives
+   * the id of an entry and a topic, never an address, and the session sends nothing to the hub.
    */
-  public static final Set<String> LINK_VERBS = Set.of("guide:run"); // NON-NLS
+  public static final Set<String> LINK_VERBS = Set.of("guide:run", "fhir:cast-follow"); // NON-NLS
 
   private LinkCommands() {}
 

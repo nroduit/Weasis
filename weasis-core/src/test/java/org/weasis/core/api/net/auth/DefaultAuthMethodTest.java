@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.weasis.core.api.net.auth.OAuth2Service.Pkce;
@@ -220,6 +221,24 @@ class DefaultAuthMethodTest {
   }
 
   @Test
+  void createAuthParamsOmitsAudWhenTheAudienceIsNotAnAddress() throws Exception {
+    var method =
+        new DefaultAuthMethod(
+            "u", PROVIDER, AuthRegistration.of("c", "s", "scope", "the-audience"));
+    assertFalse(invokeCreateAuthParams(method).containsKey("aud"));
+  }
+
+  @Test
+  void createAuthParamsSendsAudForAResourceServerAddress() throws Exception {
+    var method =
+        new DefaultAuthMethod(
+            "u", PROVIDER, AuthRegistration.of("c", "s", "scope", "https://ehr.example/fhir"));
+    Map<String, String> params = invokeCreateAuthParams(method);
+    assertEquals("https://ehr.example/fhir", params.get("aud"));
+    assertEquals("https://ehr.example/fhir", params.get("audience"));
+  }
+
+  @Test
   void createAuthParamsOmitsAudienceWhenBlank() throws Exception {
     var method = new DefaultAuthMethod("u", PROVIDER, AuthRegistration.empty());
     Map<String, String> params = invokeCreateAuthParams(method);
@@ -355,10 +374,14 @@ class DefaultAuthMethodTest {
 
       Method m =
           DefaultAuthMethod.class.getDeclaredMethod(
-              "openAuthorizationUrl", OAuth2Service.class, Pkce.class);
+              "openAuthorizationUrl", OAuth2Service.class, Pkce.class, String.class);
       m.setAccessible(true);
-      m.invoke(method, service, Pkce.generate());
+      m.invoke(method, service, Pkce.generate(), "the-state");
     }
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Map<String, String>> params = ArgumentCaptor.forClass(Map.class);
+    Mockito.verify(service).buildAuthorizationUrl(params.capture(), Mockito.any());
+    assertEquals("the-state", params.getValue().get("state"));
     assertNotNull(openedUrl.get());
     assertEquals("https://example/auth?x=1", openedUrl.get().toString());
   }
