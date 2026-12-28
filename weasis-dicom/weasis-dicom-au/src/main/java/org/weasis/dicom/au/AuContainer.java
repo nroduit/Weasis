@@ -126,15 +126,6 @@ public class AuContainer extends DicomViewerPlugin implements PropertyChangeList
           preferences,
           plugInId,
           componentName,
-          InsertableUtil.getCName(AuToolBar.class),
-          key,
-          true)) {
-        toolBars.add(new AuToolBar(10));
-      }
-      if (InsertableUtil.getBooleanProperty(
-          preferences,
-          plugInId,
-          componentName,
           InsertableUtil.getCName(LauncherToolBar.class),
           key,
           true)) {
@@ -297,6 +288,7 @@ public class AuContainer extends DicomViewerPlugin implements PropertyChangeList
   public void addSeries(MediaSeries<DicomImageElement> sequence) {
     if (auview != null && sequence instanceof Series series && auview.getSeries() != sequence) {
       auview.setSeries(series);
+      publishContext();
     }
   }
 

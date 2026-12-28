@@ -75,7 +75,6 @@ import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomViewerPlugin;
 import org.weasis.dicom.explorer.print.DicomPrintDestination;
 import org.weasis.dicom.viewer2d.Basic3DToolBar;
-import org.weasis.dicom.viewer2d.DcmHeaderToolBar;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.LutToolBar;
 import org.weasis.dicom.viewer2d.Messages;
@@ -236,7 +235,6 @@ public class MprContainer extends DicomViewerPlugin
       toolBars.add(new MeasureToolBar(evtMg, 11));
       toolBars.add(new ZoomToolBar(evtMg, 20, true));
       toolBars.add(new RotationToolBar(evtMg, 30));
-      toolBars.add(new DcmHeaderToolBar(evtMg, 35));
       toolBars.add(new LutToolBar(evtMg, 40));
       toolBars.add(new Basic3DToolBar(50));
 

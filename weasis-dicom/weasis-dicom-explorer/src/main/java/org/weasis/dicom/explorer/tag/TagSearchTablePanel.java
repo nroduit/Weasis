@@ -15,6 +15,8 @@ import java.awt.Rectangle;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTable;
@@ -109,6 +111,26 @@ public class TagSearchTablePanel extends AbstractTagSearchPanel {
     }
   }
 
+  /** The searched text, for a renderer of its own to show it. */
+  public String getSearchText() {
+    return textFieldSearch.getText();
+  }
+
+  /** Applies the search again after the rows changed. */
+  public void refresh() {
+    filter();
+  }
+
+  /** A text that is not a regular expression, such as the start of a tag, is searched as it is. */
+  static String toRegex(String text) {
+    try {
+      Pattern.compile(text);
+      return text;
+    } catch (PatternSyntaxException e) {
+      return Pattern.quote(text);
+    }
+  }
+
   @Override
   protected void filter() {
     searchPositions.clear();
@@ -118,7 +140,7 @@ public class TagSearchTablePanel extends AbstractTagSearchPanel {
     if (text.trim().length() == 0) {
       rowSorter.setRowFilter(null);
     } else {
-      rowSorter.setRowFilter(RowFilter.regexFilter("(?i)" + text)); // NON-NLS
+      rowSorter.setRowFilter(RowFilter.regexFilter("(?i)" + toRegex(text))); // NON-NLS
       for (int row = 0; row < table.getRowCount(); row++) {
         searchPositions.add(table.convertRowIndexToModel(row));
       }

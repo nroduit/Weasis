@@ -142,6 +142,8 @@ public class ResourceUtil {
     OPEN_NEW_TAB("svg/action/openNewTab.svg"), // NON-NLS
     ORTHOGRAPHIC("svg/action/orthographic.svg"), // NON-NLS
     PAN("svg/action/pan.svg"), // NON-NLS
+    PAUSE("svg/action/pause.svg"), // NON-NLS
+    PIN("svg/action/pin.svg"), // NON-NLS
     PIPETTE("svg/action/pipette.svg"), // NON-NLS
     PLUS("svg/action/plus.svg"), // NON-NLS
     PRINT("svg/action/print.svg"), // NON-NLS

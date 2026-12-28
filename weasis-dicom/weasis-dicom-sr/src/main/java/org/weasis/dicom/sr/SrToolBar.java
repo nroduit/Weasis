@@ -10,12 +10,10 @@
 package org.weasis.dicom.sr;
 
 import javax.swing.JButton;
-import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.util.WtoolBar;
-import org.weasis.dicom.explorer.tag.DicomFieldsView;
 
 public class SrToolBar extends WtoolBar {
 
@@ -33,17 +31,5 @@ public class SrToolBar extends WtoolBar {
           }
         });
     add(printButton);
-
-    final JButton metaButton = new JButton(ResourceUtil.getToolBarIcon(ActionIcon.METADATA));
-    metaButton.setToolTipText(ActionW.SHOW_HEADER.getTitle());
-    metaButton.addActionListener(
-        e -> {
-          ImageViewerPlugin<?> container =
-              SRContainer.SR_EVENT_MANAGER.getSelectedView2dContainer();
-          if (container instanceof SRContainer srContainer) {
-            DicomFieldsView.displayHeaderForSpecialElement(container, srContainer.getSeries());
-          }
-        });
-    add(metaButton);
   }
 }

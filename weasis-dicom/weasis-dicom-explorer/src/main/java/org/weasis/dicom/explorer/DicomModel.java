@@ -203,6 +203,14 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
         Term.of(
             "downloading",
             "how many downloads were already running when the request came"), // NON-NLS
+        Term.of("reference", "the side of a comparison the other one is compared with"), // NON-NLS
+        Term.of("compared", "the side of a comparison set against the reference"), // NON-NLS
+        Term.of("pairing", "what makes two images of two series face each other"), // NON-NLS
+        Term.of("constant", "an attribute with one value in all the images of a series"), // NON-NLS
+        Term.of("varying", "an attribute with several values in a series"), // NON-NLS
+        Term.of("odd", "the few images that depart from nearly all the others"), // NON-NLS
+        Term.of("folded", "the expected differences, counted instead of listed"), // NON-NLS
+        Term.of("agreement", "how the studies of a patient agree on an attribute"), // NON-NLS
         Term.of(
             "anatomy",
             "the anatomic region of a series as one notation: a region group (CHEST), a coded value"

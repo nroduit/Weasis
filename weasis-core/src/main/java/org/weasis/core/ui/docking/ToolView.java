@@ -185,7 +185,7 @@ public final class ToolView implements WorkspaceView {
   public void populateTabMenu(JPopupMenu menu) {
     JMenuItem back = new JMenuItem(Messages.getString("Docking.return_side"));
     back.setEnabled(tool != null); // a tool the selected viewer does not offer has no side to go to
-    back.addActionListener(e -> side.returnFromView(toolId));
+    back.addActionListener(e -> side.returnByUser(toolId));
     menu.add(back);
     menu.addSeparator();
     TabPlacement.addMenuItems(menu, this);

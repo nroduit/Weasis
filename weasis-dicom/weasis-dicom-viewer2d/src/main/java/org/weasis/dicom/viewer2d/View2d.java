@@ -132,6 +132,7 @@ import org.weasis.dicom.codec.seg.LazyContourLoader;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.pr.PrGraphicUtil;
+import org.weasis.dicom.explorer.tag.DicomInformationTool;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton.eState;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
@@ -1482,6 +1483,62 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       popupMenu.add(close);
     }
     return popupMenu;
+  }
+
+  /** Adds the entries between two separators; nothing when there are none. */
+  private int addGroup(JPopupMenu popupMenu, int count, List<? extends JComponent> items) {
+    if (items.isEmpty()) {
+      return count;
+    }
+    int start = addSeparatorToPopupMenu(popupMenu, count);
+    items.forEach(popupMenu::add);
+    return addSeparatorToPopupMenu(popupMenu, start);
+  }
+
+  /** The entries of the context menu about what a subclass shows under the pointer. */
+  protected List<JMenuItem> pointerItems(MouseEvent evt) {
+    return List.of();
+  }
+
+  /** The entries of the context menu about the settings a subclass adds to the view. */
+  protected List<JMenuItem> viewItems() {
+    return List.of();
+  }
+
+  /** The key image mark and the DICOM information of the image shown. */
+  private List<JMenuItem> imageItems(EventManager manager) {
+    List<JMenuItem> items = new ArrayList<>();
+    if (getImage() == null) {
+      return items;
+    }
+    String keyImage = "weasis.contextmenu.keyImage";
+    boolean offered =
+        LangUtil.nullToTrue((Boolean) actionsInView.get(keyImage))
+            && EventManager.isMenuEnabled(keyImage);
+    manager
+        .getAction(ActionW.KO_TOGGLE_STATE)
+        .filter(a -> offered && a.isActionEnabled())
+        .ifPresent(
+            action -> {
+              boolean marked = eState.SELECTED.equals(koStarButton.getState());
+              JCheckBoxMenuItem item =
+                  new JCheckBoxMenuItem(Messages.getString("key.image"), marked);
+              item.setAccelerator(
+                  new KeyBinding(
+                          ActionW.KO_TOGGLE_STATE.getKeyCode(),
+                          ActionW.KO_TOGGLE_STATE.getModifier())
+                      .toKeyStroke());
+              item.addActionListener(e -> action.setSelected(!marked));
+              items.add(item);
+            });
+    if (EventManager.isMenuEnabled("weasis.contextmenu.information")) {
+      JMenuItem item =
+          new JMenuItem(ActionW.SHOW_HEADER.getTitle(), ResourceUtil.getIcon(ActionIcon.METADATA));
+      GuiUtils.applySelectedIconEffect(item);
+      item.addActionListener(_ -> DicomInformationTool.open());
+      items.add(item);
+    }
+    return items;
   }
 
   /**

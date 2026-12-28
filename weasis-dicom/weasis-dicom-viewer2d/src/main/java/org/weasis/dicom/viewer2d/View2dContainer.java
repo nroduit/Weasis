@@ -228,15 +228,6 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
           preferences,
           plugInId,
           componentName,
-          InsertableUtil.getCName(DcmHeaderToolBar.class),
-          key,
-          true)) {
-        toolBars.add(new DcmHeaderToolBar(evtMg, 35));
-      }
-      if (InsertableUtil.getBooleanProperty(
-          preferences,
-          plugInId,
-          componentName,
           InsertableUtil.getCName(LutToolBar.class),
           key,
           true)) {

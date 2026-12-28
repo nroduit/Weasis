@@ -131,6 +131,11 @@ line naming the current spelling. Use the current one everywhere.
 6. **Read metadata**: `dicom:info --series <uid>` (modality, geometry, spacing, counts) and
    `dicom:tag --series <uid> --tag SliceLocation` (any standard attribute, by keyword or
    `(gggg,eeee)`; `--image <n>` selects the image, counting from 1).
+   To know what differs, do not read tags one by one: `dicom:compare --series <a> --with <b>`
+   lists how two series were acquired differently (add `--image <n>` for two images),
+   `dicom:variation --series <uid>` tells what changes inside a series and its odd images, and
+   `dicom:compare-studies` and `dicom:check-patient` do the same for studies and for a patient.
+   The expected differences (identifiers, dates, private attributes) are counted under `folded`.
 7. **Arrange** for comparison: `workspace:split --view <a> --anchor <b> --side right`,
    `workspace:stack`, `workspace:maximize`, `workspace:save --out layout.json` and
    `workspace:load --file layout.json`. `workspace:list` shows, for each view, its grid, its

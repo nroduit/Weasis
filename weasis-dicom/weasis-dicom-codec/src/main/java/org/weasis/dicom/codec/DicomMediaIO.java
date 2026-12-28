@@ -1006,6 +1006,36 @@ public class DicomMediaIO implements DcmMediaReader {
     return null;
   }
 
+  /**
+   * The header for a pass over many objects: taken from memory when it is there, else read from the
+   * file without entering the cache, which a whole series would fill for nothing.
+   *
+   * @return the header, empty when the file cannot be read
+   */
+  public Optional<DicomMetaData> readTransientMetaData() {
+    DicomMetaData header = HEADER_CACHE.get(this);
+    if (header == null) {
+      header = dcmMetadata;
+    }
+    if (header != null) {
+      return Optional.of(header);
+    }
+    Optional<Path> file = fileCache.getOriginalFile();
+    if (file.isEmpty()) {
+      return Optional.empty();
+    }
+    DicomImageReader reader = new DicomImageReader(Transcoder.dicomImageReaderSpi);
+    try (DicomFileInputStream inputStream = new DicomFileInputStream(file.get())) {
+      reader.setInput(inputStream);
+      return Optional.ofNullable(reader.getStreamMetadata());
+    } catch (IOException | RuntimeException e) {
+      LOGGER.warn("Cannot read the DICOM header of {}", file.get(), e);
+      return Optional.empty();
+    } finally {
+      reader.dispose();
+    }
+  }
+
   /** Reads the DICOM header meta-data, up to, but not including pixel data. */
   private synchronized DicomMetaData readMetaData() throws IOException {
     DicomMetaData header = HEADER_CACHE.get(this);

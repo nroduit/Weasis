@@ -59,6 +59,15 @@ public interface DockableTool extends Insertable, Relevant {
     // no actions of its own
   }
 
+  /**
+   * Whether the tool needs more room than the side has: the user then opens it beside the views, in
+   * a split of the workspace, and finds it again where it was left (another side, a tab, a window,
+   * or a slot of the side).
+   */
+  default boolean opensBesideViews() {
+    return false;
+  }
+
   /** The slot the tool opens in when the user clicks its stripe button. */
   default Slot getPreferredSlot() {
     return Slot.TOP;

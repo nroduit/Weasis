@@ -640,7 +640,7 @@ public final class SeriesFeatureExtractor {
   }
 
   /** The laterality of one image, from its dataset and the series. */
-  static String laterality(MediaSeries<DicomImageElement> series, Attributes dcm) {
+  public static String laterality(MediaSeries<DicomImageElement> series, Attributes dcm) {
     return laterality(series, dcm, shared(dcm));
   }
 
@@ -666,7 +666,8 @@ public final class SeriesFeatureExtractor {
     };
   }
 
-  static String view(Attributes dcm) {
+  /** The view of a projection image ({@code CC}, {@code MLO}, {@code PA}...), null when absent. */
+  public static String view(Attributes dcm) {
     if (dcm == null) {
       return null;
     }

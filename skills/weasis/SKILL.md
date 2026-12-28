@@ -137,6 +137,11 @@ line naming the current spelling. Use the current one everywhere.
 6. **Read metadata**: `dicom:info --series <uid>` (modality, geometry, spacing, counts) and
    `dicom:tag --series <uid> --tag SliceLocation` (any standard attribute, by keyword or
    `(gggg,eeee)`; `--image <n>` selects the image, counting from 1).
+   To know what differs, do not read tags one by one: `dicom:compare --series <a> --with <b>`
+   lists how two series were acquired differently (add `--image <n>` for two images),
+   `dicom:variation --series <uid>` tells what changes inside a series and its odd images, and
+   `dicom:compare-studies` and `dicom:check-patient` do the same for studies and for a patient.
+   The expected differences (identifiers, dates, private attributes) are counted under `folded`.
 7. **Arrange** for comparison: `workspace:split --view <a> --anchor <b> --side right`,
    `workspace:stack`, `workspace:maximize`, `workspace:save --out layout.json` and
    `workspace:load --file layout.json`. `workspace:list` shows, for each view, its grid, its
@@ -294,6 +299,7 @@ One word per concept, in option names, JSON keys and what you say to the user. `
 prints the definitions, `help types` the value types with the verbs that hand them out, and
 `help types view-id` one of them.
 
+- **agreement**: how the studies of a patient agree on an attribute
 - **amplitude**: the voltage scale of ECG paper, in millimeters per millivolt
 - **anatomic region**: the coded region of the anatomy a series shows, with Body Part Examined as alias
 - **anatomy**: the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups
@@ -315,7 +321,9 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **code**: the value of a task code
 - **color map**: a named mapping of the pixel values to colors applied to a pane
 - **companion**: a tool or action that serves an explorer and is shown with its family
+- **compared**: the side of a comparison set against the reference
 - **connect**: the opening of an association with a DICOM node
+- **constant**: an attribute with one value in all the images of a series
 - **current**: the study being read, as opposed to a prior
 - **destination**: where a print job goes: a system printer, a DICOM printer or a file
 - **device entry**: a saved set of redaction regions matched by the attributes of a device (not template)
@@ -326,6 +334,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **entry**: one item of a document or a library, with its id
 - **event**: a change of state the instance publishes on its bus, named like the commands
 - **family**: an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown
+- **folded**: the expected differences, counted instead of listed
 - **format**: the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds
 - **frame**: one frame of a multiframe DICOM instance, or one picture of an exported animation
 - **graphic**: any drawn object on a pane (measurement, annotation, region) with a graphic id (not shape)
@@ -353,9 +362,11 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **motion correction**: the per-image translation that aligns the mask with the series before subtracting
 - **notch**: a display filter that removes the mains frequency
 - **object**: a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID
+- **odd**: the few images that depart from nearly all the others
 - **open**: show a series in a view
 - **outputs**: the result instances a completed workitem names
 - **page**: one printed page, with its cells; for a waveform, the stretch of the recording shown at a time
+- **pairing**: what makes two images of two series face each other
 - **pane**: one image canvas inside the grid of a view, addressed by its index within the view (not canvas index)
 - **param**: a parameter of a task: code, type and value
 - **patient**: the DICOM patient as loaded in the explorer model (not exam)
@@ -374,6 +385,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **reason**: why something was done or refused, as the why panel and the refusals say it
 - **recording**: the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes
 - **redaction**: pixels hidden over an image; masking is reserved for identity values in text
+- **reference**: the side of a comparison the other one is compared with
 - **references**: the instances a key object selects
 - **region**: a geometric area given by the caller (rect, ellipse, polygon) in a stated space (not roi, zone)
 - **requested**: how many series a download request covered
@@ -404,6 +416,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **tool key**: the stable id of a measurement or drawing tool, from measure:tools
 - **uid**: a DICOM unique identifier, the handle of a study, a series, an object or a workitem
 - **unload**: remove data from the explorer model
+- **varying**: an attribute with several values in a series
 - **view**: one tab of the workspace, an instance of a viewer type showing series; its handle is the view id (not viewer id)
 - **viewer type**: a kind of view (2d, mpr, 3d, sr, …) able to open a given series
 - **viewport**: a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows

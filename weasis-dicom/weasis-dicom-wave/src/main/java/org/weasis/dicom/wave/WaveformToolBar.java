@@ -10,7 +10,6 @@
 package org.weasis.dicom.wave;
 
 import javax.swing.JButton;
-import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -33,18 +32,6 @@ public class WaveformToolBar extends WtoolBar {
           }
         });
     add(printButton);
-
-    final JButton metaButton = new JButton(ResourceUtil.getToolBarIcon(ActionIcon.METADATA));
-    metaButton.setToolTipText(ActionW.SHOW_HEADER.getTitle());
-    metaButton.addActionListener(
-        e -> {
-          ImageViewerPlugin<?> container =
-              WaveContainer.ECG_EVENT_MANAGER.getSelectedView2dContainer();
-          if (container instanceof WaveContainer waveContainer) {
-            waveContainer.displayHeader();
-          }
-        });
-    add(metaButton);
 
     final JButton exportButton = new JButton(ResourceUtil.getToolBarIcon(ActionIcon.EXPORT_IMAGE));
     exportButton.setToolTipText(Messages.getString("WaveformToolBar.export"));

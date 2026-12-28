@@ -42,13 +42,11 @@ import org.weasis.core.ui.util.DefaultAction;
 import org.weasis.core.ui.util.DocumentPrintDialog;
 import org.weasis.core.ui.util.Toolbar;
 import org.weasis.dicom.codec.DicomImageElement;
-import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomViewerPlugin;
 import org.weasis.dicom.explorer.exp.DicomExportAction;
-import org.weasis.dicom.explorer.tag.DicomFieldsView;
 
 public class SRContainer extends DicomViewerPlugin implements PropertyChangeListener {
   private static final Logger LOGGER = LoggerFactory.getLogger(SRContainer.class);
@@ -288,14 +286,6 @@ public class SRContainer extends DicomViewerPlugin implements PropertyChangeList
             title, ResourceUtil.getIcon(ActionIcon.PRINT), event -> printCurrentView()));
   }
 
-  void displayHeader() {
-    if (srview != null) {
-      DicomSpecialElement dcm =
-          DicomModel.getFirstSpecialElement(srview.getSeries(), DicomSpecialElement.class);
-      DicomFieldsView.showHeaderDialog(this, srview.getSeries(), dcm);
-    }
-  }
-
   void printCurrentView() {
     if (srview != null) {
       DocumentPrintDialog.show(
@@ -348,6 +338,7 @@ public class SRContainer extends DicomViewerPlugin implements PropertyChangeList
   public void addSeries(MediaSeries<DicomImageElement> sequence) {
     if (srview != null && sequence instanceof Series && srview.getSeries() != sequence) {
       srview.setSeries((Series<DicomImageElement>) sequence);
+      publishContext();
     }
   }
 

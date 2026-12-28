@@ -666,6 +666,305 @@
       "description": "The DICOM explorer: loading, listing, opening and closing studies, and reading attributes.",
       "verbs": [
         {
+          "name": "check-patient",
+          "description": "Checks whether the identity of a patient is written the same way in all the loaded studies, and names the other loaded patients that may be the same person. Reports only; values follow the identity policy.",
+          "since": "5.0",
+          "usage": "dicom:check-patient [-h] [--json] --patient=<patient-handle>",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--patient"
+              ],
+              "label": "<patient-handle>",
+              "type": "patient-handle",
+              "arity": "1",
+              "required": true,
+              "description": "Patient identifier, as 'dicom:list' returns it."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "patients",
+                "type": "integer",
+                "description": "the loaded patients with this identifier, checked together"
+              },
+              {
+                "name": "studies",
+                "type": "integer",
+                "description": "the studies checked"
+              },
+              {
+                "name": "consistent",
+                "type": "boolean",
+                "description": "true when nothing is written in two ways"
+              },
+              {
+                "name": "attributes",
+                "type": "array",
+                "description": "the attributes with several values"
+              },
+              {
+                "name": "attributes[].agreement",
+                "type": "string",
+                "description": "writing (case, spaces), missing, different or over-time (age, weight)"
+              },
+              {
+                "name": "attributes[].values",
+                "type": "array",
+                "description": "each value with its studies; null when absent"
+              },
+              {
+                "name": "relatedPatients",
+                "type": "array",
+                "description": "other patients with the same ID, or the same name and birth date"
+              },
+              {
+                "name": "hiddenByIdentityPolicy",
+                "type": "integer",
+                "description": "attributes the identity policy hides, consistent or not"
+              }
+            ]
+          }
+        },
+        {
+          "name": "compare",
+          "description": "Compares the DICOM attributes of two series, or of two images when an image number is given. Two series are compared by what is constant in each one (how they were acquired). Identifiers, dates and private attributes always differ: they are counted, not listed, unless --all is given.",
+          "since": "5.0",
+          "usage": "dicom:compare [-h] [--all] [--json] [--image=<image-index>] --series=<series-uid> --with=<series-uid> [--with-image=<image-index>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--all"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Lists the expected differences too."
+            },
+            {
+              "names": [
+                "--image"
+              ],
+              "label": "<image-index>",
+              "type": "image-index",
+              "arity": "1",
+              "required": false,
+              "description": "Compares images: the image of the reference, from 1. Without --with-image, the image that faces it (same position, else same view, else same rank)."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--series"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": true,
+              "description": "The reference: Series Instance UID (or series id) from 'dicom:list'."
+            },
+            {
+              "names": [
+                "--with"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": true,
+              "description": "The series to compare; the reference itself to compare two of its images."
+            },
+            {
+              "names": [
+                "--with-image"
+              ],
+              "label": "<image-index>",
+              "type": "image-index",
+              "arity": "1",
+              "required": false,
+              "description": "The image of the compared series, from 1; needs --image."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "scope",
+                "type": "string",
+                "description": "series or images"
+              },
+              {
+                "name": "reference",
+                "type": "object",
+                "description": "the reference series, and its image"
+              },
+              {
+                "name": "compared",
+                "type": "object",
+                "description": "the compared series, and its image"
+              },
+              {
+                "name": "pairing",
+                "type": "string",
+                "description": "why the images face each other: position, view or rank"
+              },
+              {
+                "name": "sameStudy",
+                "type": "boolean",
+                "description": "whether both belong to one study"
+              },
+              {
+                "name": "differences",
+                "type": "array",
+                "description": "the attributes that differ, constant in each series"
+              },
+              {
+                "name": "differences[].path",
+                "type": "string",
+                "description": "the tag, with the sequence items that hold it"
+              },
+              {
+                "name": "differences[].keyword",
+                "type": "string",
+                "description": "the DICOM keyword"
+              },
+              {
+                "name": "differences[].state",
+                "type": "string",
+                "description": "different, only-reference, only-compared or empty"
+              },
+              {
+                "name": "differences[].reference",
+                "type": "string",
+                "description": "the reference value"
+              },
+              {
+                "name": "differences[].compared",
+                "type": "string",
+                "description": "the compared value"
+              },
+              {
+                "name": "constantOnOneSide",
+                "type": "array",
+                "description": "one value in one series, several in the other"
+              },
+              {
+                "name": "varyingInBoth",
+                "type": "array",
+                "description": "attributes that vary in both series, over other values"
+              },
+              {
+                "name": "folded",
+                "type": "object",
+                "description": "differences not listed, counted by class (identifier, date-time, private...)"
+              },
+              {
+                "name": "hiddenByIdentityPolicy",
+                "type": "integer",
+                "description": "attributes the identity policy hides, equal or not"
+              }
+            ]
+          }
+        },
+        {
+          "name": "compare-studies",
+          "description": "Compares two studies: the attributes that tell how they were made, and their series matched by kind (modality, plane, kernel or weighting, contrast, thickness). A matched pair is then compared with 'dicom:compare'.",
+          "since": "5.0",
+          "usage": "dicom:compare-studies [-h] [--json] --study=<study-uid> --with-study=<study-uid>",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": true,
+              "description": "The reference: Study Instance UID from 'dicom:list'."
+            },
+            {
+              "names": [
+                "--with-study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": true,
+              "description": "The study to compare."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "differences",
+                "type": "array",
+                "description": "study attributes that differ"
+              },
+              {
+                "name": "series",
+                "type": "array",
+                "description": "the series of both studies"
+              },
+              {
+                "name": "series[].kind",
+                "type": "string",
+                "description": "what the matched series share"
+              },
+              {
+                "name": "series[].reference",
+                "type": "object",
+                "description": "the series of the reference study, absent when it has none"
+              },
+              {
+                "name": "series[].compared",
+                "type": "object",
+                "description": "the series of the other study, absent when it has none"
+              },
+              {
+                "name": "folded",
+                "type": "object",
+                "description": "differences not listed, counted by class (identifier, date-time, private...)"
+              },
+              {
+                "name": "hiddenByIdentityPolicy",
+                "type": "integer",
+                "description": "attributes the identity policy hides, equal or not"
+              }
+            ]
+          }
+        },
+        {
           "name": "download",
           "description": "Starts the downloads a selective load left pending: the series given, or every series of a study not yet on the local device. Returns how many downloads started, how many were already running and how many series were complete.",
           "since": "5.0",
@@ -2135,6 +2434,89 @@
               "description": "Study Instance UID to unload."
             }
           ]
+        },
+        {
+          "name": "variation",
+          "description": "What changes inside a series: how many attributes are the same in every image, those that vary with their values, and the images that depart from nearly all the others on an attribute.",
+          "since": "5.0",
+          "usage": "dicom:variation [-h] [--all] [--json] --series=<series-uid>",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--all"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Lists the expected variations too."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--series"
+              ],
+              "label": "<series-uid>",
+              "type": "series-uid",
+              "arity": "1",
+              "required": true,
+              "description": "Series Instance UID (or series id) from 'dicom:list'."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "target",
+                "type": "object",
+                "description": "the series"
+              },
+              {
+                "name": "constant",
+                "type": "integer",
+                "description": "attributes with one value in all the images"
+              },
+              {
+                "name": "varying",
+                "type": "array",
+                "description": "attributes with several values, with min, max and step"
+              },
+              {
+                "name": "odd",
+                "type": "array",
+                "description": "attributes nearly all the images agree on, with the other images"
+              },
+              {
+                "name": "odd[].images",
+                "type": "array",
+                "description": "the odd images, from 1"
+              },
+              {
+                "name": "unread",
+                "type": "integer",
+                "description": "images whose header cannot be read"
+              },
+              {
+                "name": "folded",
+                "type": "object",
+                "description": "differences not listed, counted by class (identifier, date-time, private...)"
+              },
+              {
+                "name": "hiddenByIdentityPolicy",
+                "type": "integer",
+                "description": "attributes the identity policy hides, equal or not"
+              }
+            ]
+          }
         }
       ],
       "events": [
@@ -16696,6 +17078,7 @@
       "handle": false,
       "producedBy": [],
       "consumedBy": [
+        "dicom:compare",
         "dicom:tag",
         "view2d:export-cine",
         "view2d:scroll"
@@ -16900,6 +17283,7 @@
         "dicom:list"
       ],
       "consumedBy": [
+        "dicom:check-patient",
         "dicom:unload"
       ]
     },
@@ -16959,6 +17343,7 @@
         "dicom:list"
       ],
       "consumedBy": [
+        "dicom:compare",
         "dicom:download",
         "dicom:export",
         "dicom:info",
@@ -16969,6 +17354,7 @@
         "dicom:send",
         "dicom:tag",
         "dicom:unload",
+        "dicom:variation",
         "explorer:reveal",
         "explorer:select",
         "ko:create",
@@ -17003,6 +17389,7 @@
         "dicom:list"
       ],
       "consumedBy": [
+        "dicom:compare-studies",
         "dicom:download",
         "dicom:export",
         "dicom:interest",
@@ -17150,6 +17537,10 @@
   ],
   "glossary": [
     {
+      "term": "agreement",
+      "definition": "how the studies of a patient agree on an attribute"
+    },
+    {
       "term": "amplitude",
       "definition": "the voltage scale of ECG paper, in millimeters per millivolt"
     },
@@ -17234,8 +17625,16 @@
       "definition": "a tool or action that serves an explorer and is shown with its family"
     },
     {
+      "term": "compared",
+      "definition": "the side of a comparison set against the reference"
+    },
+    {
       "term": "connect",
       "definition": "the opening of an association with a DICOM node"
+    },
+    {
+      "term": "constant",
+      "definition": "an attribute with one value in all the images of a series"
     },
     {
       "term": "current",
@@ -17282,6 +17681,10 @@
     {
       "term": "family",
       "definition": "an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown"
+    },
+    {
+      "term": "folded",
+      "definition": "the expected differences, counted instead of listed"
     },
     {
       "term": "format",
@@ -17398,6 +17801,10 @@
       "definition": "a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID"
     },
     {
+      "term": "odd",
+      "definition": "the few images that depart from nearly all the others"
+    },
+    {
       "term": "open",
       "definition": "show a series in a view"
     },
@@ -17408,6 +17815,10 @@
     {
       "term": "page",
       "definition": "one printed page, with its cells; for a waveform, the stretch of the recording shown at a time"
+    },
+    {
+      "term": "pairing",
+      "definition": "what makes two images of two series face each other"
     },
     {
       "term": "pane",
@@ -17486,6 +17897,10 @@
     {
       "term": "redaction",
       "definition": "pixels hidden over an image; masking is reserved for identity values in text"
+    },
+    {
+      "term": "reference",
+      "definition": "the side of a comparison the other one is compared with"
     },
     {
       "term": "references",
@@ -17621,6 +18036,10 @@
     {
       "term": "unload",
       "definition": "remove data from the explorer model"
+    },
+    {
+      "term": "varying",
+      "definition": "an attribute with several values in a series"
     },
     {
       "term": "view",

@@ -40,7 +40,6 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.ExternalDisplay;
 import org.weasis.core.ui.editor.SeriesMenuContributor;
-import org.weasis.core.ui.editor.SeriesViewer;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPlacement;
@@ -54,12 +53,10 @@ import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.LoadLocalDicom;
 import org.weasis.dicom.explorer.Messages;
-import org.weasis.dicom.explorer.MimeSystemAppFactory;
 import org.weasis.dicom.explorer.hp.ActiveHanging;
 import org.weasis.dicom.explorer.hp.HpStudies;
 import org.weasis.dicom.explorer.hp.SessionActions;
 import org.weasis.dicom.explorer.items.Interest;
-import org.weasis.dicom.explorer.tag.DicomFieldsView;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 
 public class ThumbnailMouseAndKeyAdapter extends MouseAdapter implements KeyListener {
@@ -157,6 +154,7 @@ public class ThumbnailMouseAndKeyAdapter extends MouseAdapter implements KeyList
     addInterestMenuItem(popupMenu);
     addContributedMenuItems(popupMenu);
     addProviderMenus(popupMenu, selList);
+    ComparisonMenus.addForSeries(popupMenu, dicomModel, series, List.copyOf(selList));
     addSelectionMenuItems(popupMenu, selList);
     addLoadSeriesMenuItems(popupMenu, selList);
     addMergeMenuItem(popupMenu, selList, seriesList);
@@ -261,10 +259,6 @@ public class ThumbnailMouseAndKeyAdapter extends MouseAdapter implements KeyList
       if (viewerFactory.canReadSeries(series)) {
         JMenu menuFactory = createViewerFactoryMenu(viewerFactory, seriesList);
         popupMenu.add(menuFactory);
-
-        if (viewerFactory instanceof MimeSystemAppFactory) {
-          addMetadataMenuItem(popupMenu, viewerFactory);
-        }
       }
     }
   }
@@ -376,21 +370,6 @@ public class ThumbnailMouseAndKeyAdapter extends MouseAdapter implements KeyList
                                 .build())
                         .open()));
     menuFactory.add(addItem);
-  }
-
-  private void addMetadataMenuItem(JPopupMenu popupMenu, SeriesViewerFactory viewerFactory) {
-    JMenuItem metadataItem =
-        new JMenuItem(
-            Messages.getString("DicomExplorer.open_info"),
-            ResourceUtil.getIcon(ActionIcon.METADATA));
-    GuiUtils.applySelectedIconEffect(metadataItem);
-    metadataItem.addActionListener(
-        e -> {
-          SeriesViewer<?> viewer = viewerFactory.createSeriesViewer(null, null);
-          MediaElement dcm = series.getMedia(MEDIA_POSITION.FIRST, null, null);
-          DicomFieldsView.showHeaderDialog(viewer, series, dcm);
-        });
-    popupMenu.add(metadataItem);
   }
 
   private void addSelectionMenuItems(JPopupMenu popupMenu, SeriesSelectionModel selList) {

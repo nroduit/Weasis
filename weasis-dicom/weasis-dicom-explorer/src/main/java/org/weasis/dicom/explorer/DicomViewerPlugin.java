@@ -14,6 +14,9 @@ import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.ui.editor.ViewContexts;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.dicom.codec.DicomImageElement;
@@ -50,6 +53,13 @@ public abstract class DicomViewerPlugin extends ImageViewerPlugin<DicomImageElem
       }
     } else {
       eventManager.setSelectedView2dContainer(null);
+    }
+  }
+
+  /** Tells the platform what this viewer shows now, when it is the selected one. */
+  protected void publishContext() {
+    if (GuiUtils.getUICore().getSelectedPlugin().orElse(null) == this) {
+      ViewContexts.publish(this);
     }
   }
 }

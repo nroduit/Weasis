@@ -41,12 +41,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -68,7 +70,6 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 import org.slf4j.Logger;
@@ -88,6 +89,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.docking.ShellState.ShellSide;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
+import org.weasis.core.ui.docking.ws.WorkspaceView;
 import org.weasis.launcher.UiOrientation;
 
 /**
@@ -174,6 +176,8 @@ public class SidePanel extends JPanel {
 
   private static final Map<String, Setting<Double>> TOOL_RATIOS = new ConcurrentHashMap<>();
   private static final Map<String, Setting<Boolean>> TOOL_WIDENS = new ConcurrentHashMap<>();
+  private static final Map<String, Setting<String>> TOOL_PLACES = new ConcurrentHashMap<>();
+  private static final int PLACE_DELAY_MS = 300;
   private static final double MIN_RATIO = 0.1;
   private static final double MAX_RATIO = 0.9;
   private static final int MIN_ICON_SIZE = 12;
@@ -301,6 +305,9 @@ public class SidePanel extends JPanel {
    * stripe button opens it after the tab was closed.
    */
   private final Map<String, Slot> viewOrigins = new HashMap<>();
+
+  /** The tools closed with the last viewer, to open again beside the next one. */
+  private final Set<String> toReopen = new HashSet<>();
 
   /**
    * The explorer whose family the stripe shows, null while no tool of this side declares a family.
@@ -469,6 +476,9 @@ public class SidePanel extends JPanel {
       view.setTool(tool);
       refreshTab(view);
     }
+    if (toReopen.contains(tool.getToolId())) {
+      SwingUtilities.invokeLater(() -> reopen(tool.getToolId()));
+    }
     scheduleRelayout();
   }
 
@@ -525,6 +535,9 @@ public class SidePanel extends JPanel {
         // the tab belongs to the layout of the user: it waits for a viewer offering the tool
         view.setTool(null);
         refreshTab(view);
+        if (tool.opensBesideViews()) {
+          SwingUtilities.invokeLater(() -> closeWithTheViews(view));
+        }
       }
       for (SlotHost host : hosts) {
         if (host.tool == tool) {
@@ -696,10 +709,15 @@ public class SidePanel extends JPanel {
     return family == null || tool.isFamilyHead() || family.equals(activeFamily);
   }
 
-  /** The tool an empty top slot shows: the explorer of the family shown, or the first tool. */
+  /**
+   * The tool an empty top slot shows: the explorer of the family shown, or the first tool; null
+   * when there are only tools that open beside the views, which never come to the side by
+   * themselves.
+   */
   private DockableTool defaultTop() {
     resolveFamily();
-    return activeFamily == null ? tools.getFirst() : find(activeFamily).orElse(tools.getFirst());
+    DockableTool first = tools.stream().filter(t -> !t.opensBesideViews()).findFirst().orElse(null);
+    return activeFamily == null ? first : find(activeFamily).orElse(first);
   }
 
   // ---- tools as views --------------------------------------------------------------------------
@@ -721,10 +739,149 @@ public class SidePanel extends JPanel {
     pruneViews(manager);
     ToolView view = views.get(toolId);
     if (view == null) {
+      if (tool.opensBesideViews() && anchorOf(manager).isPresent()) {
+        openBeside(tool, manager);
+        return true;
+      }
       view = detachForView(tool);
       manager.openInActive(view);
     }
     manager.select(view);
+    return true;
+  }
+
+  // ---- tools beside the views ------------------------------------------------------------------
+
+  /** The view a tool opens beside: the selected one, or another when a tool is selected. */
+  private static Optional<WorkspaceView> anchorOf(WorkspaceManager manager) {
+    return manager
+        .selectedView()
+        .filter(v -> !(v instanceof ToolView))
+        .or(() -> manager.getViews().stream().filter(v -> !(v instanceof ToolView)).findFirst());
+  }
+
+  /** Opens the tool where the user left it, or at its first place when that was the side. */
+  private void openBeside(DockableTool tool, WorkspaceManager manager) {
+    WorkspaceView anchor = anchorOf(manager).orElseThrow();
+    ToolPlace place =
+        placeOf(tool.getToolId())
+            .filter(p -> p.kind() != ToolPlace.Kind.SLOT)
+            .orElseGet(
+                () -> {
+                  int width = manager.groupOf(anchor).map(Component::getWidth).orElse(0);
+                  return ToolPlace.initial(width, getSide());
+                });
+    ToolView view = detachForView(tool);
+    viewOrigins.remove(tool.getToolId()); // it goes back to its preferred slot
+    switch (place.kind()) {
+      case WINDOW -> manager.detach(view, place.visibleBounds());
+      case TAB -> manager.stack(view, anchor);
+      default -> {
+        manager.split(view, anchor, place.side(), place.share());
+        manager.select(anchor); // the tool serves the view, which stays the selected one
+      }
+    }
+    followPlace(view);
+  }
+
+  /** Keeps the place in mind while the user drags the tab or the divider. */
+  private void followPlace(ToolView view) {
+    Timer timer = new Timer(PLACE_DELAY_MS, _ -> keepPlace(view));
+    timer.setRepeats(false);
+    view.component()
+        .addComponentListener(
+            new ComponentAdapter() {
+              @Override
+              public void componentResized(ComponentEvent e) {
+                timer.restart();
+              }
+            });
+  }
+
+  private void keepPlace(ToolView view) {
+    WorkspaceManager manager = workspace.get();
+    if (manager != null && views.get(view.toolId()) == view) {
+      ToolPlace.of(manager, view).ifPresent(place -> setPlace(view.toolId(), place));
+    }
+  }
+
+  private Optional<ToolPlace> placeOf(String toolId) {
+    return ToolPlace.parse(Settings.get(placeSetting(toolId)));
+  }
+
+  private void setPlace(String toolId, ToolPlace place) {
+    if (!place.isSameAs(placeOf(toolId).orElse(null))) {
+      Settings.set(placeSetting(toolId), place.format());
+    }
+  }
+
+  private boolean isBesideTool(String toolId) {
+    return find(toolId).map(DockableTool::opensBesideViews).orElse(false);
+  }
+
+  /**
+   * The user brings a tool shown as a view back to the side; a tool that opens beside the views
+   * opens on the side from now on.
+   */
+  boolean returnByUser(String toolId) {
+    if (isBesideTool(toolId)) {
+      setPlace(toolId, ToolPlace.SLOT);
+    }
+    return returnFromView(toolId);
+  }
+
+  /** Without a viewer left, a tool beside the views would take the whole workspace. */
+  private void closeWithTheViews(ToolView view) {
+    WorkspaceManager manager = workspace.get();
+    if (manager != null
+        && views.get(view.toolId()) == view
+        && view.tool().isEmpty()
+        && anchorOf(manager).isEmpty()) {
+      views.remove(view.toolId());
+      manager.close(view);
+      toReopen.add(view.toolId());
+      scheduleRelayout();
+    }
+  }
+
+  private void reopen(String toolId) {
+    DockableTool tool = find(toolId).orElse(null);
+    WorkspaceManager manager = workspace.get();
+    if (tool != null
+        && manager != null
+        && !manager.isRestoring()
+        && !views.containsKey(toolId)
+        && anchorOf(manager).isPresent()
+        && toReopen.remove(toolId)) {
+      openBeside(tool, manager);
+    }
+  }
+
+  /** What a click does on a tool that opens beside the views; false to open it on the side. */
+  private boolean toggleBeside(DockableTool tool) {
+    String toolId = tool.getToolId();
+    WorkspaceManager manager = workspace.get();
+    if (manager == null) {
+      return false;
+    }
+    pruneViews(manager);
+    toReopen.remove(toolId);
+    ToolView view = views.get(toolId);
+    if (view != null) {
+      boolean inFront = manager.groupOf(view).map(g -> g.getSelectedView() == view).orElse(false);
+      if (inFront) {
+        closeView(toolId);
+      } else {
+        manager.select(view);
+      }
+      return true;
+    }
+    if (isToolShown(toolId)
+        || anchorOf(manager).isEmpty()
+        || placeOf(toolId).filter(p -> p.kind() == ToolPlace.Kind.SLOT).isPresent()) {
+      return false;
+    }
+    openBeside(tool, manager);
     return true;
   }
 
@@ -791,10 +948,14 @@ public class SidePanel extends JPanel {
    * shows it as not open and opens it again in the slot it left.
    */
   public boolean closeView(String toolId) {
-    ToolView view = views.remove(toolId);
+    ToolView view = views.get(toolId);
     if (view == null) {
       return false;
     }
+    if (isBesideTool(toolId)) {
+      keepPlace(view);
+    }
+    views.remove(toolId);
     WorkspaceManager manager = workspace.get();
     if (manager != null) {
       manager.close(view);
@@ -929,6 +1090,38 @@ public class SidePanel extends JPanel {
     return opened;
   }
 
+  /**
+   * Does what a click on the stripe button of a tool does: opens it, or hides it when it is shown;
+   * the tab of a tool shown as a view comes to the front, and one that opens beside the views
+   * closes when it already is there.
+   *
+   * @return false when no tool of that id is offered on this side
+   */
+  boolean toggleByUser(String toolId) {
+    boolean offered = find(toolId).isPresent();
+    if (offered) {
+      toggle(toolId, false);
+    }
+    return offered;
+  }
+
+  /**
+   * Brings the tool of that id into sight, in its slot or in its tab, and leaves it as it is when
+   * its slot shows it.
+   *
+   * @return false when no tool of that id is offered on this side
+   */
+  public boolean revealByUser(String toolId) {
+    return isToolShown(toolId) || isViewInFront(toolId) || toggleByUser(toolId);
+  }
+
+  private boolean isViewInFront(String toolId) {
+    ToolView view = views.get(toolId);
+    WorkspaceManager manager = view == null ? null : workspace.get();
+    return manager != null
+        && manager.groupOf(view).filter(g -> g.getSelectedView() == view).isPresent();
+  }
+
   /** Empties a slot and forgets it. */
   public void clear(Slot slot) {
     host(slot).setTool(null);
@@ -955,7 +1148,7 @@ public class SidePanel extends JPanel {
    * first tool when it holds none), then focuses the first focusable component of the top slot, or
    * of the bottom slot when the top one is empty.
    *
-   * @return false when the side offers no tool
+   * @return false when the side has no tool to show
    */
   public boolean focusContent() {
     if (tools.isEmpty()) {
@@ -965,6 +1158,9 @@ public class SidePanel extends JPanel {
       expand();
       if (Arrays.stream(hosts).allMatch(h -> h.tool == null)) {
         DockableTool first = defaultTop();
+        if (first == null) {
+          return false;
+        }
         open(first, preferredSlot(first));
       }
     }
@@ -1324,6 +1520,9 @@ public class SidePanel extends JPanel {
     if (tool == null) {
       return;
     }
+    if (!otherSlot && tool.opensBesideViews() && toggleBeside(tool)) {
+      return;
+    }
     ToolView view = views.get(toolId);
     if (view != null) {
       WorkspaceManager manager = workspace.get();
@@ -1396,7 +1595,7 @@ public class SidePanel extends JPanel {
       }
       DockableTool tool = null;
       if (remembered[i] != null) {
-        tool = find(remembered[i]).orElse(slot == Slot.TOP ? defaultTop() : null);
+        tool = find(remembered[i]).orElseGet(() -> slot == Slot.TOP ? defaultTop() : null);
       } else if (slot == Slot.TOP && role == Role.EXPLORER) {
         tool = defaultTop(); // explorers open by default
       }
@@ -1774,7 +1973,7 @@ public class SidePanel extends JPanel {
         });
     menu.add(show);
     JMenuItem back = new JMenuItem(Messages.getString("Docking.return_side"));
-    back.addActionListener(ev -> returnFromView(toolId));
+    back.addActionListener(ev -> returnByUser(toolId));
     menu.add(back);
   }
 
@@ -2012,6 +2211,27 @@ public class SidePanel extends JPanel {
     }
     return TOOL_RATIOS.computeIfAbsent(
         role.key() + '/' + toolId, _ -> declareToolRatio(role, toolId));
+  }
+
+  private Setting<String> placeSetting(String toolId) {
+    return TOOL_PLACES.computeIfAbsent(
+        role.key() + '/' + toolId, _ -> declareToolPlace(role, toolId));
+  }
+
+  /** Declares {@code weasis.sidepanel.<role>.place.<toolId>} once; the catalog may know it. */
+  @SuppressWarnings("unchecked")
+  private static Setting<String> declareToolPlace(Role role, String toolId) {
+    String key = "weasis.sidepanel." + role.key() + ".place." + toolId; // NON-NLS
+    Optional<Setting<?>> known = SettingCatalog.find(key);
+    if (known.isPresent() && known.get().type() == SettingType.STRING) {
+      return (Setting<String>) known.get();
+    }
+    return Setting.builder(SettingType.STRING, AppProperties.CORE_PLUGIN_ID, key, "")
+        .scope(Scope.MACHINE)
+        .description(
+            "Where " + toolId + " opens: right:0.4 (a side and a share), tab, window:x,y,w,h, slot")
+        .since("5.0.0") // NON-NLS
+        .declare();
   }
 
   private Setting<Boolean> widenSetting(String toolId) {

@@ -136,6 +136,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
       menu.add(download);
     }
     ExplorerActionMenus.addTo(menu, model, study, List.copyOf(explorer.getSelectionList()));
+    ComparisonMenus.addForStudy(menu, model, study);
     return menu;
   }
 

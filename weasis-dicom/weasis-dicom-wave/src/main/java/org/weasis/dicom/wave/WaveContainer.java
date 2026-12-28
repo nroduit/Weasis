@@ -74,7 +74,6 @@ import org.weasis.dicom.codec.WaveformAnnotationSource;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomViewerPlugin;
 import org.weasis.dicom.explorer.exp.DicomExportAction;
-import org.weasis.dicom.explorer.tag.DicomFieldsView;
 import org.weasis.dicom.wave.dockable.MeasureAnnotationTool;
 
 public class WaveContainer extends DicomViewerPlugin implements PropertyChangeListener {
@@ -404,13 +403,6 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
     }
   }
 
-  /** Tells the platform what this viewer shows now, when it is the selected one. */
-  private void publishContext() {
-    if (GuiUtils.getUICore().getSelectedPlugin().orElse(null) == this) {
-      org.weasis.core.ui.editor.ViewContexts.publish(this);
-    }
-  }
-
   /** The waveform series shown: this viewer has no image pane to read it from. */
   @Override
   @SuppressWarnings("unchecked")
@@ -451,14 +443,6 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
   public void clearMeasurements() {
     if (ecgView != null) {
       ecgView.clearMeasurements();
-    }
-  }
-
-  public void displayHeader() {
-    if (ecgView != null) {
-      DicomSpecialElement dcm =
-          DicomModel.getFirstSpecialElement(ecgView.getSeries(), DicomSpecialElement.class);
-      DicomFieldsView.showHeaderDialog(this, ecgView.getSeries(), dcm);
     }
   }
 

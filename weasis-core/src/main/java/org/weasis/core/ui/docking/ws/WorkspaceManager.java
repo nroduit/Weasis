@@ -305,7 +305,12 @@ public final class WorkspaceManager {
             target = newGroup(workspace);
             workspace.setRoot(target);
           } else {
-            target = workspace.groups().getFirst();
+            // never over a tool standing beside the views, wherever it stands
+            target =
+                workspace.groups().stream()
+                    .filter(g -> g.getViews().stream().anyMatch(v -> !(v instanceof ToolView)))
+                    .findFirst()
+                    .orElseGet(() -> workspace.groups().getFirst());
           }
           dockInto(view, target, -1);
         });

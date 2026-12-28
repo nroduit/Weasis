@@ -13,21 +13,34 @@ import com.formdev.flatlaf.ui.FlatUIUtils;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.HierarchyEvent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
-import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
+import javax.swing.JViewport;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingWorker;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
-import javax.swing.table.DefaultTableModel;
+import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumn;
 import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 import javax.swing.text.BadLocationException;
@@ -37,12 +50,6 @@ import javax.swing.text.Style;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyleContext;
 import javax.swing.text.StyledDocument;
-import org.dcm4che3.data.Attributes;
-import org.dcm4che3.data.ElementDictionary;
-import org.dcm4che3.data.Sequence;
-import org.dcm4che3.data.VR;
-import org.dcm4che3.img.DicomMetaData;
-import org.dcm4che3.util.TagUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
@@ -53,7 +60,6 @@ import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaReader;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
-import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.core.api.media.data.TagView;
@@ -61,27 +67,28 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.ResourceUtil;
-import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.SeriesViewer;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
-import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.LayoutComponent;
 import org.weasis.core.ui.editor.image.LayoutComponents;
-import org.weasis.core.ui.editor.image.ViewCanvas;
-import org.weasis.core.ui.editor.image.ViewerPlugin;
 import org.weasis.core.ui.util.TableColumnAdjuster;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomMediaIO;
-import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.TagD.Level;
-import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomViewerPlugin;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.compare.ObjectComparisonPanel;
 import org.weasis.dicom.explorer.wado.DicomManager;
 
+/**
+ * The attributes of a DICOM object in three tabs: the main ones, all of them, and the comparison
+ * with another object. As a component of a layout it follows the selected image of its viewer; in
+ * the {@link DicomInformationTool} it shows the object it is given. While images scroll past, only
+ * the last one is rendered, and nothing is while the component is hidden.
+ */
 public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DicomFieldsView.class);
@@ -92,24 +99,34 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
 
   private final JScrollPane allPane = new JScrollPane();
   private final JScrollPane limitedPane = new JScrollPane();
-  private final JTextPane jTextPaneLimited = new JTextPane();
-  private final SeriesViewer<?> viewer;
-  private MediaElement currentMedia;
-  private MediaSeries<?> currentSeries;
-  private MediaSeries<?> series;
-
-  /** Both tabs render into a cached document, so a masking change has to rebuild them. */
-  private final Runnable maskListener =
-      () -> GuiExecutor.execute(() -> changeDicomInfo(currentSeries, currentMedia));
-
-  private final JPanel tableContainer;
-  private final DefaultTableModel tableModel =
-      new DefaultTableModel(columns, 0) {
+  private final JTextPane jTextPaneLimited =
+      new JTextPane() {
+        /** A long identifier goes on the next line instead of scrolling the whole text sideways. */
         @Override
-        public boolean isCellEditable(int row, int column) {
-          return false;
+        public boolean getScrollableTracksViewportWidth() {
+          return true;
         }
       };
+
+  /** Long enough for the images that scroll past, short enough to be seen as immediate. */
+  private static final int DELAY_MS = 100;
+
+  /** The width below which the tag and the VR are left to the tooltip. */
+  private static final int NARROW = 500;
+
+  private final transient Supplier<SeriesViewer<?>> viewer;
+  private transient MediaElement currentMedia;
+  private transient MediaSeries<?> currentSeries;
+  private final Timer delay = new Timer(DELAY_MS, _ -> render());
+  private transient RowsLoader loader;
+  private boolean outdated;
+  private boolean narrow;
+
+  /** Both tabs render into a cached document, so a masking change has to rebuild them. */
+  private final Runnable maskListener = () -> GuiExecutor.execute(this::render);
+
+  private final JPanel tableContainer;
+  private final AttributeTableModel tableModel = new AttributeTableModel();
 
   private final JTable jtable =
       new JTable(tableModel) {
@@ -117,16 +134,37 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
         public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
           Component comp = super.prepareRenderer(renderer, row, column);
 
-          // Get tooltip for the row
-          Object value = getValueAt(row, column);
-          if (value != null && comp instanceof JComponent jComponent) {
-            jComponent.setToolTipText(Bundles.labeled(getColumnName(column), value));
+          if (comp instanceof JComponent jComponent) {
+            jComponent.setToolTipText(tooltip(row, column));
           }
           return comp;
+        }
+
+        private String tooltip(int row, int column) {
+          if (narrow) {
+            String[] cells = tableModel.row(convertRowIndexToModel(row));
+            return AttributeRows.describe(
+                cells[AttributeRows.TAG],
+                cells[AttributeRows.VALUE_REPRESENTATION],
+                cells[AttributeRows.NAME],
+                Objects.requireNonNullElse(cells[AttributeRows.VALUE], ""));
+          }
+          Object value = getValueAt(row, column);
+          return value == null ? null : Bundles.labeled(getColumnName(column), value);
+        }
+
+        @Override
+        public Object getValueAt(int row, int column) {
+          if (narrow && convertColumnIndexToModel(column) == AttributeRows.NAME) {
+            String[] cells = tableModel.row(convertRowIndexToModel(row));
+            return AttributeRows.nameWithLevel(cells[AttributeRows.TAG], cells[AttributeRows.NAME]);
+          }
+          return super.getValueAt(row, column);
         }
       };
   private final TagSearchTablePanel tagSearchTablePanel;
   private final TagSearchDocumentPanel tagSearchDocumentPanel;
+  private final ObjectComparisonPanel comparisonPanel;
 
   /** The id of this component among the {@link LayoutComponents}. */
   public static final String COMPONENT_ID = "dicom-information"; // NON-NLS
@@ -143,8 +181,15 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
             DicomViewerPlugin.class::isInstance));
   }
 
+  /** Follows the selected image of a viewer. */
   public DicomFieldsView(SeriesViewer<?> viewer) {
+    this(() -> viewer);
+  }
+
+  /** Shows what is given to {@link #showObject}; the viewer tells the order of the images. */
+  DicomFieldsView(Supplier<SeriesViewer<?>> viewer) {
     this.viewer = viewer;
+    delay.setRepeats(false);
     JPanel panel = new JPanel();
     panel.setLayout(new BorderLayout());
     panel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
@@ -174,7 +219,14 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
           }
         };
     jtable.setRowSorter(sorter);
-    this.tagSearchTablePanel = new TagSearchTablePanel(jtable, tableContainer);
+    this.tagSearchTablePanel =
+        new TagSearchTablePanel(jtable, tableContainer) {
+          @Override
+          protected void filter() {
+            super.filter();
+            fitNarrowColumns();
+          }
+        };
     dump.add(tagSearchTablePanel, BorderLayout.NORTH);
     jtable.getTableHeader().setReorderingAllowed(false);
     jtable.setShowVerticalLines(true);
@@ -182,21 +234,53 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
     tableContainer.add(jtable.getTableHeader(), BorderLayout.PAGE_START);
     tableContainer.add(jtable, BorderLayout.CENTER);
     allPane.setViewportView(tableContainer);
+    limitedPane.setViewportView(jTextPaneLimited);
+    jtable.getColumnModel().setColumnMargin(GuiUtils.getScaleLength(7));
     dump.add(allPane, BorderLayout.CENTER);
+    this.comparisonPanel = new ObjectComparisonPanel(viewer);
+    addTab(Messages.getString("DicomFieldsView.compare"), null, comparisonPanel, null);
     setPreferredSize(GuiUtils.getDimension(400, 300));
     setMinimumSize(GuiUtils.getDimension(150, 50));
 
-    this.addChangeListener(_ -> changeDicomInfo(currentSeries, currentMedia));
+    followViewportWidth();
+    this.addChangeListener(_ -> render());
+    this.addHierarchyListener(
+        e -> {
+          if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0
+              && isShowing()
+              && outdated) {
+            delay.restart();
+          }
+        });
     this.addComponentListener(
-        new java.awt.event.ComponentAdapter() {
+        new ComponentAdapter() {
           @Override
-          public void componentResized(java.awt.event.ComponentEvent evt) {
-            TableColumnAdjuster.adjustPreferredSizeForViewPort(jtable, tableContainer);
+          public void componentResized(ComponentEvent evt) {
+            adjustColumns();
           }
         });
   }
 
-  /** Listens only while displayed, so a closed header window is not retained by the mask. */
+  /** Refits the columns when the vertical scroll bar comes or goes. */
+  private void followViewportWidth() {
+    allPane
+        .getViewport()
+        .addComponentListener(
+            new ComponentAdapter() {
+              private int width = -1;
+
+              @Override
+              public void componentResized(ComponentEvent evt) {
+                int current = allPane.getViewport().getWidth();
+                if (current != width) {
+                  width = current;
+                  fitNarrowColumns();
+                }
+              }
+            });
+  }
+
+  /** Listens only while displayed, so a closed viewer is not retained by the mask. */
   @Override
   public void addNotify() {
     super.addNotify();
@@ -206,28 +290,61 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
   @Override
   public void removeNotify() {
     IdentityMask.removeChangeListener(maskListener);
+    delay.stop();
+    cancelLoader();
+    outdated = true;
     super.removeNotify();
   }
 
   @Override
   public void changingViewContentEvent(SeriesViewerEvent event) {
     EVENT type = event.getEventType();
-    if (event.getSeriesViewer() == viewer
+    if (event.getSeriesViewer() == viewer.get()
         && (EVENT.SELECT.equals(type) || EVENT.LAYOUT.equals(type))) {
-      currentMedia = event.getMediaElement();
-      currentSeries = event.getSeries();
-      changeDicomInfo(currentSeries, currentMedia);
+      showObject(event.getSeries(), event.getMediaElement());
     }
   }
 
-  private void changeDicomInfo(MediaSeries<?> series, MediaElement media) {
-    int index = getSelectedIndex();
-    if (index == 0) {
-      displayLimitedDicomInfo(series, media);
-    } else {
-      displayAllDicomInfo(series, media);
+  /** Shows an object of a series; null for nothing. */
+  void showObject(MediaSeries<?> series, MediaElement media) {
+    currentSeries = series;
+    currentMedia = media;
+    outdated = true;
+    delay.restart();
+  }
+
+  /** Called with the object about to be rendered, for a header to change with the content. */
+  protected void rendering(MediaSeries<?> series, MediaElement media) {
+    // nothing by default
+  }
+
+  private void render() {
+    delay.stop();
+    if (!isShowing()) {
+      outdated = true;
+      return;
     }
-    this.series = series;
+    outdated = false;
+    cancelLoader();
+    rendering(currentSeries, currentMedia);
+    Component tab = getSelectedComponent();
+    comparisonPanel.update(currentSeries, currentMedia, tab == comparisonPanel);
+    if (tab == comparisonPanel) {
+      return;
+    }
+    if (getSelectedIndex() == 0) {
+      displayLimitedDicomInfo(currentSeries, currentMedia);
+    } else {
+      loader = new RowsLoader(currentMedia);
+      loader.execute();
+    }
+  }
+
+  private void cancelLoader() {
+    if (loader != null) {
+      loader.cancel(false);
+      loader = null;
+    }
   }
 
   private static void applyFormatting(StyledDocument doc) {
@@ -246,148 +363,115 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
     StyleConstants.setFontSize(bold, FontItem.H3.getFont().getSize());
   }
 
-  private void displayAllDicomInfo(MediaSeries<?> series, MediaElement media) {
-    tableContainer.removeAll();
-    Point oldPosition = null;
-    boolean init = jtable.getRowCount() == 0;
-    if (!init) {
-      if (Objects.equals(series, this.series)) {
-        oldPosition = allPane.getViewport().getViewPosition();
-      }
-      tableModel.setRowCount(0);
-    }
+  /** Shows other rows with the attribute at the top of the table kept in place. */
+  private void showRows(List<String[]> rows) {
+    JViewport viewport = allPane.getViewport();
+    int top = viewport.getViewPosition().y;
+    int topRow = top <= 0 ? -1 : jtable.rowAtPoint(new Point(0, top - jtable.getY()));
+    String topTag = topRow < 0 ? null : tableModel.row(jtable.convertRowIndexToModel(topRow))[0];
+    int offset = topRow < 0 ? 0 : top - jtable.getY() - jtable.getCellRect(topRow, 0, true).y;
 
-    if (media != null) {
-      MediaReader loader = media.getMediaReader();
-      if (loader instanceof DicomMediaIO dicomMediaIO) {
-        DicomMetaData metaData = dicomMediaIO.getDicomMetaData();
-        if (metaData != null) {
-          printAttribute(tableModel, metaData.getFileMetaInformation());
-          printAttribute(tableModel, metaData.getDicomObject());
-        }
-      } else if (loader instanceof DcmMediaReader reader) {
-        printAttribute(tableModel, reader.getDicomObject());
-      }
-    }
-    jtable.getColumnModel().setColumnMargin(GuiUtils.getScaleLength(7));
+    tableModel.setRows(rows);
     tagSearchTablePanel.filter();
-    if (oldPosition != null) {
-      allPane.getViewport().setViewPosition(oldPosition);
+    if (topTag == null) {
+      if (tagSearchTablePanel.getSearchText().isBlank()) {
+        viewport.setViewPosition(new Point(0, 0));
+      }
+      return;
+    }
+    allPane.validate();
+    int row = closestRow(topTag, topRow);
+    Rectangle cell = row < 0 ? new Rectangle() : jtable.getCellRect(row, 0, true);
+    int max = Math.max(0, viewport.getViewSize().height - viewport.getExtentSize().height);
+    int y = row < 0 ? 0 : jtable.getY() + cell.y + offset;
+    viewport.setViewPosition(new Point(0, Math.clamp(y, 0, max)));
+  }
+
+  /** The shown row of that tag the nearest to a rank: a nested tag appears more than once. */
+  private int closestRow(String tag, int rank) {
+    int closest = -1;
+    for (int row = 0; row < jtable.getRowCount(); row++) {
+      if (tag.equals(tableModel.row(jtable.convertRowIndexToModel(row))[0])
+          && (closest < 0 || Math.abs(row - rank) < Math.abs(closest - rank))) {
+        closest = row;
+      }
+    }
+    return closest;
+  }
+
+  private void adjustColumns() {
+    boolean wasNarrow = narrow;
+    int width = getWidth();
+    narrow = width > 0 && width < GuiUtils.getScaleLength(NARROW);
+    if (wasNarrow != narrow) {
+      nameTabs();
+      allPane.setHorizontalScrollBarPolicy(
+          narrow
+              ? ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+              : ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+    }
+    if (narrow) {
+      fitNarrowColumns();
+      return;
+    }
+    if (wasNarrow) {
+      jtable.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
+    }
+    TableColumnAdjuster.adjustPreferredSizeForViewPort(jtable, tableContainer);
+    tableContainer.revalidate();
+  }
+
+  /** Short titles where the full ones would need two rows; the full one is then the tooltip. */
+  private void nameTabs() {
+    String[] titles = {
+      Messages.getString("DicomFieldsView.limited"), Messages.getString("DicomFieldsView.all")
+    };
+    String[] shortTitles = {
+      Messages.getString("DicomFieldsView.limited_short"),
+      Messages.getString("DicomFieldsView.all_short")
+    };
+    for (int i = 0; i < titles.length; i++) {
+      setTitleAt(i, narrow ? shortTitles[i] : titles[i]);
+      setToolTipTextAt(i, narrow ? titles[i] : null);
     }
   }
 
-  private static void printAttribute(DefaultTableModel model, Attributes dcmObj) {
-    if (dcmObj != null) {
-      int[] tags = dcmObj.tags();
-      for (int tag : tags) {
-        try {
-          printElement(model, dcmObj, tag);
-        } catch (Exception e) {
-          LOGGER.error("Cannot print tag {}", TagUtils.toString(tag), e);
-          Object[] values = new Object[4];
-          values[0] = TagUtils.toString(tag);
-          values[3] = "CANNOT READ TAG"; // NON-NLS
-          model.addRow(values);
-        }
-      }
+  /** The name and the value only, cut to the width that is there instead of scrolling sideways. */
+  private void fitNarrowColumns() {
+    int available = allPane.getViewport().getWidth() - GuiUtils.insetWidth(tableContainer);
+    if (!narrow || available <= 0) {
+      return;
     }
-  }
-
-  private static void printElement(DefaultTableModel model, Attributes dcmObj, int tag) {
-    String privateCreator = dcmObj.privateCreatorOf(tag);
-    int level = dcmObj.getLevel();
-    VR.Holder holder = new VR.Holder();
-    Object val = dcmObj.getValue(tag, holder);
-
-    Object[] values = new Object[4];
-    values[0] = getPrefixTag(level) + TagUtils.toString(tag);
-    values[1] = holder.vr;
-
-    String word = ElementDictionary.keywordOf(tag, privateCreator);
-    if (!StringUtil.hasText(word)) {
-      word = "PrivateTag";
+    jtable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+    FontMetrics metrics = jtable.getFontMetrics(jtable.getFont());
+    int name = 0;
+    for (int row = 0; row < tableModel.getRowCount(); row++) {
+      String[] cells = tableModel.row(row);
+      String text =
+          AttributeRows.nameWithLevel(cells[AttributeRows.TAG], cells[AttributeRows.NAME]);
+      name = Math.max(name, metrics.stringWidth(text));
     }
-    values[2] = word;
-
-    Sequence seq = dcmObj.getSequence(tag);
-    if (seq != null) {
-      if (!seq.isEmpty()) {
-        printSequence(seq, model, values);
-      } else {
-        values[3] = "";
-        model.addRow(values);
-      }
-    } else {
-      if (holder.vr.isInlineBinary()) {
-        values[3] = "binary data"; // NON-NLS
-      } else {
-        values[3] =
-            maskValue(tag, privateCreator, printItem(dcmObj.getStrings(privateCreator, tag)));
-      }
-      model.addRow(values);
+    name = Math.min(name + GuiUtils.getScaleLength(12), available / 2);
+    int[] widths = {0, 0, name, available - name};
+    for (int column = 0; column < widths.length; column++) {
+      TableColumn tableColumn = jtable.getColumnModel().getColumn(column);
+      tableColumn.setMinWidth(0);
+      tableColumn.setPreferredWidth(widths[column]);
+      tableColumn.setWidth(widths[column]);
     }
-  }
-
-  private static String getPrefixTag(int level) {
-    StringBuilder buf = new StringBuilder();
-    if (level > 0) {
-      buf.insert(0, "-->");
-    }
-    for (int i = 1; i < level; i++) {
-      buf.insert(0, "--");
-    }
-    return buf.toString();
-  }
-
-  private static String printItem(String[] values) {
-    StringBuilder buf = new StringBuilder();
-    if (values != null && values.length > 0) {
-      buf.append(values[0]);
-      for (int i = 1; i < values.length; i++) {
-        buf.append("\\");
-        buf.append(values[i]);
-      }
-      if (buf.length() > 256) {
-        buf.setLength(253);
-        buf.append("...");
-      }
-    }
-    return buf.toString();
-  }
-
-  /**
-   * The dump shows the header as it is stored, so it is the one place where an active mask has to
-   * be applied to raw attributes rather than to a display model.
-   */
-  private static String maskValue(int tagId, String privateCreator, String value) {
-    TagW tag = DicomMediaUtils.maskingTag(tagId, privateCreator);
-    return tag == null ? value : IdentityMask.maskText(tag, value);
-  }
-
-  private static void printSequence(Sequence seq, DefaultTableModel model, Object[] values) {
-    String items = seq.size() <= 1 ? " item" : " items"; // NON-NLS
-    values[3] = printItem(new String[] {seq.size() + items});
-    model.addRow(values);
-
-    for (int i = 0; i < seq.size(); i++) {
-      Attributes attributes = seq.get(i);
-      int level = attributes.getLevel();
-      Object[] v = new Object[4];
-      v[0] = getPrefixTag(level) + " ITEM #" + (i + 1); // NON-NLS
-      v[1] = "";
-      v[2] = "";
-      v[3] = "";
-      model.addRow(v);
-
-      int[] tags = attributes.tags();
-      for (int tag : tags) {
-        printElement(model, attributes, tag);
-      }
-    }
+    int height =
+        jtable.getRowHeight() * jtable.getRowCount()
+            + jtable.getTableHeader().getPreferredSize().height
+            + GuiUtils.insetHeight(tableContainer);
+    tableContainer.setPreferredSize( // NOSONAR the height follows the rows
+        new Dimension(available + GuiUtils.insetWidth(tableContainer), height));
+    tableContainer.revalidate();
   }
 
   private void displayLimitedDicomInfo(MediaSeries<?> series, MediaElement media) {
     StyledDocument doc = jTextPaneLimited.getStyledDocument();
+    JViewport viewport = limitedPane.getViewport();
+    Point position = viewport.getViewPosition();
     try {
       // clear previous text
       doc.remove(0, doc.getLength());
@@ -407,7 +491,9 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
       }
     }
     tagSearchDocumentPanel.filter();
-    limitedPane.setViewportView(jTextPaneLimited);
+    limitedPane.validate();
+    int max = Math.max(0, viewport.getViewSize().height - viewport.getExtentSize().height);
+    viewport.setViewPosition(new Point(0, Math.clamp(position.y, 0, max)));
   }
 
   private MediaSeriesGroup getGroup(DicomModel model, MediaSeries<?> series, DicomData dicomData) {
@@ -459,7 +545,8 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
             action == AnonymizationAction.CLEAR
                 ? StringUtil.EMPTY_STRING
                 : tag.getFormattedTagValue(
-                    mask == null ? val : mask.apply(tag, val), tag.addGMTOffset(null, series));
+                    mask == null ? val : mask.apply(tag, val),
+                    tag.addGMTOffset(null, currentSeries));
         try {
           doc.insertString(
               doc.getLength(),
@@ -475,40 +562,68 @@ public class DicomFieldsView extends JTabbedPane implements LayoutComponent {
     return exist;
   }
 
-  public static void displayHeader(ImageViewerPlugin<?> container) {
-    if (container != null) {
-      ViewCanvas<?> selView = container.getSelectedViewCanvas();
-      if (selView != null) {
-        showHeaderDialog(container, selView.getSeries(), selView.getImage());
+  private static final class AttributeTableModel extends AbstractTableModel {
+    private transient List<String[]> rows = List.of();
+
+    void setRows(List<String[]> newRows) {
+      rows = newRows;
+      fireTableDataChanged();
+    }
+
+    String[] row(int index) {
+      return rows.get(index);
+    }
+
+    @Override
+    public int getRowCount() {
+      return rows.size();
+    }
+
+    @Override
+    public int getColumnCount() {
+      return columns.length;
+    }
+
+    @Override
+    public String getColumnName(int column) {
+      return columns[column];
+    }
+
+    @Override
+    public Object getValueAt(int row, int column) {
+      return rows.get(row)[column];
+    }
+  }
+
+  /** Reads the header in the background: it may have to be read again from the file. */
+  private final class RowsLoader extends SwingWorker<List<String[]>, Void> {
+    private final MediaElement media;
+
+    private RowsLoader(MediaElement media) {
+      this.media = media;
+    }
+
+    @Override
+    protected List<String[]> doInBackground() {
+      return AttributeRows.of(media);
+    }
+
+    @Override
+    protected void done() {
+      if (loader != this) {
+        return;
       }
-    }
-  }
-
-  public static void displayHeaderForSpecialElement(ViewerPlugin<?> container, Series<?> series) {
-    if (container != null && series != null) {
-      DicomSpecialElement dcm =
-          DicomModel.getFirstSpecialElement(series, DicomSpecialElement.class);
-      showHeaderDialog(container, series, dcm);
-    }
-  }
-
-  public static void showHeaderDialog(
-      SeriesViewer<?> container, MediaSeries<? extends MediaElement> series, MediaElement dcm) {
-    if (container != null && series != null && dcm != null) {
-      JFrame frame = new JFrame(Messages.getString("DicomExplorer.dcmInfo"));
-      frame.setSize(GuiUtils.getDimension(650, 600));
-      DicomFieldsView view = new DicomFieldsView(container);
-      view.changingViewContentEvent(new SeriesViewerEvent(container, series, dcm, EVENT.SELECT));
-      JPanel panel = new JPanel();
-      panel.setLayout(new BorderLayout());
-      panel.add(view);
-      frame.getContentPane().add(panel);
-      frame.setIconImage(ResourceUtil.getIcon(ActionIcon.METADATA).derive(64, 64).getImage());
-      Component c =
-          container instanceof Component component
-              ? component
-              : GuiUtils.getUICore().getCenterWorkspace();
-      GuiUtils.showCenterScreen(frame, c);
+      loader = null;
+      try {
+        showRows(get());
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } catch (CancellationException e) {
+        LOGGER.debug("Reading of the attributes canceled");
+      } catch (ExecutionException e) {
+        LOGGER.error("Cannot read the attributes", e.getCause());
+        showRows(List.of());
+      }
     }
   }
 

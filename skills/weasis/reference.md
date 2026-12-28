@@ -213,6 +213,83 @@ Needs: file read
 
 The DICOM explorer: loading, listing, opening and closing studies, and reading attributes.
 
+### dicom:check-patient (since 5.0)
+
+Checks whether the identity of a patient is written the same way in all the loaded studies, and names the other loaded patients that may be the same person. Reports only; values follow the identity policy.
+
+Usage: `dicom:check-patient [-h] [--json] --patient=<patient-handle>`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --patient | patient-handle |  | Patient identifier, as 'dicom:list' returns it. |
+
+| Result | Type | Description |
+|---|---|---|
+| patients | integer | the loaded patients with this identifier, checked together |
+| studies | integer | the studies checked |
+| consistent | boolean | true when nothing is written in two ways |
+| attributes | array | the attributes with several values |
+| attributes[].agreement | string | writing (case, spaces), missing, different or over-time (age, weight) |
+| attributes[].values | array | each value with its studies; null when absent |
+| relatedPatients | array | other patients with the same ID, or the same name and birth date |
+| hiddenByIdentityPolicy | integer | attributes the identity policy hides, consistent or not |
+
+### dicom:compare (since 5.0)
+
+Compares the DICOM attributes of two series, or of two images when an image number is given. Two series are compared by what is constant in each one (how they were acquired). Identifiers, dates and private attributes always differ: they are counted, not listed, unless --all is given.
+
+Usage: `dicom:compare [-h] [--all] [--json] [--image=<image-index>] --series=<series-uid> --with=<series-uid> [--with-image=<image-index>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --all | boolean |  | Lists the expected differences too. |
+| --image | image-index |  | Compares images: the image of the reference, from 1. Without --with-image, the image that faces it (same position, else same view, else same rank). |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --series | series-uid |  | The reference: Series Instance UID (or series id) from 'dicom:list'. |
+| --with | series-uid |  | The series to compare; the reference itself to compare two of its images. |
+| --with-image | image-index |  | The image of the compared series, from 1; needs --image. |
+
+| Result | Type | Description |
+|---|---|---|
+| scope | string | series or images |
+| reference | object | the reference series, and its image |
+| compared | object | the compared series, and its image |
+| pairing | string | why the images face each other: position, view or rank |
+| sameStudy | boolean | whether both belong to one study |
+| differences | array | the attributes that differ, constant in each series |
+| differences[].path | string | the tag, with the sequence items that hold it |
+| differences[].keyword | string | the DICOM keyword |
+| differences[].state | string | different, only-reference, only-compared or empty |
+| differences[].reference | string | the reference value |
+| differences[].compared | string | the compared value |
+| constantOnOneSide | array | one value in one series, several in the other |
+| varyingInBoth | array | attributes that vary in both series, over other values |
+| folded | object | differences not listed, counted by class (identifier, date-time, private...) |
+| hiddenByIdentityPolicy | integer | attributes the identity policy hides, equal or not |
+
+### dicom:compare-studies (since 5.0)
+
+Compares two studies: the attributes that tell how they were made, and their series matched by kind (modality, plane, kernel or weighting, contrast, thickness). A matched pair is then compared with 'dicom:compare'.
+
+Usage: `dicom:compare-studies [-h] [--json] --study=<study-uid> --with-study=<study-uid>`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --study | study-uid |  | The reference: Study Instance UID from 'dicom:list'. |
+| --with-study | study-uid |  | The study to compare. |
+
+| Result | Type | Description |
+|---|---|---|
+| differences | array | study attributes that differ |
+| series | array | the series of both studies |
+| series[].kind | string | what the matched series share |
+| series[].reference | object | the series of the reference study, absent when it has none |
+| series[].compared | object | the series of the other study, absent when it has none |
+| folded | object | differences not listed, counted by class (identifier, date-time, private...) |
+| hiddenByIdentityPolicy | integer | attributes the identity policy hides, equal or not |
+
 ### dicom:download (since 5.0)
 
 Starts the downloads a selective load left pending: the series given, or every series of a study not yet on the local device. Returns how many downloads started, how many were already running and how many series were complete.
@@ -511,6 +588,29 @@ Usage: `dicom:unload [-h] [--all] [--json] [--patient=<patient-handle>]... [--se
 | --patient | patient-handle | [] | Patient identifier to unload, as 'dicom:list' returns it. |
 | --series | series-uid | [] | Series Instance UID, or series id, to unload. |
 | --study | study-uid | [] | Study Instance UID to unload. |
+
+### dicom:variation (since 5.0)
+
+What changes inside a series: how many attributes are the same in every image, those that vary with their values, and the images that depart from nearly all the others on an attribute.
+
+Usage: `dicom:variation [-h] [--all] [--json] --series=<series-uid>`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --all | boolean |  | Lists the expected variations too. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --series | series-uid |  | Series Instance UID (or series id) from 'dicom:list'. |
+
+| Result | Type | Description |
+|---|---|---|
+| target | object | the series |
+| constant | integer | attributes with one value in all the images |
+| varying | array | attributes with several values, with min, max and step |
+| odd | array | attributes nearly all the images agree on, with the other images |
+| odd[].images | array | the odd images, from 1 |
+| unread | integer | images whose header cannot be read |
+| folded | object | differences not listed, counted by class (identifier, date-time, private...) |
+| hiddenByIdentityPolicy | integer | attributes the identity policy hides, equal or not |
 
 ### Events of dicom:
 
@@ -4003,7 +4103,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | entry-id | the id of a device entry, from redact:library or redact:match (handle) |  | redact:apply, redact:delete, redact:save |
 | graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, measure:copy, measure:cut, measure:vertex, view2d:clear-ai, view2d:match, view2d:stats |
 | grid-id | the id of one grid of panes a view can take, from the state the view2d verbs return (handle) | view2d:grid | view2d:grid, view2d:hang |
-| image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:tag, view2d:export-cine, view2d:scroll |
+| image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:compare, dicom:tag, view2d:export-cine, view2d:scroll |
 | image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, measure:paste, measure:vertex, view2d:annotate, view2d:match, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:match, view2d:measure, view2d:stats |
 | image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:match, view2d:stats |
@@ -4013,14 +4113,14 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
 | output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
 | pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
-| patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:unload |
+| patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:check-patient, dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
 | screen-rect | a rectangle in screen pixels: x,y,width,height |  | workspace:detach |
 | screen-role | the role a screen plays in the window model |  | hp:apply, workspace:detach, workspace:move, workspace:screens |
-| series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:retrieve, dicom:send, dicom:tag, dicom:unload, explorer:reveal, explorer:select, ko:create, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
+| series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:compare, dicom:download, dicom:export, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:retrieve, dicom:send, dicom:tag, dicom:unload, dicom:variation, explorer:reveal, explorer:select, ko:create, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
-| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
+| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
 | view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
@@ -4030,6 +4130,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 
 | Term | Definition | Do not use |
 |---|---|---|
+| agreement | how the studies of a patient agree on an attribute |  |
 | amplitude | the voltage scale of ECG paper, in millimeters per millivolt |  |
 | anatomic region | the coded region of the anatomy a series shows, with Body Part Examined as alias |  |
 | anatomy | the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups |  |
@@ -4051,7 +4152,9 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | code | the value of a task code |  |
 | color map | a named mapping of the pixel values to colors applied to a pane |  |
 | companion | a tool or action that serves an explorer and is shown with its family |  |
+| compared | the side of a comparison set against the reference |  |
 | connect | the opening of an association with a DICOM node |  |
+| constant | an attribute with one value in all the images of a series |  |
 | current | the study being read, as opposed to a prior |  |
 | destination | where a print job goes: a system printer, a DICOM printer or a file |  |
 | device entry | a saved set of redaction regions matched by the attributes of a device | template |
@@ -4062,6 +4165,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | entry | one item of a document or a library, with its id |  |
 | event | a change of state the instance publishes on its bus, named like the commands |  |
 | family | an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown |  |
+| folded | the expected differences, counted instead of listed |  |
 | format | the file format of an export or a capture: png, jpg, xml, csv, or what a plugin adds |  |
 | frame | one frame of a multiframe DICOM instance, or one picture of an exported animation |  |
 | graphic | any drawn object on a pane (measurement, annotation, region) with a graphic id | shape |
@@ -4089,9 +4193,11 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | motion correction | the per-image translation that aligns the mask with the series before subtracting |  |
 | notch | a display filter that removes the mains frequency |  |
 | object | a non-image DICOM object of a study (key object selection, presentation state, segmentation, RT object), listed by dicom:objects and named by its SOP Instance UID |  |
+| odd | the few images that depart from nearly all the others |  |
 | open | show a series in a view |  |
 | outputs | the result instances a completed workitem names |  |
 | page | one printed page, with its cells; for a waveform, the stretch of the recording shown at a time |  |
+| pairing | what makes two images of two series face each other |  |
 | pane | one image canvas inside the grid of a view, addressed by its index within the view | canvas index |
 | param | a parameter of a task: code, type and value |  |
 | patient | the DICOM patient as loaded in the explorer model | exam |
@@ -4110,6 +4216,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | reason | why something was done or refused, as the why panel and the refusals say it |  |
 | recording | the display sampled into an animation file between 'weasis:record start' and 'stop'; its handle is the file it writes |  |
 | redaction | pixels hidden over an image; masking is reserved for identity values in text |  |
+| reference | the side of a comparison the other one is compared with |  |
 | references | the instances a key object selects |  |
 | region | a geometric area given by the caller (rect, ellipse, polygon) in a stated space | roi, zone |
 | requested | how many series a download request covered |  |
@@ -4140,6 +4247,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | tool key | the stable id of a measurement or drawing tool, from measure:tools |  |
 | uid | a DICOM unique identifier, the handle of a study, a series, an object or a workitem |  |
 | unload | remove data from the explorer model |  |
+| varying | an attribute with several values in a series |  |
 | view | one tab of the workspace, an instance of a viewer type showing series; its handle is the view id | viewer id |
 | viewer type | a kind of view (2d, mpr, 3d, sr, …) able to open a given series |  |
 | viewport | a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows |  |
