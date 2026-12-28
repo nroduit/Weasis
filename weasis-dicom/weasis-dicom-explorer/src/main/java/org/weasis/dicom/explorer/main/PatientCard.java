@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.swing.JComponent;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
@@ -39,7 +41,6 @@ import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
-import org.weasis.launcher.UiOrientation;
 
 /**
  * A card of the list of the patients: the name with the date of the latest study, the identifier,
@@ -51,15 +52,11 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
 
   private static final int PAD = 8;
 
-  /** Fewer characters of a cut identifier tell nothing. */
-  private static final int MIN_ID = 4;
-
   private final DicomExplorer explorer;
   private final MediaSeriesGroup patient;
   private final List<SeriesItem> series = new ArrayList<>();
   private final String name;
-  private final String patientId;
-  private final String birthAndSex;
+  private final String identity;
   private final String latest;
   private final String modalities;
   private final String counts;
@@ -81,13 +78,11 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
       }
     }
     this.name = ItemTexts.formatted(patient, Tag.PatientName);
-    this.patientId = ItemTexts.formatted(patient, Tag.PatientID);
-    this.birthAndSex =
-        UiOrientation.join(
-            " · ",
-            List.of(
-                ItemTexts.formatted(patient, Tag.PatientBirthDate),
-                ItemTexts.formatted(patient, Tag.PatientSex)));
+    this.identity =
+        IntStream.of(Tag.PatientID, Tag.PatientBirthDate, Tag.PatientSex)
+            .mapToObj(tag -> ItemTexts.formatted(patient, tag))
+            .filter(StringUtil::hasText)
+            .collect(Collectors.joining(" · "));
     this.latest = recent == null ? "" : ItemTexts.formatted(recent, Tag.StudyDate);
     this.modalities =
         String.join(
@@ -98,12 +93,12 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
                 .collect(Collectors.toCollection(TreeSet::new)));
     int images = series.stream().mapToInt(i -> i.series().size(null)).sum();
     this.counts =
-        UiOrientation.join(
-            " · ",
-            List.of(
+        Stream.of(
                 Messages.format("DicomExplorer.card_studies", studies.size()),
                 Messages.format("DicomExplorer.card_series", series.size()),
-                images > 0 ? Messages.format("DicomExplorer.card_images", images) : ""));
+                images > 0 ? Messages.format("DicomExplorer.card_images", images) : "")
+            .filter(StringUtil::hasText)
+            .collect(Collectors.joining(" · "));
     setOpaque(false);
     setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     ToolTipManager.sharedInstance().registerComponent(this);
@@ -175,20 +170,9 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
 
   @Override
   public String getToolTipText(MouseEvent event) {
-    return UiOrientation.join(
-        "  •  ", List.of(name, patientId, birthAndSex, modalities, counts, download()));
-  }
-
-  /** The identifier, birth date and sex: a long identifier is cut before it hides the others. */
-  static String identity(String id, String birthAndSex, FontMetrics fm, int width) {
-    if (birthAndSex.isEmpty() || id.isEmpty()) {
-      return SeriesCard.fit(id + birthAndSex, fm, width);
-    }
-    String rest = " · " + birthAndSex;
-    String shown = SeriesCard.fit(id, fm, width - fm.stringWidth(rest));
-    boolean tooShort = !shown.equals(id) && shown.length() < MIN_ID;
-    return SeriesCard.fit(
-        tooShort ? birthAndSex : UiOrientation.join(" · ", List.of(shown, birthAndSex)), fm, width);
+    return Stream.of(name, identity, modalities, counts, download())
+        .filter(StringUtil::hasText)
+        .collect(Collectors.joining("  •  "));
   }
 
   /** The mark of the patient: active when one of its series is, else open when one is open. */
@@ -274,7 +258,7 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
     y += tfm.getHeight() + gap;
 
     g.setFont(FontItem.MINI.getFont());
-    g.drawString(identity(patientId, birthAndSex, mfm, w - 2 * pad), pad, y + mfm.getAscent());
+    g.drawString(SeriesCard.fit(identity, mfm, w - 2 * pad), pad, y + mfm.getAscent());
     y += mfm.getHeight() + gap;
 
     int x = pad;
@@ -287,7 +271,7 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
     }
     g.setColor(muted);
     String download = download();
-    String details = UiOrientation.join(" · ", List.of(download, counts));
+    String details = download.isEmpty() ? counts : download + " · " + counts;
     g.drawString(SeriesCard.fit(details, mfm, w - pad - x), x, y + mfm.getAscent());
   }
 }

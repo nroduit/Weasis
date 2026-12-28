@@ -19,13 +19,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
-import javax.swing.JOptionPane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.explorer.ObservableEvent.BasicAction;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
-import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.net.URIUtils;
 import org.weasis.core.api.util.Bundles;
@@ -33,6 +31,7 @@ import org.weasis.core.util.StreamIOException;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.LoadProblem;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.PluginOpeningStrategy;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
@@ -119,24 +118,6 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
     }
   }
 
-  private boolean tryDownloadingAgain(DownloadException e) {
-    if (retryNb.getAndIncrement() == 0) {
-      return true;
-    }
-    boolean[] ret = {false};
-    GuiExecutor.invokeAndWait(
-        () -> {
-          int confirm =
-              JOptionPane.showConfirmDialog(
-                  GuiUtils.getUICore().getActiveWindow(),
-                  getErrorMessage(e),
-                  Messages.getString("LoadRemoteDicomManifest.net_err_msg"),
-                  JOptionPane.YES_NO_OPTION);
-          ret[0] = JOptionPane.YES_OPTION == confirm;
-        });
-    return ret[0];
-  }
-
   private static String getErrorMessage(DownloadException e) {
     StringBuilder buf = new StringBuilder();
     if (e == null) { // images
@@ -154,29 +135,38 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
         }
       }
     }
-    buf.append("\n\n");
-    buf.append(Messages.getString("LoadRemoteDicomManifest.download_again"));
     return buf.toString();
   }
 
   @Override
   protected void done() {
+    dicomModel.firePropertyChange(
+        new ObservableEvent(ObservableEvent.BasicAction.LOADING_STOP, dicomModel, null, this));
     DownloadManager.CONCURRENT_EXECUTOR.prestartAllCoreThreads();
   }
 
   @Override
   protected Boolean doInBackground() throws Exception {
+    dicomModel.firePropertyChange(
+        new ObservableEvent(ObservableEvent.BasicAction.LOADING_START, dicomModel, null, this));
     try {
       for (String xmlFile : xmlFiles) {
         downloadManifest(xmlFile);
       }
     } catch (DownloadException e) {
       LOGGER.error("Download failed", e);
-      if (tryDownloadingAgain(e)) {
-        LOGGER.info("Try downloading again: {}", xmlFiles);
-        LoadRemoteDicomManifest mf = new LoadRemoteDicomManifest(xmlFiles, dicomModel, gate);
-        mf.retryNb.set(retryNb.get());
-        mf.execute();
+      if (isCancelled()) {
+        return true;
+      }
+      // The manifest itself is not there: there is no series to show the failure on
+      if (retryNb.getAndIncrement() == 0) {
+        startAgain();
+      } else {
+        LoadProblem.error(
+                Messages.getString("LoadRemoteDicomManifest.net_err_msg"),
+                getErrorMessage(e),
+                this::startAgain)
+            .report();
       }
     }
 
@@ -184,6 +174,13 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
     dicomModel.addPropertyChangeListener(propertyChangeListener);
 
     return true;
+  }
+
+  private void startAgain() {
+    LOGGER.info("Try downloading again: {}", xmlFiles);
+    LoadRemoteDicomManifest mf = new LoadRemoteDicomManifest(xmlFiles, dicomModel, gate);
+    mf.retryNb.set(retryNb.get());
+    mf.execute();
   }
 
   private void downloadManifest(String path) throws DownloadException {

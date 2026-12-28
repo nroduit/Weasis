@@ -33,7 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.ExecutorService;
+import java.util.stream.Collectors;
 import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.data.PrDicomObject;
@@ -69,7 +69,6 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.GzipManager;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
-import org.weasis.core.api.util.ThreadUtil;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPlacement;
@@ -101,7 +100,7 @@ import org.weasis.dicom.codec.utils.SplittingModalityRules.Rule;
 import org.weasis.dicom.codec.utils.SplittingRules;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
-import org.weasis.dicom.explorer.imp.DicomDirLoader;
+import org.weasis.dicom.explorer.imp.DicomDirImport;
 import org.weasis.dicom.explorer.imp.DicomZipMediaIO;
 import org.weasis.dicom.explorer.main.SeriesThumbnails;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
@@ -109,7 +108,6 @@ import org.weasis.dicom.explorer.wado.DicomManager;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomURL;
-import org.weasis.dicom.explorer.wado.LoadSeries;
 import org.weasis.dicom.explorer.wado.LocationGate;
 import org.weasis.plugin.SingletonExtension;
 
@@ -153,8 +151,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
           0,
           TagW.SubseriesInstanceUID,
           new TagView(TagD.getTagFromIDs(Tag.SeriesDescription, Tag.SeriesNumber, Tag.SeriesTime)));
-  public static final ExecutorService LOADING_EXECUTOR =
-      ThreadUtil.newSingleThreadExecutor("DicomModelLoader");
+  public static final LoadingQueue LOADING_EXECUTOR = new LoadingQueue("DicomModelLoader");
 
   private static final List<TreeModelNode> modelStructure =
       Arrays.asList(TreeModelNode.ROOT, patient, study, series);
@@ -162,6 +159,13 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   private final Tree<MediaSeriesGroup> model;
   private PropertyChangeSupport propertyChange = null;
   private final SplittingRules splittingRules;
+
+  /**
+   * Held while an object finds its series or the part of a split series, or creates it, and is
+   * added: the images of a series are downloaded in parallel, and a part must not be seen before
+   * its first image, since an empty part takes any image. Never wait for the event thread with it.
+   */
+  private final Object splitLock = new Object();
 
   /** Builds a detached model; see {@link #getApplicationModel()} for the explorer's one. */
   public DicomModel() {
@@ -262,7 +266,21 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     return Collections.emptyList();
   }
 
+  /**
+   * The downloads of several series end their first object at the same time, each seeing the same
+   * identity to correct: one merge at a time, so the second finds the work done instead of moving
+   * the same studies again, which left the patient and its series several times in the model.
+   */
+  private final Object mergeLock = new Object();
+
   public void mergePatientUID(
+      String oldPatientUID, String newPatientUID, PluginOpeningStrategy openingStrategy) {
+    synchronized (mergeLock) {
+      mergePatient(oldPatientUID, newPatientUID, openingStrategy);
+    }
+  }
+
+  private void mergePatient(
       String oldPatientUID, String newPatientUID, PluginOpeningStrategy openingStrategy) {
     MediaSeriesGroup pt = getHierarchyNode(MediaSeriesGroupNode.rootNode, oldPatientUID);
     MediaSeriesGroup pt2 = getHierarchyNode(MediaSeriesGroupNode.rootNode, newPatientUID);
@@ -299,7 +317,11 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       for (MediaSeriesGroup s : stEntry.getValue()) {
         addHierarchyNode(st, s);
         firePropertyChange(new ObservableEvent(BasicAction.ADD, DicomModel.this, null, s));
-        if (s instanceof DicomSeries dicomSeries) {
+        // A series listed by an index or a manifest is empty until its images are read: opening it
+        // now would take the place of the hanging protocol
+        if (openingStrategy != null
+            && s instanceof DicomSeries dicomSeries
+            && hasContent(dicomSeries)) {
           openingStrategy.openViewerPlugin(pt2, DicomModel.this, dicomSeries);
         }
       }
@@ -307,7 +329,19 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     removeHierarchyNode(MediaSeriesGroupNode.rootNode, pt);
   }
 
+  private static boolean hasContent(DicomSeries series) {
+    return series.size(null) > 0
+        || (series.getTagValue(TagW.DicomSpecialElementList) instanceof List<?> objects
+            && !objects.isEmpty());
+  }
+
   public void mergeStudyUID(String oldStudyUID, String studyUID) {
+    synchronized (mergeLock) {
+      mergeStudy(oldStudyUID, studyUID);
+    }
+  }
+
+  private void mergeStudy(String oldStudyUID, String studyUID) {
     MediaSeriesGroup studyGroup = getStudyNode(oldStudyUID);
     MediaSeriesGroup studyGroup2 = getStudyNode(studyUID);
 
@@ -885,21 +919,23 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
 
   private DicomSeries createSplitOrReplaceSeries(
       DicomMediaIO dicomReader, DicomSeries original, boolean isSplit) {
-    MediaSeriesGroup study = getParent(original, DicomModel.study);
-    String uid = TagD.getTagValue(original, Tag.SeriesInstanceUID, String.class);
-    int idx = nextIndex(study, uid);
-    String newUid = "#" + idx + "." + uid;
-    DicomSeries s = dicomReader.buildSeries(newUid);
-    dicomReader.writeMetaData(s);
-    if (original.getTagValue(TagW.SplitSeriesNumber) == null) {
-      original.setTag(TagW.SplitSeriesNumber, isSplit ? 1 : -1);
+    synchronized (splitLock) {
+      MediaSeriesGroup study = getParent(original, DicomModel.study);
+      String uid = TagD.getTagValue(original, Tag.SeriesInstanceUID, String.class);
+      int idx = nextIndex(study, uid);
+      String newUid = "#" + idx + "." + uid;
+      DicomSeries s = dicomReader.buildSeries(newUid);
+      dicomReader.writeMetaData(s);
+      if (original.getTagValue(TagW.SplitSeriesNumber) == null) {
+        original.setTag(TagW.SplitSeriesNumber, isSplit ? 1 : -1);
+      }
+      s.setTag(TagW.SplitSeriesNumber, isSplit ? idx + 1 : idx);
+      s.setTag(TagW.ExplorerModel, this);
+      s.setTag(TagW.WadoParameters, original.getTagValue(TagW.WadoParameters));
+      addHierarchyNode(study, s);
+      LOGGER.info("{} of the series: {}", isSplit ? "Splitting" : "Replacement", s);
+      return s;
     }
-    s.setTag(TagW.SplitSeriesNumber, isSplit ? idx + 1 : idx);
-    s.setTag(TagW.ExplorerModel, this);
-    s.setTag(TagW.WadoParameters, original.getTagValue(TagW.WadoParameters));
-    addHierarchyNode(study, s);
-    LOGGER.info("{} of the series: {}", isSplit ? "Splitting" : "Replacement", s);
-    return s;
   }
 
   private int nextIndex(MediaSeriesGroup study, String uid) {
@@ -911,6 +947,16 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   }
 
   private void rebuildSeries(DicomMediaIO dicomReader, DicomImageElement media) {
+    DicomSeries dicomSeries;
+    synchronized (splitLock) {
+      dicomSeries = findOrCreateSeries(dicomReader);
+      dicomSeries.addMedia(media);
+    }
+    // Waits for the event thread: outside the lock
+    buildThumbnail(dicomSeries);
+  }
+
+  private DicomSeries findOrCreateSeries(DicomMediaIO dicomReader) {
     String studyUID = TagD.getTagValue(dicomReader, Tag.StudyInstanceUID, String.class);
     // The reader comes from an instanceof pattern, so it cannot be null
     String patientPseudoUID = (String) dicomReader.getTagValue(TagW.PatientPseudoUID); // NOSONAR
@@ -950,9 +996,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       addHierarchyNode(st, dicomSeries);
       LOGGER.info("Series rebuilding: {}", dicomSeries);
     }
-    dicomSeries.addMedia(media);
-
-    buildThumbnail(dicomSeries);
+    return dicomSeries;
   }
 
   /**
@@ -1022,16 +1066,15 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
         return;
       }
 
-      // One series is one slide (PS3.3 A.32.8): its levels differ in size, never split by image
-      if (DicomMediaIO.SERIES_WSI_MIMETYPE.equals(dicomReader.getMimeType())) {
-        original.addMedia(media);
-        return;
-      }
-
-      if (original instanceof FilesExtractor) {
-        handleFilesExtractorSeries(original, media, dicomReader);
-      } else {
-        handleRegularSeries(original, media, dicomReader, seriesUID);
+      synchronized (splitLock) {
+        // One series is one slide (PS3.3 A.32.8): its levels differ in size, never split by image
+        if (DicomMediaIO.SERIES_WSI_MIMETYPE.equals(dicomReader.getMimeType())) {
+          original.addMedia(media);
+        } else if (original instanceof FilesExtractor) {
+          handleFilesExtractorSeries(original, media, dicomReader);
+        } else {
+          handleRegularSeries(original, media, dicomReader, seriesUID);
+        }
       }
     }
   }
@@ -1135,7 +1178,9 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     if (specialElement instanceof HiddenSpecialElement hiddenElement) {
       handleHiddenSpecialElement(hiddenElement, seriesUID, originalSeries);
     } else {
-      handleRegularSpecialElement(specialElement, originalSeries, rMime, dicomReader);
+      synchronized (splitLock) {
+        handleRegularSpecialElement(specialElement, originalSeries, rMime, dicomReader);
+      }
     }
   }
 
@@ -1375,9 +1420,12 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   /** Loads the given sources; every list may be empty. */
   /**
    * One source a load command accepted, with the task that brings it in. The task is {@code null}
-   * when the source was read on the spot, and the kind is the vocabulary of the load verbs.
+   * when the source was read on the spot or is an archive, and the kind is the vocabulary of the
+   * load verbs. {@code progress} follows the source with everything found in it, such as the
+   * archives of a folder.
    */
-  public record QueuedLoad(String kind, String source, ExplorerTask<?, ?> task) {}
+  public record QueuedLoad(
+      String kind, String source, ExplorerTask<?, ?> task, LoadingQueue.Tracked progress) {}
 
   List<QueuedLoad> getCommand(
       List<String> largs,
@@ -1395,16 +1443,24 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     LocationGate gate = loadGate();
     // start importing local dicom series list
     if (!largs.isEmpty()) {
-      File[] files = new File[largs.size()];
-      for (int i = 0; i < files.length; i++) {
-        files[i] = new File(largs.get(i));
+      // The same import as the page and the drops: a DICOMDIR is read, the rest is scanned
+      List<List<File>> sources = new ArrayList<>();
+      List<File> scanned = new ArrayList<>();
+      for (File file : largs.stream().map(File::new).toList()) {
+        if (DicomDirImport.isDicomDir(file.toPath())) {
+          sources.add(List.of(file));
+        } else {
+          scanned.add(file);
+        }
       }
-      OpeningViewer openingViewer = OpeningViewer.ALL_PATIENTS;
-      queued.add(
-          queue(
-              "path",
-              String.join(", ", largs), // NON-NLS
-              new LoadLocalDicom(files, true, DicomModel.this, openingViewer)));
+      if (!scanned.isEmpty()) {
+        sources.addFirst(scanned);
+      }
+      for (List<File> source : sources) {
+        String names = source.stream().map(File::getPath).collect(Collectors.joining(", "));
+        DicomDirImport.importTasks(source, DicomModel.this, true, null)
+            .forEach(task -> queued.add(queue("path", names, task))); // NON-NLS
+      }
     }
 
     if (!rargs.isEmpty()) {
@@ -1426,8 +1482,8 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
 
     if (!zargs.isEmpty()) {
       for (String zip : zargs) {
-        DicomZipMediaIO.loadDicomZip(zip, DicomModel.this);
-        queued.add(new QueuedLoad("zip", zip, null)); // NON-NLS
+        LoadingQueue.Tracked progress = DicomZipMediaIO.loadDicomZip(zip, DicomModel.this);
+        queued.add(new QueuedLoad("zip", zip, null, progress)); // NON-NLS
       }
     }
 
@@ -1479,18 +1535,16 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
           }
         }
 
-        List<LoadSeries> loadSeries = null;
         File dcmDirFile = new File(baseDir, "DICOMDIR");
-        if (dcmDirFile.canRead()) {
-          // Copy images in cache if property weasis.portable.dicom.cache = true (default is true)
-          DicomDirLoader dirImport =
-              new DicomDirLoader(
-                  dcmDirFile, DicomModel.this, DicomManager.getInstance().isPortableDirCache());
-          loadSeries = dirImport.readDicomDir();
-        }
         ExplorerTask<?, ?> task =
-            loadSeries != null && !loadSeries.isEmpty()
-                ? new LoadDicomDir(loadSeries, DicomModel.this, OpeningViewer.ALL_PATIENTS)
+            dcmDirFile.canRead()
+                // Copy images in cache if weasis.portable.dicom.cache = true (default is true)
+                ? new LoadDicomDir(
+                        dcmDirFile,
+                        DicomModel.this,
+                        OpeningViewer.ALL_PATIENTS,
+                        DicomManager.getInstance()::isPortableDirCache)
+                    .scanInstead(files)
                 : new LoadLocalDicom(files, true, DicomModel.this, OpeningViewer.ALL_PATIENTS);
         queued.add(queue("portable", baseDir, task)); // NON-NLS
       }
@@ -1515,8 +1569,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   }
 
   private static QueuedLoad queue(String kind, String source, ExplorerTask<?, ?> task) {
-    LOADING_EXECUTOR.execute(task);
-    return new QueuedLoad(kind, source, task);
+    return new QueuedLoad(kind, source, task, LOADING_EXECUTOR.executeTracked(task));
   }
 
   /** Queries a DICOMweb service; headers already include the ones common to both requests. */

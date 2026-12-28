@@ -439,6 +439,28 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
     }
   }
 
+  /** Whether this pass failed on some images; what an earlier pass missed was asked again. */
+  private boolean hasMissingImages() {
+    if (hasError || downloadManager.getFailures() > 0) {
+      return true;
+    }
+    try {
+      get();
+      return false;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    } catch (ExecutionException e) {
+      LOGGER.error("Download of the series {}", dicomSeries, e);
+      return true;
+    }
+  }
+
+  /** How many images this pass ended without, at least 1 when their number is unknown. */
+  public int getMissingImageCount() {
+    return incomplete ? Math.max(1, downloadManager.getFailures()) : 0;
+  }
+
   public boolean hasDownloadFailed() {
     return hasError;
   }

@@ -100,6 +100,8 @@ line naming the current spelling. Use the current one everywhere.
    `3d`, …) and returns once the volume is built, so you can capture right away.
    `dicom:load --path <path>` loads files from disk and says what it queued; add
    `--wait first-series` to answer once one series is ready, or `--wait all` for everything.
+   The answer of a waited load lists in `problems` the DICOM files, the ZIP archives
+   and the images of a download that could not be read; `loaded` is then false.
 3. **Look**: `weasis-cli view2d:capture --out /tmp/weasis/view.png`, then read the PNG. The result
    also gives `scale`, `crop`, the canvas size and `imageCorners` (see Coordinates). Use
    `--crop x,y,width,height` to zoom into a region of the canvas; `--scope layout` captures the

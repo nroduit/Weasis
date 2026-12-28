@@ -39,6 +39,7 @@ public class LoadingTaskPanel extends JPanel {
   }
 
   private void init() {
+    setAlignmentX(LEFT_ALIGNMENT); // as the bars under it
     message.setFont(FontItem.MICRO_SEMIBOLD.getFont());
     if (globalLoadingManager) {
       JButton globalResumeButton = new JButton(ResourceUtil.getIcon(ActionIcon.EXECUTE));

@@ -13,11 +13,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
-import javax.swing.JCheckBox;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JTextPane;
-import javax.swing.border.EmptyBorder;
 import org.dcm4che3.data.Tag;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.ObservableEvent;
@@ -73,6 +68,12 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
             .orElseGet(() -> new PluginOpeningStrategy(OpeningViewer.ALL_PATIENTS));
   }
 
+  /** The objects an archive sends are read one by one: they are not loads the user asked for. */
+  @Override
+  public boolean isListedWhileWaiting() {
+    return openingStrategy.isFullImportSession();
+  }
+
   protected void startLoadingEvent() {
     if (openingStrategy.isFullImportSession()) {
       dicomModel.firePropertyChange(
@@ -89,66 +90,30 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
       LOGGER.info("End of loading DICOM locally");
       int nbErrors = errors.get();
       if (nbErrors > 0) {
-        JOptionPane.showMessageDialog(
-            GuiUtils.getUICore().getActiveWindow(),
-            getErrorPanel(nbErrors),
-            Messages.getString("DicomImport.imp_dicom"),
-            JOptionPane.ERROR_MESSAGE);
+        new LoadProblem(
+                LoadProblem.Kind.ERROR,
+                Messages.format("LoadProblem.unreadable", nbErrors),
+                "%s<br><a href=\"%s\">%s</a>" // NON-NLS
+                    .formatted(
+                        Messages.format("dicom.file.cannot.be.read", nbErrors),
+                        GuiUtils.getOnlineHelpUrl("administer/logging/"), // NON-NLS
+                        Messages.getString("check.log.output")),
+                null)
+            .report();
       }
       int nbUnsupported = unsupported.get();
       if (nbUnsupported > 0
           && GuiUtils.getUICore()
               .getSystemPreferences()
               .getBooleanProperty(SHOW_UNSUPPORTED_SOP_CLASS_INFO, true)) {
-        JCheckBox dontShowAgain =
-            new JCheckBox(Messages.getString("dicom.unsupported.dont.show.again"));
-        JPanel panel =
-            GuiUtils.getVerticalBoxLayoutPanel(getUnsupportedPanel(nbUnsupported), dontShowAgain);
-        JOptionPane.showMessageDialog(
-            GuiUtils.getUICore().getActiveWindow(),
-            panel,
-            Messages.getString("DicomImport.imp_dicom"),
-            JOptionPane.INFORMATION_MESSAGE);
-        if (dontShowAgain.isSelected()) {
-          GuiUtils.getUICore()
-              .getSystemPreferences()
-              .putBooleanProperty(SHOW_UNSUPPORTED_SOP_CLASS_INFO, false);
-        }
+        new LoadProblem(
+                LoadProblem.Kind.UNSUPPORTED,
+                Messages.format("LoadProblem.skipped", nbUnsupported),
+                Messages.format("dicom.file.unsupported.sop.class", nbUnsupported),
+                null)
+            .report();
       }
     }
-  }
-
-  private JTextPane getErrorPanel(int nbErrors) {
-    String message = Messages.format("dicom.file.cannot.be.read", nbErrors);
-    String logOutput = Messages.getString("check.log.output");
-    String html =
-        """
-      <P>
-      %s<br>
-      <a href="%s">%s</a>
-      </P>
-    """
-            .formatted(
-                message,
-                GuiUtils.getOnlineHelpUrl("administer/logging/"), // NON-NLS
-                logOutput);
-    JTextPane jTextPane1 = GuiUtils.getPanelWithHyperlink(html);
-    jTextPane1.setBorder(new EmptyBorder(5, 5, 15, 5));
-    return jTextPane1;
-  }
-
-  private JTextPane getUnsupportedPanel(int nbUnsupported) {
-    String message = Messages.format("dicom.file.unsupported.sop.class", nbUnsupported);
-    String html =
-        """
-      <P>
-      %s
-      </P>
-    """
-            .formatted(message);
-    JTextPane jTextPane1 = GuiUtils.getPanelWithHyperlink(html);
-    jTextPane1.setBorder(new EmptyBorder(5, 5, 15, 5));
-    return jTextPane1;
   }
 
   protected DicomSeries buildDicomStructure(DicomMediaIO dicomReader) {

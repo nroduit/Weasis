@@ -1316,7 +1316,7 @@
               "arity": "1",
               "required": false,
               "default": "[]",
-              "description": "A DICOM file or a directory (recursive).",
+              "description": "A DICOM file, a DICOMDIR or a directory (recursive).",
               "needs": [
                 "file-read"
               ],

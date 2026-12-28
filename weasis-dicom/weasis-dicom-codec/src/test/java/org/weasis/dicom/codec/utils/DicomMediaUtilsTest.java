@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.Test;
 
@@ -250,5 +251,36 @@ class DicomMediaUtilsTest {
     Integer result = DicomMediaUtils.getIntPixelValue(a, Tag.PixelPaddingValue, true, 16);
 
     assertEquals(-2, result, "US value 0xFFFE reread as SS = -2");
+  }
+
+  // -- isPixelDataMissing ---------------------------------------------------
+
+  @Test
+  void pixelDataMissing_onlyForTheClassesThatRequireIt() {
+    Attributes jpip = object(UID.CTImageStorage);
+    jpip.setString(Tag.PixelDataProviderURL, VR.UR, "https://server/image");
+    Attributes complete = object(UID.CTImageStorage);
+    complete.setBytes(Tag.PixelData, VR.OW, new byte[2]);
+
+    assertAll(
+        () -> assertTrue(missing(object(UID.CTImageStorage), null)),
+        () -> assertTrue(missing(object(UID.SegmentationStorage), null)),
+        () -> assertTrue(missing(new Attributes(), UID.MRImageStorage), "cut before its class"),
+        () -> assertFalse(missing(complete, null)),
+        () -> assertFalse(missing(jpip, null), "its pixels are on a server"),
+        () -> assertFalse(missing(object(UID.RTDoseStorage), null), "may hold histograms only"),
+        () -> assertFalse(missing(object(UID.BasicTextSRStorage), null)),
+        () -> assertFalse(missing(object("1.2.3.4"), null), "a private class"),
+        () -> assertFalse(missing(new Attributes(), null)));
+  }
+
+  private static boolean missing(Attributes dcm, String mediaStorageClass) {
+    return DicomMediaUtils.isPixelDataMissing(dcm, mediaStorageClass);
+  }
+
+  private static Attributes object(String sopClass) {
+    Attributes dcm = new Attributes();
+    dcm.setString(Tag.SOPClassUID, VR.UI, sopClass);
+    return dcm;
   }
 }

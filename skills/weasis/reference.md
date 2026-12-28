@@ -361,7 +361,7 @@ Needs: file read, network read
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --manifest | remote-url | [] | An XML manifest (WADO). (since 5.0) |
 | --manifest-gzip | string | [] | An XML manifest encoded as GZIP then Base64. (since 5.0) |
-| --path | input-path | [] | A DICOM file or a directory (recursive). (since 5.0) |
+| --path | input-path | [] | A DICOM file, a DICOMDIR or a directory (recursive). (since 5.0) |
 | --portable | boolean |  | The DICOM directories configured next to the executable. |
 | --timeout | integer | 600 | Give up waiting after this long (default: 600). (since 5.0) |
 | --url | remote-url | [] | A DICOM file URL. (since 5.0) |

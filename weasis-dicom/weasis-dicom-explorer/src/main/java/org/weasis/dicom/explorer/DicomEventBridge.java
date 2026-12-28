@@ -355,7 +355,7 @@ final class DicomEventBridge implements PropertyChangeListener {
       if (load.getDicomSeries() != null) {
         event.put(SERIES, seriesId(load.getDicomSeries()));
       }
-    } else if (task instanceof LoadDicom) {
+    } else if (task instanceof LoadDicom || task instanceof LoadDicomDir) {
       event.put("source", "local"); // NON-NLS
     } else if (task != null && task.getClass().getName().contains(".exp.")) { // NON-NLS
       event.put("source", "export"); // NON-NLS

@@ -24,7 +24,9 @@ import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -243,7 +245,8 @@ final class DicomModelCommands {
   /**
    * Describes what a load verb queued and, when asked, waits for it. A series is counted as loaded
    * when its download ends or, read locally, when the model adds it; a local source is done when
-   * its task ends.
+   * its task ends. What cannot be read is a problem of the answer, which then does not say loaded,
+   * unless the first series was all that was asked and it came.
    */
   static String loadReport(DicomModel model, List<DicomModel.QueuedLoad> queued, WaitOptions wait) {
     JsonArrayBuilder sources = JsonUtil.createArrayBuilder();
@@ -273,6 +276,7 @@ final class DicomModelCommands {
       WaitOptions wait,
       JsonObjectBuilder json) {
     List<String> series = new CopyOnWriteArrayList<>();
+    Map<String, Integer> missing = Collections.synchronizedMap(new LinkedHashMap<>());
     PropertyChangeListener listener =
         event -> {
           if (!(event instanceof ObservableEvent observable)) {
@@ -283,6 +287,12 @@ final class DicomModelCommands {
               && observable.getNewValue() instanceof LoadSeries load
               && !load.isCancelled()) {
             uid = seriesUid(load.getDicomSeries());
+            // each pass on a series tells what it missed: the last one counts
+            if (uid != null && load.getMissingImageCount() > 0) {
+              missing.put(uid, load.getMissingImageCount());
+            } else if (uid != null) {
+              missing.remove(uid);
+            }
           } else if (observable.getActionCommand() == ObservableEvent.BasicAction.ADD
               && observable.getNewValue() instanceof DicomSeries added) {
             // a series read locally: the model announces it once its thumbnail exists
@@ -297,17 +307,77 @@ final class DicomModelCommands {
     boolean loaded;
     try {
       loaded = await(queued, wait, series);
+      if (loaded) {
+        // the last events are still to come on the event thread
+        GuiExecutor.invokeAndWait(() -> {});
+      }
     } finally {
       model.removePropertyChangeListener(listener);
     }
     refuseManifests(queued);
     JsonArrayBuilder loadedSeries = JsonUtil.createArrayBuilder();
     series.forEach(loadedSeries::add);
+    List<JsonObject> problems = problems(queued, missing);
+    if (!problems.isEmpty() && (wait.level == WaitLevel.ALL || series.isEmpty())) {
+      loaded = false;
+    }
     return json.add("loaded", loaded) // NON-NLS
         .add("series", loadedSeries) // NON-NLS
+        .add("problems", JsonUtil.createArrayBuilder(problems)) // NON-NLS
         .add("elapsedMs", Duration.ofNanos(System.nanoTime() - start).toMillis()) // NON-NLS
         .build()
         .toString();
+  }
+
+  /** The problems of the sources and of the downloads; the same one is told once, with a count. */
+  private static List<JsonObject> problems(
+      List<DicomModel.QueuedLoad> queued, Map<String, Integer> missing) {
+    Map<LoadFailure, Integer> counts = new LinkedHashMap<>();
+    for (DicomModel.QueuedLoad load : queued) {
+      for (LoadFailure failure : load.progress().failures()) {
+        counts.merge(
+            new LoadFailure(tellableSource(load, failure), failure.reason()), 1, Integer::sum);
+      }
+    }
+    List<JsonObject> problems = new ArrayList<>();
+    counts.forEach(
+        (failure, count) ->
+            problems.add(
+                problemJson(
+                    "source", // NON-NLS
+                    failure.source(),
+                    failure.reason().code(),
+                    failure.reason().message(),
+                    count)));
+    missing.forEach(
+        (uid, count) ->
+            problems.add(
+                problemJson(
+                    "series", // NON-NLS
+                    uid,
+                    "images-missing", // NON-NLS
+                    "Images of the series could not be downloaded or read",
+                    count)));
+    return problems;
+  }
+
+  /**
+   * The file is named only when the caller gave it: the name of one found in a folder may identify
+   * a patient, so the folder is named instead.
+   */
+  private static String tellableSource(DicomModel.QueuedLoad load, LoadFailure failure) {
+    boolean given = List.of(load.source().split(", ")).contains(failure.source());
+    return given ? failure.source() : load.source();
+  }
+
+  private static JsonObject problemJson(
+      String key, String value, String code, String message, int count) {
+    return JsonUtil.createObjectBuilder()
+        .add(key, value)
+        .add("code", code) // NON-NLS
+        .add("message", message) // NON-NLS
+        .add("count", count) // NON-NLS
+        .build();
   }
 
   /**
@@ -334,8 +404,7 @@ final class DicomModelCommands {
       List<DicomModel.QueuedLoad> queued, WaitOptions wait, List<String> series) {
     long deadline = System.nanoTime() + Duration.ofSeconds(wait.timeout).toNanos();
     while (System.nanoTime() < deadline) {
-      boolean queuedDone =
-          queued.stream().allMatch(load -> load.task() == null || load.task().isDone());
+      boolean queuedDone = queued.stream().allMatch(load -> load.progress().isEnded());
       if (wait.level == WaitLevel.FIRST_SERIES && (!series.isEmpty() || queuedDone)) {
         return true;
       }
@@ -371,7 +440,7 @@ final class DicomModelCommands {
     @Option(
         names = "--path",
         paramLabel = "<input-path>",
-        description = "A DICOM file or a directory (recursive).")
+        description = "A DICOM file, a DICOMDIR or a directory (recursive).")
     @Since("5.0")
     List<InputPath> local = new ArrayList<>();
 

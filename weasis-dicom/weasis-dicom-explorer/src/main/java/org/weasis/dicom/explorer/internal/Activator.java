@@ -23,6 +23,7 @@ import org.weasis.core.api.util.LegacyConverters;
 import org.weasis.core.ui.editor.ViewContexts;
 import org.weasis.dicom.codec.seg.SegSpecialElement;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.ExplorerSettings;
 import org.weasis.dicom.explorer.LocalPersistence;
 import org.weasis.dicom.explorer.UISegmentationVolumeBuildExecutor;
 import org.weasis.dicom.explorer.hp.CheckpointService;
@@ -54,6 +55,7 @@ public class Activator extends WeasisPlugin {
     LegacyConverters.register(AuthenticationPersistence.CONVERSION);
 
     AbstractDicomNode.registerLegacyConversions();
+    SettingCatalog.declare(ExplorerSettings.class);
     SettingCatalog.declare(HpSettings.class);
     // the attributes of the image as a cell of the layouts of the user
     org.weasis.dicom.explorer.tag.DicomFieldsView.registerAsLayoutComponent();

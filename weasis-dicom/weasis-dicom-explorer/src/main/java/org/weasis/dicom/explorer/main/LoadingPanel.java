@@ -14,19 +14,32 @@ import java.util.ArrayList;
 import javax.swing.BoxLayout;
 import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.GuiExecutor;
-import org.weasis.core.api.util.FontItem;
+import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.LoadProblem;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
 
 public class LoadingPanel extends JPanel {
 
   private final ArrayList<ExplorerTask<?, ?>> tasks = new ArrayList<>();
-  private final LoadingTaskPanel globalDownloadTask = new LoadingTaskPanel(true);
+  private final DownloadBar downloadBar;
+  private final WaitingBar waitingBar = new WaitingBar(DicomModel.LOADING_EXECUTOR);
+  private final ProblemBar problemBar = new ProblemBar();
 
   public LoadingPanel() {
     this.setLayout(new BoxLayout(this, BoxLayout.PAGE_AXIS));
     this.setAlignmentX(LEFT_ALIGNMENT);
     this.setAlignmentY(TOP_ALIGNMENT);
-    globalDownloadTask.setFont(FontItem.MICRO_SEMIBOLD.getFont());
+    this.add(waitingBar);
+    this.add(problemBar);
+  }
+
+  /** What is running comes before what waits and what went wrong. */
+  private void addActivity(Component component) {
+    add(component, getComponentZOrder(waitingBar));
+  }
+
+  void addProblem(LoadProblem problem) {
+    problemBar.addProblem(problem);
   }
 
   public void setGlobalMessage(String msg) {
@@ -38,14 +51,14 @@ public class LoadingPanel extends JPanel {
     if (task != null && !tasks.contains(task)) {
       tasks.add(task);
       if (task.isSubTask()) {
-        if (getComponentZOrder(globalDownloadTask) == -1) {
-          this.add(globalDownloadTask);
+        if (getComponentZOrder(downloadBar) == -1) {
+          this.addActivity(downloadBar);
           update = true;
         }
         setGlobalMessage(task.getMessage());
       } else {
         JPanel taskPanel = new LoadingTaskPanel(task);
-        this.add(taskPanel);
+        this.addActivity(taskPanel);
         update = true;
       }
     }

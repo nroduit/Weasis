@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 Weasis Team and other contributors.
+ *
+ * This program and the accompanying materials are made available under the terms of the Eclipse
+ * Public License 2.0 which is available at https://www.eclipse.org/legal/epl-2.0, or the Apache
+ * License, Version 2.0 which is available at https://www.apache.org/licenses/LICENSE-2.0.
+ *
+ * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
+ */
+package org.weasis.dicom.explorer;
+
+import org.weasis.core.api.setting.Setting;
+import org.weasis.core.api.setting.SettingType;
+
+/** The typed settings of the DICOM explorer, declared in the catalog by the plugin. */
+public final class ExplorerSettings {
+
+  /** Which patients get a viewer when data is loaded, and whether they are shown together. */
+  public enum PatientOpening {
+    /** The first patients of a load open, the others are only listed. */
+    AUTO(3),
+    /** Every patient of a load opens in its own viewer. */
+    ALL(Integer.MAX_VALUE),
+    /** The viewers show one patient: opening another one closes the viewers of the first. */
+    ONE(1);
+
+    private final int maxPerLoad;
+
+    PatientOpening(int maxPerLoad) {
+      this.maxPerLoad = maxPerLoad;
+    }
+
+    /** The number of patients one load opens by itself. */
+    public int maxPerLoad() {
+      return maxPerLoad;
+    }
+  }
+
+  public static final Setting<PatientOpening> PATIENT_OPENING =
+      Setting.builder(
+              SettingType.of(PatientOpening.class),
+              "weasis-dicom-explorer", // NON-NLS
+              "weasis.dicom.explorer.patients.open", // NON-NLS
+              PatientOpening.AUTO)
+          .since("5.0") // NON-NLS
+          .description(
+              "Patients opened by a load: AUTO opens the first three and lists the others, ALL "
+                  + "opens every patient, ONE never shows two patients at the same time (opening a "
+                  + "patient closes the viewers of the other one)")
+          .declare();
+
+  private ExplorerSettings() {}
+}

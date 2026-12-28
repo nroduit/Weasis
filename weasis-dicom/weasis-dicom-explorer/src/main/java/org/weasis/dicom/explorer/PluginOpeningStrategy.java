@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
@@ -24,9 +25,11 @@ import org.weasis.core.ui.editor.SeriesViewerFactory;
 import org.weasis.core.ui.editor.TabFocusPolicy;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPluginBuilder;
+import org.weasis.dicom.explorer.ExplorerSettings.PatientOpening;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.hp.HangingOpener;
 import org.weasis.dicom.explorer.hp.HpSettings;
+import org.weasis.dicom.explorer.main.DicomExplorer;
 
 public class PluginOpeningStrategy {
 
@@ -34,6 +37,14 @@ public class PluginOpeningStrategy {
   private final boolean closePreviousViewers;
   private boolean fullImportSession;
   private final Instant loadStartedAt;
+
+  /** What a load decided about its patients, shared with the archives and indexes it holds. */
+  private static final class Admission {
+    final Set<MediaSeriesGroup> patients = new HashSet<>();
+    boolean leftListed;
+  }
+
+  private final Admission admission;
 
   private final Set<MediaSeriesGroup> openPatients = Collections.synchronizedSet(new HashSet<>());
   private final HangingOpener hanging;
@@ -55,10 +66,20 @@ public class PluginOpeningStrategy {
    */
   public PluginOpeningStrategy(
       OpeningViewer openingMode, boolean closePreviousViewers, boolean throughProtocols) {
+    this(openingMode, closePreviousViewers, throughProtocols, new Admission(), Instant.now());
+  }
+
+  private PluginOpeningStrategy(
+      OpeningViewer openingMode,
+      boolean closePreviousViewers,
+      boolean throughProtocols,
+      Admission admission,
+      Instant loadStartedAt) {
     this.openingMode = Objects.requireNonNullElse(openingMode, OpeningViewer.ALL_PATIENTS);
     this.closePreviousViewers = closePreviousViewers;
     this.fullImportSession = true;
-    this.loadStartedAt = Instant.now();
+    this.admission = admission;
+    this.loadStartedAt = loadStartedAt;
     this.hanging =
         throughProtocols && this.openingMode != OpeningViewer.NONE
             ? new HangingOpener(
@@ -69,6 +90,14 @@ public class PluginOpeningStrategy {
                   openFirstSeries(patient, model, series);
                 })
             : null;
+  }
+
+  /**
+   * The strategy of a load that is a part of this one, such as an archive found in the folder being
+   * scanned: the limit on the patients counts for all of them together.
+   */
+  public PluginOpeningStrategy forPart() {
+    return new PluginOpeningStrategy(openingMode, false, hanging != null, admission, loadStartedAt);
   }
 
   public boolean containsPatient(MediaSeriesGroup patient) {
@@ -83,13 +112,19 @@ public class PluginOpeningStrategy {
     this.fullImportSession = fullImportSession;
   }
 
+  /**
+   * The load is over: the studies still waiting for their series are hung now. A strategy shared by
+   * many loads, one for each object an archive sends, ignores it, as the end of one load says
+   * nothing about the next object.
+   */
   public void reset() {
+    if (!fullImportSession) {
+      return;
+    }
     if (hanging != null) {
       hanging.finish();
     }
-    if (fullImportSession) {
-      openPatients.clear();
-    }
+    openPatients.clear();
   }
 
   public void addPatient(MediaSeriesGroup patient) {
@@ -98,6 +133,57 @@ public class PluginOpeningStrategy {
 
   public void removePatient(MediaSeriesGroup patient) {
     openPatients.remove(patient);
+    synchronized (admission) {
+      admission.patients.remove(patient);
+    }
+  }
+
+  /**
+   * Whether this load opens the patient: the setting limits how many patients a load opens. With
+   * one patient at a time, a slow load does not take the place of the patient being read either; it
+   * only adds its patients to the list.
+   */
+  boolean admits(MediaSeriesGroup patient) {
+    PatientOpening opening = Settings.get(ExplorerSettings.PATIENT_OPENING);
+    synchronized (admission) {
+      if (admission.patients.contains(patient)) {
+        return true;
+      }
+      if (admission.patients.size() >= opening.maxPerLoad()
+          || (opening == PatientOpening.ONE
+              && isAnotherPatientShown(patient)
+              && !focusPolicy().shouldBringToFront())) {
+        return false;
+      }
+      admission.patients.add(patient);
+      return true;
+    }
+  }
+
+  private static boolean isAnotherPatientShown(MediaSeriesGroup patient) {
+    return new ArrayList<>(GuiUtils.getUICore().getViewerPlugins())
+        .stream().anyMatch(p -> p.getGroupID() != null && !patient.equals(p.getGroupID()));
+  }
+
+  private TabFocusPolicy focusPolicy() {
+    return TabFocusPolicy.autoByDuration(TabFocusPolicy.DEFAULT_AUTO_THRESHOLD, loadStartedAt);
+  }
+
+  /** The first patient this load does not open brings the list of the patients to the explorer. */
+  private void showPatientList() {
+    synchronized (admission) {
+      if (admission.leftListed) {
+        return;
+      }
+      admission.leftListed = true;
+    }
+    GuiExecutor.execute(
+        () -> {
+          if (GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME)
+              instanceof DicomExplorer explorer) {
+            explorer.showPatientList(true);
+          }
+        });
   }
 
   public void prepareImport() {
@@ -117,6 +203,10 @@ public class PluginOpeningStrategy {
     }
 
     if (OpeningViewer.NONE.equals(openingMode)) {
+      return;
+    }
+    if (!admits(patient)) {
+      showPatientList();
       return;
     }
     if (hanging != null && hanging.offer(patient, dicomModel, dicomSeries)) {
@@ -141,10 +231,7 @@ public class PluginOpeningStrategy {
         // i.e. when local file loading begins or when manifest download starts.
         boolean hasExistingViewers = !GuiUtils.getUICore().getViewerPlugins().isEmpty();
         TabFocusPolicy focusPolicy =
-            hasExistingViewers
-                ? TabFocusPolicy.autoByDuration(
-                    TabFocusPolicy.DEFAULT_AUTO_THRESHOLD, loadStartedAt)
-                : TabFocusPolicy.foreground();
+            hasExistingViewers ? focusPolicy() : TabFocusPolicy.foreground();
         ViewerOpenOptions opts = ViewerOpenOptions.defaults().withTabFocusPolicy(focusPolicy);
         addPatient(patient);
         new ViewerPluginBuilder(plugin, List.of(dicomSeries), dicomModel, opts).open();

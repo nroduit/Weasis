@@ -355,16 +355,18 @@ public class LocalImport extends AbstractItemDialogPage implements ImportDicom {
   }
 
   private void importDisc() {
-    File dicomdir = DicomDirImport.getDcmDirFromMedia();
-    if (dicomdir == null) {
-      JOptionPane.showMessageDialog(
-          WinUtil.getValidComponent(this),
-          Messages.getString("LocalImport.no_media"),
-          getTitle(),
-          JOptionPane.INFORMATION_MESSAGE);
-      return;
-    }
-    importSources(List.of(dicomdir));
+    DicomDirImport.findDisc(
+        dicomdir -> {
+          if (dicomdir != null) {
+            importSources(List.of(dicomdir));
+          } else {
+            JOptionPane.showMessageDialog(
+                WinUtil.getValidComponent(this),
+                Messages.getString("LocalImport.no_media"),
+                getTitle(),
+                JOptionPane.INFORMATION_MESSAGE);
+          }
+        });
   }
 
   /** Imports the sources at once and remembers them. */

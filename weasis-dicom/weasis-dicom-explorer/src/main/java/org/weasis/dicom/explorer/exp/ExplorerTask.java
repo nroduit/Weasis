@@ -67,6 +67,11 @@ public abstract class ExplorerTask<T, V> extends SwingWorker<T, V> {
     return subTask;
   }
 
+  /** Whether the explorer tells that this load waits when another one is running. */
+  public boolean isListedWhileWaiting() {
+    return !subTask;
+  }
+
   public void stopProgress() {
     bar.setIndeterminate(false);
   }

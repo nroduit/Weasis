@@ -209,9 +209,10 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
     add(result, InterestSource.PRESENTATION_STATE, images);
   }
 
+  // A copy: a download adds images meanwhile
   private static void addFromGraphics(DicomSeries series, Map<InterestSource, Set<String>> result) {
     Set<String> images = new LinkedHashSet<>();
-    for (MediaElement media : series.getMedias(null, null)) {
+    for (MediaElement media : series.copyOfMedias(null, null)) {
       if (media.getTagValue(TagW.PresentationModel) instanceof GraphicModel model
           && hasDrawnGraphic(model)) {
         String uid = TagD.getTagValue(media, Tag.SOPInstanceUID, String.class);
@@ -239,7 +240,7 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
 
   private static Set<String> allImages(DicomSeries series) {
     Set<String> uids = new LinkedHashSet<>();
-    for (MediaElement media : series.getMedias(null, null)) {
+    for (MediaElement media : series.copyOfMedias(null, null)) {
       String uid = TagD.getTagValue(media, Tag.SOPInstanceUID, String.class);
       if (StringUtil.hasText(uid)) {
         uids.add(uid);

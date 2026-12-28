@@ -108,25 +108,29 @@ public class ImportTool extends TransferTool {
   }
 
   /**
-   * Imports the DICOMDIR of the inserted medium; without one, or when it lists nothing, offers the
-   * import page on the medium instead.
+   * Imports the inserted medium as the import page does: through its DICOMDIR, else by scanning its
+   * files. Without a DICOMDIR, or when no DICOM file is found, offers the import page instead.
    */
   public static void importDisc(Component parent, DicomModel model) {
     String title = Messages.getString("DicomExplorer.dcmCD");
-    File file = DicomDirImport.getDcmDirFromMedia();
-    if (file == null) {
-      if (confirm(parent, Messages.getString("ImportToolBar.import_cd_question"), title)) {
-        open(Messages.getString("LocalImport.local_dev"));
-      }
-      return;
-    }
-    if (!DicomDirImport.openDicomDir(file, model, true)) {
-      LOGGER.error("Cannot import DICOM from {}", file);
-      if (confirm(parent, Messages.getString("DicomExplorer.mes_import_manual"), title)) {
-        EmbeddedWizardPanel wizard = open(Messages.getString("LocalImport.local_dev"));
-        if (wizard != null && wizard.getSelectedPage() instanceof LocalImport localImport) {
-          localImport.setImportPath(file.getParent());
-        }
+    DicomDirImport.findDisc(
+        file -> {
+          if (file != null) {
+            DicomDirImport.importFiles(
+                List.of(file), model, true, _ -> askManualImport(parent, file, title));
+          } else if (confirm(
+              parent, Messages.getString("ImportToolBar.import_cd_question"), title)) {
+            open(Messages.getString("LocalImport.local_dev"));
+          }
+        });
+  }
+
+  private static void askManualImport(Component parent, File file, String title) {
+    LOGGER.error("Cannot import DICOM from {}", file);
+    if (confirm(parent, Messages.getString("DicomExplorer.mes_import_manual"), title)) {
+      EmbeddedWizardPanel wizard = open(Messages.getString("LocalImport.local_dev"));
+      if (wizard != null && wizard.getSelectedPage() instanceof LocalImport localImport) {
+        localImport.setImportPath(file.getParent());
       }
     }
   }

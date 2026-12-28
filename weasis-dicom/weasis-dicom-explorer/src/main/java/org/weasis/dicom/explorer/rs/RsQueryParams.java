@@ -18,13 +18,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
-import javax.swing.JOptionPane;
 import org.dcm4che3.data.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.CommandPolicy;
-import org.weasis.core.api.gui.util.GuiExecutor;
-import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.net.auth.AuthProvider;
@@ -37,6 +35,7 @@ import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.LoadProblem;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.PluginOpeningStrategy;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
@@ -50,6 +49,7 @@ import org.weasis.dicom.web.InvokeImageDisplay;
 
 public class RsQueryParams extends ExplorerTask<Boolean, String> {
   private LocationGate gate = LocationGate.OPEN;
+  private Exception failure;
   private volatile CommandPolicy.Refusal refusal; // NOSONAR a record, replaced whole
 
   private static final Logger LOGGER = LoggerFactory.getLogger(RsQueryParams.class);
@@ -171,12 +171,19 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
 
   @Override
   protected void done() {
-    openingStrategy.reset();
+    dicomModel.firePropertyChange(
+        new ObservableEvent(ObservableEvent.BasicAction.LOADING_STOP, dicomModel, null, this));
   }
 
   @Override
   protected Boolean doInBackground() throws Exception {
+    dicomModel.firePropertyChange(
+        new ObservableEvent(ObservableEvent.BasicAction.LOADING_START, dicomModel, null, this));
     fillPatientList();
+    if (isCancelled()) {
+      return true;
+    }
+    reportFailure();
 
     refusal = refusedAddress();
     if (refusal != null) {
@@ -242,6 +249,34 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
     return null;
   }
 
+  /** A query the service did not answer; the first reason is told once, at the end. */
+  void queryFailed(Exception e) {
+    if (failure == null) {
+      failure = e;
+    }
+  }
+
+  private void reportFailure() {
+    if (failure == null) {
+      return;
+    }
+    String reason =
+        failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+    // What answered is loaded: asking everything again helps only when nothing did
+    LoadProblem.error(
+            Messages.getString("RsQueryParams.no_answer"),
+            reason,
+            seriesMap.isEmpty() ? this::startAgain : null)
+        .report();
+  }
+
+  private void startAgain() {
+    RsQueryParams again =
+        new RsQueryParams(dicomModel, properties, requestMap, queryHeaders, retrieveHeaders);
+    again.setGate(gate);
+    DicomModel.LOADING_EXECUTOR.execute(again);
+  }
+
   private void fillPatientList() {
     try {
       String requestType = getRequestType();
@@ -288,10 +323,7 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
   }
 
   private static void showErrorMessage(String title, String msg) {
-    GuiExecutor.execute(
-        () ->
-            JOptionPane.showMessageDialog(
-                GuiUtils.getUICore().getActiveWindow(), msg, title, JOptionPane.ERROR_MESSAGE));
+    LoadProblem.error(title, msg, null).report();
   }
 
   private static String getFirstParam(List<String> list) {

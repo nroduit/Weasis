@@ -9,17 +9,23 @@
  */
 package org.weasis.dicom.explorer.pref.download;
 
+import java.awt.Component;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.dicom.explorer.DicomSorter;
 import org.weasis.dicom.explorer.DicomSorter.SortingTime;
+import org.weasis.dicom.explorer.ExplorerSettings;
+import org.weasis.dicom.explorer.ExplorerSettings.PatientOpening;
 import org.weasis.dicom.explorer.LoadDicom;
 import org.weasis.dicom.explorer.Messages;
 
@@ -54,6 +60,9 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
   private final JComboBox<PatientOpening> patientOpeningComboBox =
       new JComboBox<>(PatientOpening.values());
 
+  private final JComboBox<PatientOpening> patientOpeningComboBox =
+      new JComboBox<>(PatientOpening.values());
+
   private final JCheckBox showUnsupportedSopInfoCheckbox =
       new JCheckBox(Messages.getString("dicom.unsupported.sop.notify"));
 
@@ -65,6 +74,11 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
     JLabel labelStudyDate = new JLabel(Bundles.field(Messages.getString("study.date.sorting")));
     studyDateSortingComboBox.setSelectedItem(DicomSorter.getStudyDateSorting());
     panel.add(GuiUtils.getFlowLayoutPanel(labelStudyDate, studyDateSortingComboBox));
+
+    JLabel labelFilterMode =
+        new JLabel(Bundles.field(Messages.getString("DicomExplorer.filter_default")));
+    filterModeComboBox.setSelectedItem(getDefaultFilterMode());
+    panel.add(GuiUtils.getFlowLayoutPanel(labelFilterMode, filterModeComboBox));
 
     patientOpeningComboBox.setRenderer(
         new DefaultListCellRenderer() {
@@ -134,6 +148,9 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
     Settings.reset(ExplorerSettings.PATIENT_OPENING);
     patientOpeningComboBox.setSelectedItem(Settings.get(ExplorerSettings.PATIENT_OPENING));
 
+    Settings.reset(ExplorerSettings.PATIENT_OPENING);
+    patientOpeningComboBox.setSelectedItem(Settings.get(ExplorerSettings.PATIENT_OPENING));
+
     preferences.resetProperty(LoadDicom.SHOW_UNSUPPORTED_SOP_CLASS_INFO, Boolean.TRUE.toString());
     showUnsupportedSopInfoCheckbox.setSelected(
         preferences.getBooleanProperty(LoadDicom.SHOW_UNSUPPORTED_SOP_CLASS_INFO, true));
@@ -154,6 +171,11 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
       Settings.set(ExplorerSettings.PATIENT_OPENING, opening);
     }
 
+    if (patientOpeningComboBox.getSelectedItem() instanceof PatientOpening opening
+        && opening != Settings.get(ExplorerSettings.PATIENT_OPENING)) {
+      Settings.set(ExplorerSettings.PATIENT_OPENING, opening);
+    }
+
     preferences.putBooleanProperty(
         LoadDicom.SHOW_UNSUPPORTED_SOP_CLASS_INFO, showUnsupportedSopInfoCheckbox.isSelected());
 
@@ -166,5 +188,18 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
       case ALL -> Messages.getString("DicomExplorerPrefView.patients.all");
       case ONE -> Messages.getString("DicomExplorerPrefView.patients.one");
     };
+  }
+
+  /** Returns the user-configured default series filter mode, falling back to {@code TEXT}. */
+  public static SeriesFilter.Mode getDefaultFilterMode() {
+    String value =
+        GuiUtils.getUICore()
+            .getSystemPreferences()
+            .getProperty(FILTER_DEFAULT_MODE, SeriesFilter.Mode.TEXT.name());
+    try {
+      return SeriesFilter.Mode.valueOf(value);
+    } catch (IllegalArgumentException e) {
+      return SeriesFilter.Mode.TEXT;
+    }
   }
 }

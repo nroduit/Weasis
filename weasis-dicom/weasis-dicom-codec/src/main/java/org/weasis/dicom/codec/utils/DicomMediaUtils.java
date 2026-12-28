@@ -199,6 +199,36 @@ public class DicomMediaUtils {
    *     current level. <br>
    * @see - Dicom Standard 2011 - PS 3.3 § C.11.1 Modality LUT Module
    */
+  /**
+   * Whether an object read from a file misses the pixel data its SOP class requires, as when the
+   * file was cut between two elements: what is left is read without an error. An image whose pixels
+   * are given by a provider URL is complete.
+   *
+   * @param mediaStorageClass the SOP class of the file header, used when the cut comes before the
+   *     one of the object; it can be null
+   */
+  public static boolean isPixelDataMissing(Attributes dcm, String mediaStorageClass) {
+    String sopClass = dcm.getString(Tag.SOPClassUID, mediaStorageClass);
+    return sopClass != null
+        && requiresPixelData(sopClass)
+        && !dcm.containsValue(Tag.PixelData)
+        && !dcm.containsValue(Tag.FloatPixelData)
+        && !dcm.containsValue(Tag.DoubleFloatPixelData)
+        && !dcm.containsValue(Tag.PixelDataProviderURL);
+  }
+
+  private static boolean requiresPixelData(String sopClass) {
+    return switch (sopClass) {
+      case UID.SegmentationStorage,
+          UID.LabelMapSegmentationStorage,
+          UID.ParametricMapStorage,
+          UID.EnhancedUSVolumeStorage ->
+          true;
+      // The name of every other image class of the standard tells it
+      default -> UID.nameOf(sopClass).contains("Image Storage"); // NON-NLS
+    };
+  }
+
   public static boolean containsRequiredModalityLUTAttributes(Attributes dcmItems) {
     return containsRequiredAttributes(dcmItems, modalityLutAttributes);
   }

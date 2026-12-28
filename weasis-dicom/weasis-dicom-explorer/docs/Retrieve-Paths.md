@@ -7,6 +7,7 @@ A developer guide to the five ways Weasis fills a series and the common download
 - [The shared substrate](#the-shared-substrate)
 - [The five transports](#the-five-transports)
 - [Entry points](#entry-points)
+- [Local sources](#local-sources)
 - [Reference: files and symbols](#reference-files-and-symbols)
 
 ## The shared substrate
@@ -63,6 +64,20 @@ The Query/Retrieve dialog expresses the series to fetch as a `RetrieveSelection`
 A load command answers with the sources it accepted, each named by its kind, and with how far the loading went.
 Because loading is asynchronous, the caller chooses where the answer is taken: straight after queueing, when one series is fully loaded — enough to start working on it while the rest arrives — or when every queued source and every download it started is done.
 The first level is the default, so a script or an agent that does not care never blocks; the others are bounded by a timeout and answer `loaded: false` when it expires, never an error, since the download keeps running.
+
+## Local sources
+
+Every local entry (import page, drop, disc button, `dicom:load --path`, portable viewer, ZIP archive) goes through the same two tasks, both run on `DicomModel.LOADING_EXECUTOR`:
+
+| Source | Task | How the images come |
+| --- | --- | --- |
+| DICOMDIR | `LoadDicomDir` | one `LoadSeries` per series, on `DownloadManager.UNIQUE_EXECUTOR` |
+| Files and folders | `LoadLocalDicom` | headers read by a pool of threads, no `LoadSeries` |
+
+- `DicomDirImport.importTasks` sorts the sources between the two; `importFiles` also starts them.
+- `LoadDicomDir` does all the work on the medium in the background: the probe of the drive, the directory records and the check of each file.
+- **A DICOMDIR that lists nothing usable is replaced by a scan** of its folder, within the same task, so a caller that waits for the task waits for the scan.
+- Images are copied to the cache when the DICOMDIR sits on a disc or a removable drive.
 
 ## Reference: files and symbols
 

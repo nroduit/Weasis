@@ -36,6 +36,7 @@ import org.mockito.MockedConstruction;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.LoadLocalDicom;
+import org.weasis.dicom.explorer.PluginOpeningStrategy;
 
 /**
  * A readable directory named DICOMDIR is not a PS3.10 index. {@code canRead()} alone selects the
@@ -127,6 +128,10 @@ class DicomZipMediaIOTest {
   private static void load(Path zip) {
     // mockConstruction is thread-local: run the extraction on this thread, not the executor.
     DicomZipMediaIO.extractAndLoad(
-        zip.toFile(), mock(DicomModel.class), OpeningViewer.ALL_PATIENTS, null);
+        zip.toFile(),
+        zip.toString(),
+        mock(DicomModel.class),
+        new PluginOpeningStrategy(OpeningViewer.ALL_PATIENTS, false, false),
+        null);
   }
 }

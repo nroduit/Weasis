@@ -328,6 +328,10 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private final JComboBox<AbstractDicomNode> comboCallingNode = new JComboBox<>();
   private final JComboBox<CharsetEncoding> comboCharset = new JComboBox<>(CharsetEncoding.values());
   private final DicomListener dicomListener;
+
+  /** How the objects sent to the listener open: the strategy of the C-MOVE that asked for them. */
+  private volatile PluginOpeningStrategy listenerStrategy = newListenerStrategy(); // NOSONAR
+
   private final ExecutorService executor = ThreadUtil.newFixedThreadPool(3, "DicomQueryRetrieve");
   private final JSpinner limitSpinner = new JSpinner();
   private final JSpinner pageSpinner = new JSpinner();
@@ -350,9 +354,6 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
     DicomListener dcmListener = null;
     try {
-      PluginOpeningStrategy openingStrategy =
-          new PluginOpeningStrategy(DownloadManager.getOpeningViewer());
-      openingStrategy.setFullImportSession(false);
       DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
       if (dicomView != null && dicomView.getDataExplorerModel() instanceof DicomModel model) {
         DicomProgress progress = new DicomProgress();
@@ -365,7 +366,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
                 LoadQrSeries.applyIdentityOverrides(current, model, null);
                 LoadLocalDicom task =
                     new LoadLocalDicom(
-                        new File[] {current.toFile()}, false, model, openingStrategy);
+                        new File[] {current.toFile()}, false, model, listenerStrategy);
                 DicomModel.LOADING_EXECUTOR.execute(task);
               }
             });
@@ -1433,6 +1434,17 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
 
   public JComboBox<AbstractDicomNode> getComboCallingNode() {
     return comboCallingNode;
+  }
+
+  private static PluginOpeningStrategy newListenerStrategy() {
+    PluginOpeningStrategy strategy = new PluginOpeningStrategy(DownloadManager.getOpeningViewer());
+    strategy.setFullImportSession(false);
+    return strategy;
+  }
+
+  /** Each C-MOVE brings its own strategy: the limit on the opened patients counts per retrieve. */
+  void setListenerStrategy(PluginOpeningStrategy strategy) {
+    this.listenerStrategy = Objects.requireNonNull(strategy);
   }
 
   public DicomListener getDicomListener() {

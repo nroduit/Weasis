@@ -615,6 +615,8 @@ public class ExplorerCommands implements CommandExtension {
     json.add("modeSource", explorer.isModeChosenByUser() ? "user" : "auto"); // NON-NLS
     json.add("objects", explorer.isObjectsShown()); // NON-NLS
     json.add("strip", explorer.isStripShown()); // NON-NLS
+    json.add("patientCount", explorer.getPatientCount()); // NON-NLS
+    json.add("patientList", explorer.isPatientListShown()); // NON-NLS
     if (patient != null) {
       JsonObjectBuilder pt = JsonUtil.createObjectBuilder();
       put(pt, "patientID", masked(patient, Tag.PatientID)); // NON-NLS

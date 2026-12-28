@@ -270,7 +270,9 @@ class DicomModelCommandsTest {
   void theLoadReportNamesEverySourceAndSaysHowFarItWent() {
     DicomModel model = new DicomModel();
     List<DicomModel.QueuedLoad> queued =
-        List.of(new DicomModel.QueuedLoad("path", "/tmp/a", null)); // NON-NLS
+        List.of(
+            new DicomModel.QueuedLoad(
+                "path", "/tmp/a", null, new LoadingQueue("test").executeLoad(() -> {}))); // NON-NLS
     DicomModelCommands.WaitOptions none = waitOptions(DicomModelCommands.WaitLevel.NONE);
     DicomModelCommands.WaitOptions first = waitOptions(DicomModelCommands.WaitLevel.FIRST_SERIES);
 

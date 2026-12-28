@@ -18,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
@@ -28,6 +27,7 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.Timer;
 import net.lingala.zip4j.ZipFile;
+import net.lingala.zip4j.exception.ZipException;
 import net.lingala.zip4j.model.UnzipParameters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,13 +46,15 @@ import org.weasis.core.api.net.NetworkUtil;
 import org.weasis.core.api.net.URIUtils;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.util.FileUtil;
-import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.LoadDicomDir;
+import org.weasis.dicom.explorer.LoadFailure;
 import org.weasis.dicom.explorer.LoadLocalDicom;
+import org.weasis.dicom.explorer.LoadProblem;
+import org.weasis.dicom.explorer.LoadingQueue;
 import org.weasis.dicom.explorer.Messages;
-import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.explorer.PluginOpeningStrategy;
 import org.weasis.opencv.data.PlanarImage;
 
 /**
@@ -103,7 +105,8 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
   public boolean delegate(DataExplorerModel explorerModel) {
     File zipFile = URIUtils.toFile(uri);
     if (zipFile.canRead() && explorerModel instanceof DicomModel dicomModel) {
-      loadDicomZip(zipFile, dicomModel, OpeningViewer.ALL_PATIENTS, null);
+      loadDicomZip(
+          zipFile, dicomModel, new PluginOpeningStrategy(OpeningViewer.ALL_PATIENTS), null);
       return true;
     }
     return false;
@@ -196,22 +199,31 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
 
   /** Extracts and imports the archive on the loading executor; never blocks the caller. */
   public static void loadDicomZip(
-      File file, DicomModel dicomModel, OpeningViewer openingViewer, Component parent) {
+      File file, DicomModel dicomModel, PluginOpeningStrategy opening, Component parent) {
     if (file != null && file.canRead()) {
-      DicomModel.LOADING_EXECUTOR.execute(
-          () -> extractAndLoad(file, dicomModel, openingViewer, parent));
+      DicomModel.LOADING_EXECUTOR.executeLoad(
+          () -> extractAndLoad(file, file.getPath(), dicomModel, opening, parent));
     }
   }
 
-  /** Runs on the calling thread; package-private for tests. */
+  /**
+   * Runs on the calling thread; package-private for tests.
+   *
+   * @param source the path or the address the archive was given by
+   */
   static void extractAndLoad(
-      File file, DicomModel dicomModel, OpeningViewer openingViewer, Component parent) {
+      File file,
+      String source,
+      DicomModel dicomModel,
+      PluginOpeningStrategy opening,
+      Component parent) {
     Path dir =
         FileUtil.createTempDir(AppProperties.buildAccessibleTempDirectory("tmp", "zip")); // NON-NLS
     try (ZipFile zipFile = new ZipFile(file)) {
       if (zipFile.isEncrypted()) {
         char[] password = GuiExecutor.invokeAndRethrow(() -> askPassword(parent));
         if (password == null) {
+          addFailure(source, LoadFailure.Reason.PASSWORD);
           FileUtil.delete(dir);
           return;
         }
@@ -220,23 +232,23 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
       zipFile.extractAll(dir.toString(), unzipParameters(dir));
     } catch (IOException e) {
       LOGGER.error("Cannot extract the DICOM archive {}", file, e);
+      reportUnreadable(file.getName(), e);
+      addFailure(
+          source,
+          e instanceof ZipException zip && zip.getType() == ZipException.Type.WRONG_PASSWORD
+              ? LoadFailure.Reason.PASSWORD
+              : LoadFailure.Reason.UNREADABLE);
       FileUtil.delete(dir);
       return;
     }
     File dicomdir = new File(dir.toFile(), "DICOMDIR");
     // A directory named DICOMDIR is not a PS3.10 index file; import its contents recursively.
     if (dicomdir.isFile() && dicomdir.canRead()) {
-      DicomDirLoader dirImport = new DicomDirLoader(dicomdir, dicomModel, false);
-      List<LoadSeries> loadSeries = dirImport.readDicomDir();
-      if (loadSeries != null && !loadSeries.isEmpty()) {
-        DicomModel.LOADING_EXECUTOR.execute(
-            new LoadDicomDir(loadSeries, dicomModel, openingViewer));
-      } else {
-        LOGGER.error("Cannot import DICOM from {}", file);
-      }
+      DicomModel.LOADING_EXECUTOR.execute(
+          new LoadDicomDir(dicomdir, dicomModel, opening, () -> false));
     } else {
       LoadLocalDicom dicom =
-          new LoadLocalDicom(new File[] {dir.toFile()}, true, dicomModel, openingViewer);
+          new LoadLocalDicom(new File[] {dir.toFile()}, true, dicomModel, opening);
       DicomModel.LOADING_EXECUTOR.execute(dicom);
     }
   }
@@ -282,11 +294,26 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
     return response == JOptionPane.OK_OPTION ? pass.getPassword() : null;
   }
 
-  /** Downloads (when remote) and imports the archive on the loading executor. */
-  public static void loadDicomZip(String uri, DicomModel dicomModel) {
-    if (StringUtil.hasText(uri)) {
-      DicomModel.LOADING_EXECUTOR.execute(() -> downloadAndLoad(uri, dicomModel));
-    }
+  /**
+   * Downloads (when remote) and imports the archive on the loading executor.
+   *
+   * @return follows the archive until everything it holds is read
+   */
+  public static LoadingQueue.Tracked loadDicomZip(String uri, DicomModel dicomModel) {
+    return DicomModel.LOADING_EXECUTOR.executeLoad(() -> downloadAndLoad(uri, dicomModel));
+  }
+
+  private static void addFailure(String source, LoadFailure.Reason reason) {
+    DicomModel.LOADING_EXECUTOR.addFailure(new LoadFailure(source, reason));
+  }
+
+  private static void reportUnreadable(String name, Exception e) {
+    String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+    LoadProblem.error(
+            Messages.getString("DicomZipImport.unreadable"),
+            name == null ? reason : name + "\n" + reason,
+            null)
+        .report();
   }
 
   private static void downloadAndLoad(String uri, DicomModel dicomModel) {
@@ -304,9 +331,16 @@ public class DicomZipMediaIO implements MediaReader<MediaElement> {
       }
     } catch (Exception e) {
       LOGGER.error("Loading DICOM Zip", e);
+      reportUnreadable(null, e);
+      addFailure(uri, LoadFailure.Reason.DOWNLOAD);
+      return;
     }
     if (zipFile != null && zipFile.canRead()) {
-      extractAndLoad(zipFile, dicomModel, OpeningViewer.ALL_PATIENTS, null);
+      extractAndLoad(
+          zipFile, uri, dicomModel, new PluginOpeningStrategy(OpeningViewer.ALL_PATIENTS), null);
+    } else {
+      LOGGER.error("Cannot read the DICOM archive {}", uri);
+      addFailure(uri, LoadFailure.Reason.UNREADABLE);
     }
   }
 }

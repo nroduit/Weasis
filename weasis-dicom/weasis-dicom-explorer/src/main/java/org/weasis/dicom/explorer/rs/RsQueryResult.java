@@ -153,6 +153,7 @@ public class RsQueryResult extends AbstractQueryResult {
         }
       } catch (Exception e) {
         LOGGER.error("QIDO-RS with PatientID {}", patientID, e);
+        rsQueryParams.queryFailed(e);
       }
     }
   }
@@ -423,6 +424,7 @@ public class RsQueryResult extends AbstractQueryResult {
         }
       } catch (Exception e) {
         LOGGER.error("QIDO-RS with studyUID {}", studyInstanceUID, e);
+        rsQueryParams.queryFailed(e);
       }
     }
   }
@@ -448,6 +450,7 @@ public class RsQueryResult extends AbstractQueryResult {
         }
       } catch (Exception e) {
         LOGGER.error("QIDO-RS with AccessionNumber {}", accessionNumber, e);
+        rsQueryParams.queryFailed(e);
       }
     }
   }
@@ -487,6 +490,7 @@ public class RsQueryResult extends AbstractQueryResult {
         }
       } catch (Exception e) {
         LOGGER.error("QIDO-RS with seriesUID {}", seriesInstanceUID, e);
+        rsQueryParams.queryFailed(e);
       }
     }
 
@@ -530,6 +534,7 @@ public class RsQueryResult extends AbstractQueryResult {
         }
       } catch (Exception e) {
         LOGGER.error("QIDO-RS with sopInstanceUID {}", sopInstanceUID, e);
+        rsQueryParams.queryFailed(e);
       }
     }
   }
@@ -560,6 +565,7 @@ public class RsQueryResult extends AbstractQueryResult {
         }
       } catch (Exception e) {
         LOGGER.error("QIDO-RS all series with studyUID {}", studyInstanceUID, e);
+        rsQueryParams.queryFailed(e);
       }
     }
   }
