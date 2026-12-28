@@ -13300,6 +13300,170 @@
           ]
         },
         {
+          "name": "cine",
+          "description": "Plays the series of a pane as a loop, or pauses it on its image. Each pane has its own loop and its own rate, and a pane plays whether it is selected or not; panes linked by the scroll synchronization share one loop. --all acts on every pane of the viewer that holds more than one image. The state of the viewer is returned, with the cine state of each pane; with no argument nothing changes.",
+          "since": "5.0",
+          "usage": "view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--factor=<factor>] [--fields=<names>] [--from=<image-index>] [--link=<cine-link>] [--pane=<pane-index>] [--rate=<fps>] [--sweep=on|off] [--to=<image-index>] [--view=<view-id>] [start|stop|toggle]",
+          "parameters": [
+            {
+              "label": "start|stop|toggle",
+              "type": "enum",
+              "arity": "0..1",
+              "description": "start, stop, toggle.",
+              "values": [
+                "start",
+                "stop",
+                "toggle"
+              ]
+            }
+          ],
+          "options": [
+            {
+              "names": [
+                "--all"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Every pane of the viewer instead of one; toggle then stops all the panes when one plays."
+            },
+            {
+              "names": [
+                "--all-frames"
+              ],
+              "label": "on|off",
+              "type": "enum",
+              "values": [
+                "on",
+                "off"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "on shows each image and plays slower when the display cannot keep the rate, off follows the clock and skips late images."
+            },
+            {
+              "names": [
+                "--factor"
+              ],
+              "label": "<factor>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Rate as a multiple of the rate of the object, 1 being that rate."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--from"
+              ],
+              "label": "<image-index>",
+              "type": "image-index",
+              "arity": "1",
+              "required": false,
+              "description": "First image of the loop, from 1."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--link"
+              ],
+              "label": "<cine-link>",
+              "type": "enum",
+              "values": [
+                "none",
+                "frame"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "none lets each pane play at its own rate, frame makes all the panes that play show the same image of their loop at the rate of the selected pane; linked panes pause and resume together. It applies to every 2D viewer."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--rate"
+              ],
+              "label": "<fps>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Frames per second, from 0.5 to 120 (default: the rate of the object)."
+            },
+            {
+              "names": [
+                "--sweep"
+              ],
+              "label": "on|off",
+              "type": "enum",
+              "values": [
+                "on",
+                "off"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "on plays to the last image then back to the first, off loops."
+            },
+            {
+              "names": [
+                "--to"
+              ],
+              "label": "<image-index>",
+              "type": "image-index",
+              "arity": "1",
+              "required": false,
+              "description": "Last image of the loop, from 1."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            },
+            {
+              "names": [
+                "--whole"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Plays the range of the object again, after --from or --to."
+            }
+          ]
+        },
+        {
           "name": "clear-ai",
           "description": "Removes every graphic drawn by the agent in the view, or only those of --id; an id the view no longer holds is ignored.",
           "since": "5.0",
@@ -20771,6 +20935,7 @@
         "dicom:compare",
         "dicom:tag",
         "view2d:capture",
+        "view2d:cine",
         "view2d:export-cine",
         "view2d:scroll"
       ]
@@ -20939,6 +21104,7 @@
         "subtraction:shift",
         "view2d:annotate",
         "view2d:capture",
+        "view2d:cine",
         "view2d:clear-ai",
         "view2d:export-cine",
         "view2d:flip",
@@ -21161,6 +21327,7 @@
         "subtraction:shift",
         "view2d:annotate",
         "view2d:capture",
+        "view2d:cine",
         "view2d:clear-ai",
         "view2d:export-cine",
         "view2d:flip",
@@ -21453,6 +21620,10 @@
     {
       "term": "level",
       "definition": "in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level"
+    },
+    {
+      "term": "link",
+      "definition": "what makes the cine loops of several panes show the same image together"
     },
     {
       "term": "load",

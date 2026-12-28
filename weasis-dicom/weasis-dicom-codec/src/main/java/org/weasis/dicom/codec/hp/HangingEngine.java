@@ -1115,11 +1115,11 @@ public final class HangingEngine {
             null);
       }
     }
-    layout
-        .grid(gridOf(document, group, cells.size()))
-        .synch(synch)
-        .select(cells.isEmpty() ? 0 : 1)
-        .cine(!cells.isEmpty() && startsCine(document, cells.getFirst()));
+    layout.grid(gridOf(document, group, cells.size())).synch(synch).select(cells.isEmpty() ? 0 : 1);
+    for (CellPlan cell : cells) {
+      // Each cell of runs or clips plays its own loop
+      layout.cine(cell.cell(), startsCine(document, cell));
+    }
     return new Step(
         group,
         protocol.getDisplaySetPresentationGroupDescription(group),
@@ -1164,9 +1164,7 @@ public final class HangingEngine {
       placed.add(
           id == null
               ? cell
-              : new HangingLayout.Cell(
-                  cell.position(),
-                  cell.tiling(),
+              : cell.withPanes(
                   cell.panes().stream()
                       .map(
                           pane ->
@@ -1174,8 +1172,7 @@ public final class HangingEngine {
                                   pane.data(), pane.view().withLinkGroup(id), pane.blend()))
                       .toList()));
     }
-    return new HangingLayout(
-        layout.grid(), layout.synch(), layout.selected(), placed, layout.cine());
+    return new HangingLayout(layout.grid(), layout.synch(), layout.selected(), placed);
   }
 
   /** Whether the display set of a cell asks its stack to start playing. */

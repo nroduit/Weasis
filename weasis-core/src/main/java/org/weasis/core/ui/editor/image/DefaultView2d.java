@@ -63,12 +63,13 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.Image2DViewer;
 import org.weasis.core.api.gui.model.ViewModel;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.gui.util.SliderCineListener;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.AffineTransformOp;
 import org.weasis.core.api.image.ColorProfileOp;
 import org.weasis.core.api.image.FilterOp;
@@ -1029,6 +1030,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       return;
     }
     if (oldSequence != newSeries) {
+      // The loop belongs to the series it played
+      releaseCine();
       ViewerEventBridge.seriesChanged(this, newSeries);
     }
     if (oldSequence != null
@@ -1081,6 +1084,10 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       closeLens();
     } finally {
       eventManager.updateComponentsListener(this);
+      if (newSeries != null) {
+        // A clip of a modality read in motion plays as soon as it is shown
+        eventManager.autoStartCine(this);
+      }
     }
 
     // Set the sequence to the state OPEN
@@ -1161,7 +1168,10 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     boolean updateGraphics = false;
     imageLayer.setEnableDispOperations(false);
     if (img == null) {
-      eventManager.getAction(ActionW.SCROLL_SERIES).ifPresent(SliderCineListener::stop);
+      if (!ViewportPane.isTile(this)) {
+        // A tile past the end of the series is empty while its viewport goes on playing
+        releaseCine();
+      }
       actionsInView.put(ActionW.SPATIAL_UNIT.cmd(), Unit.PIXEL);
       if (eventManager.getSelectedViewPane() == this) {
         eventManager
@@ -1774,11 +1784,16 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
   }
 
   public boolean requiredTextAntialiasing() {
-    Optional<SliderCineListener> cineAction = eventManager.getAction(ActionW.SCROLL_SERIES);
     // Prevent to slow down cine
-    return cineAction.isEmpty()
-        || !cineAction.get().isActionEnabled()
-        || !cineAction.get().isCining();
+    CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+    return clock == null || !clock.isPlaying(this);
+  }
+
+  private void releaseCine() {
+    CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+    if (clock != null) {
+      clock.release(this);
+    }
   }
 
   @Override
@@ -1963,6 +1978,55 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     return imageLayer.getDisplayOpManager();
   }
 
+  @Override
+  @SuppressWarnings("unchecked")
+  public void showCineFrame(int index) {
+    if (series == null) {
+      return;
+    }
+    E img =
+        series.getMedia(
+            index + Math.max(tileOffset, 0),
+            (Filter<E>) actionsInView.get(ActionW.FILTERED_SERIES.cmd()),
+            getCurrentSortComparator());
+    if (img == null || img == getImage()) {
+      return;
+    }
+    applyImagePreservingZoom(img);
+
+    // The views linked to this one follow, as they follow the scroll of the selected view
+    ImageViewerPlugin<E> container = WinUtil.getParentOfClass(this, ImageViewerPlugin.class);
+    if (container != null) {
+      SynchCineEvent synch = null;
+      for (ViewCanvas<E> other : container.getView2ds()) {
+        if (other != this
+            && other.isScrollLinkedWith(this)
+            && other instanceof DefaultView2d<E> v) {
+          if (synch == null) {
+            synch = new SynchCineEvent(this, img, index);
+            if (img.getTagValue(TagW.SlicePosition) instanceof Double location) {
+              synch.setLocation(location);
+            }
+          }
+          v.propertyChange(synch);
+        }
+      }
+    }
+  }
+
+  @Override
+  public boolean isScrollLinkedWith(ViewCanvas<?> other) {
+    if (other == null || other == this) {
+      return false;
+    }
+    if (ViewportPane.isTile(this) && ViewportPane.isSameViewportPane(other, this)) {
+      return true;
+    }
+    return other.getActionsInView().get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData issuer
+        && actionsInView.get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData self
+        && shouldAcceptSyncEvent(other, issuer, self);
+  }
+
   public void propertyChange(SynchCineEvent synch) {
     graphicManager.deleteByLayerType(LayerType.CROSSLINES);
 
@@ -1975,13 +2039,14 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       if (synch.getView() == this || ViewportPane.isSameViewportPane(synch.getView(), this)) {
         // The pane scrolls: whatever links it to other panes, its tiles move together
         showTileImage(synch.getSeriesIndex());
-      } else if (shouldAcceptSyncEvent(synch, issuerSyncData, selfSyncData)) {
+      } else if (shouldAcceptSyncEvent(synch.getView(), issuerSyncData, selfSyncData)) {
         followLinkedView(synch, issuerSyncData, selfSyncData);
       }
       return;
     }
 
-    if (synch.getView() != this && !shouldAcceptSyncEvent(synch, issuerSyncData, selfSyncData)) {
+    if (synch.getView() != this
+        && !shouldAcceptSyncEvent(synch.getView(), issuerSyncData, selfSyncData)) {
       return;
     }
 
@@ -2055,7 +2120,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
    * </ul>
    */
   private boolean shouldAcceptSyncEvent(
-      SynchCineEvent synch, ViewSynchData issuer, ViewSynchData self) {
+      ViewCanvas<?> issuerView, ViewSynchData issuer, ViewSynchData self) {
     // Issuer must be synchronized at all
     if (issuer != null && !issuer.isSynchActivated()) {
       return false;
@@ -2067,7 +2132,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     boolean linked =
         isAutoSyncMatch(issuer, self)
             || isManualSyncMatch(issuer, self)
-            || isTileSyncMatch(synch, issuer, self);
+            || isTileSyncMatch(issuerView, issuer, self);
     if (!linked) {
       return false;
     }
@@ -2094,7 +2159,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
         && issuer.getManualSyncDataByPane(this) != null;
   }
 
-  private boolean isTileSyncMatch(SynchCineEvent synch, ViewSynchData issuer, ViewSynchData self) {
+  private boolean isTileSyncMatch(
+      ViewCanvas<?> issuerView, ViewSynchData issuer, ViewSynchData self) {
     return issuer != null
         && self != null
         && issuer.getMode() == SynchData.Mode.TILE
@@ -2102,7 +2168,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
         && issuer.isAutoSynchActivated()
         && self.isAutoSynchActivated()
         // TILE synchronization is scoped to a single viewport
-        && ViewportPane.isSameViewportPane(synch.getView(), this);
+        && ViewportPane.isSameViewportPane(issuerView, this);
   }
 
   /**

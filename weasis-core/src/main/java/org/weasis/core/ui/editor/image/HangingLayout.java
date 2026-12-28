@@ -13,6 +13,7 @@ import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import jakarta.json.JsonValue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -35,20 +36,65 @@ import org.weasis.core.api.util.JsonUtil;
  * @param grid the id of the grid, from the ones the viewer offers
  * @param synch the command of the synchronization
  * @param selected the 1-based slot to select, 0 for none
- * @param cells the cells to hang, by grid position
- * @param cine whether the selected pane starts playing its stack once hung (a cine run, an
- *     ultrasound clip); a layout that does not ask stops the cine left running
+ * @param cells the cells to hang, by grid position; each one tells whether it starts playing its
+ *     stack once hung (a cine run, an ultrasound clip), and a cell that does not ask stops the loop
+ *     left running in it
  */
-public record HangingLayout(
-    String grid, String synch, int selected, List<Cell> cells, boolean cine) {
+public record HangingLayout(String grid, String synch, int selected, List<Cell> cells) {
 
   public HangingLayout {
     cells = cells == null ? List.of() : List.copyOf(cells);
   }
 
-  /** A layout that does not start the cine. */
-  public HangingLayout(String grid, String synch, int selected, List<Cell> cells) {
-    this(grid, synch, selected, cells, false);
+  /** Whether a cell of the layout starts playing once hung. */
+  public boolean cine() {
+    return cells.stream().anyMatch(c -> c.cine() != null && c.cine().playing());
+  }
+
+  /**
+   * The loop of a cell: whether it plays and the choices of the user over the timing of the object.
+   * A tiled cell has one loop for its tiles.
+   *
+   * @param playing whether the loop starts once the cell is hung
+   * @param factor the rate as a multiple of the rate of the object, null for the default
+   * @param sweep true to play forth and back, false to loop, null to follow the object
+   * @param everyFrame true to show each image and play slower rather than skip, null for the
+   *     default
+   * @param first the first image of the loop from 1, 0 for the range of the object
+   * @param last the last image of the loop from 1, 0 for the range of the object
+   */
+  public record Cine(
+      boolean playing, Double factor, Boolean sweep, Boolean everyFrame, int first, int last) {
+
+    /** Plays with the timing of the object and the defaults of the user. */
+    public static final Cine PLAY = new Cine(true, null, null, null, 0, 0);
+
+    public JsonObject toJson() {
+      JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("playing", playing); // NON-NLS
+      if (factor != null) {
+        json.add("factor", factor); // NON-NLS
+      }
+      if (sweep != null) {
+        json.add("sweep", sweep); // NON-NLS
+      }
+      if (everyFrame != null) {
+        json.add("everyFrame", everyFrame); // NON-NLS
+      }
+      if (first > 0 && last > first) {
+        json.add("from", first).add("to", last); // NON-NLS
+      }
+      return json.build();
+    }
+
+    public static Cine fromJson(JsonObject json) {
+      return new Cine(
+          json.getBoolean("playing", false), // NON-NLS
+          json.containsKey("factor") ? json.getJsonNumber("factor").doubleValue() : null, // NON-NLS
+          json.containsKey("sweep") ? json.getBoolean("sweep") : null, // NON-NLS
+          json.containsKey("everyFrame") ? json.getBoolean("everyFrame") : null, // NON-NLS
+          json.getInt("from", 0), // NON-NLS
+          json.getInt("to", 0)); // NON-NLS
+    }
   }
 
   /** Side of a tiled viewport. */
@@ -91,11 +137,32 @@ public record HangingLayout(
   /**
    * One cell of the grid: its 1-based position, its tiling (null = a single stack pane) and the
    * state of its panes in tile order. The series of the cell is the one of its first pane; a tiled
-   * cell shows one series on every tile.
+   * cell shows one series on every tile. {@code cine} is the loop of the cell, null for a cell that
+   * stands still.
    */
-  public record Cell(int position, Tiling tiling, List<ViewState> panes) {
+  public record Cell(int position, Tiling tiling, List<ViewState> panes, Cine cine) {
     public Cell {
       panes = panes == null ? List.of() : List.copyOf(panes);
+    }
+
+    /** A cell that stands still. */
+    public Cell(int position, Tiling tiling, List<ViewState> panes) {
+      this(position, tiling, panes, null);
+    }
+
+    /** The same cell with other panes. */
+    public Cell withPanes(List<ViewState> others) {
+      return new Cell(position, tiling, others, cine);
+    }
+
+    /** The same cell at another position of the grid. */
+    public Cell at(int other) {
+      return new Cell(other, tiling, panes, cine);
+    }
+
+    /** The same cell with another loop, null to stand still. */
+    public Cell withCine(Cine loop) {
+      return new Cell(position, tiling, panes, loop);
     }
 
     /** A stack cell showing a series with the default presentation. */
@@ -120,7 +187,7 @@ public record HangingLayout(
                           pane.view(),
                           pane.blend()))
               .toList();
-      return new Cell(position, tiling, replaced.isEmpty() ? List.of() : replaced);
+      return new Cell(position, tiling, replaced.isEmpty() ? List.of() : replaced, cine);
     }
 
     /** The series id of the cell: the one of its first pane, empty for an empty cell. */
@@ -139,6 +206,9 @@ public record HangingLayout(
                 .add("cols", tiling.cols()) // NON-NLS
                 .add("rows", tiling.rows())); // NON-NLS
       }
+      if (cine != null) {
+        json.add("cine", cine.toJson()); // NON-NLS
+      }
       JsonArrayBuilder views = JsonUtil.createArrayBuilder();
       panes.forEach(p -> views.add(p.toJson()));
       return json.add("views", views).build(); // NON-NLS
@@ -155,7 +225,12 @@ public record HangingLayout(
           views == null
               ? List.of()
               : views.getValuesAs(JsonObject.class).stream().map(ViewState::fromJson).toList();
-      return new Cell(json.getInt("cell", -1), tiling, panes); // NON-NLS
+      JsonObject cine = json.getJsonObject("cine"); // NON-NLS
+      return new Cell(
+          json.getInt("cell", -1), // NON-NLS
+          tiling,
+          panes,
+          cine == null ? null : Cine.fromJson(cine));
     }
   }
 
@@ -169,9 +244,6 @@ public record HangingLayout(
     }
     if (selected > 0) {
       json.add("selected", selected); // NON-NLS
-    }
-    if (cine) {
-      json.add("cine", true); // NON-NLS
     }
     JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     cells.forEach(c -> array.add(c.toJson()));
@@ -189,12 +261,15 @@ public record HangingLayout(
         array == null
             ? List.of()
             : array.getValuesAs(JsonObject.class).stream().map(Cell::fromJson).toList();
+    if (json.get("cine") == JsonValue.TRUE) { // NON-NLS
+      // Written before the loop was a property of the cell: every cell plays
+      cells = cells.stream().map(c -> c.cine() == null ? c.withCine(Cine.PLAY) : c).toList();
+    }
     return new HangingLayout(
         json.getString("grid", null), // NON-NLS
         json.getString("synch", null), // NON-NLS
         json.getInt("selected", 0), // NON-NLS
-        cells,
-        json.getBoolean("cine", false)); // NON-NLS
+        cells);
   }
 
   /** The same layout with the cell at {@code position} showing another series. */
@@ -203,7 +278,7 @@ public record HangingLayout(
         cells.stream()
             .map(cell -> cell.position() == position ? cell.withSeries(seriesId) : cell)
             .toList();
-    return new HangingLayout(grid, synch, selected, replaced, cine);
+    return new HangingLayout(grid, synch, selected, replaced);
   }
 
   public static Builder builder() {
@@ -215,7 +290,6 @@ public record HangingLayout(
     private String grid;
     private String synch;
     private int selected;
-    private boolean cine;
     private final TreeMap<Integer, Cell> cells = new TreeMap<>();
 
     private Builder() {}
@@ -235,8 +309,12 @@ public record HangingLayout(
       return this;
     }
 
-    public Builder cine(boolean start) {
-      this.cine = start;
+    /** Makes a cell already given play once hung, or stand still. */
+    public Builder cine(int position, boolean start) {
+      Cell current = cells.get(position);
+      if (current != null) {
+        cells.put(position, current.withCine(start ? Cine.PLAY : null));
+      }
       return this;
     }
 
@@ -247,7 +325,9 @@ public record HangingLayout(
       ViewState state =
           new ViewState(
               new ViewState.ViewData(seriesId, 0, null, null), ViewState.ViewPresentation.DEFAULT);
-      cells.put(position, new Cell(position, tiling, List.of(state)));
+      cells.put(
+          position,
+          new Cell(position, tiling, List.of(state), current == null ? null : current.cine()));
       return this;
     }
 
@@ -255,7 +335,12 @@ public record HangingLayout(
     public Builder tiled(int position, Tiling tiling) {
       Cell current = cells.get(position);
       cells.put(
-          position, new Cell(position, tiling, current == null ? List.of() : current.panes()));
+          position,
+          new Cell(
+              position,
+              tiling,
+              current == null ? List.of() : current.panes(),
+              current == null ? null : current.cine()));
       return this;
     }
 
@@ -265,7 +350,7 @@ public record HangingLayout(
     }
 
     public HangingLayout build() {
-      return new HangingLayout(grid, synch, selected, new ArrayList<>(cells.values()), cine);
+      return new HangingLayout(grid, synch, selected, new ArrayList<>(cells.values()));
     }
   }
 }

@@ -334,7 +334,8 @@ public final class ProtocolVocabulary {
         "scaleGroup", // NON-NLS
         new Member(TEXT, "the cells of a step with the same name show the same physical scale"));
     m.put("position", new Member("string or number", "the image the cell starts on", POSITIONS));
-    m.put("cine", new Member(BOOLEAN, "on the first cell of a step, starts playing the stack"));
+    m.put(
+        "cine", new Member(BOOLEAN, "starts playing the stack of the cell when its step is hung"));
     m.put("projection", new Member(OBJECT, "a slab projection shown instead of the images"));
     m.put("fusion", new Member(OBJECT, "a second series blended over the one of the cell"));
     m.put("measurementProfile", new Member(TEXT, "a measurement profile id"));

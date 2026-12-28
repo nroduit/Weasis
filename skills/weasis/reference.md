@@ -3095,6 +3095,32 @@ Needs: file write
 | --to | image-index |  | Last image of a montage (default: the last of the series). (since 5.0) |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
+### view2d:cine (since 5.0)
+
+Plays the series of a pane as a loop, or pauses it on its image. Each pane has its own loop and its own rate, and a pane plays whether it is selected or not; panes linked by the scroll synchronization share one loop. --all acts on every pane of the viewer that holds more than one image. The state of the viewer is returned, with the cine state of each pane; with no argument nothing changes.
+
+Usage: `view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--factor=<factor>] [--fields=<names>] [--from=<image-index>] [--link=<cine-link>] [--pane=<pane-index>] [--rate=<fps>] [--sweep=on|off] [--to=<image-index>] [--view=<view-id>] [start|stop|toggle]`
+
+| Parameter | Type | Description |
+|---|---|---|
+| start\|stop\|toggle | enum | start, stop, toggle. |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --all | boolean |  | Every pane of the viewer instead of one; toggle then stops all the panes when one plays. |
+| --all-frames | enum |  | on shows each image and plays slower when the display cannot keep the rate, off follows the clock and skips late images. |
+| --factor | number |  | Rate as a multiple of the rate of the object, 1 being that rate. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --from | image-index |  | First image of the loop, from 1. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --link | enum |  | none lets each pane play at its own rate, frame makes all the panes that play show the same image of their loop at the rate of the selected pane; linked panes pause and resume together. It applies to every 2D viewer. |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --rate | number |  | Frames per second, from 0.5 to 120 (default: the rate of the object). |
+| --sweep | enum |  | on plays to the last image then back to the first, off loops. |
+| --to | image-index |  | Last image of the loop, from 1. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+| --whole | boolean |  | Plays the range of the object again, after --from or --to. |
+
 ### view2d:clear-ai (since 5.0)
 
 Removes every graphic drawn by the agent in the view, or only those of --id; an id the view no longer holds is ignored.
@@ -4560,7 +4586,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | entry-id | the id of a device entry, from redact:library or redact:match (handle) |  | redact:apply, redact:delete, redact:save |
 | graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, measure:copy, measure:cut, measure:vertex, view2d:clear-ai, view2d:match, view2d:stats |
 | grid-id | the id of one grid of panes a view can take, from the state the view2d verbs return (handle) | view2d:grid | view2d:grid, view2d:hang |
-| image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:compare, dicom:tag, view2d:capture, view2d:export-cine, view2d:scroll |
+| image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:compare, dicom:tag, view2d:capture, view2d:cine, view2d:export-cine, view2d:scroll |
 | image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, measure:paste, measure:vertex, view2d:annotate, view2d:match, view2d:probe, wsi:goto |
 | image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:match, view2d:measure, view2d:profile, view2d:stats |
 | image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:match, view2d:stats |
@@ -4569,7 +4595,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
 | output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
-| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:check-patient, dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
@@ -4579,7 +4605,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:priors, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 
@@ -4639,6 +4665,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | legacy installation | the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written |  |
 | lesson | a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user |  |
 | level | in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level |  |
+| link | what makes the cine loops of several panes show the same image together |  |
 | load | bring data into the explorer model, from files, a URL or an archive |  |
 | lowpass | a display filter that removes the frequencies above its cut-off |  |
 | mask | the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared |  |

@@ -227,14 +227,12 @@ public final class HangingPlanApplier {
       }
       HangingLayout.Builder layout =
           HangingLayout.builder().grid(old.layout().grid()).synch(old.layout().synch());
-      layout.select(old.layout().selected()).cine(old.layout().cine());
+      layout.select(old.layout().selected());
       for (HangingLayout.Cell cell : old.layout().cells()) {
         if (cell.position() == replaced.cell() && !cell.panes().isEmpty()) {
           ViewState pane = cell.panes().getFirst();
           layout.cell(
-              new HangingLayout.Cell(
-                  cell.position(),
-                  cell.tiling(),
+              cell.withPanes(
                   List.of(
                       new ViewState(
                           new ViewState.ViewData(replaced.series(), 0, null, null),
@@ -1454,13 +1452,9 @@ public final class HangingPlanApplier {
       return layout;
     }
     HangingLayout.Builder builder =
-        HangingLayout.builder()
-            .grid(id)
-            .synch(layout.synch())
-            .select(layout.selected())
-            .cine(layout.cine());
+        HangingLayout.builder().grid(id).synch(layout.synch()).select(layout.selected());
     for (HangingLayout.Cell cell : layout.cells()) {
-      builder.cell(new HangingLayout.Cell(moved.get(cell.position()), cell.tiling(), cell.panes()));
+      builder.cell(cell.at(moved.get(cell.position())));
     }
     return builder.build();
   }
@@ -1488,7 +1482,7 @@ public final class HangingPlanApplier {
       return layout;
     }
     return new HangingLayout(
-        ONE_ABOVE_THE_OTHER, layout.synch(), layout.selected(), layout.cells(), layout.cine());
+        ONE_ABOVE_THE_OTHER, layout.synch(), layout.selected(), layout.cells());
   }
 
   private static boolean facesAnother(ViewState pane) {
@@ -1526,15 +1520,14 @@ public final class HangingPlanApplier {
                 asked == null
                     ? HangingEngine.gridFor(cells.size())
                     : HangingEngine.fittingGrid(asked.grid(), cells.size(), asked.declared()))
-            .synch(full.synch())
-            .cine(full.cine());
+            .synch(full.synch());
     int position = 0;
     int selected = 0;
     for (CellPlan cell : cells) {
       HangingLayout.Cell source =
           full.cells().stream().filter(c -> c.position() == cell.cell()).findFirst().orElse(null);
       if (source != null) {
-        builder.cell(new HangingLayout.Cell(position, source.tiling(), source.panes()));
+        builder.cell(source.at(position));
       }
       if (full.selected() == cell.cell() + 1) {
         selected = position + 1;

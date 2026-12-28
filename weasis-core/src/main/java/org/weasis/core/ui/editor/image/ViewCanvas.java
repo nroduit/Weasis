@@ -355,6 +355,31 @@ public interface ViewCanvas<E extends ImageElement>
 
   int getTileOffset();
 
+  /**
+   * Shows the image at a position of the series for a cine loop, when this view is not the selected
+   * one: the image changes without going through the scroll slider, which belongs to the selected
+   * view. The views linked to this one by the scroll synchronization follow.
+   *
+   * @param index the position from 0, in the series as the view filters and sorts it
+   */
+  default void showCineFrame(int index) {}
+
+  /**
+   * Whether the view can play a cine loop while another view is selected. A view whose images come
+   * from the controls of the selected view (a reformatted plane) cannot.
+   */
+  default boolean playsUnselected() {
+    return true;
+  }
+
+  /**
+   * Whether this view follows the scroll of another view of its viewer: by the frame of reference,
+   * by a manual link, or as a tile of the same viewport.
+   */
+  default boolean isScrollLinkedWith(ViewCanvas<?> other) {
+    return false;
+  }
+
   void setTileOffset(int tileOffset);
 
   /** Center the image into the view. */

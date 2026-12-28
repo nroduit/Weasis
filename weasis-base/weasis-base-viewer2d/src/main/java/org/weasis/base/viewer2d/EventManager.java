@@ -29,6 +29,7 @@ import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.BasicActionState;
+import org.weasis.core.api.gui.util.CineTimeline;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.Filter;
@@ -239,10 +240,23 @@ public class EventManager extends ImageViewerEventManager<ImageElement> implemen
   }
 
   @Override
+  protected CineTimeline cineTimeline(ViewCanvas<ImageElement> view) {
+    int count = cineFrameCount(view);
+    MediaSeries<ImageElement> series = view.getSeries();
+    if (count < 1 || series == null) {
+      return null;
+    }
+    Double cineRate = (Double) series.getTagValue(TagW.get("CineRate"));
+    // Otherwise the rate of an animated image (GIF, APNG)
+    Double speed = cineRate != null ? cineRate : (Double) series.getTagValue(TagW.FrameRate);
+    return CineTimeline.constant(
+        count, speed != null && CineTimeline.isValidRate(speed) ? speed : getCineFallbackRate());
+  }
+
+  @Override
   public void setSelectedView2dContainer(ImageViewerPlugin<ImageElement> selectedView2dContainer) {
     if (this.selectedView2dContainer != null) {
       this.selectedView2dContainer.setMouseActions(null);
-      getAction(ActionW.SCROLL_SERIES).ifPresent(SliderCineListener::stop);
     }
 
     ImageViewerPlugin<ImageElement> oldContainer = this.selectedView2dContainer;
@@ -468,18 +482,14 @@ public class EventManager extends ImageViewerEventManager<ImageElement> implemen
                     (Filter<ImageElement>) view2d.getActionValue(ActionW.FILTERED_SERIES.cmd())),
                 view2d.getFrameIndex() + 1,
                 false));
-    Double cineRate = (Double) series.getTagValue(TagW.get("CineRate"));
-    // Otherwise the rate of an animated image (GIF, APNG)
-    Double speed = cineRate != null ? cineRate : (Double) series.getTagValue(TagW.FrameRate);
-    if (speed != null) {
-      cineAction.ifPresent(a -> a.setSpeed(speed));
-    }
     // register all actions for the selected view and for the other views register according to
     // synchview.
     ComboItemListener<SynchView> synchAction = getAction(ActionW.SYNCH).orElse(null);
     updateAllListeners(
         selectedView2dContainer,
         synchAction == null ? SynchView.DEFAULT_STACK : (SynchView) synchAction.getSelectedItem());
+    // After the links are rebuilt: in a group of linked views the selected one takes the loop
+    bindCine(view2d);
 
     view2d.updateGraphicSelectionListener(selectedView2dContainer);
 

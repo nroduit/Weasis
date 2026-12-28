@@ -46,6 +46,9 @@ import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.BasicActionState;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
+import org.weasis.core.api.gui.util.CineTimeline;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.Feature;
@@ -80,6 +83,8 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.AuditLog;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.setting.CoreSettings;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.Relevance;
@@ -101,6 +106,8 @@ import org.weasis.core.ui.editor.image.lut.LutNames;
 import org.weasis.core.ui.launcher.Launcher;
 import org.weasis.core.ui.model.utils.bean.PanPoint;
 import org.weasis.core.util.LangUtil;
+import org.weasis.core.util.StringUtil;
+import org.weasis.dicom.codec.CineTiming;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.PresentationStateReader;
@@ -362,16 +369,6 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
             }
           }
         }
-        if (image != null) {
-          double[] frameTimes = (double[]) image.getTagValue(TagD.get(Tag.FrameTimeVector));
-          if (frameTimes != null && frameTimes.length > 1) {
-            Double cineRate = TagD.getTagValue(image, Tag.CineRate, Double.class);
-            if (cineRate != null) {
-              setSpeed(cineRate);
-            }
-          }
-        }
-
         Optional<ComboItemListener<MigLayoutModel>> layoutAction = getAction(ActionW.LAYOUT);
         Optional<ComboItemListener<SynchView>> synchAction = getAction(ActionW.SYNCH);
 
@@ -542,22 +539,6 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
         }
 
         updateKeyObjectComponentsListener(view2d);
-      }
-
-      private double getImageCineRate(
-          ViewCanvas<DicomImageElement> view2d, Series<DicomImageElement> series, int index) {
-        DicomImageElement image =
-            series.getMedia(
-                index,
-                (Filter<DicomImageElement>) view2d.getActionValue(ActionW.FILTERED_SERIES.cmd()),
-                view2d.getCurrentSortComparator());
-        if (image != null) {
-          Double cineRate = TagD.getTagValue(image, Tag.CineRate, Double.class);
-          if (cineRate != null) {
-            return cineRate;
-          }
-        }
-        return 0.0;
       }
 
       @Override
@@ -1752,14 +1733,6 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     cineAction.ifPresent(a -> a.setSliderMinMaxValue(1, maxSlice, currentSlice, false));
     updateInterestMarks(view2d);
 
-    Double cineRate = TagD.getTagValue(view2d.getImage(), Tag.CineRate, Double.class);
-    cineAction.ifPresent(
-        a -> {
-          a.setSpeed(cineRate == null ? 20.0 : cineRate);
-        });
-    int playbackSequencing = getPlaybackSequencing(view2d);
-    getAction(ActionW.CINE_SWEEP).ifPresent(a -> a.setSelected(playbackSequencing == 1));
-
     getAction(ActionW.SORT_STACK)
         .ifPresent(
             a ->
@@ -1787,15 +1760,57 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     updateAllListeners(
         selectedView2dContainer,
         synchAction == null ? SynchView.DEFAULT_STACK : (SynchView) synchAction.getSelectedItem());
+    // After the links are rebuilt: in a group of linked views the selected one takes the loop
+    bindCine(view2d);
 
     view2d.updateGraphicSelectionListener(selectedView2dContainer);
     return true;
   }
 
-  private static int getPlaybackSequencing(ViewCanvas<DicomImageElement> view2d) {
-    Integer playbackSequencing =
-        TagD.getTagValue(view2d.getImage(), Tag.PreferredPlaybackSequencing, Integer.class);
-    return playbackSequencing == null ? 0 : playbackSequencing;
+  /** A multi-frame object of a modality listed in the setting plays when it is opened. */
+  @Override
+  public boolean startsCineByDefault(ViewCanvas<DicomImageElement> view) {
+    String listed = Settings.get(CoreSettings.CINE_AUTO_START);
+    DicomImageElement image = view.getImage();
+    if (!StringUtil.hasText(listed) || image == null || cineFrameCount(view) < 2) {
+      return false;
+    }
+    Integer frames = TagD.getTagValue(image, Tag.NumberOfFrames, Integer.class);
+    String modality = TagD.getTagValue(view.getSeries(), Tag.Modality, String.class);
+    if (frames == null || frames < 2 || modality == null) {
+      return false;
+    }
+    for (String m : listed.split(",")) {
+      if (modality.equalsIgnoreCase(m.trim())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @Override
+  public double getCineFallbackRate() {
+    double rate = Settings.get(CoreSettings.CINE_FALLBACK_RATE);
+    return CineTimeline.isValidRate(rate) ? rate : super.getCineFallbackRate();
+  }
+
+  /**
+   * The loop of a view: the timing of the multi-frame object it shows, or the fallback rate over a
+   * stack of images.
+   */
+  @Override
+  protected CineTimeline cineTimeline(ViewCanvas<DicomImageElement> view) {
+    int count = cineFrameCount(view);
+    if (count < 1) {
+      return null;
+    }
+    DicomImageElement image = view.getImage();
+    if (image != null
+        && view.playsUnselected()
+        && image.getTagValue(CineTiming.TAG) instanceof CineTiming timing) {
+      return timing.timeline(count, getCineFallbackRate());
+    }
+    return CineTiming.fallback(count, getCineFallbackRate());
   }
 
   public void updateKeyObjectComponentsListener(ViewCanvas<DicomImageElement> view2d) {
@@ -2183,6 +2198,19 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
           menuItem.addActionListener(EventManager.getInstance());
           menu.add(menuItem);
 
+          // Every view of the viewer: the ones that hold more than one image
+          boolean anyPlaying = isAnyCinePlaying(selectedView2dContainer);
+          if (anyPlaying || cineViews(selectedView2dContainer).size() > 1) {
+            JMenuItem all =
+                new JMenuItem(
+                    org.weasis.core.Messages.getString(
+                        anyPlaying ? "Cine.stop_all" : "Cine.play_all"));
+            all.setAccelerator(
+                ShortcutManager.getInstance().getKeyStroke(ShortcutManager.ID_VIEWER_CINE_ALL));
+            all.addActionListener(_ -> toggleAllCine());
+            menu.add(all);
+          }
+
           Optional<ToggleButtonListener> sweepAction = getAction(ActionW.CINE_SWEEP);
           if (sweepAction.isPresent()) {
             menu.add(new JSeparator());
@@ -2194,10 +2222,51 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
             GuiUtils.applySelectedIconEffect(menuItem);
             menu.add(menuItem);
           }
+          addCinePlayerItems(menu, scrollAction.get());
         }
       }
     }
     return menu;
+  }
+
+  /** The options of the loop of the selected view: every image, and the part that is played. */
+  private void addCinePlayerItems(JMenu menu, SliderCineListener scroll) {
+    ViewCanvas<DicomImageElement> view = getSelectedViewPane();
+    CineClock<ViewCanvas<DicomImageElement>> clock = getCineClock();
+    ViewCanvas<DicomImageElement> playing = clock.playingView(view);
+    ViewCanvas<DicomImageElement> owner = playing == null ? view : playing;
+    CinePlayer player = clock.player(owner);
+    if (player == null) {
+      return;
+    }
+    JCheckBoxMenuItem everyFrame =
+        new JCheckBoxMenuItem(
+            org.weasis.core.Messages.getString("Cine.every_frame"), player.isEveryFrame());
+    everyFrame.addActionListener(_ -> player.setEveryFrame(everyFrame.isSelected()));
+    menu.add(everyFrame);
+
+    menu.add(new JSeparator());
+    CineTimeline timeline = player.getTimeline();
+    int current = scroll.getSliderValue() - 1;
+    JMenuItem from = new JMenuItem(org.weasis.core.Messages.getString("Cine.loop_from"));
+    from.setEnabled(current < timeline.last());
+    from.addActionListener(_ -> setCineRange(owner, player, current, player.getTimeline().last()));
+    menu.add(from);
+    JMenuItem to = new JMenuItem(org.weasis.core.Messages.getString("Cine.loop_to"));
+    to.setEnabled(current > timeline.first());
+    to.addActionListener(_ -> setCineRange(owner, player, player.getTimeline().first(), current));
+    menu.add(to);
+    JMenuItem whole = new JMenuItem(org.weasis.core.Messages.getString("Cine.loop_whole"));
+    whole.setEnabled(player.getUserRange() != null);
+    whole.addActionListener(_ -> setCineRange(owner, player, -1, -1));
+    menu.add(whole);
+  }
+
+  private void setCineRange(
+      ViewCanvas<DicomImageElement> view, CinePlayer player, int first, int last) {
+    player.setUserRange(first < 0 ? null : new int[] {first, last}, getCineClock().now());
+    getCineClock().adjustTimer();
+    view.getJComponent().repaint();
   }
 
   public JMenu getSortStackMenu(String prop) {

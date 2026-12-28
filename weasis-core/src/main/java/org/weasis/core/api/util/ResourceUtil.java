@@ -96,6 +96,7 @@ public class ResourceUtil {
     DRAW_TOP_LEFT("svg/action/drawTopLeft.svg"), // NON-NLS
     EDIT_KEY_IMAGE("svg/action/editKeyImage.svg"), // NON-NLS
     EXECUTE("svg/action/execute.svg"), // NON-NLS
+    EXECUTE_ALL("svg/action/executeAll.svg"), // NON-NLS
     EXPORT("svg/action/export.svg"), // NON-NLS
     EXPORT_CLIPBOARD("svg/action/exportClipboard.svg"), // NON-NLS
     EXPORT_CD("svg/action/exportCd.svg"), // NON-NLS
@@ -144,6 +145,7 @@ public class ResourceUtil {
     ORTHOGRAPHIC("svg/action/orthographic.svg"), // NON-NLS
     PAN("svg/action/pan.svg"), // NON-NLS
     PAUSE("svg/action/pause.svg"), // NON-NLS
+    PAUSE_ALL("svg/action/pauseAll.svg"), // NON-NLS
     PIN("svg/action/pin.svg"), // NON-NLS
     PIPETTE("svg/action/pipette.svg"), // NON-NLS
     PLUS("svg/action/plus.svg"), // NON-NLS

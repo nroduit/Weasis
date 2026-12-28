@@ -163,6 +163,12 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     getViewButtons().clear();
   }
 
+  /** The slices of a plane come from the controls of the selected view. */
+  @Override
+  public boolean playsUnselected() {
+    return false;
+  }
+
   @Override
   protected void initActionWState() {
     super.initActionWState();

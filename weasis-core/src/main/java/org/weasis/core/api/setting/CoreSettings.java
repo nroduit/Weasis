@@ -185,5 +185,43 @@ public final class CoreSettings {
           .since("5.0.0")
           .declare();
 
+  /** The rate of a cine loop whose object gives none, in frames per second. */
+  public static final Setting<Double> CINE_FALLBACK_RATE =
+      Setting.builder(SettingType.DOUBLE, GROUP, "weasis.cine.rate.fallback", 20.0) // NON-NLS
+          .description(
+              "Frames per second of a cine loop when the object gives no rate (0.5 to 120)")
+          .since("5.0.0")
+          .declare();
+
+  /** The rate factor a loop starts with: a multiple of the rate of the object. */
+  public static final Setting<Double> CINE_DEFAULT_FACTOR =
+      Setting.builder(SettingType.DOUBLE, GROUP, "weasis.cine.factor", 1.0) // NON-NLS
+          .description(
+              "Speed a cine loop starts with, as a multiple of the rate of its object (1 = that "
+                  + "rate)")
+          .since("5.0.0")
+          .declare();
+
+  /** Whether a loop shows each image and slows down, instead of skipping the late ones. */
+  public static final Setting<Boolean> CINE_EVERY_FRAME =
+      Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.cine.everyFrame", false) // NON-NLS
+          .description(
+              "Cine loops show every image and play slower when the display cannot keep the "
+                  + "rate, instead of skipping the late images")
+          .since("5.0.0")
+          .declare();
+
+  /**
+   * The modalities whose multi-frame objects start playing when they are shown in a view, outside a
+   * hanging protocol that decides it for its cells; empty for none.
+   */
+  public static final Setting<String> CINE_AUTO_START =
+      Setting.builder(SettingType.STRING, GROUP, "weasis.cine.autoStart", "") // NON-NLS
+          .description(
+              "Modalities whose clips start playing when they are opened in a view, "
+                  + "comma-separated (e.g. US,IVUS,XA,RF); empty for none")
+          .since("5.0.0")
+          .declare();
+
   private CoreSettings() {}
 }

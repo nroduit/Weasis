@@ -43,6 +43,7 @@ import org.weasis.core.Messages;
 import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.DropButtonIcon;
 import org.weasis.core.api.gui.util.DropDownButton;
@@ -427,6 +428,21 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
             // Synchronize toggle has no effect on them.
             jButtonSynch.setEnabled(!tiled);
             menu.add(jButtonSynch);
+
+            // Several views that can play: their loops can go at the same image
+            if (eventManager.cineViews(popupContainer).size() > 1) {
+              CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+              JCheckBoxMenuItem linkLoops =
+                  new JCheckBoxMenuItem(
+                      Messages.getString("Cine.link_frame"),
+                      clock.getLink() == CineClock.Link.FRAME);
+              linkLoops.setToolTipText(Messages.getString("Cine.link_frame.tooltip"));
+              linkLoops.addActionListener(
+                  _ ->
+                      clock.setLink(
+                          linkLoops.isSelected() ? CineClock.Link.FRAME : CineClock.Link.NONE));
+              menu.add(linkLoops);
+            }
             menu.addSeparator();
 
             // The series description acts as the title for the per-view sync options below it.

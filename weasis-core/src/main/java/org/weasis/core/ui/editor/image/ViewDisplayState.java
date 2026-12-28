@@ -20,6 +20,9 @@ import java.util.Locale;
 import java.util.Optional;
 import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
+import org.weasis.core.api.gui.util.CineTimeline;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.ToggleButtonListener;
@@ -101,7 +104,54 @@ public final class ViewDisplayState {
             .add("pane", paneIndex(container, view)) // NON-NLS
             .add("selected", selected); // NON-NLS
     content(json, view);
+    cine(container, view).ifPresent(cine -> json.add("cine", cine)); // NON-NLS
     return json;
+  }
+
+  /**
+   * The cine state of a pane that holds more than one frame: whether it plays, its rate and its
+   * loop. A pane moved by the player of a linked pane tells which one in {@code follows}.
+   */
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  public static Optional<JsonObject> cine(ImageViewerPlugin<?> container, ViewCanvas<?> view) {
+    ImageViewerEventManager manager = container.getEventManager();
+    if (manager == null || manager.cineFrameCount(view) < 2) {
+      return Optional.empty();
+    }
+    CineClock clock = manager.getCineClock();
+    if (clock == null) {
+      return Optional.empty();
+    }
+    Object playing = clock.playingView(view);
+    CinePlayer player = clock.player(playing == null ? view : playing);
+    if (player == null) {
+      return Optional.empty();
+    }
+    CineTimeline timeline = player.getTimeline();
+    JsonObjectBuilder json =
+        JsonUtil.createObjectBuilder()
+            .add("playing", playing != null) // NON-NLS
+            .add("rate", round(player.getRate())) // NON-NLS
+            .add("factor", round(player.getFactor())) // NON-NLS
+            .add("sweep", timeline.isSweep()) // NON-NLS
+            .add("everyFrame", player.isEveryFrame()); // NON-NLS
+    if (playing != null && playing != view) {
+      json.add("follows", paneIndex(container, (ViewCanvas<?>) playing)); // NON-NLS
+    }
+    if (playing != null && player.getReachedRate() > 0) {
+      json.add("reachedRate", round(player.getReachedRate())); // NON-NLS
+    }
+    if (playing != null && player.isSuspended()) {
+      json.add("waiting", true); // NON-NLS
+    }
+    if (!timeline.isWholeRange()) {
+      json.add("from", timeline.first() + 1).add("to", timeline.last() + 1); // NON-NLS
+    }
+    return Optional.of(json.build());
+  }
+
+  private static double round(double value) {
+    return Math.round(value * 100.0) / 100.0;
   }
 
   /** State of a whole viewer: its grid, its synchronization and what each pane shows. */
@@ -141,6 +191,9 @@ public final class ViewDisplayState {
             .add("panes", panes); // NON-NLS
     if (container.supportsViewportPanes()) {
       json.add("cells", cells(container)); // NON-NLS
+    }
+    if (container.getEventManager() != null && container.getEventManager().getCineClock() != null) {
+      json.add("cineLink", container.getEventManager().getCineClock().getLink().toString());
     }
     return json.build();
   }

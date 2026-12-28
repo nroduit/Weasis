@@ -415,8 +415,8 @@ public record WeasisExtensions(
    *     (e.g. current and prior mammograms), the largest that fits all of them
    * @param projection the slab projection a 2D cell shows instead of its images
    * @param position the image the cell starts on, null for the first image
-   * @param cine whether the stack starts playing when its step is hung, which the first cell of the
-   *     step decides (a cine run, an ultrasound clip); null for no
+   * @param cine whether the stack of the cell starts playing when its step is hung (a cine run, an
+   *     ultrasound clip), each cell having its own loop; null for no
    */
   public record Display(
       String preset,

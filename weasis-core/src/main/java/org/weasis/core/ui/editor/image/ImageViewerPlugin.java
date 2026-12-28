@@ -37,6 +37,8 @@ import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -554,8 +556,7 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
         ComponentGrid.of(getLayoutModel(), VIEWPORT_CLASS.getName())
             .map(ComponentGrid::id)
             .orElse(captured.grid());
-    return new HangingLayout(
-        grid, captured.synch(), captured.selected(), captured.cells(), captured.cine());
+    return new HangingLayout(grid, captured.synch(), captured.selected(), captured.cells());
   }
 
   private Optional<HangingLayout.Cell> captureCell(int position) {
@@ -571,11 +572,116 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
           new HangingLayout.Cell(
               position,
               tiling,
-              typed.getAllViewCanvases().stream().map(ViewState::capture).toList()));
+              typed.getAllViewCanvases().stream().map(ViewState::capture).toList(),
+              captureCine(typed.getSelectedCanvas())));
     }
     return cellManager
         .getViewCanvas(position)
-        .map(canvas -> new HangingLayout.Cell(position, null, List.of(ViewState.capture(canvas))));
+        .map(
+            canvas ->
+                new HangingLayout.Cell(
+                    position, null, List.of(ViewState.capture(canvas)), captureCine(canvas)));
+  }
+
+  /** The view of a cell that holds its loop: the selected canvas of its viewport. */
+  private ViewCanvas<E> cineCanvas(int position) {
+    Component component = cellManager.getComponent(position);
+    if (component instanceof ViewportPane<?> pane) {
+      @SuppressWarnings("unchecked")
+      ViewportPane<E> typed = (ViewportPane<E>) pane;
+      return typed.getSelectedCanvas();
+    }
+    return cellManager.getViewCanvas(position).orElse(null);
+  }
+
+  /**
+   * The loop of a cell as it is now: null for a cell that stands still with the timing of its
+   * object, so that a layout says nothing about the cells nobody touched.
+   */
+  private HangingLayout.Cine captureCine(ViewCanvas<E> canvas) {
+    CineClock<ViewCanvas<E>> clock = eventManager == null ? null : eventManager.getCineClock();
+    if (clock == null || canvas == null) {
+      return null;
+    }
+    // A tile may hold the loop of its viewport without being the selected one
+    ViewCanvas<E> playing = clock.playingView(canvas);
+    boolean own = playing != null && ViewportPane.isSameViewportPane(playing, canvas);
+    CinePlayer player = clock.existingPlayer(own ? playing : canvas);
+    if (player == null) {
+      return null;
+    }
+    boolean running = playing == canvas || own;
+    int[] range = player.getUserRange();
+    boolean plain =
+        Math.abs(player.getFactor() - 1.0) < 1e-6
+            && player.getUserSweep() == null
+            && !player.isEveryFrame()
+            && range == null;
+    if (!running && plain) {
+      return null;
+    }
+    return new HangingLayout.Cine(
+        running,
+        player.getFactor(),
+        player.getUserSweep(),
+        player.isEveryFrame(),
+        range == null ? 0 : range[0] + 1,
+        range == null ? 0 : range[1] + 1);
+  }
+
+  /**
+   * Gives each listed cell of a layout its loop: a cell that asks for it starts playing, with the
+   * rate and the range kept with it, and a listed cell that does not ask stops. The cells the
+   * layout does not list are left as they are.
+   */
+  private void hangCine(HangingLayout layout) {
+    CineClock<ViewCanvas<E>> clock = eventManager.getCineClock();
+    if (clock == null) {
+      return;
+    }
+    List<ViewCanvas<E>> starting = new ArrayList<>();
+    List<ViewCanvas<E>> stopping = new ArrayList<>();
+    for (HangingLayout.Cell cell : layout.cells()) {
+      HangingLayout.Cine cine = cell.cine();
+      ViewCanvas<E> view = cineCanvas(cell.position());
+      if (view == null) {
+        continue;
+      }
+      if (cine == null && eventManager.startsCineByDefault(view)) {
+        // The layout says nothing of this cell: its clip plays as when it is opened by hand
+        starting.add(view);
+        continue;
+      }
+      if (cine == null || !cine.playing()) {
+        stopping.add(view);
+      }
+      CinePlayer player = cine == null ? null : clock.player(view);
+      if (player == null) {
+        continue;
+      }
+      long now = clock.now();
+      if (cine.factor() != null) {
+        clock.setFactor(view, cine.factor());
+      }
+      if (cine.everyFrame() != null) {
+        player.setEveryFrame(cine.everyFrame());
+      }
+      player.setUserSweep(cine.sweep(), now);
+      player.setUserRange(
+          cine.first() > 0 && cine.last() > cine.first()
+              ? new int[] {cine.first() - 1, cine.last() - 1}
+              : null,
+          now);
+      if (cine.playing()) {
+        starting.add(view);
+      }
+    }
+    // Stopped first: a view left playing by the previous layout may be linked to one that starts
+    clock.stopAll(stopping);
+    clock.startAll(starting);
+    if (eventManager.getSelectedView2dContainer() == this) {
+      eventManager.refreshCineControls();
+    }
   }
 
   /**
@@ -630,19 +736,6 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
       if (canvas != null) {
         eventManager.updateComponentsListener(canvas);
       }
-      // a step of runs or clips starts playing, any other one stops what was playing
-      eventManager
-          .getAction(ActionW.SCROLL_SERIES)
-          .ifPresent(
-              cine -> {
-                if (!layout.cine()) {
-                  if (cine.isCining()) {
-                    cine.stop();
-                  }
-                } else if (cine.isActionEnabled() && !cine.isCining()) {
-                  cine.start();
-                }
-              });
     }
     // a video cell plays or stops with the step, in the selected viewer or not
     for (ViewCanvas<E> slot : slots) {
@@ -668,6 +761,9 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
         found.ifPresent(v -> synchView = v);
       }
     }
+    // a cell of runs or clips starts playing, any other one stops what was playing: after the
+    // synchronization, which tells the views that share one loop
+    hangCine(layout);
     return true;
   }
 

@@ -392,6 +392,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **legacy installation**: the ~/.weasis folder of a Weasis 4 release of the same account, read by the import and never written
 - **lesson**: a guided script started by its name: packaged with Weasis, shipped by the site or kept by the user
 - **level**: in whole slide imaging (wsi), one resolution of the pyramid of a slide, the base level being the full one; elsewhere it is qualified: window level, the level of a protocol, the integrity level
+- **link**: what makes the cine loops of several panes show the same image together
 - **load**: bring data into the explorer model, from files, a URL or an archive
 - **lowpass**: a display filter that removes the frequencies above its cut-off
 - **mask**: the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared

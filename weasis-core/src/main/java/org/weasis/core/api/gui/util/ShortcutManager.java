@@ -308,6 +308,7 @@ public final class ShortcutManager {
   public static final String CATEGORY_OTHER = Messages.getString("ShortcutManager.cat.other");
 
   // -- Shortcut IDs: Viewer --
+  public static final String ID_VIEWER_CINE_ALL = "viewer.cineAll";
   public static final String ID_VIEWER_PRINT = "viewer.print";
   public static final String ID_VIEWER_SCREENSHOT = "viewer.screenshot";
   public static final String ID_VIEWER_EXPORT_ANIMATION = "viewer.exportAnimation";
@@ -500,6 +501,12 @@ public final class ShortcutManager {
         CATEGORY_MOUSE_ACTIONS,
         KeyEvent.VK_C,
         0);
+    register(
+        ID_VIEWER_CINE_ALL,
+        Messages.getString("ShortcutManager.cine_all"),
+        CATEGORY_MOUSE_ACTIONS,
+        KeyEvent.VK_C,
+        InputEvent.SHIFT_DOWN_MASK);
 
     // ---- Common display shortcuts (ImageViewerEventManager.commonDisplayShortcuts()) ----
     register(

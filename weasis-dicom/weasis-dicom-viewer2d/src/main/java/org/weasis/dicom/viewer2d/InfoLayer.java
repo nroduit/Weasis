@@ -31,6 +31,8 @@ import org.dcm4che3.img.data.PrDicomObject;
 import org.joml.Vector3d;
 import org.weasis.core.api.explorer.model.TreeModelNode;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -48,6 +50,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
+import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ShowPopup;
 import org.weasis.core.ui.editor.image.ViewButton;
@@ -1064,27 +1067,21 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   private float paintFrame(Graphics2D g2, DicomImageElement image, float drawY, int fontHeight) {
-    List<String> playback = playbackLines();
-    if (!playback.isEmpty()) {
-      // A video is one image: its position in time takes the place of the image number
-      for (String line : playback) {
-        String text = fitToView(g2, line);
-        FontTools.paintFontOutline(g2, text, border, drawY);
-        addTextArea(g2, text, border, drawY);
-        drawY -= fontHeight;
-      }
-      return drawY;
-    }
-    String frameText = buildFrameText(image);
-    // The position "12 / 353" ends the line, after the instance number
-    int slash = frameText.lastIndexOf(" / ");
-    int start = slash < 0 ? frameText.length() : frameText.lastIndexOf(' ', slash - 1) + 1;
+    String position = buildFrameText(image);
+    // A view that plays shows it on this line, selected or not, and the rate it reaches when the
+    // display cannot keep the one asked for
+    String[] cine = cineMarks();
+    String frameText = cine[0] + position + cine[1];
+    // The position "12 / 353" ends the text of the image, after the instance number
+    int end = cine[0].length() + position.length();
+    int slash = frameText.lastIndexOf(" / ", end);
+    int start = slash < 0 ? end : frameText.lastIndexOf(' ', slash - 1) + 1;
     paintInfoValue(
         g2,
         InfoValueEditors.FRAME,
         frameText,
         start,
-        frameText.length(),
+        end,
         border,
         drawY,
         Color.WHITE,
@@ -1097,6 +1094,28 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       drawY = paintProgressionIndicator(g2, imgProgression, drawY);
     }
     return drawY;
+  }
+
+  /** What is written before and after the position of a view that plays; empty texts else. */
+  private String[] cineMarks() {
+    ImageViewerEventManager<DicomImageElement> manager = view2DPane.getEventManager();
+    CineClock<ViewCanvas<DicomImageElement>> clock =
+        manager == null ? null : manager.getCineClock();
+    ViewCanvas<DicomImageElement> playing = clock == null ? null : clock.playingView(view2DPane);
+    CinePlayer player = clock == null ? null : clock.existingPlayer(playing);
+    if (player == null) {
+      return new String[] {"", ""};
+    }
+    String after = "";
+    double reached = player.getReachedRate();
+    double asked = player.getRate();
+    if (reached > 0 && Math.abs(reached - asked) > asked / 20.0) {
+      after =
+          " \u00B7 " // NON-NLS
+              + DecFormatter.oneDecimal(reached)
+              + org.weasis.core.Messages.getString("SliderCineListener.fps");
+    }
+    return new String[] {"\u25B6 ", after}; // NON-NLS
   }
 
   private String buildFrameText(DicomImageElement image) {

@@ -696,6 +696,7 @@ public class DicomMediaIO implements DcmMediaReader {
       TagD.get(Tag.NumberOfFrames).readValue(header, this);
       setTagNoNull(TagD.get(Tag.FrameTimeVector), DicomMediaUtils.getFrameTime(header));
       TagD.get(Tag.PreferredPlaybackSequencing).readValue(header, this);
+      setTagNoNull(CineTiming.TAG, CineTiming.read(header));
 
       int samplesPerPixel = DicomUtils.getIntegerFromDicomElement(header, Tag.SamplesPerPixel, 1);
       setTag(TagD.get(Tag.SamplesPerPixel), samplesPerPixel);

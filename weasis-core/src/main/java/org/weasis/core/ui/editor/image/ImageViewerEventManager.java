@@ -23,8 +23,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import javax.swing.BoundedRangeModel;
 import javax.swing.Icon;
 import javax.swing.JCheckBoxMenuItem;
@@ -38,6 +42,9 @@ import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
+import org.weasis.core.api.gui.util.CineTimeline;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.DecFormatter;
 import org.weasis.core.api.gui.util.Feature;
@@ -55,6 +62,8 @@ import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.service.WProperties;
+import org.weasis.core.api.setting.CoreSettings;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
@@ -110,14 +119,351 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
 
   private long leadingUntil;
 
+  private static final ExecutorService CINE_LOADER =
+      Executors.newFixedThreadPool(
+          2,
+          r -> {
+            Thread thread = new Thread(r, "Cine image loader"); // NON-NLS
+            thread.setDaemon(true);
+            return thread;
+          });
+
+  private final CineClock<ViewCanvas<E>> cineClock = new CineClock<>(new CineDriver());
+  // The frames a loop waits for, decoded off the event dispatch thread
+  private final Map<ImageElement, Future<?>> cineLoads = new HashMap<>();
+  private double cineFallbackRate = CineTimeline.DEFAULT_RATE;
+
   protected ImageViewerEventManager() {
     super();
     this.synchManager = createSynchManager();
+    cineClock.setDefaultFactor(Settings.get(CoreSettings.CINE_DEFAULT_FACTOR));
+    cineClock.setDefaultEveryFrame(Settings.get(CoreSettings.CINE_EVERY_FRAME));
+    Settings.addListener(
+        CoreSettings.CINE_DEFAULT_FACTOR,
+        v -> GuiExecutor.execute(() -> cineClock.setDefaultFactor(v)));
+    Settings.addListener(
+        CoreSettings.CINE_EVERY_FRAME,
+        v -> GuiExecutor.execute(() -> cineClock.setDefaultEveryFrame(v)));
   }
 
   public void setAction(ActionState action) {
     actions.put(action.getActionW(), action);
+    if (action instanceof SliderCineListener cine
+        && ActionW.SCROLL_SERIES.equals(action.getActionW())) {
+      cineFallbackRate = cine.getSpeed();
+      cine.setCineControl(new SelectedViewCine());
+    }
   }
+
+  /** The clock of the cine loops of this viewer: one player per view. */
+  public CineClock<ViewCanvas<E>> getCineClock() {
+    return cineClock;
+  }
+
+  /** The rate of a loop whose object gives none, in frames per second. */
+  public double getCineFallbackRate() {
+    return cineFallbackRate;
+  }
+
+  public void setCineFallbackRate(double rate) {
+    if (CineTimeline.isValidRate(rate)) {
+      this.cineFallbackRate = rate;
+    }
+  }
+
+  /**
+   * The timing of the loop a view can play: the frames of its series at the rate of its object. The
+   * default is the fallback rate over all the images.
+   *
+   * @return the timing, or null when the view shows no series
+   */
+  protected CineTimeline cineTimeline(ViewCanvas<E> view) {
+    int count = cineFrameCount(view);
+    return count < 1 ? null : CineTimeline.constant(count, cineFallbackRate);
+  }
+
+  /** The number of positions a view scrolls through, 0 when it shows nothing. */
+  @SuppressWarnings("unchecked")
+  public int cineFrameCount(ViewCanvas<E> view) {
+    if (view == null) {
+      return 0;
+    }
+    if (view == getSelectedViewPane()) {
+      return getAction(ActionW.SCROLL_SERIES)
+          .filter(SliderCineListener::isActionEnabled)
+          .map(a -> a.getSliderMax() - a.getSliderMin() + 1)
+          .orElse(0);
+    }
+    if (ViewportPane.isTile(view) && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
+      return pane.getTileScrollCount();
+    }
+    MediaSeries<E> series = view.getSeries();
+    return series == null
+        ? 0
+        : series.size((Filter<E>) view.getActionValue(ActionW.FILTERED_SERIES.cmd()));
+  }
+
+  /**
+   * Puts the cine controls in the state of the view that becomes selected: the play buttons, the
+   * speed and the sweep are the ones of its player. Nothing stops: the loops of the other views go
+   * on, except the ones that can only play as the selected view.
+   */
+  protected void bindCine(ViewCanvas<E> view) {
+    for (ViewCanvas<E> playing : cineClock.playingViews()) {
+      if (playing != view && !playing.playsUnselected()) {
+        cineClock.stop(playing);
+      }
+    }
+    // In a group of linked views the selected one plays and the others follow it
+    cineClock.selected(view);
+    CinePlayer player = cineClock.player(view);
+    if (player != null && !player.isRunning()) {
+      cineClock.refresh(view);
+      player = cineClock.existingPlayer(view);
+    }
+    CinePlayer p = player;
+    getAction(ActionW.SCROLL_SERIES)
+        .ifPresent(
+            a -> {
+              if (p != null) {
+                a.showSpeed(p.getRate());
+              }
+              a.updateCineState();
+            });
+    getAction(ActionW.CINE_SWEEP)
+        .ifPresent(a -> a.setSelectedWithoutTriggerAction(p != null && p.getTimeline().isSweep()));
+  }
+
+  /**
+   * Whether what a view shows plays by itself when it is opened, outside a hanging protocol that
+   * decides it. Nothing does by default.
+   */
+  public boolean startsCineByDefault(ViewCanvas<E> view) {
+    return false;
+  }
+
+  /** Starts the loop of a view whose content plays by itself when opened. */
+  public void autoStartCine(ViewCanvas<E> view) {
+    if (view != null
+        && (view == getSelectedViewPane() || view.playsUnselected())
+        && startsCineByDefault(view)) {
+      cineClock.start(view);
+    }
+  }
+
+  /** The views of a viewer that can play now: more than one frame, and free to play unselected. */
+  public List<ViewCanvas<E>> cineViews(ImageViewerPlugin<E> container) {
+    List<ViewCanvas<E>> views = new ArrayList<>();
+    if (container != null) {
+      ViewCanvas<E> selected = getSelectedViewPane();
+      for (ViewCanvas<E> view : container.getView2ds()) {
+        if ((view == selected || view.playsUnselected()) && cineFrameCount(view) > 1) {
+          views.add(view);
+        }
+      }
+    }
+    return views;
+  }
+
+  /** Whether a view of the viewer plays. */
+  public boolean isAnyCinePlaying(ImageViewerPlugin<E> container) {
+    if (container != null) {
+      for (ViewCanvas<E> view : container.getView2ds()) {
+        if (cineClock.isPlaying(view)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Starts every view of the viewer that holds more than one frame. */
+  public void playAllCine(ImageViewerPlugin<E> container) {
+    cineClock.startAll(cineViews(container));
+  }
+
+  /** Pauses every view of the viewer on its frame. */
+  public void stopAllCine(ImageViewerPlugin<E> container) {
+    if (container != null) {
+      cineClock.stopAll(container.getView2ds());
+    }
+  }
+
+  /** All the views of the selected viewer stop when one plays, else they all start. */
+  public void toggleAllCine() {
+    ImageViewerPlugin<E> container = getSelectedView2dContainer();
+    if (isAnyCinePlaying(container)) {
+      stopAllCine(container);
+    } else {
+      playAllCine(container);
+    }
+  }
+
+  /** Puts the cine controls in the state of the player of the selected view, after a change. */
+  public void refreshCineControls() {
+    ViewCanvas<E> view = getSelectedViewPane();
+    if (view != null) {
+      bindCine(view);
+    }
+  }
+
+  /** The cine controls of the viewer act on the selected view. */
+  private final class SelectedViewCine implements SliderCineListener.CineControl {
+
+    @Override
+    public void start() {
+      cineClock.start(getSelectedViewPane());
+    }
+
+    @Override
+    public void stop() {
+      cineClock.stop(getSelectedViewPane());
+    }
+
+    @Override
+    public boolean isPlaying() {
+      return cineClock.isPlaying(getSelectedViewPane());
+    }
+
+    @Override
+    public double reachedRate() {
+      CinePlayer player = cineClock.existingPlayer(cineClock.playingView(getSelectedViewPane()));
+      return player == null ? 0 : player.getReachedRate();
+    }
+
+    @Override
+    public void speedChanged(double speed) {
+      ViewCanvas<E> view = getSelectedViewPane();
+      ViewCanvas<E> playing = cineClock.playingView(view);
+      ViewCanvas<E> target = playing == null ? view : playing;
+      CinePlayer player = cineClock.player(target);
+      if (player != null) {
+        cineClock.setFactor(target, speed / player.getTimeline().rate());
+      }
+    }
+
+    @Override
+    public void sweepChanged(boolean sweep) {
+      ViewCanvas<E> view = getSelectedViewPane();
+      ViewCanvas<E> playing = cineClock.playingView(view);
+      CinePlayer player = cineClock.player(playing == null ? view : playing);
+      if (player != null) {
+        player.setUserSweep(sweep, cineClock.now());
+      }
+    }
+
+    @Override
+    public void stepped() {
+      cineClock.stop(getSelectedViewPane());
+    }
+  }
+
+  /** Gives the clock the frames of the views: the slider for the selected one, the view else. */
+  private final class CineDriver implements CineClock.Driver<ViewCanvas<E>> {
+
+    @Override
+    public CineTimeline timeline(ViewCanvas<E> view) {
+      return cineTimeline(view);
+    }
+
+    @Override
+    public int frameCount(ViewCanvas<E> view) {
+      return cineFrameCount(view);
+    }
+
+    @Override
+    public int frame(ViewCanvas<E> view) {
+      if (view == getSelectedViewPane()) {
+        return getAction(ActionW.SCROLL_SERIES).map(a -> a.getSliderValue() - 1).orElse(-1);
+      }
+      if (ViewportPane.isTile(view)
+          && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
+        return pane.getTileScrollIndex();
+      }
+      return view.getFrameIndex();
+    }
+
+    @Override
+    public boolean isShowing(ViewCanvas<E> view) {
+      return view.getJComponent().isShowing();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public boolean prepare(ViewCanvas<E> view, int frame) {
+      if (!view.playsUnselected() || !(view.getSeries() instanceof Series<E> series)) {
+        return true;
+      }
+      E image =
+          series.getMedia(
+              frame,
+              (Filter<E>) view.getActionValue(ActionW.FILTERED_SERIES.cmd()),
+              view.getCurrentSortComparator());
+      if (image == null) {
+        return true;
+      }
+      Future<?> load = cineLoads.get(image);
+      if (load != null) {
+        if (load.isDone()) {
+          // Shown whatever the result: an image that cannot be read does not block the loop
+          cineLoads.remove(image);
+          return true;
+        }
+        return false;
+      }
+      if (image.isImageInCache() || !image.isReadable()) {
+        return true;
+      }
+      cineLoads.put(image, CINE_LOADER.submit(() -> image.getImage()));
+      return false;
+    }
+
+    @Override
+    public void show(ViewCanvas<E> view, int frame) {
+      if (view == getSelectedViewPane()) {
+        getAction(ActionW.SCROLL_SERIES).ifPresent(a -> a.setSliderValueFromPlayer(frame + 1));
+      } else if (ViewportPane.isTile(view)
+          && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
+        pane.scrollTilesTo(frame);
+      } else {
+        view.showCineFrame(frame);
+      }
+    }
+
+    @Override
+    public boolean isSelected(ViewCanvas<E> view) {
+      return view == getSelectedViewPane();
+    }
+
+    @Override
+    public boolean isLinked(ViewCanvas<E> view, ViewCanvas<E> other) {
+      return other.isScrollLinkedWith(view);
+    }
+
+    @Override
+    public void playStateChanged(ViewCanvas<E> view) {
+      if (!cineClock.isAnyPlaying()) {
+        cineLoads.clear();
+      }
+      getAction(ActionW.SCROLL_SERIES).ifPresent(SliderCineListener::updateCineState);
+      view.getJComponent().repaint();
+      cineStateChanged(view);
+      for (Runnable listener : cineStateListeners) {
+        listener.run();
+      }
+    }
+  }
+
+  /** Tells a control when a view starts or stops playing; called on the event thread. */
+  public void addCineStateListener(Runnable listener) {
+    cineStateListeners.add(listener);
+  }
+
+  private final List<Runnable> cineStateListeners =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /** Called when a view started or stopped playing. */
+  protected void cineStateChanged(ViewCanvas<E> view) {}
 
   public void removeAction(Feature<?> action) {
     actions.remove(action);
@@ -1161,6 +1507,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
     return new ShortcutActions()
         .on(ShortcutManager.ID_VIEWER_ESCAPE, this::resetDisplay)
         .on(ActionW.CINESTART.cmd(), this::toggleCine)
+        .on(ShortcutManager.ID_VIEWER_CINE_ALL, this::toggleAllCine)
         .on(ShortcutManager.ID_VIEWER_PRINT, this::showPrintDialog)
         .on(ShortcutManager.ID_VIEWER_SCREENSHOT, () -> capture(CaptureAction.SCREENSHOT))
         .on(ShortcutManager.ID_VIEWER_EXPORT_ANIMATION, () -> capture(CaptureAction.ANIMATION))

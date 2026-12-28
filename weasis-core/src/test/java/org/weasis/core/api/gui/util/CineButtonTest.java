@@ -33,6 +33,44 @@ class CineButtonTest {
           }
         };
     cine.enableAction(true);
+    SliderCineListener listener = cine;
+    cine.setCineControl(
+        new SliderCineListener.CineControl() {
+          private boolean playing;
+
+          @Override
+          public void start() {
+            playing = true;
+            listener.updateCineState();
+          }
+
+          @Override
+          public void stop() {
+            playing = false;
+            listener.updateCineState();
+          }
+
+          @Override
+          public boolean isPlaying() {
+            return playing;
+          }
+
+          @Override
+          public double reachedRate() {
+            return 0;
+          }
+
+          @Override
+          public void speedChanged(double speed) {}
+
+          @Override
+          public void sweepChanged(boolean sweep) {}
+
+          @Override
+          public void stepped() {
+            stop();
+          }
+        });
     return cine;
   }
 

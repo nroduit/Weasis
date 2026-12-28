@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.viewer2d;
 
+import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
@@ -76,6 +77,9 @@ import org.weasis.core.api.command.WindowCenter;
 import org.weasis.core.api.command.WindowWidth;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.CineClock;
+import org.weasis.core.api.gui.util.CinePlayer;
+import org.weasis.core.api.gui.util.CineTimeline;
 import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.Feature;
 import org.weasis.core.api.gui.util.GuiExecutor;
@@ -178,6 +182,7 @@ import picocli.CommandLine.TypeConversionException;
       View2dCommands.WindowLevelVerb.class,
       View2dCommands.Pan.class,
       View2dCommands.Scroll.class,
+      View2dCommands.Cine.class,
       View2dCommands.Sort.class,
       View2dCommands.Fusion.class,
       View2dCommands.Grid.class,
@@ -208,7 +213,10 @@ public class View2dCommands implements CommandExtension {
   public List<org.weasis.core.api.command.Term> getTerms() {
     return List.of(
         org.weasis.core.api.command.Term.of(
-            "thickness", "the depth of a thick slab around its center, in millimeters")); // NON-NLS
+            "thickness", "the depth of a thick slab around its center, in millimeters"), // NON-NLS
+        org.weasis.core.api.command.Term.of(
+            "link", // NON-NLS
+            "what makes the cine loops of several panes show the same image together"));
   }
 
   @Override
@@ -713,6 +721,219 @@ public class View2dCommands implements CommandExtension {
       } else if (choice.steps != null) {
         cine.setSliderValue(cine.getSliderValue() + choice.steps);
       }
+    }
+  }
+
+  /** What to do with the loop of a pane. */
+  enum CineAction {
+    START,
+    STOP,
+    TOGGLE;
+
+    @Override
+    public String toString() {
+      return name().toLowerCase(Locale.ROOT);
+    }
+  }
+
+  @Command(
+      name = "cine",
+      description =
+          "Plays the series of a pane as a loop, or pauses it on its image. Each pane has its own "
+              + "loop and its own rate, and a pane plays whether it is selected or not; panes "
+              + "linked by the scroll synchronization share one loop. --all acts on every pane of "
+              + "the viewer that holds more than one image. The state of the viewer is returned, "
+              + "with the cine state of each pane; with no argument nothing changes.")
+  @Since("5.0")
+  static class Cine extends AbstractVerb {
+    @Mixin ViewOptions target;
+
+    @Parameters(
+        arity = "0..1",
+        paramLabel = "start|stop|toggle",
+        description = "${COMPLETION-CANDIDATES}.")
+    CineAction action;
+
+    @Option(
+        names = "--all",
+        description =
+            "Every pane of the viewer instead of one; toggle then stops all the panes when one "
+                + "plays.")
+    boolean all;
+
+    @Option(
+        names = "--rate",
+        paramLabel = "<fps>",
+        description = "Frames per second, from 0.5 to 120 (default: the rate of the object).")
+    Double rate;
+
+    @Option(
+        names = "--factor",
+        paramLabel = "<factor>",
+        description = "Rate as a multiple of the rate of the object, 1 being that rate.")
+    Double factor;
+
+    @Option(
+        names = "--sweep",
+        paramLabel = "on|off",
+        description = "on plays to the last image then back to the first, off loops.")
+    Switch sweep;
+
+    @Option(
+        names = "--all-frames",
+        paramLabel = "on|off",
+        description =
+            "on shows each image and plays slower when the display cannot keep the rate, off "
+                + "follows the clock and skips late images.")
+    Switch everyFrame;
+
+    @Option(
+        names = "--from",
+        paramLabel = "<image-index>",
+        description = "First image of the loop, from 1.")
+    ImageIndex from;
+
+    @Option(
+        names = "--to",
+        paramLabel = "<image-index>",
+        description = "Last image of the loop, from 1.")
+    ImageIndex to;
+
+    @Option(
+        names = "--whole",
+        description = "Plays the range of the object again, after --from or --to.")
+    boolean whole;
+
+    @Option(
+        names = "--link",
+        paramLabel = "<cine-link>",
+        description =
+            "none lets each pane play at its own rate, frame makes all the panes that play show "
+                + "the same image of their loop at the rate of the selected pane; linked panes "
+                + "pause and resume together. It applies to every 2D viewer.")
+    CineClock.Link link;
+
+    @Override
+    protected void run() {
+      if (rate != null && factor != null) {
+        throw invalid("--rate and --factor cannot be given together");
+      }
+      if (rate != null && !CineTimeline.isValidRate(rate)) {
+        throw invalid("--rate must be between 0.5 and 120");
+      }
+      if (factor != null && !(factor > 0 && Double.isFinite(factor))) {
+        throw invalid("--factor must be greater than 0");
+      }
+      if (whole && (from != null || to != null)) {
+        throw invalid("--whole cannot be given with --from or --to");
+      }
+      JsonObject state =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.resolve();
+                apply(resolved);
+                return ViewDisplayState.ofViewer(resolved.container());
+              });
+      print(isJson() ? state.toString() : text(state));
+    }
+
+    private void apply(Target resolved) {
+      ImageViewerPlugin<DicomImageElement> container = resolved.container();
+      ImageViewerEventManager<DicomImageElement> manager = container.getEventManager();
+      CineClock<ViewCanvas<DicomImageElement>> clock = manager.getCineClock();
+      List<ViewCanvas<DicomImageElement>> views =
+          all ? manager.cineViews(container) : List.of(resolved.view());
+      if (!all && action != null && manager.cineFrameCount(resolved.view()) < 2) {
+        throw new IllegalStateException("No series of several images in the pane");
+      }
+      if (link != null) {
+        clock.setLink(link);
+      }
+      for (ViewCanvas<DicomImageElement> view : views) {
+        // The settings of a pane that follows a linked pane are the ones of the loop it follows
+        ViewCanvas<DicomImageElement> playing = clock.playingView(view);
+        ViewCanvas<DicomImageElement> owner = playing == null ? view : playing;
+        CinePlayer player = clock.player(owner);
+        if (player == null) {
+          continue;
+        }
+        long now = clock.now();
+        if (sweep != null) {
+          player.setUserSweep(sweep == Switch.ON, now);
+        }
+        if (everyFrame != null) {
+          player.setEveryFrame(everyFrame == Switch.ON);
+        }
+        if (whole) {
+          player.setUserRange(null, now);
+        } else if (from != null || to != null) {
+          int count = player.getTimeline().count();
+          int first = from == null ? player.getTimeline().first() + 1 : from.value();
+          int last = to == null ? player.getTimeline().last() + 1 : to.value();
+          if (first < 1 || last > count || first >= last) {
+            throw new IllegalArgumentException(
+                "The range must hold at least two images between 1 and " + count);
+          }
+          player.setUserRange(new int[] {first - 1, last - 1}, now);
+        }
+        // After the range: the mean rate of a loop with a frame time vector depends on it
+        if (rate != null) {
+          clock.setFactor(owner, rate / player.getTimeline().rate());
+        } else if (factor != null) {
+          clock.setFactor(owner, factor);
+        }
+      }
+      if (action != null) {
+        boolean stop =
+            action == CineAction.STOP
+                || (action == CineAction.TOGGLE
+                    && (all
+                        ? manager.isAnyCinePlaying(container)
+                        : clock.isPlaying(resolved.view())));
+        for (ViewCanvas<DicomImageElement> view : all ? container.getView2ds() : views) {
+          if (stop) {
+            clock.stop(view);
+          } else if (views.contains(view)) {
+            clock.start(view);
+          }
+        }
+      }
+      clock.adjustTimer();
+      manager.refreshCineControls();
+    }
+
+    private static String text(JsonObject state) {
+      StringBuilder text = new StringBuilder(ViewDisplayState.textViewer(state));
+      JsonArray panes = state.getJsonArray("panes"); // NON-NLS
+      for (int i = 0; i < panes.size(); i++) {
+        JsonObject pane = panes.getJsonObject(i);
+        JsonObject cine = pane.getJsonObject("cine"); // NON-NLS
+        if (cine == null) {
+          continue;
+        }
+        text.append("\npane=") // NON-NLS
+            .append(pane.getInt("pane", 0)) // NON-NLS
+            .append(cine.getBoolean("playing") ? " playing" : " stopped") // NON-NLS
+            .append(" image=") // NON-NLS
+            .append(pane.getInt("image", 0)) // NON-NLS
+            .append('/')
+            .append(pane.getInt("imageCount", 0)) // NON-NLS
+            .append(" rate=") // NON-NLS
+            .append(cine.getJsonNumber("rate").doubleValue()) // NON-NLS
+            .append(" factor=") // NON-NLS
+            .append(cine.getJsonNumber("factor").doubleValue()); // NON-NLS
+        if (cine.containsKey("reachedRate")) { // NON-NLS
+          text.append(" reached=") // NON-NLS
+              .append(cine.getJsonNumber("reachedRate").doubleValue()); // NON-NLS
+        }
+        if (cine.getBoolean("sweep", false)) { // NON-NLS
+          text.append(" sweep"); // NON-NLS
+        }
+        if (cine.containsKey("follows")) { // NON-NLS
+          text.append(" follows=").append(cine.getInt("follows")); // NON-NLS
+        }
+      }
+      return text.toString();
     }
   }
 

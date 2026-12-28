@@ -16,6 +16,7 @@ to a finding; an observer runs them all on a candidate before a session.
 | `subtraction.weasis` | phases, the live preview, the derived series and its sources | a loaded study: `--set series=<post-contrast uid> --set mask=<pre-contrast uid>` |
 | `compare-attributes.weasis` | the DICOM attributes of two series, inside one series, of two images and of the patient | a loaded study with two comparable series: `--set series=<uid> --set other=<uid>` |
 | `dsa.weasis` | digital subtraction angiography: a mask from the frames of the run, averaged, shifted, time-interval differencing, the subtracted series of each plane | one X-ray angiography run, biplane, stored without subtraction |
+| `cine.weasis` | cine loops in several panes: each pane plays on its own, selecting or stepping a pane leaves the others playing, rate, sweep and range of a loop, loops linked by frame | one X-ray angiography run, biplane (the data of `dsa.weasis`) |
 | `3d-zoom.weasis` | zoom, a reformat, the MPR and the 3D view on one volume, color management | one CT study, a graphics adapter the renderer accepts |
 | `ecg.weasis` | an ECG opens in the waveform viewer, the identity of the file | a folder of ECG files of one patient (with several, wait until all are open before the run) |
 | `whole-slide.weasis` | a slide from files, the pyramid, a magnification, a measurement, the SR export | one DICOM slide |

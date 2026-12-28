@@ -138,14 +138,10 @@ final class PetLevel {
     for (HangingLayout.Cell cell : layout.cells()) {
       placed.add(
           aligned.containsKey(cell.position())
-              ? new HangingLayout.Cell(
-                  cell.position(),
-                  cell.tiling(),
-                  cell.panes().stream().map(pane -> startingAt(pane, level)).toList())
+              ? cell.withPanes(cell.panes().stream().map(pane -> startingAt(pane, level)).toList())
               : cell);
     }
-    return new HangingLayout(
-        layout.grid(), layout.synch(), layout.selected(), placed, layout.cine());
+    return new HangingLayout(layout.grid(), layout.synch(), layout.selected(), placed);
   }
 
   private static ViewState startingAt(ViewState pane, double level) {
