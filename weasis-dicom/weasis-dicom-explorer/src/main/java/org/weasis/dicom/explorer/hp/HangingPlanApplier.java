@@ -1359,8 +1359,9 @@ public final class HangingPlanApplier {
   /**
    * The id of the kind of component ({@link LayoutComponents}) a non-image cell of a protocol
    * names: {@code INFO} is the attributes of the image, {@code HISTOGRAM} the histogram, {@code
-   * PROFILE} the line profile, any other type the kind of that id in lower case, which a plugin
-   * declares: {@code WAVEFORM} and {@code SR_TEXT} are the ones of the waveform and report plugins.
+   * PROFILE} the line profile, {@code TIME_CURVE} the curve of a region over time, any other type
+   * the kind of that id in lower case, which a plugin declares: {@code WAVEFORM} and {@code
+   * SR_TEXT} are the ones of the waveform and report plugins.
    */
   public static String componentKind(String type) {
     if (type == null || type.isBlank()) {

@@ -202,6 +202,34 @@ public final class CoreSettings {
           .since("5.0.0")
           .declare();
 
+  /** The mean rate a loop over the phases of a dynamic series starts with. */
+  public static final Setting<Double> TIME_CINE_RATE =
+      Setting.builder(SettingType.DOUBLE, GROUP, "weasis.time.cine.rate", 8.0) // NON-NLS
+          .description(
+              "Phases per second of a loop over the time axis of a dynamic series (0.5 to 120); "
+                  + "the gaps between the phases keep their proportions, and a gated series plays "
+                  + "at its real rate")
+          .since("5.0.0")
+          .declare();
+
+  /** Whether the graphics of a slice are shown at every phase of a dynamic series. */
+  public static final Setting<Boolean> TIME_GRAPHICS_SHARED =
+      Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.time.graphics.shared", true) // NON-NLS
+          .description(
+              "A region drawn on a slice of a dynamic series is shown on that slice at every "
+                  + "phase, with the values of the phase on screen")
+          .since("5.0.0")
+          .declare();
+
+  /** Whether two dynamic series of one study follow each other by acquisition time. */
+  public static final Setting<Boolean> TIME_LINK_BY_TIME =
+      Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.time.link.byTime", false) // NON-NLS
+          .description(
+              "Linked views of two dynamic series of the same study show the phases closest in "
+                  + "time; views of the same series always show the same phase")
+          .since("5.0.0")
+          .declare();
+
   /** Whether a loop shows each image and slows down, instead of skipping the late ones. */
   public static final Setting<Boolean> CINE_EVERY_FRAME =
       Setting.builder(SettingType.BOOLEAN, GROUP, "weasis.cine.everyFrame", false) // NON-NLS

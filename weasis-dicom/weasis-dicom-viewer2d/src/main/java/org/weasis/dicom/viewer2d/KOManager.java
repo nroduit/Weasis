@@ -40,6 +40,7 @@ import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.KOSpecialElement;
+import org.weasis.dicom.codec.PhaseFilter;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.explorer.DicomModel;
@@ -552,7 +553,8 @@ public final class KOManager {
     }
 
     DicomImageElement anchorImage = anchor.getImage();
-    boolean wasFiltered = anchor.getActionValue(ActionW.FILTERED_SERIES.cmd()) != null;
+    boolean wasFiltered =
+        PhaseFilter.innerOf(anchor.getActionValue(ActionW.FILTERED_SERIES.cmd())) != null;
     int position = pane.getTileScrollIndex();
 
     for (ViewCanvas<DicomImageElement> tile : tiles) {

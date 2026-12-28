@@ -455,6 +455,29 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
     super.close();
   }
 
+  /** Takes the time axis of the series again once a burst of loaded images settles. */
+  private final javax.swing.Timer timeAxisRefresh = newTimeAxisRefresh();
+
+  private javax.swing.Timer newTimeAxisRefresh() {
+    javax.swing.Timer timer = new javax.swing.Timer(400, _ -> refreshTimeAxes());
+    timer.setRepeats(false);
+    return timer;
+  }
+
+  private void refreshTimeAxes() {
+    boolean changed = false;
+    for (ViewCanvas<DicomImageElement> v : getAllCanvasesIncludingPanes()) {
+      if (v instanceof View2d view && view.refreshTimeAxis()) {
+        changed = true;
+        v.getJComponent().repaint();
+      }
+    }
+    ViewCanvas<DicomImageElement> selected = getSelectedViewCanvas();
+    if (changed && selected != null) {
+      eventManager.updateComponentsListener(selected);
+    }
+  }
+
   @Override
   public void propertyChange(PropertyChangeEvent evt) {
 
@@ -483,6 +506,8 @@ public class View2dContainer extends DicomViewerPlugin implements PropertyChange
                   }
                 }
               }
+              // The phases of a series still loading change with its images
+              timeAxisRefresh.restart();
               for (ViewCanvas<DicomImageElement> v : getAllCanvasesIncludingPanes()) {
                 if (v.getSeries() == series) {
                   if (v.getImage() == null && series.size(null) > 0 && !ViewportPane.isTile(v)) {

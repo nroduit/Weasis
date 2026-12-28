@@ -186,6 +186,12 @@ public class DicomMediaIO implements DcmMediaReader {
     tagManager.addTag(Tag.ContentTime, Level.INSTANCE);
     tagManager.addTag(Tag.TemporalPositionIdentifier, Level.INSTANCE);
     tagManager.addTag(Tag.TriggerTime, Level.INSTANCE);
+    // The times and the origin of a time axis (TimeAxis)
+    tagManager.addTag(Tag.FrameReferenceTime, Level.INSTANCE);
+    tagManager.addTag(Tag.ContrastBolusStartTime, Level.INSTANCE);
+    tagManager.addTag(Tag.CardiacNumberOfImages, Level.INSTANCE);
+    tagManager.addTag(Tag.NominalInterval, Level.INSTANCE);
+    tagManager.addTag(Tag.HeartRate, Level.INSTANCE);
     tagManager.addTag(Tag.DiffusionBValue, Level.INSTANCE);
     tagManager.addTag(Tag.MIMETypeOfEncapsulatedDocument, Level.INSTANCE);
     tagManager.addTag(Tag.PixelDataProviderURL, Level.INSTANCE);

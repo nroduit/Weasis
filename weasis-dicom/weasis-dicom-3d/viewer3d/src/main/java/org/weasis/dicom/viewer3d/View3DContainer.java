@@ -392,10 +392,13 @@ public class View3DContainer extends DicomViewerPlugin
   }
 
   @Override
-  public void addSeries(MediaSeries<DicomImageElement> series) {
-    if (series == null) {
+  public void addSeries(MediaSeries<DicomImageElement> whole) {
+    if (whole == null) {
       return;
     }
+    // a volume is one phase of a dynamic series: the one on screen, however the viewer was opened
+    MediaSeries<DicomImageElement> series =
+        org.weasis.dicom.viewer2d.EventManager.phaseSeries(whole);
     MediaSeries<DicomImageElement> oldSequence =
         volumeBuilder == null ? null : volumeBuilder.getVolTexture().getSeries();
     if (!series.equals(oldSequence)) {

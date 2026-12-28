@@ -81,7 +81,7 @@ public class VolImageIO implements DcmMediaReader {
   private final HashMap<TagW, Object> tags;
   private final URI uri;
   private final MprAxis mprAxis;
-  private final Volume<?, ?> volume;
+  private volatile Volume<?, ?> volume;
   private Attributes attributes;
   private final Map<GeometryOfSlice, GraphicModel> graphicModelMap;
 
@@ -96,6 +96,14 @@ public class VolImageIO implements DcmMediaReader {
       throw new IllegalArgumentException(e);
     }
     this.graphicModelMap = new HashMap<>();
+  }
+
+  /**
+   * Reads the plane from another volume of the same grid and pixel type: the next phase of a
+   * dynamic series. The attributes and the graphics of the plane are kept.
+   */
+  void setVolume(Volume<?, ?> volume) {
+    this.volume = Objects.requireNonNull(volume);
   }
 
   public void setGraphicModel(GeometryOfSlice geometry, GraphicModel model) {

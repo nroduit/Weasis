@@ -65,6 +65,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
                   ActionW.PAN,
                   ActionW.WINLEVEL,
                   ActionW.SCROLL_SERIES,
+                  ActionW.SCROLL_TIME,
                   ActionW.ZOOM,
                   ActionW.ROTATION,
                   ActionW.MEASURE,
@@ -74,7 +75,7 @@ public class ViewerToolBar<E extends ImageElement> extends WtoolBar implements A
                   ActionW.NO_ACTION)));
 
   protected static final Feature<?>[] actionsScroll = {
-    ActionW.SCROLL_SERIES, ActionW.ZOOM, ActionW.ROTATION, ActionW.NO_ACTION
+    ActionW.SCROLL_SERIES, ActionW.SCROLL_TIME, ActionW.ZOOM, ActionW.ROTATION, ActionW.NO_ACTION
   };
   public static final FlatSVGIcon MouseLeftIcon =
       ResourceUtil.getToolBarIcon(ActionIcon.MOUSE_LEFT);

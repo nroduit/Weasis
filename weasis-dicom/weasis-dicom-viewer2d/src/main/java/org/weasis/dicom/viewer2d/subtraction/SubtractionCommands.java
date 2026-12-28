@@ -25,7 +25,6 @@ import org.weasis.core.api.command.Since;
 import org.weasis.core.api.command.Term;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.media.data.MediaSeries;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.image.DefaultView2d;
@@ -34,6 +33,7 @@ import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.explorer.SeriesUid;
 import org.weasis.dicom.explorer.StudyUid;
 import org.weasis.dicom.viewer2d.EventManager;
@@ -385,8 +385,8 @@ public class SubtractionCommands implements CommandExtension {
               () -> {
                 String uid = series == null ? selectedSeriesUid() : series.value();
                 JsonArrayBuilder phases = JsonUtil.createArrayBuilder();
-                List<PhaseGrouper.Phase> found = SubtractionService.phases(uid);
-                for (PhaseGrouper.Phase phase : found) {
+                List<TimeAxis.Phase> found = SubtractionService.phases(uid);
+                for (TimeAxis.Phase phase : found) {
                   JsonObjectBuilder json =
                       JsonUtil.createObjectBuilder()
                           .add("index", phase.index()) // NON-NLS
@@ -646,8 +646,7 @@ public class SubtractionCommands implements CommandExtension {
                             "No series of the study is on the grid of the series: give --mask"));
         maskUid = uidOf(proposed);
         if (maskPhaseIndex == null) {
-          maskPhaseIndex =
-              PhaseGrouper.phaseOf(proposed).map(PhaseGrouper.Phase::index).orElse(null);
+          maskPhaseIndex = TimeAxis.phaseOf(proposed).map(TimeAxis.Phase::index).orElse(null);
         }
       } else {
         maskUid = mask.value();
@@ -889,14 +888,6 @@ public class SubtractionCommands implements CommandExtension {
    * parts of one DICOM series are thus told apart in an answer and in a kept subtraction.
    */
   static String uidOf(MediaSeries<?> series) {
-    var phase = PhaseGrouper.phaseOf(series);
-    if (phase.isPresent()) {
-      // a phase taken out of a series by this module is named by its parent and its index
-      return uidOf(phase.get().parent());
-    }
-    if (series.getTagValue(TagW.SubseriesInstanceUID) instanceof String sub && !sub.isBlank()) {
-      return sub;
-    }
-    return TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
+    return TimeAxis.uidOf(series);
   }
 }

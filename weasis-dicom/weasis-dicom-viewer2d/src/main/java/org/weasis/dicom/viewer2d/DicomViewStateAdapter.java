@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import javax.swing.SwingUtilities;
+import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.image.WindowOp;
@@ -32,6 +33,7 @@ import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.SortSeriesStack;
+import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
 import org.weasis.dicom.viewer2d.fusion.FusionOp;
 import org.weasis.dicom.viewer2d.fusion.FusionState;
@@ -50,6 +52,94 @@ final class DicomViewStateAdapter implements ViewStateAdapter<DicomImageElement>
   static final DicomViewStateAdapter INSTANCE = new DicomViewStateAdapter();
 
   private DicomViewStateAdapter() {}
+
+  /** A view of a dynamic series takes the phase of the image it is restored on. */
+  @Override
+  public void locate(
+      ViewCanvas<DicomImageElement> view, org.weasis.core.ui.editor.image.ViewState.ViewData data) {
+    if (!(view instanceof View2d v) || v.getTimeAxis() == null || data.instance() == null) {
+      return;
+    }
+    for (DicomImageElement image : v.getSeries().getMedias(null, null)) {
+      if (data.instance().equals(TagD.getTagValue(image, Tag.SOPInstanceUID, String.class))
+          && (data.frame() == null
+              || !(image.getKey() instanceof Integer key)
+              || key + 1 == data.frame())) {
+        int phase = v.getTimeAxis().phaseOf(image);
+        if (phase > 0 && v.showPhase(phase) && v.getEventManager() instanceof EventManager m) {
+          m.refreshTimeControls();
+        }
+        return;
+      }
+    }
+  }
+
+  @Override
+  public Optional<String> phase(ViewCanvas<DicomImageElement> view) {
+    return view instanceof View2d v && v.getTimeAxis() != null
+        ? Optional.of(Integer.toString(v.getPhase()))
+        : Optional.empty();
+  }
+
+  @Override
+  public void locatePhase(ViewCanvas<DicomImageElement> view, String phase) {
+    if (!(view instanceof View2d v)
+        || v.getTimeAxis() == null
+        || phase == null
+        || !(v.getEventManager() instanceof EventManager manager)) {
+      return;
+    }
+    org.weasis.dicom.codec.TimeAxis axis = v.getTimeAxis();
+    String name = phase.trim().toLowerCase(java.util.Locale.ROOT);
+    switch (name) {
+      case "first" -> show(v, 1, manager); // NON-NLS
+      case "last" -> show(v, axis.size(), manager); // NON-NLS
+      case "peak" -> showPeak(v, axis, manager); // NON-NLS
+      default -> {
+        try {
+          show(v, Integer.parseInt(name), manager);
+        } catch (NumberFormatException e) {
+          // an unknown name: the view stays on its phase
+        }
+      }
+    }
+  }
+
+  /** The view alone goes to the phase: the cells of a layout each have their own. */
+  private static void show(View2d view, int phase, EventManager manager) {
+    if (view.showPhase(phase)) {
+      manager.refreshTimeControls();
+      view.getJComponent().repaint();
+    }
+  }
+
+  /**
+   * Shows the phase whose image differs the most from the baseline, measured on the whole image of
+   * the middle slice: every phase is read, so off the event thread, and the view changes when the
+   * answer comes if it still shows that series.
+   */
+  private static void showPeak(
+      View2d view, org.weasis.dicom.codec.TimeAxis axis, EventManager manager) {
+    int slice = axis.phase(1).count() / 2;
+    Thread.ofVirtual()
+        .name("time-axis-peak") // NON-NLS
+        .start(
+            () -> {
+              org.weasis.dicom.codec.TimeCurve curve =
+                  TimeCurveSampler.sample(axis, slice, null, "image", null); // NON-NLS
+              org.weasis.dicom.codec.TimeCurve.Derived derived =
+                  curve == null ? null : curve.derived();
+              if (derived == null) {
+                return;
+              }
+              org.weasis.core.api.gui.util.GuiExecutor.execute(
+                  () -> {
+                    if (view.getTimeAxis() == axis) {
+                      show(view, derived.peakPhase(), manager);
+                    }
+                  });
+            });
+  }
 
   @Override
   public Optional<String> presetId(Object preset) {

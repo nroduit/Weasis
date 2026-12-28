@@ -152,6 +152,9 @@ import org.weasis.dicom.codec.PixelPrivacy;
 import org.weasis.dicom.codec.Redaction;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
+import org.weasis.dicom.codec.TimeCurve;
+import org.weasis.dicom.codec.TimeMaps;
 import org.weasis.dicom.codec.display.PresetNames;
 import org.weasis.dicom.explorer.SeriesUid;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
@@ -183,6 +186,11 @@ import picocli.CommandLine.TypeConversionException;
       View2dCommands.Pan.class,
       View2dCommands.Scroll.class,
       View2dCommands.Cine.class,
+      View2dCommands.Phase.class,
+      View2dCommands.TimeAxisVerb.class,
+      View2dCommands.TimeTiles.class,
+      View2dCommands.Curve.class,
+      View2dCommands.TimeMap.class,
       View2dCommands.Sort.class,
       View2dCommands.Fusion.class,
       View2dCommands.Grid.class,
@@ -214,6 +222,33 @@ public class View2dCommands implements CommandExtension {
     return List.of(
         org.weasis.core.api.command.Term.of(
             "thickness", "the depth of a thick slab around its center, in millimeters"), // NON-NLS
+        org.weasis.core.api.command.Term.of(
+            "axis", // NON-NLS
+            "what a cine loop plays through: the slices of a series, or its phases over time"),
+        org.weasis.core.api.command.Term.of(
+            "baseline", // NON-NLS
+            // the same words as the wave namespace: one word has one definition
+            "the level a signal is read from: the slow wander of an ECG a display filter removes,"
+                + " or the mean of the leading phases of a curve over time"),
+        org.weasis.core.api.command.Term.of(
+            "peak", "the value of a curve over time the furthest from its baseline"), // NON-NLS
+        org.weasis.core.api.command.Term.of(
+            "enhancement", // NON-NLS
+            "the peak of a curve over time relative to its baseline, in percent"),
+        org.weasis.core.api.command.Term.of(
+            "wash", // NON-NLS
+            "wash-in is the steepest change of a curve over time up to its peak, wash-out its"
+                + " change from the peak to the last phase"),
+        org.weasis.core.api.command.Term.of(
+            "pattern", // NON-NLS
+            "how a curve over time goes on after its peak: persistent, plateau or washout"),
+        org.weasis.core.api.command.Term.of(
+            "threshold", // NON-NLS
+            "the baseline value under which a pixel of a map over time has no meaning and is 0"),
+        org.weasis.core.api.command.Term.of(
+            "relative", "a value given in percent of the baseline of its curve"), // NON-NLS
+        org.weasis.core.api.command.Term.of(
+            "deviation", "the standard deviation of the values of a region"), // NON-NLS
         org.weasis.core.api.command.Term.of(
             "link", // NON-NLS
             "what makes the cine loops of several panes show the same image together"));
@@ -712,8 +747,12 @@ public class View2dCommands implements CommandExtension {
       if (!cine.isActionEnabled()) {
         throw new IllegalStateException("No series to scroll in the pane");
       }
-      if (cine.isCining()) {
-        // a hanging protocol may have started the loop: the caller names an image, not a moment
+      boolean overTime =
+          target.container().getEventManager() instanceof EventManager manager
+              && manager.playsOverTime(target.view());
+      if (cine.isCining() && !overTime) {
+        // a hanging protocol may have started the loop: the caller names an image, not a moment;
+        // a loop over time goes on at the slice asked for
         cine.stop();
       }
       if (choice.image != null) {
@@ -721,6 +760,572 @@ public class View2dCommands implements CommandExtension {
       } else if (choice.steps != null) {
         cine.setSliderValue(cine.getSliderValue() + choice.steps);
       }
+    }
+  }
+
+  /** Where to go in time: a phase of the series, or a number of phases from the current one. */
+  static class PhaseChoice {
+    Integer phase;
+    Integer steps;
+
+    @Option(names = "--phase", paramLabel = "<phase>", description = "Phase to show, from 1.")
+    void setPhase(Integer value) {
+      this.phase = value;
+    }
+
+    @Option(
+        names = "--by",
+        paramLabel = "<phases>",
+        description =
+            "Moves by this many phases, negative towards the first one; a gated series wraps "
+                + "around.")
+    void setSteps(Integer value) {
+      this.steps = value;
+    }
+  }
+
+  @Command(
+      name = "phase",
+      description =
+          "Moves a pane through time: shows another phase of a series acquired several times over "
+              + "the same anatomy (dynamic contrast, perfusion, gated cardiac phases), at the "
+              + "slice the pane is on. The window, the zoom and the graphics are kept, the panes "
+              + "of the same series linked to it follow, and a loop playing over time is paused. "
+              + "The state of the pane is returned with phase, phaseCount and time; with no "
+              + "argument nothing changes. 'view2d:time-axis' lists the phases.")
+  @Since("5.0")
+  static class Phase extends DisplayVerb {
+    @ArgGroup(exclusive = true)
+    PhaseChoice choice;
+
+    @Override
+    boolean hasChange() {
+      return choice != null;
+    }
+
+    @Override
+    void validate() {
+      if (choice.phase != null && choice.phase < 1) {
+        throw invalid("--phase starts at 1");
+      }
+    }
+
+    @Override
+    void apply(Target target) {
+      TimeAxis axis = EventManager.timeAxisOf(target.view());
+      if (axis == null || !(target.container().getEventManager() instanceof EventManager manager)) {
+        throw new IllegalStateException(
+            "The series of the pane has no time axis ('view2d:time-axis' tells why)");
+      }
+      if (choice.phase != null && choice.phase > axis.size()) {
+        throw new IllegalArgumentException(
+            "The series has " + axis.size() + " phases, not " + choice.phase);
+      }
+      int current = EventManager.phaseOf(target.view());
+      manager.stepPhase(
+          target.view(), choice.phase != null ? choice.phase - current : choice.steps);
+    }
+  }
+
+  @Command(
+      name = "time-tiles",
+      description =
+          "Tile over time: the viewer takes a grid whose panes show the series of a pane at the "
+              + "slice it is on and at successive phases. The panes scroll through the slices "
+              + "together and keep their distance in time when one of them changes phase. The "
+              + "state of the viewer is returned, each pane with its phase.")
+  @Since("5.0")
+  static class TimeTiles extends AbstractVerb {
+    @Mixin ViewOptions target;
+
+    @Option(
+        names = "--panes",
+        paramLabel = "<n>",
+        description = "Number of panes, 2 to 12 and the phases of the series at most (default: 4).")
+    int panes = 4;
+
+    @Option(
+        names = "--phase",
+        paramLabel = "<phase>",
+        description = "Phase of the first pane, from 1 (default: the phase the pane is on).")
+    Integer phase;
+
+    @Option(
+        names = "--step",
+        paramLabel = "<phases>",
+        description = "Phases between two panes (default: 1).")
+    int step = 1;
+
+    @Override
+    protected void run() {
+      if (panes < 2 || panes > EventManager.MAX_TIME_TILES) {
+        throw invalid("--panes is between 2 and " + EventManager.MAX_TIME_TILES);
+      }
+      if (step < 1) {
+        throw invalid("--step is at least 1");
+      }
+      if (phase != null && phase < 1) {
+        throw invalid("--phase starts at 1");
+      }
+      String body =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.resolve();
+                TimeAxis axis = EventManager.timeAxisOf(resolved.view());
+                if (axis == null
+                    || !(resolved.container().getEventManager() instanceof EventManager manager)) {
+                  throw new IllegalStateException(
+                      "The series of the pane has no time axis ('view2d:time-axis' tells why)");
+                }
+                if (phase != null && phase > axis.size()) {
+                  throw new IllegalArgumentException(
+                      "The series has " + axis.size() + " phases, not " + phase);
+                }
+                focus(resolved.container());
+                manager.tileOverTime(
+                    resolved.view(),
+                    panes,
+                    phase != null ? phase : EventManager.phaseOf(resolved.view()),
+                    step);
+                JsonObject state = ViewDisplayState.ofViewer(resolved.container());
+                return isJson() ? state.toString() : ViewDisplayState.textViewer(state);
+              });
+      print(body);
+    }
+  }
+
+  @Command(
+      name = "time-axis",
+      description =
+          "Lists the time axis of the series a pane shows: its phases with their number of images "
+              + "and their position in time, what decided the grouping (provenance), the unit "
+              + "(s from the origin, or ms from the R wave of a gated series) and whether the "
+              + "pane is navigated along time. A series that stays a plain stack tells why in "
+              + "plainReason.")
+  @Since("5.0")
+  static class TimeAxisVerb extends AbstractVerb {
+    @Mixin ViewOptions target;
+
+    @Override
+    protected void run() {
+      JsonObject result =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.resolve();
+                MediaSeries<DicomImageElement> series = resolved.view().getSeries();
+                if (series == null) {
+                  throw new IllegalStateException("No series in the pane");
+                }
+                return describe(TimeAxis.of(series), EventManager.phaseOf(resolved.view()));
+              });
+      if (isJson()) {
+        print(result.toString());
+        return;
+      }
+      StringBuilder text = new StringBuilder();
+      text.append(result.getInt("phaseCount")).append(" phase(s), "); // NON-NLS
+      text.append(result.getString("grouping")).append(", ").append(result.getString("kind"));
+      text.append(
+          result.getBoolean("navigable")
+              ? ""
+              : " (plain stack: " // NON-NLS
+                  + result.getString("plainReason", "")
+                  + ")");
+      for (JsonValue value : result.getJsonArray("phases")) { // NON-NLS
+        JsonObject phase = value.asJsonObject();
+        text.append('\n').append(phase.getInt("phase")).append('\t'); // NON-NLS
+        text.append(phase.getInt("count")).append('\t').append(phase.getString("label", ""));
+      }
+      print(text.toString());
+    }
+
+    static JsonObject describe(TimeAxis axis, int current) {
+      JsonArrayBuilder phases = JsonUtil.createArrayBuilder();
+      for (TimeAxis.Phase phase : axis.phases()) {
+        JsonObjectBuilder json =
+            JsonUtil.createObjectBuilder()
+                .add("phase", phase.index()) // NON-NLS
+                .add("count", phase.count()); // NON-NLS
+        if (phase.offset() != null && axis.hasTimes()) {
+          json.add("time", Math.round(phase.offset() * 1000.0) / 1000.0); // NON-NLS
+          json.add("label", axis.label(phase.index())); // NON-NLS
+        }
+        if (phase.time() != null) {
+          json.add("timeOfDay", phase.time().toString()); // NON-NLS
+        }
+        phases.add(json);
+      }
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("series", TimeAxis.uidOf(axis.series())) // NON-NLS
+              .add("phaseCount", axis.size()) // NON-NLS
+              .add("navigable", axis.isNavigable()) // NON-NLS
+              .add("grouping", axis.grouping().name().toLowerCase(Locale.ROOT)) // NON-NLS
+              .add("kind", axis.kind().name().toLowerCase(Locale.ROOT)) // NON-NLS
+              .add("origin", axis.origin().name().toLowerCase(Locale.ROOT)); // NON-NLS
+      if (axis.hasTimes()) {
+        json.add("timeUnit", axis.kind() == TimeAxis.Kind.CARDIAC ? "ms" : "s"); // NON-NLS
+      }
+      if (axis.plainReason() != null) {
+        json.add("plainReason", axis.plainReason()); // NON-NLS
+      }
+      if (current > 0) {
+        json.add("phase", current); // NON-NLS
+      }
+      if (!axis.members().isEmpty()) {
+        JsonArrayBuilder members = JsonUtil.createArrayBuilder();
+        axis.members().forEach(m -> members.add(TimeAxis.uidOf(m)));
+        json.add("members", members); // NON-NLS
+      }
+      return json.add("provenance", axis.provenance().toJsonBuilder()) // NON-NLS
+          .add("phases", phases) // NON-NLS
+          .build();
+    }
+  }
+
+  @Command(
+      name = "time-map",
+      description =
+          "Computes a map over time of the dynamic series of the pane, as a derived series of one "
+              + "image per slice listed in its study: every pixel holds what the curve of that "
+              + "pixel over the phases gives, by the definitions of view2d:curve. The maps are "
+              + "peak-enhancement (percent of the baseline), time-to-peak (unit of the time "
+              + "axis), wash-in (value per time unit) and wash-out (percent of the peak). A pixel "
+              + "whose baseline is under the threshold is 0. The values are 32-bit floats. The "
+              + "same map asked again is not computed again.")
+  @Since("5.0")
+  static class TimeMap extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("series", String.class, "the Series Instance UID of the map") // NON-NLS
+          .field("map", String.class, "the map computed") // NON-NLS
+          .field("unit", String.class, "the unit of its values, when it has one") // NON-NLS
+          .field("imageCount", int.class, "its number of images, one per slice") // NON-NLS
+          .field("phaseCount", int.class, "the number of phases it was computed from") // NON-NLS
+          .field("baselinePhases", int.class, "the leading phases averaged as baseline") // NON-NLS
+          .field(
+              "threshold",
+              double.class,
+              "the baseline value under which a pixel is 0, in the unit of the images") // NON-NLS
+          .field(
+              "minimum", double.class, "1st percentile of the middle image, zeros out") // NON-NLS
+          .field("maximum", double.class, "99th percentile of the middle image") // NON-NLS
+          .field("target", "object", "the pane the map is shown in, with --open") // NON-NLS
+          .build();
+    }
+
+    @Mixin ViewOptions target;
+
+    @Option(
+        names = "--map",
+        required = true,
+        paramLabel = "<name>",
+        description = "peak-enhancement, time-to-peak, wash-in or wash-out.")
+    String map;
+
+    @Option(
+        names = "--baseline",
+        paramLabel = "<phases>",
+        description =
+            "Number of leading phases whose mean is the baseline (default: the phases before the"
+                + " injection when its time is known, else the first phase).")
+    Integer baseline;
+
+    @Option(
+        names = "--threshold",
+        paramLabel = "<percent>",
+        description =
+            "A pixel is 0 when its baseline is under this share of the largest baseline of the"
+                + " middle slice (default: 10).")
+    Double threshold;
+
+    @Option(names = "--open", description = "Also shows the map in the pane.")
+    boolean open;
+
+    @Override
+    protected void run() throws IOException {
+      TimeMaps.Kind kind;
+      try {
+        kind = TimeMaps.Kind.of(map);
+      } catch (IllegalArgumentException e) {
+        throw invalid("--map is peak-enhancement, time-to-peak, wash-in or wash-out");
+      }
+      if (baseline != null && baseline < 1) {
+        throw invalid("--baseline is at least 1");
+      }
+      if (threshold != null && (threshold < 0 || threshold > 100)) {
+        throw invalid("--threshold is a percentage, from 0 to 100");
+      }
+      MediaSeries<DicomImageElement> series =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                DefaultView2d<DicomImageElement> view = target.withImage().view();
+                CaptureGuard.requireReadablePixels(view);
+                return view.getSeries();
+              });
+      // every image of the series is read: off the event thread
+      TimeMapService.TimeMap built;
+      try {
+        built =
+            TimeMapService.create(
+                series,
+                kind,
+                baseline,
+                threshold == null ? TimeMapService.DEFAULT_THRESHOLD_PERCENT : threshold);
+      } catch (IllegalArgumentException e) {
+        throw invalid(e.getMessage());
+      }
+      JsonObject shown =
+          open
+              ? GuiExecutor.invokeAndRethrow(
+                  () -> {
+                    focus(target.resolve());
+                    return DerivedSeries.open(built.series());
+                  })
+              : null;
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("series", built.seriesUid()) // NON-NLS
+              .add("map", built.kind().id()); // NON-NLS
+      if (built.unit() != null) {
+        json.add("unit", built.unit()); // NON-NLS
+      }
+      json.add("imageCount", built.slices()) // NON-NLS
+          .add("phaseCount", built.phases()) // NON-NLS
+          .add("baselinePhases", built.baselinePhases()) // NON-NLS
+          .add("threshold", rounded(built.floor())) // NON-NLS
+          .add("minimum", rounded(built.low())) // NON-NLS
+          .add("maximum", rounded(built.high())); // NON-NLS
+      if (shown != null) {
+        json.add("target", shown); // NON-NLS
+      }
+      JsonObject result = json.build();
+      if (isJson()) {
+        print(result.toString());
+      } else {
+        print(
+            built.kind().id()
+                + " "
+                + built.seriesUid()
+                + ": "
+                + built.slices()
+                + " images from "
+                + built.phases()
+                + " phases");
+      }
+    }
+  }
+
+  @Command(
+      name = "curve",
+      description =
+          "The values of a region over the phases of a dynamic series (time-intensity curve): the "
+              + "region is measured at the slice the pane shows in every phase, on the stored "
+              + "values through the modality lookup of each image, and the answer gives the mean, "
+              + "minimum, maximum and standard deviation by phase with what is read from the "
+              + "curve: baseline, peak, time to peak, enhancement, wash-in, wash-out and the "
+              + "pattern after the peak (persistent, plateau, washout), which describes the curve "
+              + "and concludes nothing about the tissue. --out also writes the curve as CSV.")
+  @Since("5.0")
+  static class Curve extends AbstractVerb implements Returns {
+    @Override
+    public ResultSchema result() {
+      return ResultSchema.of()
+          .field("target", "object", "the view and pane the command resolved") // NON-NLS
+          .field("phaseCount", int.class, "the number of phases") // NON-NLS
+          .field("timeUnit", String.class, "s or ms; absent when times holds indexes") // NON-NLS
+          .field("unit", String.class, "UCUM code of the value unit, when it has one") // NON-NLS
+          .field("times", "array", "the position of each phase on the time axis") // NON-NLS
+          .field("mean", "array", "the mean of the region by phase; null where unread") // NON-NLS
+          .field("minimum", "array", "the smallest value of the region by phase") // NON-NLS
+          .field("maximum", "array", "the largest value of the region by phase") // NON-NLS
+          .field("deviation", "array", "the standard deviation of the region by phase") // NON-NLS
+          .field(
+              "relative",
+              "array",
+              "the mean relative to the baseline in percent, 0 at the baseline") // NON-NLS
+          .field("baselinePhases", int.class, "the leading phases averaged as baseline") // NON-NLS
+          .field("baseline", double.class, "the mean of the baseline phases") // NON-NLS
+          .field("peak", double.class, "the value the furthest from the baseline") // NON-NLS
+          .field("peakPhase", int.class, "the phase of the peak, from 1") // NON-NLS
+          .field("peakTime", double.class, "the position of the peak on the time axis") // NON-NLS
+          .field("timeToPeak", double.class, "from the last baseline phase to the peak") // NON-NLS
+          .field(
+              "enhancement",
+              double.class,
+              "the peak relative to the baseline in percent; negative for a signal drop") // NON-NLS
+          .field(
+              "washIn",
+              double.class,
+              "the steepest change between two phases up to the peak, per time unit") // NON-NLS
+          .field(
+              "washOut",
+              double.class,
+              "the change from the peak to the last phase, in percent of the peak") // NON-NLS
+          .field(
+              "pattern",
+              String.class,
+              "persistent, plateau, washout or none: the curve after its peak") // NON-NLS
+          .field("file", String.class, "the CSV file written, with --out") // NON-NLS
+          .build();
+    }
+
+    @Mixin ViewOptions target;
+
+    @ArgGroup(exclusive = true, multiplicity = "1")
+    Region region;
+
+    @Option(
+        names = "--baseline",
+        paramLabel = "<phases>",
+        description =
+            "Number of leading phases whose mean is the baseline (default: the phases before the"
+                + " injection when its time is known, else the first phase).")
+    Integer baseline;
+
+    @Option(
+        names = "--out",
+        paramLabel = "<output-path>",
+        description = "Also writes the curve to this CSV file: one line per phase.")
+    OutputPath out;
+
+    @Option(
+        names = "--force",
+        description = "Replace the file when it exists and was not written by this session.")
+    boolean force;
+
+    @Mixin SpaceOptions space;
+
+    @Override
+    protected void run() throws IOException {
+      if (region.polygon != null && region.polygon.points().size() < 3) {
+        throw invalid("--polygon needs at least three x,y pairs");
+      }
+      if (baseline != null && baseline < 1) {
+        throw invalid("--baseline is at least 1");
+      }
+      Path file = out == null ? null : out.value();
+      if (file != null) {
+        AnimationVerbs.requireWritable(file, force);
+      }
+      record Prepared(JsonObject target, TimeAxis axis, int slice, GraphicArea area) {}
+      Prepared prepared =
+          GuiExecutor.invokeAndRethrow(
+              () -> {
+                Target resolved = target.withImage();
+                DefaultView2d<DicomImageElement> view = resolved.view();
+                CaptureGuard.requireReadablePixels(view);
+                TimeAxis axis = TimeCurveSampler.axisOf(view.getSeries());
+                if (axis == null) {
+                  throw new IllegalStateException(
+                      "The series of the pane has one phase: no curve over time");
+                }
+                int slice = TimeCurveSampler.sliceOf(axis, view.getImage());
+                if (slice < 0) {
+                  throw new IllegalStateException("The image of the pane is in no phase");
+                }
+                return new Prepared(
+                    ViewDisplayState.target(resolved.container(), view).build(),
+                    axis,
+                    slice,
+                    region.toGraphic(view, space));
+              });
+      // every phase is read: off the event thread
+      TimeCurve curve =
+          TimeCurveSampler.sample(
+              prepared.axis(), prepared.slice(), prepared.area(), "region", null); // NON-NLS
+      if (baseline != null) {
+        if (baseline >= curve.size()) {
+          throw invalid("--baseline is below the number of phases, " + curve.size());
+        }
+        curve = curve.withBaseline(baseline);
+      }
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("target", prepared.target()) // NON-NLS
+              .add("phaseCount", curve.size()); // NON-NLS
+      if (curve.timeUnit() != null) {
+        json.add("timeUnit", curve.timeUnit()); // NON-NLS
+      }
+      String unit = MeasurementVocabulary.pixelValue(curve.unit());
+      if (unit != null) {
+        json.add("unit", unit); // NON-NLS
+      }
+      json.add("times", numbers(curve.times())) // NON-NLS
+          .add("mean", numbers(curve.mean())) // NON-NLS
+          .add("minimum", numbers(curve.min())) // NON-NLS
+          .add("maximum", numbers(curve.max())) // NON-NLS
+          .add("deviation", numbers(curve.stdDev())) // NON-NLS
+          .add("relative", numbers(curve.relative())) // NON-NLS
+          .add("baselinePhases", curve.baselinePhases()); // NON-NLS
+      TimeCurve.Derived derived = curve.derived();
+      if (derived != null) {
+        number(json, "baseline", derived.baseline()); // NON-NLS
+        number(json, "peak", derived.peak()); // NON-NLS
+        json.add("peakPhase", derived.peakPhase()); // NON-NLS
+        number(json, "peakTime", derived.peakTime()); // NON-NLS
+        number(json, "timeToPeak", derived.timeToPeak()); // NON-NLS
+        number(json, "enhancement", derived.enhancement()); // NON-NLS
+        number(json, "washIn", derived.washIn()); // NON-NLS
+        number(json, "washOut", derived.washOut()); // NON-NLS
+        json.add("pattern", derived.shape().name().toLowerCase(Locale.ROOT)); // NON-NLS
+      }
+      if (file != null) {
+        Files.writeString(file, TimeCurve.toCsv(List.of(curve)));
+        json.add("file", file.toString()); // NON-NLS
+      }
+      JsonObject result = json.build();
+      if (isJson()) {
+        print(result.toString());
+        return;
+      }
+      StringBuilder text = new StringBuilder(TimeCurve.toCsv(List.of(curve)));
+      for (String name :
+          List.of(
+              "baseline",
+              "peak",
+              "peakPhase",
+              "peakTime",
+              "timeToPeak",
+              "enhancement", // NON-NLS
+              "washIn",
+              "washOut",
+              "pattern")) { // NON-NLS
+        if (result.containsKey(name)) {
+          text.append(name).append('\t').append(result.get(name)).append('\n');
+        }
+      }
+      print(text.toString().stripTrailing());
+    }
+
+    private static JsonArrayBuilder numbers(double[] values) {
+      JsonArrayBuilder array = JsonUtil.createArrayBuilder();
+      for (double value : values) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+          array.addNull();
+        } else {
+          array.add(rounded(value));
+        }
+      }
+      return array;
+    }
+
+    private static void number(JsonObjectBuilder json, String name, double value) {
+      if (!Double.isNaN(value) && !Double.isInfinite(value)) {
+        json.add(name, rounded(value));
+      }
+    }
+  }
+
+  /** What the loop of a pane plays through. */
+  enum CineAxis {
+    TIME,
+    SPACE;
+
+    @Override
+    public String toString() {
+      return name().toLowerCase(Locale.ROOT);
     }
   }
 
@@ -813,6 +1418,14 @@ public class View2dCommands implements CommandExtension {
                 + "pause and resume together. It applies to every 2D viewer.")
     CineClock.Link link;
 
+    @Option(
+        names = "--axis",
+        paramLabel = "<axis>",
+        description =
+            "For a series with a time axis: time plays over its phases at the slice the pane is "
+                + "on (default), space plays through the slices of the phase shown.")
+    CineAxis axis;
+
     @Override
     protected void run() {
       if (rate != null && factor != null) {
@@ -848,6 +1461,15 @@ public class View2dCommands implements CommandExtension {
       }
       if (link != null) {
         clock.setLink(link);
+      }
+      if (axis != null) {
+        for (ViewCanvas<DicomImageElement> view : all ? container.getView2ds() : views) {
+          if (EventManager.timeAxisOf(view) != null && manager instanceof EventManager dicom) {
+            dicom.setCineAxis(view, axis == CineAxis.TIME);
+          } else if (!all) {
+            throw new IllegalStateException("The series of the pane has no time axis");
+          }
+        }
       }
       for (ViewCanvas<DicomImageElement> view : views) {
         // The settings of a pane that follows a linked pane are the ones of the loop it follows
@@ -1096,7 +1718,8 @@ public class View2dCommands implements CommandExtension {
         names = "--action",
         paramLabel = "<mouse-action-type>",
         description =
-            "sequence, window-level, zoom, pan, rotation, crosshair, measure, draw, context-menu "
+            "sequence, time, window-level, zoom, pan, rotation, crosshair, measure, draw, "
+                + "context-menu "
                 + "or none.")
     @Since("5.0")
     MouseActionType action;

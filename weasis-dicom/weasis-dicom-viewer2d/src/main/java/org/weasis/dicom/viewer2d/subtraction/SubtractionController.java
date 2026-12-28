@@ -23,6 +23,7 @@ import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.viewer2d.DerivedSeries;
 import org.weasis.dicom.viewer2d.EventManager;
@@ -243,8 +244,8 @@ public final class SubtractionController {
             : new SubtractionSpec(
                 SubtractionCommands.uidOf(series),
                 SubtractionCommands.uidOf(mask),
-                PhaseGrouper.phaseOf(series).map(PhaseGrouper.Phase::index).orElse(null),
-                PhaseGrouper.phaseOf(mask).map(PhaseGrouper.Phase::index).orElse(null),
+                TimeAxis.phaseOf(series).map(TimeAxis.Phase::index).orElse(null),
+                TimeAxis.phaseOf(mask).map(TimeAxis.Phase::index).orElse(null),
                 factor,
                 0.0,
                 false,

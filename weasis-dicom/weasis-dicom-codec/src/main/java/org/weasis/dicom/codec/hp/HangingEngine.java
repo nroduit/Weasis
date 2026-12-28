@@ -1498,9 +1498,12 @@ public final class HangingEngine {
                 displaySet.getAttributes().getStrings(Tag.DisplaySetPatientOrientation));
     ViewPresentation view =
         new ViewPresentation(
-            display == null || display.position() == null
+            display == null || (display.position() == null && display.phase() == null)
                 ? null
-                : new ViewState.Position(display.position().relativeFor(plane), null),
+                : new ViewState.Position(
+                    display.position() == null ? 0 : display.position().relativeFor(plane),
+                    null,
+                    display.phase()),
             null,
             zoomType,
             0,

@@ -524,6 +524,10 @@ public class LoadLocalDicom extends LoadDicom {
       if (samplingRate < 2 || (samplingRate > 7 && !force)) {
         return false;
       }
+      if (!force && navigatesTime(dicomSeries)) {
+        // read along its time axis: the series stays whole, the split is left to the user
+        return false;
+      }
       LOGGER.debug(
           "Split series {} into {} phases: several images share the same slice position", // NON-NLS
           dicomSeries,
@@ -554,6 +558,16 @@ public class LoadLocalDicom extends LoadDicom {
       return true;
     }
     return false;
+  }
+
+  /** Whether the viewer moves through the phases of the series, so it needs no split. */
+  private static boolean navigatesTime(DicomSeries series) {
+    try {
+      return org.weasis.dicom.codec.TimeAxis.of(series).isNavigable();
+    } catch (RuntimeException e) {
+      LOGGER.warn("Cannot read the time axis of {}", series, e);
+      return false;
+    }
   }
 
   /**

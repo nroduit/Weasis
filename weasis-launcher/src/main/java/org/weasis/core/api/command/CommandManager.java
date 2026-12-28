@@ -281,10 +281,13 @@ public class CommandManager {
     }
     // copy on write: a reader never sees the glossary while it changes
     Glossary updated = glossary.copy();
-    try {
-      updated.add(terms, namespace);
-    } catch (IllegalArgumentException e) {
-      LOGGER.warn("Glossary of {} refused: {}", namespace, e.getMessage());
+    for (Term term : terms) {
+      // term by term: one refused word does not take the following ones with it
+      try {
+        updated.add(List.of(term), namespace);
+      } catch (IllegalArgumentException e) {
+        LOGGER.warn("Glossary of {} refused: {}", namespace, e.getMessage());
+      }
     }
     glossary = updated;
   }

@@ -3099,7 +3099,7 @@ Needs: file write
 
 Plays the series of a pane as a loop, or pauses it on its image. Each pane has its own loop and its own rate, and a pane plays whether it is selected or not; panes linked by the scroll synchronization share one loop. --all acts on every pane of the viewer that holds more than one image. The state of the viewer is returned, with the cine state of each pane; with no argument nothing changes.
 
-Usage: `view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--factor=<factor>] [--fields=<names>] [--from=<image-index>] [--link=<cine-link>] [--pane=<pane-index>] [--rate=<fps>] [--sweep=on|off] [--to=<image-index>] [--view=<view-id>] [start|stop|toggle]`
+Usage: `view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--axis=<axis>] [--factor=<factor>] [--fields=<names>] [--from=<image-index>] [--link=<cine-link>] [--pane=<pane-index>] [--rate=<fps>] [--sweep=on|off] [--to=<image-index>] [--view=<view-id>] [start|stop|toggle]`
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -3109,6 +3109,7 @@ Usage: `view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--fac
 |---|---|---|---|
 | --all | boolean |  | Every pane of the viewer instead of one; toggle then stops all the panes when one plays. |
 | --all-frames | enum |  | on shows each image and plays slower when the display cannot keep the rate, off follows the clock and skips late images. |
+| --axis | enum |  | For a series with a time axis: time plays over its phases at the slice the pane is on (default), space plays through the slices of the phase shown. |
 | --factor | number |  | Rate as a multiple of the rate of the object, 1 being that rate. |
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --from | image-index |  | First image of the loop, from 1. |
@@ -3134,6 +3135,54 @@ Usage: `view2d:clear-ai [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### view2d:curve (since 5.0)
+
+The values of a region over the phases of a dynamic series (time-intensity curve): the region is measured at the slice the pane shows in every phase, on the stored values through the modality lookup of each image, and the answer gives the mean, minimum, maximum and standard deviation by phase with what is read from the curve: baseline, peak, time to peak, enhancement, wash-in, wash-out and the pattern after the peak (persistent, plateau, washout), which describes the curve and concludes nothing about the tissue. --out also writes the curve as CSV.
+
+Usage: `view2d:curve [-h] [--canvas] [--force] [--json] [--baseline=<phases>] [--fields=<names>] [--out=<output-path>] [--pane=<pane-index>] [--space=<space>] [--view=<view-id>] (--ellipse=<image-rect> | --graphic=<graphic-id> | --polygon=<image-polygon> | --rect=<image-rect>)`
+
+Needs: file write
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --baseline | integer |  | Number of leading phases whose mean is the baseline (default: the phases before the injection when its time is known, else the first phase). |
+| --canvas | boolean |  | Coordinates are canvas pixels (as in a capture) instead of image pixels. |
+| --ellipse | image-rect |  | Ellipse inscribed in this rectangle. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --force | boolean |  | Replace the file when it exists and was not written by this session. |
+| --graphic | graphic-id |  | Id of an existing area graphic of the view, from 'graphics'. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --out | output-path |  | Also writes the curve to this CSV file: one line per phase. |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --polygon | image-polygon |  | Polygon vertices as x,y pairs (three at least). |
+| --rect | image-rect |  | Axis-aligned rectangle, in image pixels unless --canvas is given. |
+| --space | string |  | What the coordinates are: image (default) for image pixels, canvas for the pixels of the pane, capture:<id> for the pixels of the file a capture wrote (the 'capture' of its result), capture:<id>:norm for 0 to 1000 across the width and the height of that file. (since 5.0) |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| target | object | the view and pane the command resolved |
+| phaseCount | integer | the number of phases |
+| timeUnit | string | s or ms; absent when times holds indexes |
+| unit | string | UCUM code of the value unit, when it has one |
+| times | array | the position of each phase on the time axis |
+| mean | array | the mean of the region by phase; null where unread |
+| minimum | array | the smallest value of the region by phase |
+| maximum | array | the largest value of the region by phase |
+| deviation | array | the standard deviation of the region by phase |
+| relative | array | the mean relative to the baseline in percent, 0 at the baseline |
+| baselinePhases | integer | the leading phases averaged as baseline |
+| baseline | number | the mean of the baseline phases |
+| peak | number | the value the furthest from the baseline |
+| peakPhase | integer | the phase of the peak, from 1 |
+| peakTime | number | the position of the peak on the time axis |
+| timeToPeak | number | from the last baseline phase to the peak |
+| enhancement | number | the peak relative to the baseline in percent; negative for a signal drop |
+| washIn | number | the steepest change between two phases up to the peak, per time unit |
+| washOut | number | the change from the peak to the last phase, in percent of the peak |
+| pattern | string | persistent, plateau, washout or none: the curve after its peak |
+| file | string | the CSV file written, with --out |
 
 ### view2d:export-cine (since 5.0)
 
@@ -3385,7 +3434,7 @@ Usage: `view2d:mouse-action [-h] [--json] [--action=<mouse-action-type>] [--butt
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| --action | enum |  | sequence, window-level, zoom, pan, rotation, crosshair, measure, draw, context-menu or none. (since 5.0) |
+| --action | enum |  | sequence, time, window-level, zoom, pan, rotation, crosshair, measure, draw, context-menu or none. (since 5.0) |
 | --button | enum | left | left, middle, right or wheel (default: left). (since 5.0) |
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
@@ -3403,6 +3452,21 @@ Usage: `view2d:pan [-h] [--json] [--dx=<canvas-pixels>] [--dy=<canvas-pixels>] [
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### view2d:phase (since 5.0)
+
+Moves a pane through time: shows another phase of a series acquired several times over the same anatomy (dynamic contrast, perfusion, gated cardiac phases), at the slice the pane is on. The window, the zoom and the graphics are kept, the panes of the same series linked to it follow, and a loop playing over time is paused. The state of the pane is returned with phase, phaseCount and time; with no argument nothing changes. 'view2d:time-axis' lists the phases.
+
+Usage: `view2d:phase [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>] [--by=<phases> | --phase=<phase>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --by | integer |  | Moves by this many phases, negative towards the first one; a gated series wraps around. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --phase | integer |  | Phase to show, from 1. |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### view2d:preset (since 5.0)
@@ -3605,6 +3669,65 @@ Usage: `view2d:sync [-h] [--json] [--fields=<names>] [--mode=<sync-mode>] [--vie
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --mode | enum |  | none, stack or tile, among the modes the viewer offers. (since 5.0) |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### view2d:time-axis (since 5.0)
+
+Lists the time axis of the series a pane shows: its phases with their number of images and their position in time, what decided the grouping (provenance), the unit (s from the origin, or ms from the R wave of a gated series) and whether the pane is navigated along time. A series that stays a plain stack tells why in plainReason.
+
+Usage: `view2d:time-axis [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### view2d:time-map (since 5.0)
+
+Computes a map over time of the dynamic series of the pane, as a derived series of one image per slice listed in its study: every pixel holds what the curve of that pixel over the phases gives, by the definitions of view2d:curve. The maps are peak-enhancement (percent of the baseline), time-to-peak (unit of the time axis), wash-in (value per time unit) and wash-out (percent of the peak). A pixel whose baseline is under the threshold is 0. The values are 32-bit floats. The same map asked again is not computed again.
+
+Usage: `view2d:time-map [-h] [--json] [--open] [--baseline=<phases>] [--fields=<names>] --map=<name> [--pane=<pane-index>] [--threshold=<percent>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --baseline | integer |  | Number of leading phases whose mean is the baseline (default: the phases before the injection when its time is known, else the first phase). |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --map | string |  | peak-enhancement, time-to-peak, wash-in or wash-out. |
+| --open | boolean |  | Also shows the map in the pane. |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --threshold | number |  | A pixel is 0 when its baseline is under this share of the largest baseline of the middle slice (default: 10). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+| Result | Type | Description |
+|---|---|---|
+| series | string | the Series Instance UID of the map |
+| map | string | the map computed |
+| unit | string | the unit of its values, when it has one |
+| imageCount | integer | its number of images, one per slice |
+| phaseCount | integer | the number of phases it was computed from |
+| baselinePhases | integer | the leading phases averaged as baseline |
+| threshold | number | the baseline value under which a pixel is 0, in the unit of the images |
+| minimum | number | 1st percentile of the middle image, zeros out |
+| maximum | number | 99th percentile of the middle image |
+| target | object | the pane the map is shown in, with --open |
+
+### view2d:time-tiles (since 5.0)
+
+Tile over time: the viewer takes a grid whose panes show the series of a pane at the slice it is on and at successive phases. The panes scroll through the slices together and keep their distance in time when one of them changes phase. The state of the viewer is returned, each pane with its phase.
+
+Usage: `view2d:time-tiles [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--panes=<n>] [--phase=<phase>] [--step=<phases>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --panes | integer | 4 | Number of panes, 2 to 12 and the phases of the series at most (default: 4). |
+| --phase | integer |  | Phase of the first pane, from 1 (default: the phase the pane is on). |
+| --step | integer | 1 | Phases between two panes (default: 1). |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### view2d:undo (since 5.0)
@@ -4584,18 +4707,18 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | canvas-rect | a rectangle in the canvas pixels of a pane: x,y,width,height |  | view2d:capture |
 | degrees | an angle in degrees, clockwise, reduced to 0-359 |  | view2d:rotate |
 | entry-id | the id of a device entry, from redact:library or redact:match (handle) |  | redact:apply, redact:delete, redact:save |
-| graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, measure:copy, measure:cut, measure:vertex, view2d:clear-ai, view2d:match, view2d:stats |
+| graphic-id | the id of one graphic of an image, from the verbs that draw and from view2d:graphics (handle) | view2d:graphics, view2d:measure | measure:calibrate, measure:copy, measure:cut, measure:vertex, view2d:clear-ai, view2d:curve, view2d:match, view2d:stats |
 | grid-id | the id of one grid of panes a view can take, from the state the view2d verbs return (handle) | view2d:grid | view2d:grid, view2d:hang |
 | image-index | the position of an image in the series a pane shows, counted from 1 |  | dicom:compare, dicom:tag, view2d:capture, view2d:cine, view2d:export-cine, view2d:scroll |
 | image-point | a point in image pixels, origin at the top-left corner of the image |  | guide:show, measure:paste, measure:vertex, view2d:annotate, view2d:match, view2d:probe, wsi:goto |
-| image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:match, view2d:measure, view2d:profile, view2d:stats |
-| image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:match, view2d:stats |
+| image-polygon | an outline in image pixels, two points at least |  | redact:add, view2d:curve, view2d:match, view2d:measure, view2d:profile, view2d:stats |
+| image-rect | a rectangle in image pixels: x,y,width,height |  | image:compare, redact:add, view2d:curve, view2d:match, view2d:stats |
 | input-path | a local file the verb reads; the policy decides what a remote caller may read |  | color:set, config:import-legacy, config:unpack, dicom:load, hp:apply, hp:features, hp:import, hp:match, hp:validate, image:compare, image:load, measure:profile, plugins:add, redact:import, script:check, script:file, script:run, setup:open, view2d:hang, workspace:load |
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
-| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:curve, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
+| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:curve, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:phase, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:time-axis, view2d:time-map, view2d:time-tiles, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:check-patient, dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
@@ -4605,7 +4728,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:priors, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:curve, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:phase, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:time-axis, view2d:time-map, view2d:time-tiles, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 
@@ -4619,7 +4742,8 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | anatomy | the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups |  |
 | anchor | the view a new split or stack is placed against |  |
 | annotation | a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics |  |
-| baseline | the slow wander of an ECG a display filter removes |  |
+| axis | what a cine loop plays through: the slices of a series, or its phases over time |  |
+| baseline | the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time |  |
 | canceled | a cancellation request was accepted |  |
 | candidate | a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare |  |
 | canvas | the pixel space of a pane after zoom, pan, rotation and flip |  |
@@ -4640,12 +4764,14 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | constant | an attribute with one value in all the images of a series |  |
 | current | the study being read, as opposed to a prior |  |
 | destination | where a print job goes: a system printer, a DICOM printer or a file |  |
+| deviation | the standard deviation of the values of a region |  |
 | device entry | a saved set of redaction regions matched by the attributes of a device | template |
 | dialog | a window that asks or tells something and waits for an answer (a question, a message, an input) or a window of its own such as the preferences; its handle is the dialog id, from ui:dialogs |  |
 | dicomdir | the DICOMDIR file that indexes a folder of DICOM files |  |
 | document | a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers |  |
 | download | transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol | fetch |
 | downloading | how many downloads were already running when the request came |  |
+| enhancement | the peak of a curve over time relative to its baseline, in percent |  |
 | entry | one item of a document or a library, with its id |  |
 | event | a change of state the instance publishes on its bus, named like the commands |  |
 | family | an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown |  |
@@ -4686,6 +4812,8 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | pane | one image canvas inside the grid of a view, addressed by its index within the view | canvas index |
 | param | a parameter of a task: code, type and value |  |
 | patient | the DICOM patient as loaded in the explorer model | exam |
+| pattern | how a curve over time goes on after its peak: persistent, plateau or washout |  |
+| peak | the value of a curve over time the furthest from its baseline |  |
 | phase | one time point of a dynamic series |  |
 | plugin | a module loaded by the plugin manager, with its id, version and signature |  |
 | policy | what the instance allows a caller to do: files, network, remote verbs, masking |  |
@@ -4704,6 +4832,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | reference | the side of a comparison the other one is compared with |  |
 | references | the instances a key object selects |  |
 | region | a geometric area given by the caller (rect, ellipse, polygon) in a stated space | roi, zone |
+| relative | a value given in percent of the baseline of its curve |  |
 | requested | how many series a download request covered |  |
 | requester | this user agent, as the server names who asks |  |
 | scheme | the coding scheme designator of a task code |  |
@@ -4725,6 +4854,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | target | the view and pane a command resolved, echoed in every result bound to a view |  |
 | task | what a workitem asks for: a code, its scheme and its meaning |  |
 | thickness | the depth of a thick slab around its center, in millimeters |  |
+| threshold | the baseline value under which a pixel of a map over time has no meaning and is 0 |  |
 | tid offset | time interval differencing: the number of frames between a frame and its mask |  |
 | tile | in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode |  |
 | title | the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010 |  |
@@ -4737,6 +4867,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | viewer type | a kind of view (2d, mpr, 3d, sr, …) able to open a given series |  |
 | viewport | a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows |  |
 | volume | the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering |  |
+| wash | wash-in is the steepest change of a curve over time up to its peak, wash-out its change from the peak to the last phase |  |
 | window | a top-level area of the application on a screen, the main one or a detached one |  |
 | window center | DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it | window centre |
 | window level | the window width and window center pair of a pane, always these words |  |

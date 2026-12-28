@@ -373,6 +373,15 @@ public interface ViewCanvas<E extends ImageElement>
   }
 
   /**
+   * Adds what this kind of view shows besides the series and the image to the state the commands
+   * report for its pane (the phase of a dynamic series).
+   */
+  /** View value: what the loop of a series with a time axis plays through, when not the default. */
+  String CINE_AXIS_CMD = "cine.axis"; // NON-NLS
+
+  default void describeContent(jakarta.json.JsonObjectBuilder json) {}
+
+  /**
    * Whether this view follows the scroll of another view of its viewer: by the frame of reference,
    * by a manual link, or as a tile of the same viewport.
    */

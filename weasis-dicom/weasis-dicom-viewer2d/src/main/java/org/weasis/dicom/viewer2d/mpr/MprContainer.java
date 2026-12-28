@@ -48,6 +48,8 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.service.BundlePreferences;
+import org.weasis.core.api.setting.CoreSettings;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ResourceMonitor;
@@ -78,6 +80,7 @@ import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.explorer.DicomModel;
@@ -223,6 +226,20 @@ public class MprContainer extends DicomViewerPlugin
   private final OpenTracker build = new OpenTracker();
 
   private MediaSeries<DicomImageElement> source;
+
+  /** The time axis of the dynamic series the source is a phase of, null for a plain series. */
+  private TimeAxis timeAxis;
+
+  private int phase;
+
+  private javax.swing.Timer phasePlayer;
+
+  /** The phase whose volume is being fetched, 0 when none is; event thread only. */
+  private int wantedPhase;
+
+  /** Set once the viewer is closed, so that a volume arriving afterwards is given back. */
+  private volatile boolean closed;
+
   private VolumetricPrSpecialElement shownPresentation;
   private MprPresentations.Applied applied;
   private MprState beforePresentation;
@@ -366,7 +383,17 @@ public class MprContainer extends DicomViewerPlugin
   /** The base state with the source series instead of the generated planes, plus the MPR part. */
   @Override
   public JsonObject saveState() {
-    return MprState.capture(this).writeTo(JsonUtil.createObjectBuilder(super.saveState())).build();
+    JsonObject state =
+        MprState.capture(this).writeTo(JsonUtil.createObjectBuilder(super.saveState())).build();
+    TimeAxis axis = timeAxis;
+    if (axis == null || phase < 1) {
+      return state;
+    }
+    // a phase is a transient series: the dynamic series is kept, with the phase beside it
+    return JsonUtil.createObjectBuilder(state)
+        .add("series", JsonUtil.createArrayBuilder().add(TimeAxis.uidOf(axis.series()))) // NON-NLS
+        .add("phase", phase) // NON-NLS
+        .build();
   }
 
   /**
@@ -388,7 +415,12 @@ public class MprContainer extends DicomViewerPlugin
       return false;
     }
     findLayout(mpr.grid()).ifPresent(this::setLayoutModel);
-    addSeries(source);
+    int kept = state.getInt("phase", 0); // NON-NLS
+    TimeAxis axis = kept > 0 && TimeAxis.phaseOf(source).isEmpty() ? TimeAxis.of(source) : null;
+    addSeries(
+        axis != null && axis.isNavigable()
+            ? axis.phase(Math.clamp(kept, 1, axis.size())).series()
+            : source);
     whenReady()
         .thenRun(
             () ->
@@ -559,6 +591,8 @@ public class MprContainer extends DicomViewerPlugin
 
   @Override
   public void close() {
+    closed = true;
+    playPhases(false);
     stopCurrentProcess();
     if (mprController != null) {
       mprController.dispose();
@@ -831,9 +865,18 @@ public class MprContainer extends DicomViewerPlugin
   }
 
   @Override
-  public void addSeries(MediaSeries<DicomImageElement> sequence) {
+  public void addSeries(MediaSeries<DicomImageElement> series) {
     stopCurrentProcess();
+    // a volume is one phase of a dynamic series: the one on screen
+    MediaSeries<DicomImageElement> sequence = EventManager.phaseSeries(series);
     source = sequence;
+    TimeAxis.Phase shown = sequence == null ? null : TimeAxis.phaseOf(sequence).orElse(null);
+    timeAxis = shown == null ? null : axisOf(shown);
+    phase = timeAxis == null ? 0 : shown.index();
+    wantedPhase = 0;
+    if (timeAxis == null) {
+      playPhases(false);
+    }
     forgetPresentation();
     CompletableFuture<Void> done = build.begin();
     AxesControl control = mprController.getAxesControl();
@@ -908,6 +951,210 @@ public class MprContainer extends DicomViewerPlugin
               Bundles.english(Messages.class, "MPRContainer.mesg_missing_3d")));
       showErrorMessage(cellManager.getAllViewCanvases(), null, message);
     }
+  }
+
+  // ---- phases of a dynamic series ---------------------------------------------------------------
+
+  private static TimeAxis axisOf(TimeAxis.Phase phase) {
+    try {
+      TimeAxis axis = TimeAxis.of(phase.parent());
+      return axis.size() > 1 && axis.isNavigable() ? axis : null;
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /** The time axis of the dynamic series whose phase this viewer shows as a volume, else null. */
+  public TimeAxis getTimeAxis() {
+    return timeAxis;
+  }
+
+  /**
+   * The 1-based phase of the viewer, {@code 0} without a time axis: the phase asked while its
+   * volume is fetched, so the steps of a wheel add up, else the phase the volume is built from.
+   */
+  public int getPhase() {
+    return wantedPhase > 0 ? wantedPhase : phase;
+  }
+
+  /**
+   * Shows another phase: the volume of that phase replaces the one shown, and the crosshair, the
+   * rotation, the slabs and the presentation of the planes are kept. Nothing while a volume is
+   * being built: a caller that plays through the phases skips the ones that come too early.
+   *
+   * @param target the 1-based phase, clamped to the axis
+   * @return true when the viewer started to change phase
+   */
+  public boolean showPhase(int target) {
+    TimeAxis axis = timeAxis;
+    if (axis == null || !whenReady().isDone() || whenReady().isCompletedExceptionally()) {
+      return false;
+    }
+    int wanted = Math.clamp(target, 1, axis.size());
+    if (wantedPhase > 0) {
+      // a volume is on its way: the last phase asked is the one shown next
+      wantedPhase = wanted;
+      return true;
+    }
+    if (wanted == phase) {
+      return false;
+    }
+    wantedPhase = wanted;
+    swapPhase(axis, wanted, wanted > phase ? 1 : -1);
+    return true;
+  }
+
+  /**
+   * Gets the volume of the phase away from the event thread, then gives it to the three planes in
+   * place of the one shown: nothing of the display is reset, so the planes change as a slice does.
+   * A volume of another grid or pixel type goes through a whole build instead.
+   */
+  private void swapPhase(TimeAxis axis, int wanted, int step) {
+    Volume<?, ?> current = mprController.getVolume();
+    MediaSeries<DicomImageElement> next = axis.phase(wanted).series();
+    if (current == null) {
+      rebuildPhase(axis, wanted, step);
+      return;
+    }
+    boolean rectified = !current.isBasic();
+    Thread.ofVirtual()
+        .name("mpr-phase") // NON-NLS
+        .start(
+            () -> {
+              VolumeService.Lease lease = null;
+              Volume<?, ?> volume = null;
+              try {
+                lease = VolumeService.getInstance().acquire(next, rectified, null);
+                volume = lease.volume();
+              } catch (RuntimeException | OutOfMemoryError e) {
+                LOGGER.warn("Cannot get the volume of phase {}", wanted, e);
+              }
+              VolumeService.Lease held = lease;
+              Volume<?, ?> ready = volume;
+              GuiExecutor.execute(() -> showSwapped(axis, wanted, step, next, held, ready));
+            });
+  }
+
+  private void showSwapped(
+      TimeAxis axis,
+      int wanted,
+      int step,
+      MediaSeries<DicomImageElement> next,
+      VolumeService.Lease lease,
+      Volume<?, ?> volume) {
+    Volume<?, ?> current = mprController.getVolume();
+    if (closed || timeAxis != axis || current == null) {
+      // the viewer was closed or shows something else by now: the volume must not stay leased
+      close(lease);
+      wantedPhase = 0;
+      return;
+    }
+    if (volume == null) {
+      close(lease);
+      wantedPhase = 0;
+      return;
+    }
+    if (!volume.getSize().equals(current.getSize())
+        || volume.getCvType() != current.getCvType()
+        || volume.isBasic() != current.isBasic()) {
+      close(lease);
+      wantedPhase = 0;
+      rebuildPhase(axis, wanted, step);
+      return;
+    }
+    volume.setSkipRectification(current.isSkipRectification());
+    volume.getTranslation().set(current.getTranslation());
+    mprController.setVolume(volume, lease);
+    for (Plane plane : Plane.values()) {
+      MprAxis mprAxis = mprController.getMprAxis(plane);
+      if (mprAxis != null && mprAxis.getRawIO() != null) {
+        mprAxis.getRawIO().setVolume(volume);
+      }
+    }
+    source = next;
+    phase = wanted;
+    mprController.updateAllViews();
+    if (eventManager instanceof EventManager manager) {
+      manager.refreshTimeControls();
+    }
+    int asked = wantedPhase;
+    wantedPhase = 0;
+    if (asked > 0 && asked != wanted) {
+      // phases asked while this one was fetched: go to the last of them
+      showPhase(asked);
+      return;
+    }
+    // the neighbor in the direction of travel is built ahead, after the requests
+    int ahead = wanted + step;
+    if (axis.kind() == TimeAxis.Kind.CARDIAC) {
+      ahead = Math.floorMod(ahead - 1, axis.size()) + 1;
+    }
+    if (ahead >= 1 && ahead <= axis.size() && ahead != wanted) {
+      VolumeService.getInstance().prefetch(axis.phase(ahead).series());
+    }
+  }
+
+  private static void close(VolumeService.Lease lease) {
+    if (lease != null) {
+      lease.close();
+    }
+  }
+
+  /** The whole build of another phase, with the state of the viewer applied again after it. */
+  private void rebuildPhase(TimeAxis axis, int wanted, int step) {
+    wantedPhase = 0;
+    MprState state = MprState.capture(this);
+    addSeries(axis.phase(wanted).series());
+    whenReady()
+        .thenRun(
+            () ->
+                GuiExecutor.execute(
+                    () -> {
+                      try {
+                        state.applyTo(this);
+                      } catch (RuntimeException e) {
+                        LOGGER.warn("Cannot keep the MPR state over the change of phase", e);
+                      }
+                      if (eventManager instanceof EventManager manager) {
+                        manager.refreshTimeControls();
+                      }
+                    }));
+  }
+
+  /** Whether the viewer plays through the phases of its dynamic series. */
+  public boolean isPlayingPhases() {
+    return phasePlayer != null && phasePlayer.isRunning();
+  }
+
+  /**
+   * Plays through the phases, or stops: the next phase is shown at the rate of the loops over time
+   * when its volume can be shown, and a phase that comes while a volume is being built is skipped
+   * in time, not queued. The volumes stay in the volume service within its budget, so a second
+   * round is faster than the first.
+   */
+  public void playPhases(boolean play) {
+    if (!play || timeAxis == null) {
+      if (phasePlayer != null) {
+        phasePlayer.stop();
+      }
+      return;
+    }
+    if (phasePlayer == null) {
+      phasePlayer =
+          new javax.swing.Timer(
+              125,
+              _ -> {
+                TimeAxis axis = timeAxis;
+                if (axis == null) {
+                  phasePlayer.stop();
+                } else if (whenReady().isDone() && wantedPhase == 0) {
+                  showPhase(phase >= axis.size() ? 1 : phase + 1);
+                }
+              });
+    }
+    double rate = Settings.get(CoreSettings.TIME_CINE_RATE);
+    phasePlayer.setDelay((int) Math.clamp(Math.round(1000.0 / Math.max(rate, 0.1)), 40, 10_000));
+    phasePlayer.start();
   }
 
   /** On the EDT once the volume exists: default synch and preset, inherited fusion, then ready. */

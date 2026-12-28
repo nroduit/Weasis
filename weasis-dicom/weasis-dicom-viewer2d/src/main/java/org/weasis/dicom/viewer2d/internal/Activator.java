@@ -45,6 +45,7 @@ public class Activator extends WeasisPlugin {
 
     // Register tools and toolbars
     BundleTools.registerExistingComponents(View2dContainer.UI);
+    org.weasis.dicom.viewer2d.TimeCurveView.registerAsLayoutComponent();
     for (InsertableFactory factory :
         GuiUtils.getUICore().getPluginManager().getExtensions(InsertableFactory.class)) {
       GuiExecutor.execute(() -> registerMprToolBar(factory));

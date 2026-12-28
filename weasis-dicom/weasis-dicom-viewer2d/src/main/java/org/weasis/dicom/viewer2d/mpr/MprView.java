@@ -50,6 +50,7 @@ import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.ShortcutManager;
+import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -78,6 +79,7 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.geometry.GeometryOfSlice;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.codec.geometry.ImageOrientation.Plan;
@@ -164,6 +166,36 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
   }
 
   /** The slices of a plane come from the controls of the selected view. */
+  @Override
+  protected boolean navigatesTime() {
+    // The planes come from one volume: the phase of a volume is not a filter of the series
+    return false;
+  }
+
+  private MprContainer container() {
+    return WinUtil.getParentOfClass(this, MprContainer.class);
+  }
+
+  /** The time axis of the dynamic series whose phase is the volume of the viewer. */
+  @Override
+  public TimeAxis getTimeAxis() {
+    MprContainer container = container();
+    return container == null ? null : container.getTimeAxis();
+  }
+
+  @Override
+  public int getPhase() {
+    MprContainer container = container();
+    return container == null ? 0 : container.getPhase();
+  }
+
+  /** The viewer changes volume: every plane shows the phase. */
+  @Override
+  public boolean showPhase(int phase) {
+    MprContainer container = container();
+    return container != null && container.showPhase(phase);
+  }
+
   @Override
   public boolean playsUnselected() {
     return false;

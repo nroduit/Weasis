@@ -298,6 +298,12 @@ public final class VolumeService implements PropertyChangeListener {
     if (series == removed) {
       return true;
     }
+    // the phase of a dynamic series is not in the model: it leaves with the series it is cut from
+    MediaSeries<DicomImageElement> parent =
+        org.weasis.dicom.codec.TimeAxis.phaseOf(series).map(p -> p.parent()).orElse(null);
+    if (parent != null && parent != series) {
+      return belongs(model, parent, removed);
+    }
     MediaSeriesGroup study = model.getParent(series, DicomModel.study);
     MediaSeriesGroup patient = model.getParent(series, DicomModel.patient);
     return removed.equals(study) || removed.equals(patient);

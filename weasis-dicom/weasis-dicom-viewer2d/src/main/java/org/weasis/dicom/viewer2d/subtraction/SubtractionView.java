@@ -36,6 +36,7 @@ import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.util.FileUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.View2d;
 import org.weasis.dicom.viewer2d.subtraction.SubtractionBuilder.MaskVolume;
@@ -160,8 +161,8 @@ public class SubtractionView extends View2d {
     return new SubtractionSpec(
         SubtractionCommands.uidOf(series),
         SubtractionCommands.uidOf(mask),
-        PhaseGrouper.phaseOf(series).map(PhaseGrouper.Phase::index).orElse(null),
-        PhaseGrouper.phaseOf(mask).map(PhaseGrouper.Phase::index).orElse(null),
+        TimeAxis.phaseOf(series).map(TimeAxis.Phase::index).orElse(null),
+        TimeAxis.phaseOf(mask).map(TimeAxis.Phase::index).orElse(null),
         factor,
         0,
         false,

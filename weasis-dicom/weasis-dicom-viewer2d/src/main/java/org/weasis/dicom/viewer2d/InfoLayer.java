@@ -66,6 +66,7 @@ import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.RejectedKOSpecialElement;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.display.CornerDisplay;
 import org.weasis.dicom.codec.display.Modality;
 import org.weasis.dicom.codec.display.ModalityInfoData;
@@ -614,7 +615,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
     String lines =
         Stream.concat(
                 Arrays.stream(CornerDisplay.values()).flatMap(c -> corners.lines(c, true).stream()),
-                Stream.of(buildFrameText(image)))
+                Stream.of(buildFrameText(image), buildPhaseText()).filter(Objects::nonNull))
             .map(GuiUtils::escapeHtml)
             .collect(Collectors.joining("<br>")); // NON-NLS
     return "<html>" + lines + "</html>"; // NON-NLS
@@ -1067,6 +1068,17 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   }
 
   private float paintFrame(Graphics2D g2, DicomImageElement image, float drawY, int fontHeight) {
+    List<String> playback = playbackLines();
+    if (!playback.isEmpty()) {
+      // A video is one image: its position in time takes the place of the image number
+      for (String line : playback) {
+        String text = fitToView(g2, line);
+        FontTools.paintFontOutline(g2, text, border, drawY);
+        addTextArea(g2, text, border, drawY);
+        drawY -= fontHeight;
+      }
+      return drawY;
+    }
     String position = buildFrameText(image);
     // A view that plays shows it on this line, selected or not, and the rate it reaches when the
     // display cannot keep the one asked for
@@ -1088,12 +1100,48 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
         editable() ? InfoValueEditors.frame(liveView()) : null,
         Messages.getString("InfoValue.edit_frame"));
     drawY -= fontHeight;
+    drawY = paintPhase(g2, drawY, fontHeight);
 
     Double imgProgression = (Double) view2DPane.getActionValue(ActionW.PROGRESSION.cmd());
     if (imgProgression != null) {
       drawY = paintProgressionIndicator(g2, imgProgression, drawY);
     }
     return drawY;
+  }
+
+  /** The phase of a dynamic series and its time, under the position in the slices. */
+  private float paintPhase(Graphics2D g2, float drawY, int fontHeight) {
+    String text = buildPhaseText();
+    if (text == null) {
+      return drawY;
+    }
+    // The position "3 / 25" follows the label; the time of the phase ends the line
+    int slash = text.indexOf(" / ");
+    int start = text.lastIndexOf(' ', slash - 1) + 1;
+    int end = text.indexOf(' ', slash + 3);
+    paintInfoValue(
+        g2,
+        InfoValueEditors.PHASE,
+        text,
+        start,
+        end < 0 ? text.length() : end,
+        border,
+        drawY,
+        Color.WHITE,
+        editable() ? InfoValueEditors.phase(liveView()) : null,
+        Messages.getString("InfoValue.edit_phase"));
+    return drawY - fontHeight;
+  }
+
+  private String buildPhaseText() {
+    if (!(view2DPane instanceof View2d view) || view.getTimeAxis() == null) {
+      return null;
+    }
+    TimeAxis axis = view.getTimeAxis();
+    String label = axis.label(view.getPhase());
+    return Bundles.labeled(
+        Messages.getString("InfoLayer.phase"),
+        view.getPhase() + " / " + axis.size() + (label.isEmpty() ? "" : "  " + label));
   }
 
   /** What is written before and after the position of a view that plays; empty texts else. */

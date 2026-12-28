@@ -102,7 +102,9 @@ public class CineToolBar extends WtoolBar {
               ResourceUtil.getToolBarIcon(playing ? ActionIcon.PAUSE_ALL : ActionIcon.EXECUTE_ALL));
           // The text alone, as for the play button: it is also the label of the action
           button.setToolTipText(
-              org.weasis.core.Messages.getString(playing ? "Cine.stop_all" : "Cine.play_all"));
+              playing
+                  ? org.weasis.core.Messages.getString("Cine.stop_all")
+                  : org.weasis.core.Messages.getString("Cine.play_all"));
         };
     update.run();
     manager.addCineStateListener(update);

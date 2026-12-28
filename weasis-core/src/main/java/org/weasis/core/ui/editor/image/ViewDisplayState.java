@@ -322,6 +322,7 @@ public final class ViewDisplayState {
       json.add("image", view.getFrameIndex() + 1); // NON-NLS
       json.add("imageCount", imageCount(view)); // NON-NLS
       frame(image).ifPresent(frame -> json.add("frame", frame)); // NON-NLS
+      view.describeContent(json);
     }
   }
 

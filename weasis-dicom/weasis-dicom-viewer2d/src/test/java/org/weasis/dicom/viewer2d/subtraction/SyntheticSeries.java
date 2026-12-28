@@ -51,7 +51,11 @@ public final class SyntheticSeries {
     Tag.TemporalPositionIdentifier,
     Tag.TemporalPositionIndex,
     Tag.TriggerTime,
-    Tag.AcquisitionTime
+    Tag.AcquisitionTime,
+    Tag.ContentTime,
+    Tag.FrameReferenceTime,
+    Tag.ContrastBolusStartTime,
+    Tag.HeartRate
   };
 
   private static final int[] SERIES_TAGS = {

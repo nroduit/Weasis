@@ -33,7 +33,6 @@ import org.weasis.core.ui.editor.image.ImageViewerPlugin.LayoutModel;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
-import org.weasis.dicom.explorer.LoadLocalDicom;
 import org.weasis.dicom.explorer.main.DicomExplorer;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.Messages;
@@ -150,7 +149,7 @@ public class MprFactory implements SeriesViewerFactory {
         s = EventManager.getInstance().getSelectedOriginalSeries();
       }
       if (factory != null && factory.canReadSeries(s)) {
-        s = LoadLocalDicom.confirmSplittingMultiPhaseSeries(s);
+        s = EventManager.volumeSeries(s);
         if (s == null) {
           return;
         }

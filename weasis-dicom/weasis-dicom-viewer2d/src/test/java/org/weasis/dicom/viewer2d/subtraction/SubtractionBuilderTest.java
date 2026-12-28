@@ -44,6 +44,7 @@ import org.weasis.core.util.FileUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.viewer2d.mpr.DerivedStack;
 import org.weasis.dicom.viewer2d.mpr.RawImageIO;
 import org.weasis.dicom.viewer2d.subtraction.SubtractionBuilder.MaskVolume;
@@ -252,12 +253,12 @@ class SubtractionBuilderTest {
     pre.copyOfMedias(null, null).forEach(dynamic::addMedia);
     post.copyOfMedias(null, null).forEach(dynamic::addMedia);
 
-    List<PhaseGrouper.Phase> phases = PhaseGrouper.phases(dynamic);
+    List<TimeAxis.Phase> phases = TimeAxis.phases(dynamic);
     assertEquals(2, phases.size());
     SubtractionSpec spec =
         new SubtractionSpec("1.2.3.30", "1.2.3.30", 2, 1, 1.0, 0.0, false, false); // NON-NLS
-    DicomSeries second = (DicomSeries) PhaseGrouper.operand(dynamic, 2);
-    DicomSeries first = (DicomSeries) PhaseGrouper.operand(dynamic, 1);
+    DicomSeries second = (DicomSeries) TimeAxis.operand(dynamic, 2);
+    DicomSeries first = (DicomSeries) TimeAxis.operand(dynamic, 1);
     Result result = build(spec, second, first);
     Attributes attributes = first(result).getMediaReader().getDicomObject();
     assertAll(

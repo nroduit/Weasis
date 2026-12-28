@@ -417,6 +417,8 @@ public record WeasisExtensions(
    * @param position the image the cell starts on, null for the first image
    * @param cine whether the stack of the cell starts playing when its step is hung (a cine run, an
    *     ultrasound clip), each cell having its own loop; null for no
+   * @param phase the phase of a dynamic series the cell starts on: its number from 1, {@code
+   *     first}, {@code last} or {@code peak}; null for the first
    */
   public record Display(
       String preset,
@@ -431,7 +433,58 @@ public record WeasisExtensions(
       String scaleGroup,
       Projection projection,
       Start position,
-      Boolean cine) {
+      Boolean cine,
+      String phase) {
+
+    public Display {
+      phase = phaseName(phase);
+    }
+
+    /** The phase as a protocol writes it, null when it is not one. */
+    public static String phaseName(String phase) {
+      if (phase == null || phase.isBlank()) {
+        return null;
+      }
+      String name = phase.trim().toLowerCase(Locale.ROOT);
+      if (name.matches("[1-9]\\d{0,3}") || PHASES.contains(name)) { // NON-NLS
+        return name;
+      }
+      return null;
+    }
+
+    /** The names of a phase a cell can start on, besides a number. */
+    public static final List<String> PHASES = List.of("first", "last", "peak"); // NON-NLS
+
+    public Display(
+        String preset,
+        String colorMap,
+        String lutShape,
+        String preset3d,
+        Fusion fusion,
+        Mpr mpr,
+        String measurementProfile,
+        String zoomMode,
+        String synch,
+        String scaleGroup,
+        Projection projection,
+        Start position,
+        Boolean cine) {
+      this(
+          preset,
+          colorMap,
+          lutShape,
+          preset3d,
+          fusion,
+          mpr,
+          measurementProfile,
+          zoomMode,
+          synch,
+          scaleGroup,
+          projection,
+          position,
+          cine,
+          null);
+    }
 
     public Display(
         String preset,
@@ -953,6 +1006,13 @@ public record WeasisExtensions(
     if (d.cine() != null) {
       json.add("cine", d.cine().booleanValue()); // NON-NLS
     }
+    if (d.phase() != null) {
+      if (d.phase().matches("\\d+")) { // NON-NLS
+        json.add("phase", Integer.parseInt(d.phase())); // NON-NLS
+      } else {
+        json.add("phase", d.phase()); // NON-NLS
+      }
+    }
     return json;
   }
 
@@ -997,7 +1057,10 @@ public record WeasisExtensions(
                     : null) // NON-NLS
             : null,
         Start.fromJson(json.get("position")), // NON-NLS
-        json.containsKey("cine") ? json.getBoolean("cine") : null); // NON-NLS
+        json.containsKey("cine") ? json.getBoolean("cine") : null, // NON-NLS
+        json.get("phase") instanceof JsonNumber n // NON-NLS
+            ? Integer.toString(n.intValue())
+            : json.get("phase") instanceof JsonString t ? t.getString() : null); // NON-NLS
   }
 
   private static JsonObjectBuilder loading(Loading l) {

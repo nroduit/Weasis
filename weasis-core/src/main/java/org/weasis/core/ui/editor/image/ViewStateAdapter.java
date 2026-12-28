@@ -32,6 +32,23 @@ public interface ViewStateAdapter<E extends ImageElement> {
     return Optional.empty();
   }
 
+  /**
+   * Moves the view to the part of its series that holds the image the data names, before the image
+   * is looked for in what the view scrolls through (the phase of a dynamic series).
+   */
+  default void locate(ViewCanvas<E> view, ViewState.ViewData data) {}
+
+  /**
+   * Moves the view to a phase of its dynamic series: its number from 1, or {@code first}, {@code
+   * last}, {@code peak}. Nothing for a series without a time axis.
+   */
+  default void locatePhase(ViewCanvas<E> view, String phase) {}
+
+  /** The phase the view shows, as {@link #locatePhase} takes it; empty without a time axis. */
+  default Optional<String> phase(ViewCanvas<E> view) {
+    return Optional.empty();
+  }
+
   /** Stable key of a stack order the view uses. */
   default Optional<String> sortKey(Comparator<?> comparator) {
     return Optional.empty();

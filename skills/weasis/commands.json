@@ -13303,7 +13303,7 @@
           "name": "cine",
           "description": "Plays the series of a pane as a loop, or pauses it on its image. Each pane has its own loop and its own rate, and a pane plays whether it is selected or not; panes linked by the scroll synchronization share one loop. --all acts on every pane of the viewer that holds more than one image. The state of the viewer is returned, with the cine state of each pane; with no argument nothing changes.",
           "since": "5.0",
-          "usage": "view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--factor=<factor>] [--fields=<names>] [--from=<image-index>] [--link=<cine-link>] [--pane=<pane-index>] [--rate=<fps>] [--sweep=on|off] [--to=<image-index>] [--view=<view-id>] [start|stop|toggle]",
+          "usage": "view2d:cine [-h] [--all] [--json] [--whole] [--all-frames=on|off] [--axis=<axis>] [--factor=<factor>] [--fields=<names>] [--from=<image-index>] [--link=<cine-link>] [--pane=<pane-index>] [--rate=<fps>] [--sweep=on|off] [--to=<image-index>] [--view=<view-id>] [start|stop|toggle]",
           "parameters": [
             {
               "label": "start|stop|toggle",
@@ -13341,6 +13341,20 @@
               "arity": "1",
               "required": false,
               "description": "on shows each image and plays slower when the display cannot keep the rate, off follows the clock and skips late images."
+            },
+            {
+              "names": [
+                "--axis"
+              ],
+              "label": "<axis>",
+              "type": "enum",
+              "values": [
+                "time",
+                "space"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "For a series with a time axis: time plays over its phases at the slice the pane is on (default), space plays through the slices of the phase shown."
             },
             {
               "names": [
@@ -13523,6 +13537,278 @@
               "description": "View id from 'workspace:list' (default: the selected view)."
             }
           ]
+        },
+        {
+          "name": "curve",
+          "description": "The values of a region over the phases of a dynamic series (time-intensity curve): the region is measured at the slice the pane shows in every phase, on the stored values through the modality lookup of each image, and the answer gives the mean, minimum, maximum and standard deviation by phase with what is read from the curve: baseline, peak, time to peak, enhancement, wash-in, wash-out and the pattern after the peak (persistent, plateau, washout), which describes the curve and concludes nothing about the tissue. --out also writes the curve as CSV.",
+          "since": "5.0",
+          "usage": "view2d:curve [-h] [--canvas] [--force] [--json] [--baseline=<phases>] [--fields=<names>] [--out=<output-path>] [--pane=<pane-index>] [--space=<space>] [--view=<view-id>] (--ellipse=<image-rect> | --graphic=<graphic-id> | --polygon=<image-polygon> | --rect=<image-rect>)",
+          "needs": [
+            "file-write"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--baseline"
+              ],
+              "label": "<phases>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Number of leading phases whose mean is the baseline (default: the phases before the injection when its time is known, else the first phase)."
+            },
+            {
+              "names": [
+                "--canvas"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Coordinates are canvas pixels (as in a capture) instead of image pixels."
+            },
+            {
+              "names": [
+                "--ellipse"
+              ],
+              "label": "<image-rect>",
+              "type": "image-rect",
+              "arity": "1",
+              "required": true,
+              "description": "Ellipse inscribed in this rectangle.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--force"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Replace the file when it exists and was not written by this session."
+            },
+            {
+              "names": [
+                "--graphic"
+              ],
+              "label": "<graphic-id>",
+              "type": "graphic-id",
+              "arity": "1",
+              "required": true,
+              "description": "Id of an existing area graphic of the view, from 'graphics'.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": false,
+              "description": "Also writes the curve to this CSV file: one line per phase.",
+              "needs": [
+                "file-write"
+              ]
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--polygon"
+              ],
+              "label": "<image-polygon>",
+              "type": "image-polygon",
+              "arity": "1",
+              "required": true,
+              "description": "Polygon vertices as x,y pairs (three at least).",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--rect"
+              ],
+              "label": "<image-rect>",
+              "type": "image-rect",
+              "arity": "1",
+              "required": true,
+              "description": "Axis-aligned rectangle, in image pixels unless --canvas is given.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "1"
+              }
+            },
+            {
+              "names": [
+                "--space"
+              ],
+              "label": "<space>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "What the coordinates are: image (default) for image pixels, canvas for the pixels of the pane, capture:<id> for the pixels of the file a capture wrote (the 'capture' of its result), capture:<id>:norm for 0 to 1000 across the width and the height of that file.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "target",
+                "type": "object",
+                "description": "the view and pane the command resolved"
+              },
+              {
+                "name": "phaseCount",
+                "type": "integer",
+                "description": "the number of phases"
+              },
+              {
+                "name": "timeUnit",
+                "type": "string",
+                "description": "s or ms; absent when times holds indexes"
+              },
+              {
+                "name": "unit",
+                "type": "string",
+                "description": "UCUM code of the value unit, when it has one"
+              },
+              {
+                "name": "times",
+                "type": "array",
+                "description": "the position of each phase on the time axis"
+              },
+              {
+                "name": "mean",
+                "type": "array",
+                "description": "the mean of the region by phase; null where unread"
+              },
+              {
+                "name": "minimum",
+                "type": "array",
+                "description": "the smallest value of the region by phase"
+              },
+              {
+                "name": "maximum",
+                "type": "array",
+                "description": "the largest value of the region by phase"
+              },
+              {
+                "name": "deviation",
+                "type": "array",
+                "description": "the standard deviation of the region by phase"
+              },
+              {
+                "name": "relative",
+                "type": "array",
+                "description": "the mean relative to the baseline in percent, 0 at the baseline"
+              },
+              {
+                "name": "baselinePhases",
+                "type": "integer",
+                "description": "the leading phases averaged as baseline"
+              },
+              {
+                "name": "baseline",
+                "type": "number",
+                "description": "the mean of the baseline phases"
+              },
+              {
+                "name": "peak",
+                "type": "number",
+                "description": "the value the furthest from the baseline"
+              },
+              {
+                "name": "peakPhase",
+                "type": "integer",
+                "description": "the phase of the peak, from 1"
+              },
+              {
+                "name": "peakTime",
+                "type": "number",
+                "description": "the position of the peak on the time axis"
+              },
+              {
+                "name": "timeToPeak",
+                "type": "number",
+                "description": "from the last baseline phase to the peak"
+              },
+              {
+                "name": "enhancement",
+                "type": "number",
+                "description": "the peak relative to the baseline in percent; negative for a signal drop"
+              },
+              {
+                "name": "washIn",
+                "type": "number",
+                "description": "the steepest change between two phases up to the peak, per time unit"
+              },
+              {
+                "name": "washOut",
+                "type": "number",
+                "description": "the change from the peak to the last phase, in percent of the peak"
+              },
+              {
+                "name": "pattern",
+                "type": "string",
+                "description": "persistent, plateau, washout or none: the curve after its peak"
+              },
+              {
+                "name": "file",
+                "type": "string",
+                "description": "the CSV file written, with --out"
+              }
+            ]
+          }
         },
         {
           "name": "export-cine",
@@ -14767,7 +15053,7 @@
               ],
               "arity": "1",
               "required": false,
-              "description": "sequence, window-level, zoom, pan, rotation, crosshair, measure, draw, context-menu or none.",
+              "description": "sequence, time, window-level, zoom, pan, rotation, crosshair, measure, draw, context-menu or none.",
               "since": "5.0"
             },
             {
@@ -14869,6 +15155,84 @@
               "arity": "1",
               "required": false,
               "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "phase",
+          "description": "Moves a pane through time: shows another phase of a series acquired several times over the same anatomy (dynamic contrast, perfusion, gated cardiac phases), at the slice the pane is on. The window, the zoom and the graphics are kept, the panes of the same series linked to it follow, and a loop playing over time is paused. The state of the pane is returned with phase, phaseCount and time; with no argument nothing changes. 'view2d:time-axis' lists the phases.",
+          "since": "5.0",
+          "usage": "view2d:phase [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>] [--by=<phases> | --phase=<phase>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--by"
+              ],
+              "label": "<phases>",
+              "type": "integer",
+              "arity": "1",
+              "required": true,
+              "description": "Moves by this many phases, negative towards the first one; a gated series wraps around.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "0..1"
+              }
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--phase"
+              ],
+              "label": "<phase>",
+              "type": "integer",
+              "arity": "1",
+              "required": true,
+              "description": "Phase to show, from 1.",
+              "group": {
+                "exclusive": true,
+                "multiplicity": "0..1"
+              }
             },
             {
               "names": [
@@ -15846,6 +16210,282 @@
               "required": false,
               "description": "none, stack or tile, among the modes the viewer offers.",
               "since": "5.0"
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "time-axis",
+          "description": "Lists the time axis of the series a pane shows: its phases with their number of images and their position in time, what decided the grouping (provenance), the unit (s from the origin, or ms from the R wave of a gated series) and whether the pane is navigated along time. A series that stays a plain stack tells why in plainReason.",
+          "since": "5.0",
+          "usage": "view2d:time-axis [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "time-map",
+          "description": "Computes a map over time of the dynamic series of the pane, as a derived series of one image per slice listed in its study: every pixel holds what the curve of that pixel over the phases gives, by the definitions of view2d:curve. The maps are peak-enhancement (percent of the baseline), time-to-peak (unit of the time axis), wash-in (value per time unit) and wash-out (percent of the peak). A pixel whose baseline is under the threshold is 0. The values are 32-bit floats. The same map asked again is not computed again.",
+          "since": "5.0",
+          "usage": "view2d:time-map [-h] [--json] [--open] [--baseline=<phases>] [--fields=<names>] --map=<name> [--pane=<pane-index>] [--threshold=<percent>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--baseline"
+              ],
+              "label": "<phases>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Number of leading phases whose mean is the baseline (default: the phases before the injection when its time is known, else the first phase)."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--map"
+              ],
+              "label": "<name>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "peak-enhancement, time-to-peak, wash-in or wash-out."
+            },
+            {
+              "names": [
+                "--open"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Also shows the map in the pane."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--threshold"
+              ],
+              "label": "<percent>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "A pixel is 0 when its baseline is under this share of the largest baseline of the middle slice (default: 10)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "series",
+                "type": "string",
+                "description": "the Series Instance UID of the map"
+              },
+              {
+                "name": "map",
+                "type": "string",
+                "description": "the map computed"
+              },
+              {
+                "name": "unit",
+                "type": "string",
+                "description": "the unit of its values, when it has one"
+              },
+              {
+                "name": "imageCount",
+                "type": "integer",
+                "description": "its number of images, one per slice"
+              },
+              {
+                "name": "phaseCount",
+                "type": "integer",
+                "description": "the number of phases it was computed from"
+              },
+              {
+                "name": "baselinePhases",
+                "type": "integer",
+                "description": "the leading phases averaged as baseline"
+              },
+              {
+                "name": "threshold",
+                "type": "number",
+                "description": "the baseline value under which a pixel is 0, in the unit of the images"
+              },
+              {
+                "name": "minimum",
+                "type": "number",
+                "description": "1st percentile of the middle image, zeros out"
+              },
+              {
+                "name": "maximum",
+                "type": "number",
+                "description": "99th percentile of the middle image"
+              },
+              {
+                "name": "target",
+                "type": "object",
+                "description": "the pane the map is shown in, with --open"
+              }
+            ]
+          }
+        },
+        {
+          "name": "time-tiles",
+          "description": "Tile over time: the viewer takes a grid whose panes show the series of a pane at the slice it is on and at successive phases. The panes scroll through the slices together and keep their distance in time when one of them changes phase. The state of the viewer is returned, each pane with its phase.",
+          "since": "5.0",
+          "usage": "view2d:time-tiles [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--panes=<n>] [--phase=<phase>] [--step=<phases>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--panes"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "4",
+              "description": "Number of panes, 2 to 12 and the phases of the series at most (default: 4)."
+            },
+            {
+              "names": [
+                "--phase"
+              ],
+              "label": "<phase>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Phase of the first pane, from 1 (default: the phase the pane is on)."
+            },
+            {
+              "names": [
+                "--step"
+              ],
+              "label": "<phases>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "default": "1",
+              "description": "Phases between two panes (default: 1)."
             },
             {
               "names": [
@@ -20908,6 +21548,7 @@
         "measure:cut",
         "measure:vertex",
         "view2d:clear-ai",
+        "view2d:curve",
         "view2d:match",
         "view2d:stats"
       ]
@@ -20964,6 +21605,7 @@
       "producedBy": [],
       "consumedBy": [
         "redact:add",
+        "view2d:curve",
         "view2d:match",
         "view2d:measure",
         "view2d:profile",
@@ -20979,6 +21621,7 @@
       "consumedBy": [
         "image:compare",
         "redact:add",
+        "view2d:curve",
         "view2d:match",
         "view2d:stats"
       ]
@@ -21066,6 +21709,7 @@
         "setup:save",
         "state:export",
         "view2d:capture",
+        "view2d:curve",
         "view2d:export-cine",
         "view3d:capture",
         "view3d:export-rotation",
@@ -21106,6 +21750,7 @@
         "view2d:capture",
         "view2d:cine",
         "view2d:clear-ai",
+        "view2d:curve",
         "view2d:export-cine",
         "view2d:flip",
         "view2d:fusion",
@@ -21113,6 +21758,7 @@
         "view2d:match",
         "view2d:measure",
         "view2d:pan",
+        "view2d:phase",
         "view2d:preset",
         "view2d:probe",
         "view2d:profile",
@@ -21123,6 +21769,9 @@
         "view2d:slab",
         "view2d:sort",
         "view2d:stats",
+        "view2d:time-axis",
+        "view2d:time-map",
+        "view2d:time-tiles",
         "view2d:undo",
         "view2d:viewport",
         "view2d:window-level",
@@ -21329,6 +21978,7 @@
         "view2d:capture",
         "view2d:cine",
         "view2d:clear-ai",
+        "view2d:curve",
         "view2d:export-cine",
         "view2d:flip",
         "view2d:fusion",
@@ -21338,6 +21988,7 @@
         "view2d:match",
         "view2d:measure",
         "view2d:pan",
+        "view2d:phase",
         "view2d:preset",
         "view2d:probe",
         "view2d:profile",
@@ -21349,6 +22000,9 @@
         "view2d:sort",
         "view2d:stats",
         "view2d:sync",
+        "view2d:time-axis",
+        "view2d:time-map",
+        "view2d:time-tiles",
         "view2d:undo",
         "view2d:viewport",
         "view2d:window-level",
@@ -21429,8 +22083,12 @@
       "definition": "a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics"
     },
     {
+      "term": "axis",
+      "definition": "what a cine loop plays through: the slices of a series, or its phases over time"
+    },
+    {
       "term": "baseline",
-      "definition": "the slow wander of an ECG a display filter removes"
+      "definition": "the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time"
     },
     {
       "term": "canceled",
@@ -21513,6 +22171,10 @@
       "definition": "where a print job goes: a system printer, a DICOM printer or a file"
     },
     {
+      "term": "deviation",
+      "definition": "the standard deviation of the values of a region"
+    },
+    {
       "term": "device entry",
       "definition": "a saved set of redaction regions matched by the attributes of a device",
       "avoid": [
@@ -21541,6 +22203,10 @@
     {
       "term": "downloading",
       "definition": "how many downloads were already running when the request came"
+    },
+    {
+      "term": "enhancement",
+      "definition": "the peak of a curve over time relative to its baseline, in percent"
     },
     {
       "term": "entry",
@@ -21715,6 +22381,14 @@
       ]
     },
     {
+      "term": "pattern",
+      "definition": "how a curve over time goes on after its peak: persistent, plateau or washout"
+    },
+    {
+      "term": "peak",
+      "definition": "the value of a curve over time the furthest from its baseline"
+    },
+    {
       "term": "phase",
       "definition": "one time point of a dynamic series"
     },
@@ -21789,6 +22463,10 @@
         "roi",
         "zone"
       ]
+    },
+    {
+      "term": "relative",
+      "definition": "a value given in percent of the baseline of its curve"
     },
     {
       "term": "requested",
@@ -21886,6 +22564,10 @@
       "definition": "the depth of a thick slab around its center, in millimeters"
     },
     {
+      "term": "threshold",
+      "definition": "the baseline value under which a pixel of a map over time has no meaning and is 0"
+    },
+    {
       "term": "tid offset",
       "definition": "time interval differencing: the number of frames between a frame and its mask"
     },
@@ -21935,6 +22617,10 @@
     {
       "term": "volume",
       "definition": "the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering"
+    },
+    {
+      "term": "wash",
+      "definition": "wash-in is the steepest change of a curve over time up to its peak, wash-out its change from the peak to the last phase"
     },
     {
       "term": "window",

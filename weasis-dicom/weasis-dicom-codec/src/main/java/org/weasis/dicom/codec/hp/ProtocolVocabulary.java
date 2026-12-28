@@ -336,6 +336,13 @@ public final class ProtocolVocabulary {
     m.put("position", new Member("string or number", "the image the cell starts on", POSITIONS));
     m.put(
         "cine", new Member(BOOLEAN, "starts playing the stack of the cell when its step is hung"));
+    m.put(
+        "phase", // NON-NLS
+        new Member(
+            "string or number",
+            "the phase of a dynamic series the cell starts on: a number from 1 or a name; peak is"
+                + " the phase the furthest from the baseline",
+            WeasisExtensions.Display.PHASES));
     m.put("projection", new Member(OBJECT, "a slab projection shown instead of the images"));
     m.put("fusion", new Member(OBJECT, "a second series blended over the one of the cell"));
     m.put("measurementProfile", new Member(TEXT, "a measurement profile id"));

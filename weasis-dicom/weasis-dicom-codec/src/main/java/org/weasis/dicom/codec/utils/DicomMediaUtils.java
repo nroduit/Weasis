@@ -475,7 +475,8 @@ public class DicomMediaUtils {
                   Tag.FrameAcquisitionNumber,
                   Tag.StackID,
                   Tag.InStackPositionNumber,
-                  Tag.TemporalPositionIndex));
+                  Tag.TemporalPositionIndex,
+                  Tag.FrameAcquisitionDateTime));
       TagD.get(Tag.FrameContentSequence).readValue(data, taggable);
       // If not null override instance number for a better image sorting.
       Integer stackPosNb = (Integer) taggable.getTagValue(TagD.get(Tag.InStackPositionNumber));

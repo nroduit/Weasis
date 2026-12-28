@@ -228,6 +228,18 @@ public class ImageTool extends PluginTool {
             sliderItem -> {
               JSliderW frameSlider = sliderItem.createSlider(2, true);
               framePanel.add(frameSlider);
+              // The time points of a series acquired several times, shown for such a series only
+              EventManager.getInstance()
+                  .getAction(ActionW.SCROLL_TIME)
+                  .ifPresent(
+                      timeItem -> {
+                        JSliderW timeSlider = timeItem.createSlider(2, true);
+                        timeSlider.setVisible(timeSlider.isEnabled());
+                        timeSlider.addPropertyChangeListener(
+                            "enabled", // NON-NLS
+                            _ -> timeSlider.setVisible(timeSlider.isEnabled()));
+                        framePanel.add(timeSlider);
+                      });
 
               JLabel speedLabel = new JLabel();
               speedLabel.setText(Bundles.field(Messages.getString("speed.fps")));

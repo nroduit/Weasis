@@ -607,8 +607,10 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
     ViewCanvas<E> playing = clock.playingView(canvas);
     boolean own = playing != null && ViewportPane.isSameViewportPane(playing, canvas);
     CinePlayer player = clock.existingPlayer(own ? playing : canvas);
+    String axis = canvas.getActionValue(ViewCanvas.CINE_AXIS_CMD) instanceof String a ? a : null;
     if (player == null) {
-      return null;
+      // The axis the reader chose is kept even when the loop never played
+      return axis == null ? null : new HangingLayout.Cine(false, null, null, null, 0, 0, axis);
     }
     boolean running = playing == canvas || own;
     int[] range = player.getUserRange();
@@ -616,7 +618,8 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
         Math.abs(player.getFactor() - 1.0) < 1e-6
             && player.getUserSweep() == null
             && !player.isEveryFrame()
-            && range == null;
+            && range == null
+            && axis == null;
     if (!running && plain) {
       return null;
     }
@@ -626,7 +629,8 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
         player.getUserSweep(),
         player.isEveryFrame(),
         range == null ? 0 : range[0] + 1,
-        range == null ? 0 : range[1] + 1);
+        range == null ? 0 : range[1] + 1,
+        axis);
   }
 
   /**
@@ -654,6 +658,10 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
       }
       if (cine == null || !cine.playing()) {
         stopping.add(view);
+      }
+      if (cine != null && cine.axis() != null) {
+        // Before the player: the axis decides what its timing is
+        eventManager.setCineAxis(view, cine.axis());
       }
       CinePlayer player = cine == null ? null : clock.player(view);
       if (player == null) {

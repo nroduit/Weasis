@@ -16,6 +16,8 @@ import org.weasis.core.api.gui.util.ActionW;
 /** What a mouse button does in a view, spelled as the commands and the UI profiles do. */
 public enum MouseActionType {
   SEQUENCE(ActionW.SCROLL_SERIES.cmd()),
+  /** The phases of a series acquired several times over the same anatomy. */
+  TIME(ActionW.SCROLL_TIME.cmd()),
   WINDOW_LEVEL(ActionW.WINLEVEL.cmd()),
   ZOOM(ActionW.ZOOM.cmd()),
   PAN(ActionW.PAN.cmd()),

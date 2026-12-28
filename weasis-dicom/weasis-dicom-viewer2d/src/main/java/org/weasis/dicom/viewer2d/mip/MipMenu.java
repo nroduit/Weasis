@@ -103,7 +103,10 @@ public final class MipMenu {
     MediaSeries<DicomImageElement> s = selView.getSeries();
     if (s == null || s.size(null) < DefaultView2d.MINIMAL_IMAGES_FOR_3D) return null;
 
-    s = LoadLocalDicom.confirmSplittingMultiPhaseSeries(s);
+    if (EventManager.timeAxisOf(selView) == null) {
+      // a view navigated along time projects the slices of its phase: nothing to split
+      s = LoadLocalDicom.confirmSplittingMultiPhaseSeries(s);
+    }
     if (s == null) return null;
 
     // Capture manual sync targets BEFORE the old view is disposed. The replacement will call

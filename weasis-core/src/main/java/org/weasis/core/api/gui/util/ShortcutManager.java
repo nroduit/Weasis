@@ -309,6 +309,8 @@ public final class ShortcutManager {
 
   // -- Shortcut IDs: Viewer --
   public static final String ID_VIEWER_CINE_ALL = "viewer.cineAll";
+  public static final String ID_DICOM_PREV_PHASE = "dicom.prevPhase";
+  public static final String ID_DICOM_NEXT_PHASE = "dicom.nextPhase";
   public static final String ID_VIEWER_PRINT = "viewer.print";
   public static final String ID_VIEWER_SCREENSHOT = "viewer.screenshot";
   public static final String ID_VIEWER_EXPORT_ANIMATION = "viewer.exportAnimation";
@@ -798,6 +800,20 @@ public final class ShortcutManager {
         ShortcutContext.DICOM_VIEWER,
         KeyEvent.VK_RIGHT,
         0);
+    register(
+        ID_DICOM_PREV_PHASE,
+        Messages.getString("ShortcutManager.prev_phase"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_LEFT,
+        InputEvent.SHIFT_DOWN_MASK);
+    register(
+        ID_DICOM_NEXT_PHASE,
+        Messages.getString("ShortcutManager.next_phase"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_RIGHT,
+        InputEvent.SHIFT_DOWN_MASK);
     register(
         ID_DICOM_PREV_STUDY,
         Messages.getString("ShortcutManager.prev_study"),

@@ -40,6 +40,7 @@ import org.weasis.core.api.provenance.Sourced;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.codec.geometry.ImageOrientation.Plan;
 import org.weasis.dicom.codec.hp.DerivationTables.MrSample;
@@ -527,7 +528,14 @@ public final class SeriesFeatureExtractor {
           : header(Tag.NumberOfTemporalPositions, "no temporal positions, single-frame images");
     }
     if (temporal == Temporal.DYNAMIC) {
-      return header(Tag.NumberOfTemporalPositions, "temporal positions");
+      TimeAxis axis =
+          dcm.getInt(Tag.NumberOfTemporalPositions, 0) > 1
+                  || dcm.containsValue(Tag.TemporalPositionIndex)
+              ? null
+              : timeAxis(series);
+      return axis != null
+          ? axis.provenance()
+          : header(Tag.NumberOfTemporalPositions, "temporal positions");
     }
     boolean cineTiming =
         dcm.containsValue(Tag.CineRate)
@@ -906,7 +914,23 @@ public final class SeriesFeatureExtractor {
         && Set.of("XA", "RF", "US").contains(modality)) { // NON-NLS
       return Temporal.CINE;
     }
-    return Temporal.STATIC;
+    return timeAxis(series) == null ? Temporal.STATIC : Temporal.DYNAMIC;
+  }
+
+  /**
+   * The time axis of a series whose header names no temporal position: the same anatomy acquired
+   * several times is found from the images themselves (trigger times, repeated positions).
+   */
+  private static TimeAxis timeAxis(MediaSeries<DicomImageElement> series) {
+    if (series == null) {
+      return null;
+    }
+    try {
+      TimeAxis axis = TimeAxis.of(series);
+      return axis.isNavigable() ? axis : null;
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   // ---- description tokens

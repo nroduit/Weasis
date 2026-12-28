@@ -354,11 +354,67 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
 
     @Override
     public void stepped() {
+      if (!cinePausesOnScroll(getSelectedViewPane())) {
+        return;
+      }
       cineClock.stop(getSelectedViewPane());
     }
   }
 
   /** Gives the clock the frames of the views: the slider for the selected one, the view else. */
+  /**
+   * Makes the loop of a view play through another axis of its series, for the viewers whose series
+   * have one besides their images (the phases of a dynamic series).
+   *
+   * @param axis {@code time} or {@code space}
+   */
+  public void setCineAxis(ViewCanvas<E> view, String axis) {
+    // one axis by default
+  }
+
+  /** The position of a view in what its loop plays, from 0; −1 when it shows nothing. */
+  protected int cinePosition(ViewCanvas<E> view) {
+    if (view == getSelectedViewPane()) {
+      return getAction(ActionW.SCROLL_SERIES).map(a -> a.getSliderValue() - 1).orElse(-1);
+    }
+    if (ViewportPane.isTile(view) && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
+      return pane.getTileScrollIndex();
+    }
+    return view.getFrameIndex();
+  }
+
+  /** Shows a position of what the loop of a view plays, from 0. */
+  protected void showCinePosition(ViewCanvas<E> view, int position) {
+    if (view == getSelectedViewPane()) {
+      getAction(ActionW.SCROLL_SERIES).ifPresent(a -> a.setSliderValueFromPlayer(position + 1));
+    } else if (ViewportPane.isTile(view)
+        && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
+      pane.scrollTilesTo(position);
+    } else {
+      view.showCineFrame(position);
+    }
+  }
+
+  /** The image a view shows at a position of its loop, null when there is none to get ready. */
+  @SuppressWarnings("unchecked")
+  protected E cineImage(ViewCanvas<E> view, int position) {
+    if (!(view.getSeries() instanceof Series<E> series)) {
+      return null;
+    }
+    return series.getMedia(
+        position,
+        (Filter<E>) view.getActionValue(ActionW.FILTERED_SERIES.cmd()),
+        view.getCurrentSortComparator());
+  }
+
+  /**
+   * Whether a scroll by hand pauses the loop of the selected view. False when the loop plays
+   * another axis than the one the reader scrolls.
+   */
+  protected boolean cinePausesOnScroll(ViewCanvas<E> view) {
+    return true;
+  }
+
   private final class CineDriver implements CineClock.Driver<ViewCanvas<E>> {
 
     @Override
@@ -373,14 +429,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
 
     @Override
     public int frame(ViewCanvas<E> view) {
-      if (view == getSelectedViewPane()) {
-        return getAction(ActionW.SCROLL_SERIES).map(a -> a.getSliderValue() - 1).orElse(-1);
-      }
-      if (ViewportPane.isTile(view)
-          && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
-        return pane.getTileScrollIndex();
-      }
-      return view.getFrameIndex();
+      return cinePosition(view);
     }
 
     @Override
@@ -389,16 +438,11 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public boolean prepare(ViewCanvas<E> view, int frame) {
-      if (!view.playsUnselected() || !(view.getSeries() instanceof Series<E> series)) {
+      if (!view.playsUnselected()) {
         return true;
       }
-      E image =
-          series.getMedia(
-              frame,
-              (Filter<E>) view.getActionValue(ActionW.FILTERED_SERIES.cmd()),
-              view.getCurrentSortComparator());
+      E image = cineImage(view, frame);
       if (image == null) {
         return true;
       }
@@ -420,14 +464,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
 
     @Override
     public void show(ViewCanvas<E> view, int frame) {
-      if (view == getSelectedViewPane()) {
-        getAction(ActionW.SCROLL_SERIES).ifPresent(a -> a.setSliderValueFromPlayer(frame + 1));
-      } else if (ViewportPane.isTile(view)
-          && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
-        pane.scrollTilesTo(frame);
-      } else {
-        view.showCineFrame(frame);
-      }
+      showCinePosition(view, frame);
     }
 
     @Override

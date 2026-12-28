@@ -36,6 +36,7 @@ import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TimeAxis;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.viewer2d.DerivedSeries;
 import org.weasis.dicom.viewer2d.EventManager;
@@ -97,7 +98,7 @@ public final class SubtractionService {
       return masks;
     }
     // The phases of a dynamic series come first: each one is a mask of the others
-    for (PhaseGrouper.Phase phase : PhaseGrouper.phases(parent)) {
+    for (TimeAxis.Phase phase : TimeAxis.phases(parent)) {
       if (phase.series() != series && phase.series() != parent) {
         masks.add(phase.series());
       }
@@ -136,8 +137,8 @@ public final class SubtractionService {
       throws IOException {
     MediaSeries<DicomImageElement> series = DerivedSeries.resolve(spec.seriesUid());
     MediaSeries<DicomImageElement> mask = DerivedSeries.resolve(spec.maskUid());
-    MediaSeries<DicomImageElement> operand = PhaseGrouper.operand(series, spec.phase());
-    MediaSeries<DicomImageElement> maskOperand = PhaseGrouper.operand(mask, spec.maskPhase());
+    MediaSeries<DicomImageElement> operand = TimeAxis.operand(series, spec.phase());
+    MediaSeries<DicomImageElement> maskOperand = TimeAxis.operand(mask, spec.maskPhase());
     Result result =
         spec.dsa() == null
             ? SubtractionCompatibility.pair(operand, maskOperand)
@@ -160,7 +161,7 @@ public final class SubtractionService {
 
   /** The real series behind an operand: the parent of a phase, else the series itself. */
   public static MediaSeries<DicomImageElement> parentOf(MediaSeries<DicomImageElement> series) {
-    return PhaseGrouper.phaseOf(series).map(PhaseGrouper.Phase::parent).orElse(series);
+    return TimeAxis.phaseOf(series).map(TimeAxis.Phase::parent).orElse(series);
   }
 
   /**
@@ -177,7 +178,7 @@ public final class SubtractionService {
     // The first phase of the series itself, when it is dynamic
     Optional<MediaSeries<DicomImageElement>> firstPhase =
         candidates.stream()
-            .filter(c -> PhaseGrouper.phaseOf(c).filter(p -> p.index() == 1).isPresent())
+            .filter(c -> TimeAxis.phaseOf(c).filter(p -> p.index() == 1).isPresent())
             .findFirst();
     if (firstPhase.isPresent()) {
       return firstPhase;
@@ -227,13 +228,13 @@ public final class SubtractionService {
     MediaSeries<DicomImageElement> series = DerivedSeries.resolve(spec.seriesUid());
     MediaSeries<DicomImageElement> mask = DerivedSeries.resolve(spec.maskUid());
     List<Derived> result = new ArrayList<>();
-    List<PhaseGrouper.Phase> phases = PhaseGrouper.phases(series);
+    List<TimeAxis.Phase> phases = TimeAxis.phases(series);
     if (phases.size() < 2) {
       result.add(create(spec.withPhase(null), series, mask));
       return result;
     }
     boolean sameSeries = spec.seriesUid().equals(spec.maskUid());
-    for (PhaseGrouper.Phase phase : phases) {
+    for (TimeAxis.Phase phase : phases) {
       if (sameSeries && spec.maskPhase() != null && spec.maskPhase() == phase.index()) {
         continue;
       }
@@ -258,8 +259,8 @@ public final class SubtractionService {
     if (isDerived(series) || isDerived(mask)) {
       throw new IllegalStateException("A series Weasis derived cannot be an operand");
     }
-    MediaSeries<DicomImageElement> operand = PhaseGrouper.operand(series, spec.phase());
-    MediaSeries<DicomImageElement> maskOperand = PhaseGrouper.operand(mask, spec.maskPhase());
+    MediaSeries<DicomImageElement> operand = TimeAxis.operand(series, spec.phase());
+    MediaSeries<DicomImageElement> maskOperand = TimeAxis.operand(mask, spec.maskPhase());
     Result result =
         spec.dsa() == null
             ? SubtractionCompatibility.pair(operand, maskOperand)
@@ -344,8 +345,8 @@ public final class SubtractionService {
   }
 
   /** The phases of a series the service can subtract, from its handle. */
-  public static List<PhaseGrouper.Phase> phases(String seriesUid) {
-    return PhaseGrouper.phases(DerivedSeries.resolve(seriesUid));
+  public static List<TimeAxis.Phase> phases(String seriesUid) {
+    return TimeAxis.phases(DerivedSeries.resolve(seriesUid));
   }
 
   /**

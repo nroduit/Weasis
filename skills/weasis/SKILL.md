@@ -346,7 +346,8 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **anatomy**: the anatomic region of a series as one notation: a region group (CHEST), a coded value (SCT:816094009) or a Body Part Examined term (THORAX); answered as the coded region with its groups
 - **anchor**: the view a new split or stack is placed against
 - **annotation**: a text graphic; the annotations of a capture or a print are all that is drawn over the image: text, scale, orientation and graphics
-- **baseline**: the slow wander of an ECG a display filter removes
+- **axis**: what a cine loop plays through: the slices of a series, or its phases over time
+- **baseline**: the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time
 - **canceled**: a cancellation request was accepted
 - **candidate**: a protocol that matches a study, with its match quality; elsewhere, what may be chosen and is not yet: a plugin, a series to compare
 - **canvas**: the pixel space of a pane after zoom, pan, rotation and flip
@@ -367,12 +368,14 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **constant**: an attribute with one value in all the images of a series
 - **current**: the study being read, as opposed to a prior
 - **destination**: where a print job goes: a system printer, a DICOM printer or a file
+- **deviation**: the standard deviation of the values of a region
 - **device entry**: a saved set of redaction regions matched by the attributes of a device (not template)
 - **dialog**: a window that asks or tells something and waits for an answer (a question, a message, an input) or a window of its own such as the preferences; its handle is the dialog id, from ui:dialogs
 - **dicomdir**: the DICOMDIR file that indexes a folder of DICOM files
 - **document**: a JSON file of settings or of a list (nodes, presets, protocols), with its id, schema and layers
 - **download**: transfer the pixel data of a loaded series from its source; a loaded series may be not downloaded under a selective hanging protocol (not fetch)
 - **downloading**: how many downloads were already running when the request came
+- **enhancement**: the peak of a curve over time relative to its baseline, in percent
 - **entry**: one item of a document or a library, with its id
 - **event**: a change of state the instance publishes on its bus, named like the commands
 - **family**: an explorer of the explorer side with the tools and actions that serve it; the stripe shows the explorers, then the companions of the family shown
@@ -413,6 +416,8 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **pane**: one image canvas inside the grid of a view, addressed by its index within the view (not canvas index)
 - **param**: a parameter of a task: code, type and value
 - **patient**: the DICOM patient as loaded in the explorer model (not exam)
+- **pattern**: how a curve over time goes on after its peak: persistent, plateau or washout
+- **peak**: the value of a curve over time the furthest from its baseline
 - **phase**: one time point of a dynamic series
 - **plugin**: a module loaded by the plugin manager, with its id, version and signature
 - **policy**: what the instance allows a caller to do: files, network, remote verbs, masking
@@ -431,6 +436,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **reference**: the side of a comparison the other one is compared with
 - **references**: the instances a key object selects
 - **region**: a geometric area given by the caller (rect, ellipse, polygon) in a stated space (not roi, zone)
+- **relative**: a value given in percent of the baseline of its curve
 - **requested**: how many series a download request covered
 - **requester**: this user agent, as the server names who asks
 - **scheme**: the coding scheme designator of a task code
@@ -452,6 +458,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **target**: the view and pane a command resolved, echoed in every result bound to a view
 - **task**: what a workitem asks for: a code, its scheme and its meaning
 - **thickness**: the depth of a thick slab around its center, in millimeters
+- **threshold**: the baseline value under which a pixel of a map over time has no meaning and is 0
 - **tid offset**: time interval differencing: the number of frames between a frame and its mask
 - **tile**: in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode
 - **title**: the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010
@@ -464,6 +471,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **viewer type**: a kind of view (2d, mpr, 3d, sr, …) able to open a given series
 - **viewport**: a pane that shows one series as a stack or as tiles of successive images, the stack and tiled modes of 4.8; for a slide, the part of it the pane shows
 - **volume**: the three-dimensional image built from the slices of a series, shown by the MPR and 3D viewers; a volume preset is the color map and lighting of its rendering
+- **wash**: wash-in is the steepest change of a curve over time up to its peak, wash-out its change from the peak to the last phase
 - **window**: a top-level area of the application on a screen, the main one or a detached one
 - **window center**: DICOM Window Center (0028,1050), the middle of the range of pixel values shown; --level and the key level carry it (not window centre)
 - **window level**: the window width and window center pair of a pane, always these words

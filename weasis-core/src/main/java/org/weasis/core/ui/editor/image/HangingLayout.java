@@ -62,12 +62,25 @@ public record HangingLayout(String grid, String synch, int selected, List<Cell> 
    *     default
    * @param first the first image of the loop from 1, 0 for the range of the object
    * @param last the last image of the loop from 1, 0 for the range of the object
+   * @param axis what the loop of a series with a time axis plays through, {@code time} or {@code
+   *     space}; null for the default of the viewer
    */
   public record Cine(
-      boolean playing, Double factor, Boolean sweep, Boolean everyFrame, int first, int last) {
+      boolean playing,
+      Double factor,
+      Boolean sweep,
+      Boolean everyFrame,
+      int first,
+      int last,
+      String axis) {
 
     /** Plays with the timing of the object and the defaults of the user. */
-    public static final Cine PLAY = new Cine(true, null, null, null, 0, 0);
+    public static final Cine PLAY = new Cine(true, null, null, null, 0, 0, null);
+
+    public Cine(
+        boolean playing, Double factor, Boolean sweep, Boolean everyFrame, int first, int last) {
+      this(playing, factor, sweep, everyFrame, first, last, null);
+    }
 
     public JsonObject toJson() {
       JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("playing", playing); // NON-NLS
@@ -83,6 +96,9 @@ public record HangingLayout(String grid, String synch, int selected, List<Cell> 
       if (first > 0 && last > first) {
         json.add("from", first).add("to", last); // NON-NLS
       }
+      if (axis != null) {
+        json.add("axis", axis); // NON-NLS
+      }
       return json.build();
     }
 
@@ -93,7 +109,8 @@ public record HangingLayout(String grid, String synch, int selected, List<Cell> 
           json.containsKey("sweep") ? json.getBoolean("sweep") : null, // NON-NLS
           json.containsKey("everyFrame") ? json.getBoolean("everyFrame") : null, // NON-NLS
           json.getInt("from", 0), // NON-NLS
-          json.getInt("to", 0)); // NON-NLS
+          json.getInt("to", 0), // NON-NLS
+          json.getString("axis", null)); // NON-NLS
     }
   }
 

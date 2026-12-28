@@ -426,7 +426,12 @@ public final class ProtocolDeriver {
         null,
         zoom,
         synch,
-        view.scaleGroup());
+        view.scaleGroup(),
+        null,
+        null,
+        null,
+        // the time point of a dynamic series, as the number the view shows
+        view.position() == null ? null : view.position().phase());
   }
 
   /** The id of a user protocol from its name: {@code user.<name>} in kebab case. */

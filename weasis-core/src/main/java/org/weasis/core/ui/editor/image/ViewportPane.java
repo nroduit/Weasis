@@ -234,6 +234,29 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
 
   // ── Public API ───────────────────────────────────────────────────────────────
 
+  /** A thin component under the views of the pane (the time axis of a dynamic series). */
+  private JComponent footer;
+
+  public JComponent getFooter() {
+    return footer;
+  }
+
+  /** Shows a component under the views of the pane, or removes it with {@code null}. */
+  public void setFooter(JComponent component) {
+    if (footer == component) {
+      return;
+    }
+    if (footer != null) {
+      remove(footer);
+    }
+    footer = component;
+    if (component != null) {
+      add(component, BorderLayout.SOUTH);
+    }
+    revalidate();
+    repaint();
+  }
+
   /**
    * Returns {@code true} if this pane currently operates in TILED mode.
    *
@@ -827,6 +850,9 @@ public class ViewportPane<E extends ImageElement> extends JPanel {
     }
     removeAll();
     add(modePanel, BorderLayout.CENTER);
+    if (footer != null) {
+      add(footer, BorderLayout.SOUTH);
+    }
     revalidate();
     repaint();
     if (hadFocus) {
