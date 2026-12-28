@@ -10,7 +10,6 @@
 package org.weasis.core.api.util;
 
 import jakarta.json.JsonArray;
-import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -121,9 +120,7 @@ public final class ListDocument {
 
   /** The envelope of the entries, at the current schema, stamped now. */
   public static JsonObject envelope(String id, String entries, Collection<JsonObject> objects) {
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    objects.forEach(array::add);
-    return header(id, SCHEMA_VERSION).add(entries, array).build();
+    return header(id, SCHEMA_VERSION).add(entries, JsonUtil.createArrayBuilder(objects)).build();
   }
 
   /**

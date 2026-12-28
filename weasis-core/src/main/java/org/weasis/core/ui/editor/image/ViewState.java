@@ -12,7 +12,6 @@ package org.weasis.core.ui.editor.image;
 import jakarta.json.JsonNumber;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonValue;
 import java.beans.PropertyChangeEvent;
 import java.util.Comparator;
 import java.util.List;
@@ -231,11 +230,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
         return new ViewData(seriesId == null ? null : seriesId.toString(), 0, null, null);
       }
       Object instance = tagValue(image, "SOPInstanceUID"); // NON-NLS
-      Integer frames = tagValue(image, "NumberOfFrames") instanceof Integer n ? n : null; // NON-NLS
-      Integer frame =
-          frames != null && frames > 1 && image.getKey() instanceof Integer index
-              ? index + 1
-              : null;
+      Integer frame = ViewDisplayState.frame(image).orElse(null);
       return new ViewData(
           seriesId == null ? null : seriesId.toString(),
           canvas.getFrameIndex() + 1,
@@ -697,13 +692,16 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     }
 
     private static Context context(MediaSeries<?> series, ImageElement image) {
+      return new Context(modality(series, image), image == null ? null : image.getPixelSize());
+    }
+
+    /** The modality of the series, else of the image; null when neither gives one. */
+    private static String modality(MediaSeries<?> series, ImageElement image) {
       Object modality = tagValue(series, "Modality"); // NON-NLS
       if (modality == null && image != null) {
         modality = tagValue(image, "Modality"); // NON-NLS
       }
-      return new Context(
-          modality == null ? null : modality.toString(),
-          image == null ? null : image.getPixelSize());
+      return modality == null ? null : modality.toString();
     }
 
     /**
@@ -903,13 +901,7 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     }
 
     private boolean sameModality(MediaSeries<?> series, ImageElement image) {
-      Object modality = tagValue(series, "Modality"); // NON-NLS
-      if (modality == null && image != null) {
-        modality = tagValue(image, "Modality"); // NON-NLS
-      }
-      return context.modality() != null
-          && modality != null
-          && context.modality().equals(modality.toString());
+      return context.modality() != null && context.modality().equals(modality(series, image));
     }
 
     /**
@@ -925,10 +917,6 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
     /** The registry id of a color map, or the name of a built-in LUT. */
     private static String colorMapId(ByteLut lut) {
       return lut.source() != null ? lut.source().id() : lut.name();
-    }
-
-    private static Optional<ByteLut> colorMapOf(String id) {
-      return ViewState.colorMapOf(id);
     }
 
     public JsonObject toJson() {
@@ -1077,8 +1065,6 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
   }
 
   private static Double optionalNumber(JsonObject json, String key) {
-    return json.get(key) instanceof JsonNumber n && n.getValueType() == JsonValue.ValueType.NUMBER
-        ? n.doubleValue()
-        : null;
+    return json.get(key) instanceof JsonNumber n ? n.doubleValue() : null;
   }
 }

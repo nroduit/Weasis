@@ -374,6 +374,17 @@ public final class FusionController {
     EventManager.getInstance().refreshFusionWindowControl();
   }
 
+  /**
+   * Gives the overlay volume of a pane that closes back to the service, which otherwise keeps it
+   * for a view nobody sees anymore, even after its study left the explorer.
+   */
+  public static void release(ViewCanvas<DicomImageElement> view) {
+    OpManager disOp = view.getDisplayOpManager();
+    disOp.setParamValue(FusionOp.OP_NAME, FusionOp.P_FUSION_ENABLED, Boolean.FALSE);
+    disOp.setParamValue(FusionOp.OP_NAME, FusionOp.P_FUSION_SERIES, null);
+    clearCache(disOp);
+  }
+
   /** Switches the fusion off on the panes whose overlay is that series, gone from the explorer. */
   public static void dropOverlay(List<ViewCanvas<DicomImageElement>> views, Object series) {
     for (ViewCanvas<DicomImageElement> view : views) {

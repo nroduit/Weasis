@@ -10,11 +10,9 @@
 package org.weasis.dicom.codec.hp;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
+import org.weasis.dicom.codec.TagD;
 
 /**
  * Another study of the patient that time-based image sets may bind to: its uid, its date and its
@@ -64,8 +63,7 @@ public record PriorStudy(String uid, LocalDateTime date, int rank, List<StudySer
     if (!dataset.containsValue(Tag.StudyDate)) {
       return null;
     }
-    Date date = dataset.getDate(Tag.StudyDateAndTime);
-    return date == null ? null : LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
+    return TagD.dateTime(Tag.StudyDateAndTime, dataset);
   }
 
   /**

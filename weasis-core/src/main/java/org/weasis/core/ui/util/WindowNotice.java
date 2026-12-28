@@ -24,7 +24,6 @@ import javax.swing.JLayeredPane;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.RootPaneContainer;
-import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import org.weasis.core.api.gui.util.GuiExecutor;
@@ -59,7 +58,7 @@ public final class WindowNotice extends JPanel {
   private WindowNotice(JLayeredPane layers, String message) {
     super(new BorderLayout());
     this.layers = layers;
-    JLabel label = new JLabel(toHtml(message));
+    JLabel label = new JLabel(toHtml(message, 0));
     if (label.getPreferredSize().width > GuiUtils.getScaleLength(MAX_WIDTH)) {
       label.setText(toHtml(message, GuiUtils.getScaleLength(MAX_WIDTH)));
     }
@@ -98,10 +97,7 @@ public final class WindowNotice extends JPanel {
   private static void showNow(Component source, String message) {
     Component shown =
         source != null && source.isShowing() ? source : WinUtil.getValidComponent(null);
-    Window window =
-        shown instanceof Window w
-            ? w
-            : shown == null ? null : SwingUtilities.getWindowAncestor(shown);
+    Window window = WinUtil.getParentWindow(shown);
     if (!(window instanceof RootPaneContainer container) || !window.isShowing()) {
       JOptionPane.showMessageDialog(source, message);
       return;
@@ -139,22 +135,12 @@ public final class WindowNotice extends JPanel {
     return Math.min(MAX_DURATION, BASE_DURATION + PER_CHARACTER * message.length());
   }
 
-  private static String toHtml(String message) {
-    return toHtml(message, 0);
-  }
-
   /** The text as HTML, so that its line breaks show; a text already in HTML is left as it is. */
   static String toHtml(String message, int width) {
     if (message.stripLeading().toLowerCase(java.util.Locale.ROOT).startsWith("<html>")) { // NON-NLS
       return message;
     }
-    String text =
-        message
-            .strip()
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\n", "<br>"); // NON-NLS
+    String text = GuiUtils.escapeHtml(message.strip()).replace("\n", "<br>"); // NON-NLS
     return width <= 0
         ? "<html>" + text + "</html>" // NON-NLS
         : "<html><body style='width:" + width + "'>" + text + "</body></html>"; // NON-NLS

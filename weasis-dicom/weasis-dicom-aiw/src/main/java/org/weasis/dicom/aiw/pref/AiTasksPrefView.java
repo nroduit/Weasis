@@ -28,7 +28,6 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.UIManager;
 import javax.swing.table.AbstractTableModel;
 import net.miginfocom.swing.MigLayout;
 import org.dcm4che3.data.Code;
@@ -220,15 +219,7 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
 
   /** What an item does, in small text that wraps to the width it is given. */
   private static JTextArea hint(String key) {
-    JTextArea area = new JTextArea(Messages.getString(key));
-    area.setEditable(false);
-    area.setFocusable(false);
-    area.setOpaque(false);
-    area.setLineWrap(true);
-    area.setWrapStyleWord(true);
-    area.setBorder(null);
-    area.setFont(UIManager.getFont("small.font")); // NON-NLS
-    return area;
+    return GuiUtils.wrappingHint(Messages.getString(key));
   }
 
   private static List<DicomWebNode> webNodes() {

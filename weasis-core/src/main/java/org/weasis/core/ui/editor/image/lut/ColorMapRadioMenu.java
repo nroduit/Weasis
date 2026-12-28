@@ -181,11 +181,10 @@ public class ColorMapRadioMenu extends GroupRadioMenu<ByteLut> {
   /** {@code text} followed by {@code hint} in the dim menu color, as one HTML label. */
   public static String withHint(String text, String hint) {
     return "<html>%s&nbsp;&nbsp;<span style=\"color:%s\">%s</span></html>" // NON-NLS
-        .formatted(escape(text), GuiUtils.toHtmlColor(GuiUtils.getMenuHintColor()), escape(hint));
-  }
-
-  private static String escape(String text) {
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
+        .formatted(
+            GuiUtils.escapeHtml(text),
+            GuiUtils.toHtmlColor(GuiUtils.getMenuHintColor()),
+            GuiUtils.escapeHtml(hint));
   }
 
   private static void addRootSection(JComponent parent, String title, List<RadioMenuItem> items) {

@@ -25,7 +25,6 @@ import java.nio.file.attribute.UserPrincipal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -75,12 +74,11 @@ final class SiteFile {
   private SiteFile() {}
 
   static Path defaultFile() {
-    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT); // NON-NLS
-    if (os.startsWith("win")) { // NON-NLS
+    if (PlatformDirs.isWindows()) {
       String data = System.getenv("ProgramData"); // NON-NLS
       return Path.of(data == null ? "C:\\ProgramData" : data, "Weasis", FILE_NAME); // NON-NLS
     }
-    if (os.startsWith("mac")) { // NON-NLS
+    if (PlatformDirs.isMacOS()) {
       return Path.of("/Library/Application Support/Weasis", FILE_NAME); // NON-NLS
     }
     return Path.of("/etc/weasis", FILE_NAME); // NON-NLS

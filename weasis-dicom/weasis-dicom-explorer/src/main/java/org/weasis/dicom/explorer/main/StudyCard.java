@@ -153,19 +153,6 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     return ItemTexts.opensWith(explorer, study);
   }
 
-  /** The mark of the study: active when one of its series is, else open when one is open. */
-  private SeriesState state() {
-    boolean open = false;
-    for (SeriesItem item : visible) {
-      SeriesState state = SeriesState.of(item.series());
-      if (state.active()) {
-        return state;
-      }
-      open |= state.open();
-    }
-    return new SeriesState(open, false, null, 0, 0);
-  }
-
   private boolean holdsSelection() {
     return visible.stream().anyMatch(i -> explorer.getSelectionList().contains(i.series()));
   }
@@ -273,7 +260,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     g.drawString(
         when, w - pad - whenWidth, y + (tfm.getHeight() - mfm.getHeight()) / 2 + mfm.getAscent());
     int left = pad;
-    SeriesState state = state();
+    SeriesState state = CardThumbnails.stateOf(visible);
     if (state.open()) {
       int size = GuiUtils.getScaleLength(10);
       state.paintOpenMark(g, left, y + (tfm.getHeight() - size) / 2, size);

@@ -159,10 +159,8 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
     }
   }
 
-  protected final DicomModel dicomModel;
-  protected File outputFolder;
-  protected final ExportTree exportTree;
-  protected final List<TransferSyntax> transferSyntaxList =
+  /** The transfer syntaxes the export writes; NONE keeps the one of each file. */
+  static final List<TransferSyntax> TRANSFER_SYNTAXES =
       List.of(
           TransferSyntax.NONE,
           TransferSyntax.EXPLICIT_VR_LE,
@@ -176,6 +174,11 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
           TransferSyntax.JPEGXL_LOSSLESS,
           TransferSyntax.JPEGXL_RECOMPRESSION,
           TransferSyntax.JPEGXL);
+
+  protected final DicomModel dicomModel;
+  protected File outputFolder;
+  protected final ExportTree exportTree;
+  protected final List<TransferSyntax> transferSyntaxList = TRANSFER_SYNTAXES;
   protected final JComboBox<Format> comboBoxImgFormat;
 
   /** The local persistence key of the fold state of the export options. */

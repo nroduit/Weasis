@@ -9,9 +9,6 @@
  */
 package org.weasis.launcher.integrity;
 
-import com.formdev.flatlaf.json.Json;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -45,11 +42,7 @@ public final class Freshness {
   public static Optional<String> refusal(byte[] baseJson, String floor, Instant now) {
     Map<?, ?> root;
     try {
-      Object json =
-          Json.parse(
-              new InputStreamReader(
-                  new java.io.ByteArrayInputStream(baseJson), StandardCharsets.UTF_8));
-      if (!(json instanceof Map<?, ?> map)) {
+      if (!(Integrity.json(baseJson) instanceof Map<?, ?> map)) {
         return Optional.of("unreadable configuration");
       }
       root = map;

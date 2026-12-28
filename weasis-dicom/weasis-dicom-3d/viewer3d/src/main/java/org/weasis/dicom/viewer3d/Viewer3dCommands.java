@@ -35,6 +35,7 @@ import org.weasis.core.ui.editor.image.export.FrameGrabber;
 import org.weasis.core.ui.editor.image.export.FrameSink;
 import org.weasis.core.ui.editor.image.export.FrameSinkFactory;
 import org.weasis.core.ui.editor.image.export.ViewCapture;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.viewer2d.AnimationVerbs;
 import org.weasis.dicom.viewer2d.CaptureGuard;
 import org.weasis.dicom.viewer3d.export.RotationFrameSource;
@@ -432,9 +433,9 @@ public class Viewer3dCommands implements CommandExtension {
         return object;
       }
       return object
-          .add("vendor", nullToEmpty(info.vendor()))
-          .add("renderer", nullToEmpty(info.renderer()))
-          .add("version", nullToEmpty(info.shortVersion()))
+          .add("vendor", StringUtil.getEmptyStringIfNull(info.vendor()))
+          .add("renderer", StringUtil.getEmptyStringIfNull(info.renderer()))
+          .add("version", StringUtil.getEmptyStringIfNull(info.shortVersion()))
           .add("maxTextureSize3D", info.max3dTextureSize())
           .add("computeShaders", info.isComputeShaderCapable())
           .add("path", renderingPath(info, fboForced))
@@ -453,11 +454,13 @@ public class Viewer3dCommands implements CommandExtension {
             .toString();
       }
       out.append("renderer: ") // NON-NLS
-          .append(nullToEmpty(info.vendor()))
+          .append(StringUtil.getEmptyStringIfNull(info.vendor()))
           .append(", ")
-          .append(nullToEmpty(info.renderer()))
+          .append(StringUtil.getEmptyStringIfNull(info.renderer()))
           .append('\n');
-      out.append("version: ").append(nullToEmpty(info.shortVersion())).append('\n'); // NON-NLS
+      out.append("version: ") // NON-NLS
+          .append(StringUtil.getEmptyStringIfNull(info.shortVersion()))
+          .append('\n');
       out.append("path: ").append(renderingPath(info, fboForced)).append('\n'); // NON-NLS
       out.append("maxTextureSize3D: ").append(info.max3dTextureSize()); // NON-NLS
       if (!info.isSufficient()) {
@@ -469,10 +472,6 @@ public class Viewer3dCommands implements CommandExtension {
     /** The ray-caster the viewer selects: the compute shader, or the fragment-shader fallback. */
     private static String renderingPath(OpenGLInfo info, boolean fboForced) {
       return !fboForced && info.isComputeShaderCapable() ? "compute" : "fbo"; // NON-NLS
-    }
-
-    private static String nullToEmpty(String value) {
-      return value == null ? "" : value;
     }
   }
 }

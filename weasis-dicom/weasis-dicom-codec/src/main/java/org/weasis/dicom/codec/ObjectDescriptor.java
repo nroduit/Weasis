@@ -10,15 +10,14 @@
 package org.weasis.dicom.codec;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Collections;
-import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.img.util.DicomObjectUtil;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.provenance.Provenance;
@@ -354,25 +353,15 @@ public record ObjectDescriptor(
    */
   private static int addReferencedSeries(Attributes dicom, Set<String> out) {
     int images = 0;
-    Sequence seriesSeq = dicom.getSequence(Tag.ReferencedSeriesSequence);
-    if (seriesSeq != null) {
-      for (Attributes item : seriesSeq) {
-        images += addSeriesItem(item, out);
-      }
+    for (Attributes item : DicomObjectUtil.getSequence(dicom, Tag.ReferencedSeriesSequence)) {
+      images += addSeriesItem(item, out);
     }
-    Sequence forSeq = dicom.getSequence(Tag.ReferencedFrameOfReferenceSequence);
-    if (forSeq != null) {
-      for (Attributes frameOfRef : forSeq) {
-        Sequence studies = frameOfRef.getSequence(Tag.RTReferencedStudySequence);
-        if (studies != null) {
-          for (Attributes study : studies) {
-            Sequence rtSeries = study.getSequence(Tag.RTReferencedSeriesSequence);
-            if (rtSeries != null) {
-              for (Attributes item : rtSeries) {
-                images += addSeriesItem(item, out);
-              }
-            }
-          }
+    for (Attributes frameOfRef :
+        DicomObjectUtil.getSequence(dicom, Tag.ReferencedFrameOfReferenceSequence)) {
+      for (Attributes study :
+          DicomObjectUtil.getSequence(frameOfRef, Tag.RTReferencedStudySequence)) {
+        for (Attributes item : DicomObjectUtil.getSequence(study, Tag.RTReferencedSeriesSequence)) {
+          images += addSeriesItem(item, out);
         }
       }
     }
@@ -406,19 +395,15 @@ public record ObjectDescriptor(
       date = TagD.dateTime(Tag.SeriesDate, Tag.SeriesTime, element);
     }
     if (date == null && dicom != null) {
-      date = toLocal(dicom.getDate(Tag.ContentDateAndTime));
+      date = TagD.dateTime(Tag.ContentDateAndTime, dicom);
       if (date == null) {
-        date = toLocal(dicom.getDate(Tag.SeriesDateAndTime));
+        date = TagD.dateTime(Tag.SeriesDateAndTime, dicom);
       }
       if (date == null) {
-        date = toLocal(dicom.getDate(Tag.InstanceCreationDateAndTime));
+        date = TagD.dateTime(Tag.InstanceCreationDateAndTime, dicom);
       }
     }
     return date;
-  }
-
-  private static LocalDateTime toLocal(Date date) {
-    return date == null ? null : LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
   }
 
   /**

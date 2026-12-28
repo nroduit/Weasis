@@ -229,21 +229,20 @@ public final class GuideLessons {
     return all(trustedOnly).stream().filter(lesson -> lesson.name().equals(name)).findFirst();
   }
 
-  /**
-   * The file to play: the lesson's own, or for a packaged lesson a copy written in the temporary
-   * folder of this instance, which the script engine reads as any file.
-   */
+  /** The lines of the script of a lesson, from its file or from the jar. */
+  private static List<String> lines(Lesson lesson) throws IOException {
+    return lesson.file() != null
+        ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
+        : packagedLines(lesson.name() + SUFFIX);
+  }
+
   /**
    * True when the lesson says, in its opening comments, that it needs an image open: it is not
    * started without one, the person is told to open an image first.
    */
   public static boolean needsImage(Lesson lesson) {
     try {
-      List<String> lines =
-          lesson.file() != null
-              ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
-              : packagedLines(lesson.name() + SUFFIX);
-      return needsImage(lines);
+      return needsImage(lines(lesson));
     } catch (IOException | RuntimeException e) {
       return false;
     }
@@ -260,11 +259,7 @@ public final class GuideLessons {
    */
   public static URI data(Lesson lesson) {
     try {
-      List<String> lines =
-          lesson.file() != null
-              ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
-              : packagedLines(lesson.name() + SUFFIX);
-      return data(lines);
+      return data(lines(lesson));
     } catch (IOException | RuntimeException e) {
       return null;
     }
@@ -294,11 +289,7 @@ public final class GuideLessons {
    */
   public static String setup(Lesson lesson) {
     try {
-      List<String> lines =
-          lesson.file() != null
-              ? Files.readAllLines(lesson.file(), StandardCharsets.UTF_8)
-              : packagedLines(lesson.name() + SUFFIX);
-      return setup(lines);
+      return setup(lines(lesson));
     } catch (IOException | RuntimeException e) {
       return "";
     }
@@ -348,6 +339,10 @@ public final class GuideLessons {
     return data.getPath().toLowerCase(Locale.ROOT).endsWith(".zip"); // NON-NLS
   }
 
+  /**
+   * The file to play: the lesson's own, or for a packaged lesson a copy written in the temporary
+   * folder of this instance, which the script engine reads as any file.
+   */
   public static Path file(Lesson lesson) throws IOException {
     if (lesson.file() != null) {
       return lesson.file();
@@ -389,12 +384,16 @@ public final class GuideLessons {
 
   /** The first comment line of a script, or the fallback. */
   static String title(List<String> lines, String fallback) {
-    return lines.stream()
+    return firstComment(lines.stream()).orElse(fallback);
+  }
+
+  /** The first comment line that says something, without its mark. */
+  static Optional<String> firstComment(Stream<String> lines) {
+    return lines
         .map(String::strip)
         .filter(line -> line.startsWith("#")) // NON-NLS
         .map(line -> line.substring(1).strip())
         .filter(line -> !line.isEmpty())
-        .findFirst()
-        .orElse(fallback);
+        .findFirst();
   }
 }

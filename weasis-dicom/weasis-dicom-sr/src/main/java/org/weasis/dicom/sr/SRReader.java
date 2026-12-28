@@ -35,6 +35,7 @@ import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.util.EscapeChars;
 import org.weasis.core.util.StringUtil;
+import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.codec.DicomSpecialElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.WaveformAnnotation;
@@ -889,8 +890,8 @@ public class SRReader {
     if (parent != null && parent.isValueType("TEXT")) { // NON-NLS
       String text = parent.content.getTextValue();
       if (StringUtil.hasText(text)) {
-        String line = text.strip().replaceAll("\\s+", " ");
-        return line.length() > 60 ? line.substring(0, 57) + "..." : line;
+        return StringUtil.getTruncatedString(
+            text.strip().replaceAll("\\s+", " "), 60, Suffix.THREE_PTS);
       }
     }
     Code name = node.content.getConceptNameCode();

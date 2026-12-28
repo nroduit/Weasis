@@ -25,27 +25,20 @@ import org.dcm4che3.data.Tag;
 import org.opencv.core.Rect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.weasis.core.api.explorer.ObservableEvent;
-import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.util.GuiExecutor;
-import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
-import org.weasis.core.ui.editor.SeriesResolver;
-import org.weasis.core.ui.editor.ViewerOpenOptions;
-import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewDisplayState;
-import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.viewer2d.DerivedSeries;
 import org.weasis.dicom.viewer2d.EventManager;
-import org.weasis.dicom.viewer2d.View2dContainer;
 import org.weasis.dicom.viewer2d.mip.MipMenu;
 import org.weasis.dicom.viewer2d.mip.MipView;
 import org.weasis.dicom.viewer2d.subtraction.SubtractionCompatibility.Pairing;
@@ -83,8 +76,7 @@ public final class SubtractionService {
 
     /** Whether the series is still in the model it was added to. */
     boolean isRegistered() {
-      return modelOf(series) instanceof DicomModel model
-          && model.getSeriesNode(seriesUid()) != null;
+      return DerivedSeries.isRegistered(series, seriesUid());
     }
   }
 
@@ -101,7 +93,7 @@ public final class SubtractionService {
       return masks;
     }
     MediaSeries<DicomImageElement> parent = parentOf(series);
-    if (!(modelOf(parent) instanceof DicomModel model)) {
+    if (!(DerivedSeries.modelOf(parent) instanceof DicomModel model)) {
       return masks;
     }
     // The phases of a dynamic series come first: each one is a mask of the others
@@ -142,8 +134,8 @@ public final class SubtractionService {
    */
   public static SubtractionBuilder.Normalization normalize(SubtractionSpec spec, Rect region)
       throws IOException {
-    MediaSeries<DicomImageElement> series = resolve(spec.seriesUid());
-    MediaSeries<DicomImageElement> mask = resolve(spec.maskUid());
+    MediaSeries<DicomImageElement> series = DerivedSeries.resolve(spec.seriesUid());
+    MediaSeries<DicomImageElement> mask = DerivedSeries.resolve(spec.maskUid());
     MediaSeries<DicomImageElement> operand = PhaseGrouper.operand(series, spec.phase());
     MediaSeries<DicomImageElement> maskOperand = PhaseGrouper.operand(mask, spec.maskPhase());
     Result result =
@@ -222,8 +214,8 @@ public final class SubtractionService {
    * @throws IOException when a slice cannot be written
    */
   public static Derived create(SubtractionSpec spec) throws IOException {
-    MediaSeries<DicomImageElement> series = resolve(spec.seriesUid());
-    MediaSeries<DicomImageElement> mask = resolve(spec.maskUid());
+    MediaSeries<DicomImageElement> series = DerivedSeries.resolve(spec.seriesUid());
+    MediaSeries<DicomImageElement> mask = DerivedSeries.resolve(spec.maskUid());
     return create(spec, series, mask);
   }
 
@@ -232,8 +224,8 @@ public final class SubtractionService {
    * from the spec's series; a series of one phase gives one derived series.
    */
   public static List<Derived> createAll(SubtractionSpec spec) throws IOException {
-    MediaSeries<DicomImageElement> series = resolve(spec.seriesUid());
-    MediaSeries<DicomImageElement> mask = resolve(spec.maskUid());
+    MediaSeries<DicomImageElement> series = DerivedSeries.resolve(spec.seriesUid());
+    MediaSeries<DicomImageElement> mask = DerivedSeries.resolve(spec.maskUid());
     List<Derived> result = new ArrayList<>();
     List<PhaseGrouper.Phase> phases = PhaseGrouper.phases(series);
     if (phases.size() < 2) {
@@ -298,7 +290,7 @@ public final class SubtractionService {
             built.path(),
             built.corrected(),
             built.maxShift());
-    GuiExecutor.invokeAndRethrow(() -> register(derived));
+    GuiExecutor.invokeAndRethrow(() -> DerivedSeries.register(derived.source(), derived.series()));
     DERIVED.put(derived.seriesUid(), derived);
     LOGGER.info(
         "Subtraction {} built: {} slices, {} clipped pixels",
@@ -306,22 +298,6 @@ public final class SubtractionService {
         built.slices(),
         built.clipped());
     return derived;
-  }
-
-  /** Adds the derived series to the study of its source, where the explorer lists it. */
-  private static void register(Derived derived) {
-    if (!(modelOf(derived.source()) instanceof DicomModel model)) {
-      throw new IllegalStateException("The series is not held by the DICOM explorer");
-    }
-    MediaSeriesGroup study = model.getParent(derived.source(), DicomModel.study);
-    if (study == null) {
-      throw new IllegalStateException("The series has no study");
-    }
-    DicomSeries series = derived.series();
-    series.setTag(TagW.ExplorerModel, model);
-    model.addHierarchyNode(study, series);
-    model.firePropertyChange(
-        new ObservableEvent(ObservableEvent.BasicAction.ADD, model, null, series));
   }
 
   /** The derived series this session built that the explorer still holds. */
@@ -355,16 +331,7 @@ public final class SubtractionService {
     if (derived == null) {
       return false;
     }
-    GuiExecutor.invokeAndRethrow(
-        () -> {
-          if (modelOf(derived.series()) instanceof DicomModel model) {
-            MediaSeriesGroup node = model.getSeriesNode(seriesUid);
-            if (node != null) {
-              model.removeSeries(node);
-            }
-          }
-        });
-    FileUtil.delete(derived.cacheDir());
+    DerivedSeries.delete(derived.series(), seriesUid, derived.cacheDir());
     return true;
   }
 
@@ -373,29 +340,12 @@ public final class SubtractionService {
    * else in a new viewer; returns the pane it went to when it went to one. EDT only.
    */
   public static JsonObject open(Derived derived) {
-    DicomSeries series = derived.series();
-    DataExplorerModel model = modelOf(series);
-    ImageViewerPlugin<DicomImageElement> container =
-        EventManager.getInstance().getSelectedView2dContainer();
-    if (container instanceof View2dContainer viewer
-        && model instanceof DicomModel dicomModel
-        && viewer.getSelectedViewCanvas() != null
-        && viewer.getGroupID() != null
-        && viewer
-            .getGroupID()
-            .equals(dicomModel.getParent(series, model.getTreeModelNodeForNewPlugin()))) {
-      ViewCanvas<DicomImageElement> view = viewer.getSelectedViewCanvas();
-      viewer.setSeriesToView(view, series);
-      viewer.setSelectedImagePane(view);
-      return ViewDisplayState.target(viewer, view).build();
-    }
-    ViewerPluginBuilder.openInDefaultViewer(series, model, ViewerOpenOptions.defaults());
-    return null;
+    return DerivedSeries.open(derived.series());
   }
 
   /** The phases of a series the service can subtract, from its handle. */
   public static List<PhaseGrouper.Phase> phases(String seriesUid) {
-    return PhaseGrouper.phases(resolve(seriesUid));
+    return PhaseGrouper.phases(DerivedSeries.resolve(seriesUid));
   }
 
   /**
@@ -425,26 +375,9 @@ public final class SubtractionService {
     return first == null ? null : TagD.getTagValue(first, Tag.StudyInstanceUID, String.class);
   }
 
-  @SuppressWarnings("unchecked")
-  private static MediaSeries<DicomImageElement> resolve(String uid) {
-    MediaSeries<? extends MediaElement> series =
-        SeriesResolver.ofApplication()
-            .resolve(uid)
-            .orElseThrow(() -> new IllegalArgumentException("Unknown series: " + uid));
-    if (series.getMedia(MediaSeries.MEDIA_POSITION.FIRST, null, null)
-        instanceof DicomImageElement) {
-      return (MediaSeries<DicomImageElement>) series;
-    }
-    throw new IllegalStateException("The series holds no image: " + uid);
-  }
-
   /** A series Weasis derived in this session (subtraction, MIP) is never an operand. */
   private static boolean isDerived(MediaSeries<?> series) {
     return series != null && series.getTagValue(TagW.Derivation) != null;
-  }
-
-  private static DataExplorerModel modelOf(MediaSeries<?> series) {
-    return series.getTagValue(TagW.ExplorerModel) instanceof DataExplorerModel model ? model : null;
   }
 
   private static String contrastAgent(MediaSeries<DicomImageElement> series) {

@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.weasis.launcher.integrity.Integrity;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -733,22 +734,9 @@ public class ScriptCommands implements CommandExtension {
       } else if (exists) {
         out.name("kind").value("file"); // NON-NLS
         out.name("size").value(Files.size(target)); // NON-NLS
-        out.name("sha256").value(sha256(target)); // NON-NLS
+        out.name("sha256").value(Integrity.sha256(target)); // NON-NLS
       }
       print(out.endObject().toString());
-    }
-
-    private static String sha256(Path file) throws IOException {
-      try (java.io.InputStream in = Files.newInputStream(file)) {
-        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-        byte[] buffer = new byte[1 << 16];
-        for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
-          digest.update(buffer, 0, read);
-        }
-        return java.util.HexFormat.of().formatHex(digest.digest());
-      } catch (java.security.NoSuchAlgorithmException e) {
-        throw new IllegalStateException(e);
-      }
     }
   }
 

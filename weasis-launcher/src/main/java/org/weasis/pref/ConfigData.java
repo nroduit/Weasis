@@ -361,7 +361,9 @@ public class ConfigData {
     addProperty(P_WEASIS_VERSION, version);
 
     String codebase = properties.getProperty(P_WEASIS_CODEBASE_URL);
-    addProperty(P_WEASIS_SOURCE_ID, toHex((codebase + profile).hashCode()));
+    addProperty(
+        P_WEASIS_SOURCE_ID,
+        HexFormat.of().withUpperCase().toHexDigits((codebase + profile).hashCode()));
 
     String user = properties.getProperty(P_WEASIS_USER);
     if (!Utils.hasText(user)) {
@@ -621,12 +623,6 @@ public class ConfigData {
 
   public List<String> getArguments() {
     return arguments;
-  }
-
-  private void addArgument(String arg) {
-    if (arg != null) {
-      arguments.add(arg);
-    }
   }
 
   private void addArguments(Collection<String> args) {
@@ -1153,13 +1149,7 @@ public class ConfigData {
       if (bootstrapFallback(propURI)) {
         // The bootstrap could not run the launcher set of the remote package: the embedded
         // launcher runs the installed configuration, never the remote plugins.
-        localOnly = true;
-        URI localURI = getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE);
-        applyLocalCodebase(true);
-        configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
-        configOutput.append(localURI);
-        preferences.readJson(localURI);
-        loadedConfigFiles.add(localURI);
+        readLocalConfiguration(getLocalPropertiesURI(CONFIG_PROPERTIES_FILE_VALUE));
       } else if (!refused && readConfiguration(propURI)) {
         loadedConfigFiles.add(propURI);
       } else {
@@ -1173,12 +1163,7 @@ public class ConfigData {
               localURI);
           // Force the codebase to local so bundle locations resolve to the bundled jars, and
           // ignore a remote extended configuration: unsigned, it would change the installed one
-          localOnly = true;
-          applyLocalCodebase(true);
-          configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
-          configOutput.append(localURI);
-          preferences.readJson(localURI);
-          loadedConfigFiles.add(localURI);
+          readLocalConfiguration(localURI);
         }
       }
 
@@ -1214,6 +1199,16 @@ public class ConfigData {
     // Build a hash the properties just after reading. It will allow comparing with a new app
     // instance.
     properties.put(P_WEASIS_CONFIG_HASH, String.valueOf(preferences.hashCode()));
+  }
+
+  /** Reads the installed configuration instead of the remote one, with the local codebase. */
+  private void readLocalConfiguration(URI localURI) {
+    localOnly = true;
+    applyLocalCodebase(true);
+    configOutput.append("\n  Fallback to local configuration file = "); // NON-NLS
+    configOutput.append(localURI);
+    preferences.readJson(localURI);
+    loadedConfigFiles.add(localURI);
   }
 
   /**
@@ -1416,17 +1411,6 @@ public class ConfigData {
       }
     }
     return null;
-  }
-
-  private static String toHex(int val) {
-    final char[] hexDigit = {
-      '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' // NON-NLS
-    };
-    char[] ch8 = new char[8];
-    for (int i = 8; --i >= 0; val >>= 4) {
-      ch8[i] = hexDigit[val & 0xf];
-    }
-    return String.valueOf(ch8);
   }
 
   public static File findLocalCodebase() {

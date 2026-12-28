@@ -9,6 +9,7 @@
  */
 package org.weasis.launcher;
 
+import com.formdev.flatlaf.util.SystemInfo;
 import java.awt.GraphicsEnvironment;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -21,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -65,13 +65,9 @@ public final class GlibcFloor {
 
   private GlibcFloor() {}
 
-  static boolean isLinux() {
-    return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux"); // NON-NLS
-  }
-
   /** The check for this system, or empty when it does not apply (not Linux, no floor set). */
   public static Optional<Check> check(String floor) {
-    return check(floor, isLinux(), GlibcFloor::glibcVersion);
+    return check(floor, SystemInfo.isLinux, GlibcFloor::glibcVersion);
   }
 
   static Optional<Check> check(

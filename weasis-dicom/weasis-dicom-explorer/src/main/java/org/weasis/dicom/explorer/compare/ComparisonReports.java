@@ -24,15 +24,12 @@ import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import org.dcm4che3.data.Tag;
-import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagReadable;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
-import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.compare.AttributeDifference;
 import org.weasis.dicom.codec.compare.AttributeMask;
 import org.weasis.dicom.codec.compare.AttributePath;
@@ -62,6 +59,7 @@ import org.weasis.dicom.explorer.compare.MetadataComparisons.RelatedPatient;
 import org.weasis.dicom.explorer.compare.MetadataComparisons.Resemblance;
 import org.weasis.dicom.explorer.compare.MetadataComparisons.StudyComparison;
 import org.weasis.dicom.explorer.items.SeriesItem;
+import org.weasis.dicom.explorer.main.ItemTexts;
 
 /** Turns the results of the comparisons into what the table shows, under the mask in force. */
 public final class ComparisonReports {
@@ -78,10 +76,7 @@ public final class ComparisonReports {
 
   /** Masked and formatted value of a tag, empty when absent. */
   private static String formatted(TagReadable taggable, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object masked = IdentityMask.maskValue(tag, taggable.getTagValue(tag));
-    String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
-    return StringUtil.hasText(text) ? text.strip() : "";
+    return ItemTexts.formatted(taggable, tagId).strip();
   }
 
   private static String join(String... parts) {

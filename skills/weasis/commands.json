@@ -3132,6 +3132,21 @@
               "name": "series",
               "type": "series-uid",
               "description": "the series a download fills, when it is one"
+            },
+            {
+              "name": "studyInstanceUID",
+              "type": "study-uid",
+              "description": "the study of that series"
+            },
+            {
+              "name": "patientID",
+              "type": "patient-handle",
+              "description": "patient identifier of that series"
+            },
+            {
+              "name": "issuerOfPatientID",
+              "type": "string",
+              "description": "issuer of the patient identifier, when known"
             }
           ]
         },
@@ -3150,6 +3165,21 @@
               "name": "series",
               "type": "series-uid",
               "description": "the series a download filled, when it is one"
+            },
+            {
+              "name": "studyInstanceUID",
+              "type": "study-uid",
+              "description": "the study of that series"
+            },
+            {
+              "name": "patientID",
+              "type": "patient-handle",
+              "description": "patient identifier of that series"
+            },
+            {
+              "name": "issuerOfPatientID",
+              "type": "string",
+              "description": "issuer of the patient identifier, when known"
             },
             {
               "name": "canceled",
@@ -3354,6 +3384,11 @@
               "name": "patientID",
               "type": "patient-handle",
               "description": "patient identifier"
+            },
+            {
+              "name": "issuerOfPatientID",
+              "type": "string",
+              "description": "issuer of the patient identifier, when known"
             },
             {
               "name": "patientName",
@@ -19718,6 +19753,21 @@
             "name": "series",
             "type": "series-uid",
             "description": "the series a download fills, when it is one"
+          },
+          {
+            "name": "studyInstanceUID",
+            "type": "study-uid",
+            "description": "the study of that series"
+          },
+          {
+            "name": "patientID",
+            "type": "patient-handle",
+            "description": "patient identifier of that series"
+          },
+          {
+            "name": "issuerOfPatientID",
+            "type": "string",
+            "description": "issuer of the patient identifier, when known"
           }
         ]
       },
@@ -19736,6 +19786,21 @@
             "name": "series",
             "type": "series-uid",
             "description": "the series a download filled, when it is one"
+          },
+          {
+            "name": "studyInstanceUID",
+            "type": "study-uid",
+            "description": "the study of that series"
+          },
+          {
+            "name": "patientID",
+            "type": "patient-handle",
+            "description": "patient identifier of that series"
+          },
+          {
+            "name": "issuerOfPatientID",
+            "type": "string",
+            "description": "issuer of the patient identifier, when known"
           },
           {
             "name": "canceled",
@@ -19940,6 +20005,11 @@
             "name": "patientID",
             "type": "patient-handle",
             "description": "patient identifier"
+          },
+          {
+            "name": "issuerOfPatientID",
+            "type": "string",
+            "description": "issuer of the patient identifier, when known"
           },
           {
             "name": "patientName",

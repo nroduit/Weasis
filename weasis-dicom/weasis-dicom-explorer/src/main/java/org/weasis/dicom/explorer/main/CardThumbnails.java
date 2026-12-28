@@ -19,9 +19,11 @@ import java.util.Map;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.SeriesState;
 import org.weasis.core.api.media.data.SeriesThumbnail;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.explorer.items.SeriesItem;
 
 /**
  * The pictures of the cards, read from the thumbnail cache of the series (nothing is decoded that
@@ -95,6 +97,19 @@ final class CardThumbnails {
     if (old != null) {
       g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, old);
     }
+  }
+
+  /** The mark of a group of series: active when one of them is, else open when one is open. */
+  static SeriesState stateOf(Collection<SeriesItem> series) {
+    boolean open = false;
+    for (SeriesItem item : series) {
+      SeriesState state = SeriesState.of(item.series());
+      if (state.active()) {
+        return state;
+      }
+      open |= state.open();
+    }
+    return new SeriesState(open, false, null, 0, 0);
   }
 
   /** A color of the look and feel, or the fallback. */

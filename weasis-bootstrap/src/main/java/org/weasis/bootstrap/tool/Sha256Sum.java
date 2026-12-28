@@ -13,11 +13,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Stream;
+import org.weasis.bootstrap.Integrity;
 
 /**
  * Writes the {@code sha256sum} manifest of a launcher set: {@code Sha256Sum <output> <directory>}
@@ -39,40 +37,11 @@ public final class Sha256Sum {
       List<Path> jars =
           files
               .filter(p -> p.getFileName().toString().endsWith(".jar")) // NON-NLS
-              .sorted(Sha256Sum::launcherFirst)
+              .sorted(Integrity::launcherFirst)
               .toList();
-      StringBuilder sb = new StringBuilder();
-      for (Path jar : jars) {
-        sb.append(sha256(jar)).append("  ").append(jar.getFileName()).append('\n');
-      }
       Files.createDirectories(output.toAbsolutePath().getParent());
-      Files.writeString(output, sb.toString(), StandardCharsets.UTF_8);
+      Files.writeString(output, Integrity.writeManifest(jars), StandardCharsets.UTF_8);
       System.out.println("Wrote " + jars.size() + " digests to " + output); // NON-NLS
-    }
-  }
-
-  private static int launcherFirst(Path a, Path b) {
-    boolean la = a.getFileName().toString().startsWith("weasis-launcher"); // NON-NLS
-    boolean lb = b.getFileName().toString().startsWith("weasis-launcher"); // NON-NLS
-    if (la != lb) {
-      return la ? -1 : 1;
-    }
-    return a.getFileName().compareTo(b.getFileName());
-  }
-
-  static String sha256(Path file) throws IOException {
-    try {
-      MessageDigest md = MessageDigest.getInstance("SHA-256"); // NON-NLS
-      try (var in = Files.newInputStream(file)) {
-        byte[] buffer = new byte[64 * 1024];
-        int n;
-        while ((n = in.read(buffer)) > 0) {
-          md.update(buffer, 0, n);
-        }
-      }
-      return HexFormat.of().formatHex(md.digest());
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
     }
   }
 }

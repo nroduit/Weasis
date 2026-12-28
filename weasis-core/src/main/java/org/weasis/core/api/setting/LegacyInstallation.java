@@ -86,8 +86,13 @@ public final class LegacyInstallation {
 
   /** The 4.x installation of this account, if its folder exists and is not the current one. */
   public static Optional<Roots> find() {
+    return find(PlatformDirectories.legacyDir());
+  }
+
+  /** The 4.x installation under {@code root} for the user and the profile of this launch. */
+  public static Optional<Roots> find(Path root) {
     return find(
-        PlatformDirectories.legacyDir(),
+        root,
         property("weasis.user", System.getProperty("user.name", "")), // NON-NLS
         property("weasis.profile", "default")); // NON-NLS
   }
@@ -196,16 +201,7 @@ public final class LegacyInstallation {
     for (Map.Entry<String, Path> e : groups.entrySet()) {
       Data data = new Data();
       if (LegacySettings.copy4x(legacy.prefDir(), e.getKey(), data)) {
-        Counts counts = store.importGroup(e.getKey(), data, replace, dryRun);
-        items.add(
-            new Item(
-                SETTINGS,
-                e.getKey(),
-                e.getValue(),
-                store.folder().map(f -> f.resolve(e.getKey() + ".json")).orElse(null), // NON-NLS
-                counts.added(),
-                counts.replaced(),
-                counts.kept()));
+        items.add(imported(SETTINGS, e, store, data, replace, dryRun));
       }
     }
     return items;
@@ -234,22 +230,31 @@ public final class LegacyInstallation {
       Data data = new Data();
       try {
         if (LegacySettings.copyDataFolders(legacy.dataDir(), e.getKey(), data)) {
-          Counts counts = store.importGroup(e.getKey(), data, replace, dryRun);
-          items.add(
-              new Item(
-                  MACHINE,
-                  e.getKey(),
-                  e.getValue(),
-                  store.folder().map(f -> f.resolve(e.getKey() + ".json")).orElse(null), // NON-NLS
-                  counts.added(),
-                  counts.replaced(),
-                  counts.kept()));
+          items.add(imported(MACHINE, e, store, data, replace, dryRun));
         }
       } catch (IOException ex) {
         LOGGER.warn("Cannot read the 4.x data folder {}", e.getValue(), ex);
       }
     }
     return items;
+  }
+
+  private static Item imported(
+      String kind,
+      Map.Entry<String, Path> group,
+      SettingsFileStore store,
+      Data data,
+      boolean replace,
+      boolean dryRun) {
+    Counts counts = store.importGroup(group.getKey(), data, replace, dryRun);
+    return new Item(
+        kind,
+        group.getKey(),
+        group.getValue(),
+        store.folder().map(f -> f.resolve(group.getKey() + ".json")).orElse(null), // NON-NLS
+        counts.added(),
+        counts.replaced(),
+        counts.kept());
   }
 
   private static boolean hasProperties(Path folder) {

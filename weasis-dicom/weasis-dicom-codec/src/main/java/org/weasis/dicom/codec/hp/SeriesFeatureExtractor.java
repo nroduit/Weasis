@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -760,8 +759,7 @@ public final class SeriesFeatureExtractor {
     if (max != null) {
       return max;
     }
-    Double root = decimal(dcm, shared, Tag.DiffusionBValue, Tag.MRDiffusionSequence);
-    return root;
+    return decimal(dcm, shared, Tag.DiffusionBValue, Tag.MRDiffusionSequence);
   }
 
   /** Image Type values 3 and 4 and Corrected Image of the NM Image module (PS3.3 C.8.4.9). */
@@ -996,10 +994,5 @@ public final class SeriesFeatureExtractor {
     return values.stream()
         .map(v -> v.trim().toUpperCase(Locale.ROOT))
         .collect(Collectors.toCollection(LinkedHashSet::new));
-  }
-
-  @SuppressWarnings("unused")
-  private static <T> Function<T, T> identity() {
-    return Function.identity();
   }
 }

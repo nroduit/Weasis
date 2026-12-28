@@ -145,9 +145,9 @@ public final class LayeredDocument {
   private void remerge() {
     List<JsonObject> siteEntries =
         site != null && site.get(entries) instanceof JsonArray array
-            ? JsonUtil.objects(array).stream().filter(o -> o.containsKey(ListDocument.ID)).toList()
+            ? withIds(JsonUtil.objects(array))
             : List.of();
-    boolean wholeLocked = site != null && site.getBoolean(LOCKED, false);
+    boolean wholeLocked = isLocked();
     Set<String> siteLocked =
         siteEntries.stream()
             .filter(o -> wholeLocked || o.getBoolean(LOCKED, false))

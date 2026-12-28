@@ -13,7 +13,6 @@ import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import javax.swing.Icon;
 import org.pf4j.Extension;
-import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
@@ -110,11 +109,7 @@ public class MprFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(MprContainer mprContainer) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(mprContainer);
-    }
+    DicomExplorer.removeModelListener(mprContainer);
   }
 
   @Override

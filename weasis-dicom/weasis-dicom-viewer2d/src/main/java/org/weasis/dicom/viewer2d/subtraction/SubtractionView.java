@@ -33,7 +33,6 @@ import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.ui.editor.image.ViewCanvas;
-import org.weasis.core.ui.editor.image.ViewSynchData;
 import org.weasis.core.util.FileUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
@@ -476,7 +475,7 @@ public class SubtractionView extends View2d {
   public View2d exitPreview() {
     stopCurrentProcess();
     DicomImageElement target = sourceImage;
-    List<ViewCanvas<DicomImageElement>> manualSyncTargets = collectManualSyncTargets(this);
+    List<ViewCanvas<DicomImageElement>> manualSyncTargets = manualSyncTargets(this);
     ImageViewerPlugin<DicomImageElement> container = getEventManager().getSelectedView2dContainer();
     container.setSelectedAndGetFocus();
     View2d newView2d = new View2d(getEventManager());
@@ -506,7 +505,7 @@ public class SubtractionView extends View2d {
       MediaSeries<DicomImageElement> mask,
       double factor,
       Dsa dsa) {
-    List<ViewCanvas<DicomImageElement>> manualSyncTargets = collectManualSyncTargets(selView);
+    List<ViewCanvas<DicomImageElement>> manualSyncTargets = manualSyncTargets(selView);
     container.setSelectedAndGetFocus();
     SubtractionView view = new SubtractionView(selView.getEventManager());
     view.registerDefaultListeners();
@@ -523,19 +522,6 @@ public class SubtractionView extends View2d {
     }
     container.setSelectedImagePane(view);
     return view;
-  }
-
-  @SuppressWarnings("unchecked")
-  private static List<ViewCanvas<DicomImageElement>> collectManualSyncTargets(
-      ViewCanvas<DicomImageElement> view) {
-    List<ViewCanvas<DicomImageElement>> targets = new ArrayList<>();
-    if (view.getActionsInView().get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData data
-        && data.isManualSynchActivated()) {
-      for (ViewSynchData.ManualSyncData msd : data.getManualSyncDataSet()) {
-        targets.add((ViewCanvas<DicomImageElement>) msd.getTargetPane());
-      }
-    }
-    return targets;
   }
 
   private static Path createViewCacheDir() {

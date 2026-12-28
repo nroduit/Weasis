@@ -740,12 +740,8 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
         lines.isEmpty()
             ? null
             : lines.stream()
-                .map(DicomQrView::escapeHtml)
+                .map(GuiUtils::escapeHtml)
                 .collect(Collectors.joining("<br>", "<html>", "</html>"))); // NON-NLS
-  }
-
-  private static String escapeHtml(String s) {
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
   }
 
   /** Shows why a query failed or stopped, in a line beside the search button. */
@@ -755,7 +751,8 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     String text =
         StringUtil.hasText(message) ? message : Messages.getString("DicomQrView.query_failed");
     searchWarning.setText(text.lines().findFirst().orElse(text));
-    searchWarning.setToolTipText("<html>" + escapeHtml(text).replace("\n", "<br>") + "</html>");
+    searchWarning.setToolTipText(
+        "<html>" + GuiUtils.escapeHtml(text).replace("\n", "<br>") + "</html>");
   }
 
   /** Whether a warning of the origin server reports that fuzzy matching was not performed. */

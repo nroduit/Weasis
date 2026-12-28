@@ -13,7 +13,6 @@ import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.List;
@@ -35,13 +34,13 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.Scrollable;
 import javax.swing.UIManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.CollapsiblePanel;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WidthTrackingPanel;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
@@ -186,13 +185,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
 
   /** A text shown like a label that wraps to the width of the tool. */
   private static JTextArea wrappingText() {
-    JTextArea area = new JTextArea();
-    area.setEditable(false);
-    area.setFocusable(false);
-    area.setOpaque(false);
-    area.setLineWrap(true);
-    area.setWrapStyleWord(true);
-    area.setBorder(null);
+    JTextArea area = GuiUtils.wrappingHint(null);
     area.setFont(UIManager.getFont("Label.font")); // NON-NLS
     return area;
   }
@@ -203,34 +196,6 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     label.setForeground(GuiUtils.getMenuHintColor());
     label.setBorder(GuiUtils.getEmptyBorder(6, 0, 1, 0));
     return label;
-  }
-
-  /** As wide as the tool: a long line is cut with an ellipsis instead of scrolling sideways. */
-  private static final class WidthTrackingPanel extends JPanel implements Scrollable {
-    @Override
-    public Dimension getPreferredScrollableViewportSize() {
-      return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
-      return GuiUtils.getScaleLength(16);
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
-      return visible.height;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-      return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-      return false;
-    }
   }
 
   /** A list without a frame whose lines say in a tooltip what the width cuts. */

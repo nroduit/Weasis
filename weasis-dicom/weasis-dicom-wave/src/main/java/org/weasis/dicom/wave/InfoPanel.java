@@ -13,7 +13,6 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
-import java.text.DecimalFormat;
 import javax.swing.BoundedRangeModel;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -29,8 +28,6 @@ import org.weasis.core.ui.model.utils.imp.DefaultViewModel;
 
 /** The zoom slider, the lead under the cursor with its range and value, and the heart rate. */
 class InfoPanel extends JPanel {
-
-  private static final DecimalFormat VALUE_FORMAT = new DecimalFormat("#0.###"); // NON-NLS
 
   private final JLabel lead = new JLabel(" ");
   private final JLabel range = new JLabel();
@@ -123,7 +120,7 @@ class InfoPanel extends JPanel {
   /** The range of the lead under the cursor, in its display unit. */
   public void setMinMax(double minimum, double maximum, String unit) {
     this.range.setText(
-        VALUE_FORMAT.format(minimum) + " … " + VALUE_FORMAT.format(maximum) + " " + unit);
+        WaveFormats.VALUE.format(minimum) + " … " + WaveFormats.VALUE.format(maximum) + " " + unit);
     this.range.setToolTipText(
         Messages.getString("InfoPanel.min") + " … " + Messages.getString("InfoPanel.max"));
   }
@@ -137,7 +134,7 @@ class InfoPanel extends JPanel {
       this.value.setText(
           WaveFormats.SECONDS.format(sec)
               + " · "
-              + (VALUE_FORMAT.format(value) + " " + (unit == null ? "" : unit)).trim());
+              + (WaveFormats.VALUE.format(value) + " " + (unit == null ? "" : unit)).trim());
     }
   }
 

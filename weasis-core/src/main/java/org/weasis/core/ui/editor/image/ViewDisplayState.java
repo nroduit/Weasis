@@ -272,12 +272,13 @@ public final class ViewDisplayState {
     }
   }
 
-  private static Optional<Integer> frame(ImageElement image) {
-    Integer frames = (Integer) image.getTagValue(TagW.get("NumberOfFrames")); // NON-NLS
-    if (frames != null && frames > 1 && image.getKey() instanceof Integer index) {
-      return Optional.of(index + 1);
-    }
-    return Optional.empty();
+  /** The 1-based frame of the image in its instance, when the instance has several. */
+  static Optional<Integer> frame(ImageElement image) {
+    return image.getTagValue(TagW.get("NumberOfFrames")) instanceof Integer frames // NON-NLS
+            && frames > 1
+            && image.getKey() instanceof Integer index
+        ? Optional.of(index + 1)
+        : Optional.empty();
   }
 
   @SuppressWarnings("unchecked")

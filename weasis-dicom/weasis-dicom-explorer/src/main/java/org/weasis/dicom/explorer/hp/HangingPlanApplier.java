@@ -1370,7 +1370,7 @@ public final class HangingPlanApplier {
     };
   }
 
-  private static final java.util.regex.Pattern PLAIN_GRID =
+  static final java.util.regex.Pattern PLAIN_GRID =
       java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /**

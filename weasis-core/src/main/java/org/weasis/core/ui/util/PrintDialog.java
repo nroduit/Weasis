@@ -95,10 +95,10 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
   private static final String KEY_TEXT_SIZE = ".text_size"; // NON-NLS
   private static final String KEY_BACKGROUND = ".background"; // NON-NLS
 
-  /** The grids offered for the frames of a series, columns by rows. */
   /** Three rows of four: rows then columns, as the grids of a viewer. */
   private static final String DEFAULT_GRID = "3x4"; // NON-NLS
 
+  /** The grids offered for the frames of a series. */
   private static final List<String> GRIDS =
       List.of("1x1", "1x2", "2x2", "2x3", "3x3", "3x4", "4x4", "4x5", "5x6"); // NON-NLS
 
@@ -206,36 +206,14 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
 
     destinationComboBox.setModel(
         new DefaultComboBoxModel<>(destinations.toArray(PrintDestination[]::new)));
-    destinationComboBox.setRenderer(
-        new DefaultListCellRenderer() {
-          @Override
-          public Component getListCellRendererComponent(
-              JList<?> list, Object value, int index, boolean selected, boolean focus) {
-            Object text = value instanceof PrintDestination d ? d.title() : value;
-            return super.getListCellRendererComponent(list, text, index, selected, focus);
-          }
-        });
+    destinationComboBox.setRenderer(destinationRenderer());
     destinationComboBox.addActionListener(e -> applyDestination());
     settingsButton.addActionListener(e -> printerSettings());
     settings.add(label("PrintDialog.destination"));
     settings.add(destinationComboBox, "span 2"); // NON-NLS
     settings.add(settingsButton, "growx 0"); // NON-NLS
 
-    orientationComboBox.setRenderer(
-        new DefaultListCellRenderer() {
-          @Override
-          public Component getListCellRendererComponent(
-              JList<?> list, Object value, int index, boolean selected, boolean focus) {
-            Object text =
-                value instanceof Orientation o
-                    ? Messages.getString(
-                        o == Orientation.LANDSCAPE
-                            ? "PrintDialog.landscape"
-                            : "PrintDialog.portrait")
-                    : value;
-            return super.getListCellRendererComponent(list, text, index, selected, focus);
-          }
-        });
+    orientationComboBox.setRenderer(orientationRenderer());
     ButtonGroup content = new ButtonGroup();
     content.add(currentLayoutRadio);
     content.add(selectedViewRadio);
@@ -411,11 +389,39 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
     }
   }
 
-  private static JLabel label(String key) {
+  /** Shows a destination by its title. */
+  static DefaultListCellRenderer destinationRenderer() {
+    return new DefaultListCellRenderer() {
+      @Override
+      public Component getListCellRendererComponent(
+          JList<?> list, Object value, int index, boolean selected, boolean focus) {
+        Object text = value instanceof PrintDestination d ? d.title() : value;
+        return super.getListCellRendererComponent(list, text, index, selected, focus);
+      }
+    };
+  }
+
+  /** Shows an orientation by its translated name. */
+  static DefaultListCellRenderer orientationRenderer() {
+    return new DefaultListCellRenderer() {
+      @Override
+      public Component getListCellRendererComponent(
+          JList<?> list, Object value, int index, boolean selected, boolean focus) {
+        Object text =
+            value instanceof Orientation o
+                ? Messages.getString(
+                    o == Orientation.LANDSCAPE ? "PrintDialog.landscape" : "PrintDialog.portrait")
+                : value;
+        return super.getListCellRendererComponent(list, text, index, selected, focus);
+      }
+    };
+  }
+
+  static JLabel label(String key) {
     return new JLabel(Bundles.field(Messages.getString(key)));
   }
 
-  private static WProperties preferences() {
+  static WProperties preferences() {
     return GuiUtils.getUICore().getLocalPersistence();
   }
 
@@ -438,7 +444,7 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
   }
 
   private int copies() {
-    return ((Number) copiesSpinner.getValue()).intValue();
+    return spinner(copiesSpinner);
   }
 
   private int spinner(JSpinner spinner) {
@@ -593,11 +599,16 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
   }
 
   private void selectPaper(Paper paper) {
-    DefaultComboBoxModel<Paper> model = (DefaultComboBoxModel<Paper>) paperComboBox.getModel();
+    selectPaper(paperComboBox, paper);
+  }
+
+  /** Selects the paper, added to the list when the destination does not offer it. */
+  static void selectPaper(JComboBox<Paper> combo, Paper paper) {
+    DefaultComboBoxModel<Paper> model = (DefaultComboBoxModel<Paper>) combo.getModel();
     if (model.getIndexOf(paper) < 0) {
       model.addElement(paper);
     }
-    paperComboBox.setSelectedItem(paper);
+    combo.setSelectedItem(paper);
   }
 
   private static Optional<Orientation> orientationOf(String name) {

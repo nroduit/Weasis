@@ -28,7 +28,6 @@ import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
-import org.weasis.dicom.codec.HiddenSeriesManager;
 import org.weasis.dicom.codec.HiddenSpecialElement;
 import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.ObjectDescriptor;
@@ -97,34 +96,20 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
       return Provenance.user("graphics", "drawn in Weasis"); // NON-NLS
     }
     String seriesUID = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
-    Set<String> origins =
-        seriesUID == null
-            ? null
-            : HiddenSeriesManager.getInstance().reference2Series.get(seriesUID);
-    if (origins == null) {
-      return null;
-    }
-    for (String origin : origins) {
-      Set<HiddenSpecialElement> elements =
-          HiddenSeriesManager.getInstance().series2Elements.get(origin);
-      if (elements == null) {
-        continue;
-      }
-      for (HiddenSpecialElement element : elements) {
-        boolean matches =
-            switch (source) {
-              case KEY_OBJECT ->
-                  element instanceof KOSpecialElement
-                      && !(element instanceof RejectedKOSpecialElement);
-              case PRESENTATION_STATE -> element instanceof PRSpecialElement;
-              case SEGMENTATION -> element instanceof SegSpecialElement;
-              default -> false;
-            };
-        if (matches) {
-          Provenance provenance = ObjectDescriptor.describe(element).provenance();
-          if (provenance != null) {
-            return provenance;
-          }
+    for (HiddenSpecialElement element : StudyContents.elementsReferencing(seriesUID)) {
+      boolean matches =
+          switch (source) {
+            case KEY_OBJECT ->
+                element instanceof KOSpecialElement
+                    && !(element instanceof RejectedKOSpecialElement);
+            case PRESENTATION_STATE -> element instanceof PRSpecialElement;
+            case SEGMENTATION -> element instanceof SegSpecialElement;
+            default -> false;
+          };
+      if (matches) {
+        Provenance provenance = ObjectDescriptor.describe(element).provenance();
+        if (provenance != null) {
+          return provenance;
         }
       }
     }
@@ -145,36 +130,22 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
 
   private static void addFromObjects(
       String seriesUID, DicomSeries series, Map<InterestSource, Set<String>> result) {
-    if (!StringUtil.hasText(seriesUID)) {
-      return;
-    }
-    Set<String> origins = HiddenSeriesManager.getInstance().reference2Series.get(seriesUID);
-    if (origins == null) {
-      return;
-    }
-    for (String origin : origins) {
-      Set<HiddenSpecialElement> elements =
-          HiddenSeriesManager.getInstance().series2Elements.get(origin);
-      if (elements == null) {
-        continue;
-      }
-      for (HiddenSpecialElement element : elements) {
-        switch (element) {
-          case RejectedKOSpecialElement _ -> {
-            // a rejection note marks images to hide, not to look at
+    for (HiddenSpecialElement element : StudyContents.elementsReferencing(seriesUID)) {
+      switch (element) {
+        case RejectedKOSpecialElement _ -> {
+          // a rejection note marks images to hide, not to look at
+        }
+        case KOSpecialElement ko ->
+            add(result, InterestSource.KEY_OBJECT, ko.getReferencedSOPInstanceUIDSet(seriesUID));
+        case PRSpecialElement pr -> addFromPresentationState(pr, seriesUID, series, result);
+        case SegSpecialElement seg -> {
+          Map<String, ?> refs = seg.getRefMap().get(seriesUID);
+          if (refs != null) {
+            add(result, InterestSource.SEGMENTATION, refs.keySet());
           }
-          case KOSpecialElement ko ->
-              add(result, InterestSource.KEY_OBJECT, ko.getReferencedSOPInstanceUIDSet(seriesUID));
-          case PRSpecialElement pr -> addFromPresentationState(pr, seriesUID, series, result);
-          case SegSpecialElement seg -> {
-            Map<String, ?> refs = seg.getRefMap().get(seriesUID);
-            if (refs != null) {
-              add(result, InterestSource.SEGMENTATION, refs.keySet());
-            }
-          }
-          default -> {
-            // other objects (RT) do not point at images of interest
-          }
+        }
+        default -> {
+          // other objects (RT) do not point at images of interest
         }
       }
     }

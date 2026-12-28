@@ -16,7 +16,6 @@ import java.util.List;
 import org.dcm4che3.data.Tag;
 import org.joml.Vector3d;
 import org.weasis.core.api.media.data.MediaSeries;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.TagD;
@@ -318,8 +317,7 @@ public final class SubtractionCompatibility {
   }
 
   static double position(DicomImageElement image) {
-    Double position = (Double) image.getTagValue(TagW.SlicePosition);
-    return position == null ? 0.0 : position;
+    return DicomMediaUtils.getSlicePositionValue(image);
   }
 
   private static boolean sameMatrix(DicomImageElement image, DicomImageElement mask) {

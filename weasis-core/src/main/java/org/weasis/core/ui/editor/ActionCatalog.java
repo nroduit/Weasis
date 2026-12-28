@@ -24,7 +24,6 @@ import javax.swing.AbstractButton;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
-import javax.swing.KeyStroke;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
@@ -32,7 +31,7 @@ import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.util.DropDownButton;
 import org.weasis.core.api.gui.util.DynamicMenu;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.gui.util.KeyBinding;
+import org.weasis.core.api.gui.util.ShortcutManager;
 import org.weasis.core.ui.docking.DockableTool;
 import org.weasis.core.ui.docking.ToolVisibility;
 import org.weasis.core.ui.util.ToolBarContainer;
@@ -167,7 +166,14 @@ public final class ActionCatalog {
       } else if (item.isEnabled()) {
         entries.add(
             new ActionEntry(
-                itemId, label, group, text(item.getAccelerator()), "", true, item::doClick, top));
+                itemId,
+                label,
+                group,
+                ShortcutManager.formatKeyStroke(item.getAccelerator()),
+                "",
+                true,
+                item::doClick,
+                top));
       }
     }
   }
@@ -245,9 +251,5 @@ public final class ActionCatalog {
     }
     String text = button.getText();
     return text == null || text.isBlank() ? null : text;
-  }
-
-  private static String text(KeyStroke stroke) {
-    return stroke == null ? "" : new KeyBinding(stroke.getKeyCode(), stroke.getModifiers()).text();
   }
 }

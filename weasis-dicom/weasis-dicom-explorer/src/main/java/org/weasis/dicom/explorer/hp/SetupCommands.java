@@ -143,11 +143,7 @@ public class SetupCommands implements CommandExtension {
    */
   static JsonObject capture(
       DicomModel model, WorkspaceManager manager, String label, Set<Part> parts, boolean widths) {
-    WorkspaceSnapshot snapshot = manager.capture();
-    Shell shell = Shell.current();
-    if (shell != null) {
-      snapshot = snapshot.withShell(ShellState.capture(shell));
-    }
+    WorkspaceSnapshot snapshot = CheckpointService.snapshotOf(manager);
     JsonObject sources = null;
     JsonObject graphics = null;
     if (parts.contains(Part.DATA)) {
@@ -641,12 +637,6 @@ public class SetupCommands implements CommandExtension {
     }
   }
 
-  private static JsonArrayBuilder strings(Iterable<String> values) {
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    values.forEach(array::add);
-    return array;
-  }
-
   private static JsonArrayBuilder partNames(Set<Part> parts) {
     JsonArrayBuilder array = JsonUtil.createArrayBuilder();
     parts.forEach(p -> array.add(p.key()));
@@ -839,10 +829,10 @@ public class SetupCommands implements CommandExtension {
       opened.empty().forEach(empty::add);
       json.add("filled", filled) // NON-NLS
           .add("empty", empty) // NON-NLS
-          .add("skipped", strings(opened.skipped())) // NON-NLS
-          .add("missing", strings(opened.missing())) // NON-NLS
-          .add("retrieved", strings(opened.retrieved())) // NON-NLS
-          .add("views", strings(opened.views())); // NON-NLS
+          .add("skipped", JsonUtil.createArrayBuilder(opened.skipped())) // NON-NLS
+          .add("missing", JsonUtil.createArrayBuilder(opened.missing())) // NON-NLS
+          .add("retrieved", JsonUtil.createArrayBuilder(opened.retrieved())) // NON-NLS
+          .add("views", JsonUtil.createArrayBuilder(opened.views())); // NON-NLS
       JsonObject result = json.build();
       print(
           isJson()

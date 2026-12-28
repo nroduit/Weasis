@@ -20,7 +20,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -46,6 +45,7 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.lut.LutNames;
@@ -752,8 +752,7 @@ public class WindowPresetPrefView extends AbstractItemDialogPage {
   }
 
   static String slug(String text) {
-    String slug = text.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-    slug = slug.replaceAll("(?:^-)|(?:-$)", "");
+    String slug = BuiltInNames.slug(text);
     return slug.isEmpty() ? "preset" : slug; // NON-NLS
   }
 

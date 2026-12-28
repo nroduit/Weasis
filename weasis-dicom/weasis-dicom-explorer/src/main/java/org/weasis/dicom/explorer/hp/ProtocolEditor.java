@@ -1215,7 +1215,7 @@ public final class ProtocolEditor extends JDialog {
       }
       StringBuilder lines = new StringBuilder("<html>"); // NON-NLS
       for (int i = 0; i < criteria.size() && i < MAX_LINES; i++) {
-        lines.append(i == 0 ? "" : "<br>").append(escape(criteria.get(i))); // NON-NLS
+        lines.append(i == 0 ? "" : "<br>").append(GuiUtils.escapeHtml(criteria.get(i))); // NON-NLS
       }
       if (criteria.size() > MAX_LINES) {
         lines.append("<br>…"); // NON-NLS
@@ -1261,10 +1261,6 @@ public final class ProtocolEditor extends JDialog {
   /** The criteria a cell lists before it says there are more. */
   private static final int MAX_LINES = 7;
 
-  private static String escape(String text) {
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
-  }
-
   private static Color color(Match match) {
     return switch (match) {
       case EXACT -> IconColor.ACTIONS_GREEN.getColor();
@@ -1276,7 +1272,7 @@ public final class ProtocolEditor extends JDialog {
   }
 
   private static String describe(FeatureSelector selector) {
-    String feature = featureName(selector.feature());
+    String feature = HangingWords.featureName(selector.feature());
     if (selector.prefer() != null) {
       return Messages.format(
           selector.prefer() == Extreme.MIN
@@ -1293,10 +1289,6 @@ public final class ProtocolEditor extends JDialog {
         },
         feature,
         values);
-  }
-
-  private static String featureName(Key feature) {
-    return Messages.getString("ProtocolEditor.feature." + feature.id()); // NON-NLS
   }
 
   // ---- the selected cell ---------------------------------------------------------------------
@@ -1607,7 +1599,7 @@ public final class ProtocolEditor extends JDialog {
       select(usage, selector.usage().name());
       JComboBox<Choice> features = new JComboBox<>();
       for (Key key : Key.values()) {
-        features.addItem(new Choice(key.name(), featureName(key)));
+        features.addItem(new Choice(key.name(), HangingWords.featureName(key)));
       }
       select(features, feature.name());
       features.setMaximumRowCount(16);

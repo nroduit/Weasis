@@ -114,7 +114,8 @@ public final class UpsNodes {
           codes);
     }
 
-    JsonObject toJson() {
+    /** The catalog as the document writes it: value, scheme and meaning of each task. */
+    JsonArrayBuilder catalogJson() {
       JsonArrayBuilder codes = JsonUtil.createArrayBuilder();
       for (Code code : catalog) {
         codes.add(
@@ -123,6 +124,10 @@ public final class UpsNodes {
                 .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
                 .add("meaning", String.valueOf(code.getCodeMeaning()))); // NON-NLS
       }
+      return codes;
+    }
+
+    JsonObject toJson() {
       JsonObjectBuilder json = JsonUtil.createObjectBuilder().add("id", id); // NON-NLS
       if (url != null) {
         json.add("url", url); // NON-NLS
@@ -132,7 +137,7 @@ public final class UpsNodes {
           .add("requesterAet", requesterAet) // NON-NLS
           .add("requesterInPath", requesterInPath) // NON-NLS
           .add("pollSeconds", pollSeconds) // NON-NLS
-          .add("catalog", codes) // NON-NLS
+          .add("catalog", catalogJson()) // NON-NLS
           .build();
     }
 

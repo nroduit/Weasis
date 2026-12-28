@@ -607,13 +607,9 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
         Stream.concat(
                 Arrays.stream(CornerDisplay.values()).flatMap(c -> corners.lines(c, true).stream()),
                 Stream.of(buildFrameText(image)))
-            .map(InfoLayer::escapeHtml)
+            .map(GuiUtils::escapeHtml)
             .collect(Collectors.joining("<br>")); // NON-NLS
     return "<html>" + lines + "</html>"; // NON-NLS
-  }
-
-  private static String escapeHtml(String text) {
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
   }
 
   private void paintContent(Graphics2D g2, DicomImageElement image, Rectangle bound) {
@@ -1247,7 +1243,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
         y,
         line.color(),
         editable() ? (invoker, px, py) -> HangingProtocolBar.showWhy() : null,
-        "<html>" + escapeHtml(why).replace("\n", "<br>") + "</html>"); // NON-NLS
+        "<html>" + GuiUtils.escapeHtml(why).replace("\n", "<br>") + "</html>"); // NON-NLS
   }
 
   /** The lines the hanging protocol adds: the mark and the prior. */

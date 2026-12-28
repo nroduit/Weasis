@@ -1417,9 +1417,6 @@ public class WeasisWin {
   /** The setting that keeps the folder of the last files or folder opened from the File menu. */
   private static final String LAST_OPEN_DIR = "lastOpenDir"; // NON-NLS
 
-  private static final int MENU_SHORTCUT_MASK =
-      Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-
   /**
    * File › Open files… and Open folder…: what is picked is opened as if it were dropped on the
    * window, DICOM files, folders and archives through the explorer that imports them, an image in
@@ -1968,13 +1965,15 @@ public class WeasisWin {
     DefaultAction openFiles =
         new DefaultAction(Messages.getString("WeasisWin.open_files"), e -> openFromChooser(false));
     openFiles.putValue(
-        Action.ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_O, MENU_SHORTCUT_MASK));
+        Action.ACCELERATOR_KEY,
+        KeyStroke.getKeyStroke(KeyEvent.VK_O, KeyBinding.MENU_SHORTCUT_MASK));
     menuFile.add(new JMenuItem(openFiles));
     DefaultAction openFolder =
         new DefaultAction(Messages.getString("WeasisWin.open_folder"), e -> openFromChooser(true));
     openFolder.putValue(
         Action.ACCELERATOR_KEY,
-        KeyStroke.getKeyStroke(KeyEvent.VK_O, MENU_SHORTCUT_MASK | InputEvent.SHIFT_DOWN_MASK));
+        KeyStroke.getKeyStroke(
+            KeyEvent.VK_O, KeyBinding.MENU_SHORTCUT_MASK | InputEvent.SHIFT_DOWN_MASK));
     menuFile.add(new JMenuItem(openFolder));
 
     DynamicMenu importMenu =

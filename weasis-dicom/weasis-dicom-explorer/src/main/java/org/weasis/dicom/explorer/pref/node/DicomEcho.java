@@ -107,6 +107,16 @@ public final class DicomEcho {
     return Optional.empty();
   }
 
+  /** The parameters of an association with that connect and accept time-out. */
+  public static AdvancedParams associationParams(int timeoutSeconds) {
+    AdvancedParams params = new AdvancedParams();
+    ConnectOptions connect = new ConnectOptions();
+    connect.setConnectTimeout(Math.max(1, timeoutSeconds) * 1000);
+    connect.setAcceptTimeout(Math.max(1, timeoutSeconds) * 1000);
+    params.setConnectOptions(connect);
+    return params;
+  }
+
   /**
    * One C-ECHO to the node.
    *
@@ -116,11 +126,7 @@ public final class DicomEcho {
    */
   public static Result echo(
       DefaultDicomNode node, String callingAet, TlsOptions tls, int timeoutSeconds) {
-    AdvancedParams params = new AdvancedParams();
-    ConnectOptions connect = new ConnectOptions();
-    connect.setConnectTimeout(Math.max(1, timeoutSeconds) * 1000);
-    connect.setAcceptTimeout(Math.max(1, timeoutSeconds) * 1000);
-    params.setConnectOptions(connect);
+    AdvancedParams params = associationParams(timeoutSeconds);
     params.setTlsOptions(tls);
     String calling = StringUtil.hasText(callingAet) ? callingAet.trim() : defaultCallingAet();
     long start = System.nanoTime();

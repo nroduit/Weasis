@@ -43,6 +43,7 @@ import org.weasis.core.ui.editor.image.Justification;
 import org.weasis.core.ui.editor.image.ViewState;
 import org.weasis.core.ui.editor.image.ViewState.ViewData;
 import org.weasis.core.ui.editor.image.ViewState.ViewPresentation;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.hp.HangingPlan.Alternative;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Derivation;
@@ -310,13 +311,13 @@ public final class HangingEngine {
   /** Modality and anatomy weigh two, laterality and procedure codes one. */
   static double specificity(HPDefinition definition) {
     double value = 0;
-    if (hasText(definition.getModality())) {
+    if (StringUtil.hasText(definition.getModality())) {
       value += 2;
     }
     if (!definition.getAnatomicRegionCode().isEmpty()) {
       value += 2;
     }
-    if (hasText(definition.getLaterality())) {
+    if (StringUtil.hasText(definition.getLaterality())) {
       value += 1;
     }
     if (!definition.getProcedureCodes().isEmpty()) {
@@ -337,7 +338,9 @@ public final class HangingEngine {
 
   private static String levelName(Origin origin, HangingProtocol protocol) {
     String level = protocol.getHangingProtocolLevel();
-    return hasText(level) ? level.toLowerCase(Locale.ROOT) : origin.name().toLowerCase(Locale.ROOT);
+    return StringUtil.hasText(level)
+        ? level.toLowerCase(Locale.ROOT)
+        : origin.name().toLowerCase(Locale.ROOT);
   }
 
   // ---- step 2: image set resolution ----------------------------------------------------------
@@ -776,7 +779,7 @@ public final class HangingEngine {
     List<Attributes> items = timeBasedItems(imageSet);
     if (!items.isEmpty()) {
       String label = new HPTimeBasedImageSet(items.getFirst()).getImageSetLabel();
-      if (hasText(label)) {
+      if (StringUtil.hasText(label)) {
         return label;
       }
     }
@@ -1320,7 +1323,7 @@ public final class HangingEngine {
               + " gives no overlay, the base is shown alone"); // NON-NLS
     }
     JsonObjectBuilder params = JsonUtil.createObjectBuilder();
-    if (hasText(fusion.colorMap())) {
+    if (StringUtil.hasText(fusion.colorMap())) {
       params.add("colorMap", fusion.colorMap()); // NON-NLS
     }
     if (fusion.opacity() != null) {
@@ -1636,7 +1639,7 @@ public final class HangingEngine {
    */
   public static String fittingGrid(String asked, int cells, int declared) {
     if (asked != null) {
-      java.util.regex.Matcher plain = PLAIN_GRID.matcher(asked);
+      java.util.regex.Matcher plain = ImageBoxPositions.PLAIN_GRID.matcher(asked);
       if (plain.matches()) {
         int rows = Integer.parseInt(plain.group(1));
         int cols = Integer.parseInt(plain.group(2));
@@ -1655,9 +1658,6 @@ public final class HangingEngine {
     }
     return gridFor(cells);
   }
-
-  private static final java.util.regex.Pattern PLAIN_GRID =
-      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /** The grid id of the 2D viewer for that many cells, rows first. */
   public static String gridFor(int cells) {
@@ -1682,9 +1682,5 @@ public final class HangingEngine {
     int rows = (int) Math.ceil(Math.sqrt(cells));
     int cols = (int) Math.ceil((double) cells / rows);
     return rows + "x" + cols; // NON-NLS
-  }
-
-  private static boolean hasText(String text) {
-    return text != null && !text.isBlank();
   }
 }

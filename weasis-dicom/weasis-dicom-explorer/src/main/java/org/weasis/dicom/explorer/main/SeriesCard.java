@@ -368,7 +368,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   private String seriesTooltip() {
     StringBuilder tip = new StringBuilder();
     if (titleCut) {
-      tip.append(line("<b>" + ItemTexts.escape(title()) + "</b>")); // NON-NLS
+      tip.append(line("<b>" + GuiUtils.escapeHtml(title()) + "</b>")); // NON-NLS
     }
     series.series().addFactsToolTips(tip);
     if (series.series().getSeriesLoader() instanceof LoadSeries loader

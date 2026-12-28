@@ -65,8 +65,6 @@ public final class ProtocolDraft {
   private static final String W_DISPLAY_SETS = "displaySets"; // NON-NLS
   private static final String W_STEPS = "steps"; // NON-NLS
   private static final String W_LAYOUTS = "layouts"; // NON-NLS
-  private static final java.util.regex.Pattern PLAIN_GRID =
-      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
   private static final String W_SELECTORS = "selectors"; // NON-NLS
   private static final String W_DISPLAY = "display"; // NON-NLS
 
@@ -471,7 +469,7 @@ public final class ProtocolDraft {
      * engine derives. The cells take its places in order, a merged place counting once.
      */
     public ComponentGrid layout() {
-      return hasOwnGrid() ? layout : uniform(HangingEngine.gridFor(cells.size()));
+      return hasOwnGrid() ? layout : derivedGrid(cells.size());
     }
 
     /** Leaves the grid to the engine again: the uniform grid of the number of cells. */
@@ -793,20 +791,14 @@ public final class ProtocolDraft {
         : list.stream().map(w -> Math.max(1, (int) Math.round(w * 999.0 / max))).toList();
   }
 
-  private static ComponentGrid uniform(String id) {
-    java.util.regex.Matcher plain = id == null ? null : PLAIN_GRID.matcher(id);
-    return plain != null && plain.matches()
-        ? new ComponentGrid(
-            Integer.parseInt(plain.group(1)), Integer.parseInt(plain.group(2)), Map.of())
-        : null;
+  /** The grid derived from a number of cells, the largest one when they are too many for any. */
+  private static ComponentGrid derivedGrid(int cells) {
+    return gridOf(HangingEngine.gridFor(Math.min(cells, ImageBoxPositions.MAX_CELLS)));
   }
 
-  /** The grid a step names, null when the text is no grid of viewports. */
+  /** The grid a step names, null when the text is no grid of viewports the viewer can build. */
   private static ComponentGrid gridOf(String id) {
-    ComponentGrid plain = uniform(id);
-    return plain != null
-        ? plain
-        : ComponentGrid.parse(id).filter(grid -> grid.components().isEmpty()).orElse(null);
+    return ImageBoxPositions.gridOf(id);
   }
 
   private String id;
@@ -1284,7 +1276,7 @@ public final class ProtocolDraft {
             new ScreenView(
                 roles.get(k),
                 new double[] {(double) k / roles.size(), 0, (double) (k + 1) / roles.size(), 1},
-                roles.size() == 1 ? step.layout() : uniform(HangingEngine.gridFor(cells.size())),
+                roles.size() == 1 ? step.layout() : derivedGrid(cells.size()),
                 cells));
       }
       return screens;
@@ -1809,15 +1801,7 @@ public final class ProtocolDraft {
   }
 
   private static List<JsonObject> objects(JsonValue value) {
-    List<JsonObject> list = new ArrayList<>();
-    if (value instanceof JsonArray array) {
-      for (JsonValue v : array) {
-        if (v instanceof JsonObject o) {
-          list.add(o);
-        }
-      }
-    }
-    return list;
+    return value instanceof JsonArray array ? JsonUtil.objects(array) : List.of();
   }
 
   private static String attributeName(JsonObject selector) {

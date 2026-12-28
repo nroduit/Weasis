@@ -40,7 +40,7 @@ public record ExplorerTarget(
 
   /** The whole study: every image series it holds. */
   public static ExplorerTarget ofStudy(DicomModel model, MediaSeriesGroup study) {
-    return new ExplorerTarget(model, study, seriesOf(model, study), true);
+    return new ExplorerTarget(model, study, StudyContents.of(model, study).dicomSeries(), true);
   }
 
   /**
@@ -49,16 +49,12 @@ public record ExplorerTarget(
    */
   public static Optional<ExplorerTarget> ofSelection(
       DicomModel model, MediaSeriesGroup study, List<DicomSeries> selection) {
-    List<DicomSeries> all = seriesOf(model, study);
+    List<DicomSeries> all = StudyContents.of(model, study).dicomSeries();
     List<DicomSeries> chosen = all.stream().filter(selection::contains).toList();
     if (chosen.isEmpty() || chosen.size() == all.size()) {
       return Optional.empty();
     }
     return Optional.of(new ExplorerTarget(model, study, chosen, false));
-  }
-
-  private static List<DicomSeries> seriesOf(DicomModel model, MediaSeriesGroup study) {
-    return StudyContents.of(model, study).series().stream().map(SeriesItem::series).toList();
   }
 
   /** The patient of the study, null when the study left the model. */
@@ -81,7 +77,7 @@ public record ExplorerTarget(
 
   /** How many image series the study holds, for a label such as "2 of 9". */
   public int studySeriesCount() {
-    return wholeStudy ? series.size() : seriesOf(model, study).size();
+    return wholeStudy ? series.size() : StudyContents.of(model, study).dicomSeries().size();
   }
 
   /** The DICOMweb server the study was loaded from, empty for another source. */

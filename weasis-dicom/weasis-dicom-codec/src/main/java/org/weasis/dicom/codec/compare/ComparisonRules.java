@@ -11,7 +11,6 @@ package org.weasis.dicom.codec.compare;
 
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
-import jakarta.json.JsonString;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -95,11 +94,7 @@ public final class ComparisonRules {
   }
 
   private static Set<String> strings(JsonObject json, String key) {
-    Set<String> set = new LinkedHashSet<>();
-    if (json.get(key) instanceof JsonArray list) {
-      list.getValuesAs(JsonString.class).forEach(s -> set.add(s.getString()));
-    }
-    return Collections.unmodifiableSet(set);
+    return Collections.unmodifiableSet(new LinkedHashSet<>(JsonUtil.getStringList(json, key)));
   }
 
   /**

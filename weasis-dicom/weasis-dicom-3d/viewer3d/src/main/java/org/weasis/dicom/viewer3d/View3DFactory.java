@@ -23,7 +23,6 @@ import org.pf4j.Extension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.CommandContext;
-import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.layout.MigCell;
 import org.weasis.core.api.gui.layout.MigLayoutModel;
@@ -163,11 +162,7 @@ public class View3DFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(View3DContainer view3dContainer) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(view3dContainer);
-    }
+    DicomExplorer.removeModelListener(view3dContainer);
     if (view3dContainer.volumeBuilder != null) {
       try {
         DicomVolTexture retired = view3dContainer.volumeBuilder.getVolTexture();

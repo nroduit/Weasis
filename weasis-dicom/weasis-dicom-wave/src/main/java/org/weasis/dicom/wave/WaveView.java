@@ -866,10 +866,7 @@ public class WaveView extends JPanel implements SeriesViewerListener {
     if (!StringUtil.hasText(title)) {
       title = Messages.format("WaveView.channel_number", index + 1);
     }
-    String unique = title;
-    for (int n = 2; !titles.add(unique.toUpperCase()); n++) {
-      unique = title + " (" + n + ")";
-    }
+    String unique = ChannelDefinition.uniqueTitle(title, titles);
     ChannelDefinition channel = new ChannelDefinition(def, index, unique);
     channel.setMicrovolts(true);
     channel.setType(

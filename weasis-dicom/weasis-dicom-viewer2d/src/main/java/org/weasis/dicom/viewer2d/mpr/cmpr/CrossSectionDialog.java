@@ -47,7 +47,7 @@ public final class CrossSectionDialog {
   /** Variant that lets the caller supply explicit defaults (useful for unit tests). */
   public static CrossSectionParams prompt(
       DicomImageElement refImg, Volume<?, ?> volume, CrossSectionParams defaults) {
-    double pixelMm = sanitizePixelMm(volume.getMinPixelRatio());
+    double pixelMm = CurvedMprView.sanitizePixelMm(volume.getMinPixelRatio());
     Unit unit = refImg == null ? Unit.MILLIMETER : refImg.getPixelSpacingUnit();
     String unitLabel = unit == null ? Unit.MILLIMETER.getAbbreviation() : unit.getAbbreviation();
 
@@ -102,16 +102,11 @@ public final class CrossSectionDialog {
     double safeMin = Math.max(0.0, min);
     double safeMax = Math.max(safeMin + 1.0, max);
     double safeStep = step > 0 ? step : 1.0;
-    double safeValue = Math.clamp(safeMax, safeMin, value);
+    double safeValue = Math.clamp(value, safeMin, safeMax);
     if (value > safeMax) {
       safeMax = value;
       safeValue = value;
     }
     return new JSpinner(new SpinnerNumberModel(safeValue, safeMin, safeMax, safeStep));
-  }
-
-  /** Fall back to 1.0 if the volume reports a degenerate (0 or negative) pixel spacing. */
-  private static double sanitizePixelMm(double pixelMm) {
-    return pixelMm > 0 ? pixelMm : 1.0;
   }
 }

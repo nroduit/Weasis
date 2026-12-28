@@ -28,6 +28,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
@@ -400,22 +401,24 @@ public final class OriginPolicy {
             Messages.getString("OriginPolicy.always"),
             Messages.getString("OriginPolicy.refuse")
           };
-          int choice =
-              JOptionPane.showOptionDialog(
-                  null,
+          JOptionPane pane =
+              new JOptionPane(
                   Messages.format("OriginPolicy.msg", origin),
-                  Messages.getString("OriginPolicy.title"),
-                  JOptionPane.DEFAULT_OPTION,
                   JOptionPane.WARNING_MESSAGE,
+                  JOptionPane.DEFAULT_OPTION,
                   null,
                   options,
                   options[2]);
-          result.set(
-              switch (choice) {
-                case 0 -> Decision.ONCE;
-                case 1 -> Decision.ALWAYS;
-                default -> Decision.REFUSE;
-              });
+          JDialog dialog = pane.createDialog(null, Messages.getString("OriginPolicy.title"));
+          dialog.setAlwaysOnTop(true); // The browser that opened the link is in front
+          dialog.setVisible(true);
+          dialog.dispose();
+          Object choice = pane.getValue();
+          if (options[0].equals(choice)) {
+            result.set(Decision.ONCE);
+          } else if (options[1].equals(choice)) {
+            result.set(Decision.ALWAYS);
+          }
         };
     try {
       if (SwingUtilities.isEventDispatchThread()) {

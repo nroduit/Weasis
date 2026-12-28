@@ -12,10 +12,8 @@ package org.weasis.dicom.explorer;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonReader;
 import java.beans.PropertyChangeListener;
 import java.io.IOException;
-import java.io.StringReader;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -136,7 +134,6 @@ import org.weasis.dicom.op.CFind;
 import org.weasis.dicom.op.CGet;
 import org.weasis.dicom.op.CStore;
 import org.weasis.dicom.param.AdvancedParams;
-import org.weasis.dicom.param.ConnectOptions;
 import org.weasis.dicom.param.DicomNode;
 import org.weasis.dicom.param.DicomParam;
 import org.weasis.dicom.param.DicomProgress;
@@ -1068,11 +1065,7 @@ final class DicomModelCommands {
   }
 
   private static AdvancedParams association(DefaultDicomNode node, int timeoutSeconds) {
-    AdvancedParams params = new AdvancedParams();
-    ConnectOptions connect = new ConnectOptions();
-    connect.setConnectTimeout(Math.max(1, timeoutSeconds) * 1000);
-    connect.setAcceptTimeout(Math.max(1, timeoutSeconds) * 1000);
-    params.setConnectOptions(connect);
+    AdvancedParams params = DicomEcho.associationParams(timeoutSeconds);
     try {
       node.applyTls(params);
     } catch (IOException e) {
@@ -1350,20 +1343,18 @@ final class DicomModelCommands {
                       List.of(),
                       false),
               wait);
-      try (JsonReader reader = JsonUtil.createReader(new StringReader(report))) {
-        JsonObjectBuilder json =
-            JsonUtil.createObjectBuilder()
-                .add("node", nodeJson(target)) // NON-NLS
-                .add("callingAet", calling) // NON-NLS
-                .add("files", files.size()) // NON-NLS
-                .add("complete", complete); // NON-NLS
-        if (!complete) {
-          // some objects did not come: what came is loaded, and the caller is told
-          json.add("message", String.valueOf(message)); // NON-NLS
-        }
-        reader.readObject().forEach(json::add);
-        print(json.build().toString());
+      JsonObjectBuilder json =
+          JsonUtil.createObjectBuilder()
+              .add("node", nodeJson(target)) // NON-NLS
+              .add("callingAet", calling) // NON-NLS
+              .add("files", files.size()) // NON-NLS
+              .add("complete", complete); // NON-NLS
+      if (!complete) {
+        // some objects did not come: what came is loaded, and the caller is told
+        json.add("message", String.valueOf(message)); // NON-NLS
       }
+      JsonUtil.readObject(report).forEach(json::add);
+      print(json.build().toString());
     }
   }
 
@@ -1402,10 +1393,7 @@ final class DicomModelCommands {
 
     @Override
     protected void run() throws IOException {
-      MediaSeriesGroup group = parent.model.getStudyNode(study.value());
-      if (group == null) {
-        throw CommandFailure.unknownHandle("Unknown study: " + study.value(), "dicom:list");
-      }
+      MediaSeriesGroup group = findStudy(parent.model, study.value());
       PriorLookup.Source source = null;
       if (node != null) {
         DefaultDicomNode target = node(node);
@@ -1720,10 +1708,6 @@ final class DicomModelCommands {
           "ImageComments"); // NON-NLS
 
   /**
-   * Masked value of a tag as a caller reads it: dates and times in ISO 8601, the other attributes
-   * as the DICOM value itself, so nothing depends on the language of the interface.
-   */
-  /**
    * The anatomic region of a series: the one its first image resolved when it was read (Anatomic
    * Region Sequence, else Body Part Examined), or the one read from its header now.
    */
@@ -1804,6 +1788,10 @@ final class DicomModelCommands {
                         + " Examined term (THORAX)"));
   }
 
+  /**
+   * Masked value of a tag as a caller reads it: dates and times in ISO 8601, the other attributes
+   * as the DICOM value itself, so nothing depends on the language of the interface.
+   */
   static String text(TagReadable taggable, int tagId) {
     TagW tag = TagD.get(tagId);
     return machineValue(tag, IdentityMask.maskValue(tag, taggable.getTagValue(tag)));
@@ -1863,7 +1851,6 @@ final class DicomModelCommands {
     return TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
   }
 
-  /** The series whose subseries id or Series Instance UID is {@code uid}. */
   /** The object of that SOP Instance UID among the loaded studies. */
   static ObjectItem findObject(DicomModel model, String sopInstanceUID) {
     return StudyContents.findObject(model, sopInstanceUID)
@@ -1875,16 +1862,14 @@ final class DicomModelCommands {
 
   /** The study of that Study Instance UID among the loaded patients. */
   static MediaSeriesGroup findStudy(DicomModel model, String studyUID) {
-    for (MediaSeriesGroup patient : StudyContents.patientsOf(model)) {
-      for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
-        if (studyUID.equals(TagD.getTagValue(study, Tag.StudyInstanceUID, String.class))) {
-          return study;
-        }
-      }
+    MediaSeriesGroup study = model.getStudyNode(studyUID);
+    if (study == null) {
+      throw CommandFailure.unknownHandle("Unknown study: " + studyUID, "dicom:list"); // NON-NLS
     }
-    throw CommandFailure.unknownHandle("Unknown study: " + studyUID, "dicom:list"); // NON-NLS
+    return study;
   }
 
+  /** The series whose subseries id or Series Instance UID is {@code uid}. */
   static MediaSeries<? extends MediaElement> findSeries(DicomModel model, String uid) {
     return model
         .findSeries(uid)
@@ -1902,7 +1887,10 @@ final class DicomModelCommands {
         .findView(viewId)
         .filter(ImageViewerPlugin.class::isInstance)
         .map(v -> (ImageViewerPlugin<ImageElement>) v)
-        .orElseThrow(() -> new IllegalArgumentException("Unknown image viewer id: " + viewId));
+        .orElseThrow(
+            () ->
+                CommandFailure.unknownHandle(
+                    "Unknown image viewer id: " + viewId, "workspace:list")); // NON-NLS
   }
 
   /** Exclusive series selector: a UID from 'dicom:list' or the selected pane of a viewer. */
@@ -2291,7 +2279,6 @@ final class DicomModelCommands {
     }
 
     /** Opens the series on the EDT and returns the id of the view showing it, or null. */
-    @SuppressWarnings("unchecked")
     private String open(PromptPolicy policy) {
       if (objectUid != null) {
         return openObject();
@@ -2324,6 +2311,7 @@ final class DicomModelCommands {
       return viewShowing(shown, before);
     }
 
+    @SuppressWarnings("unchecked")
     private String openSeries(PromptPolicy policy) {
       MediaSeries<? extends MediaElement> series = findSeries(parent.model, seriesUid.value());
       if (destination.viewId != null) {
@@ -2520,12 +2508,7 @@ final class DicomModelCommands {
 
     @Override
     protected void run() {
-      DefaultDicomNode target =
-          DicomEcho.findNode(node)
-              .orElseThrow(
-                  () ->
-                      CommandFailure.unknownHandle(
-                          "Unknown node: " + node, "the DICOM node preferences")); // NON-NLS
+      DefaultDicomNode target = node(node);
       DicomEcho.Result result;
       try {
         result = DicomEcho.echo(target, aet, timeout);
@@ -2534,15 +2517,7 @@ final class DicomModelCommands {
       }
       JsonObjectBuilder json =
           JsonUtil.createObjectBuilder()
-              .add(
-                  "node", // NON-NLS
-                  JsonUtil.createObjectBuilder()
-                      .add("id", String.valueOf(target.getId())) // NON-NLS
-                      .add("description", String.valueOf(target.getDescription())) // NON-NLS
-                      .add("aet", target.getAeTitle()) // NON-NLS
-                      .add("host", String.valueOf(target.getHostname())) // NON-NLS
-                      .add("port", target.getPort()) // NON-NLS
-                      .add("tls", target.getTls().describe())) // NON-NLS
+              .add("node", nodeJson(target).add("tls", target.getTls().describe())) // NON-NLS
               .add("callingAet", aet == null ? DicomEcho.defaultCallingAet() : aet) // NON-NLS
               .add("success", result.success()) // NON-NLS
               .add("status", result.status()) // NON-NLS

@@ -697,8 +697,8 @@ Usage: `dicom:variation [-h] [--all] [--json] [--fields=<names>] --series=<serie
 | Event | Since | Payload | Description |
 |---|---|---|---|
 | `dicom:loading.progress` (coalesced) | 5.0 | series: series-uid, images: integer | Images arrived in a series; one event per series per tick. |
-| `dicom:loading.started` | 5.0 | source: string, series: series-uid | A load, download or export task started. |
-| `dicom:loading.stopped` | 5.0 | source: string, series: series-uid, canceled: boolean | A load, download or export task ended. |
+| `dicom:loading.started` | 5.0 | source: string, series: series-uid, studyInstanceUID: study-uid, patientID: patient-handle, issuerOfPatientID: string | A load, download or export task started. |
+| `dicom:loading.stopped` | 5.0 | source: string, series: series-uid, studyInstanceUID: study-uid, patientID: patient-handle, issuerOfPatientID: string, canceled: boolean | A load, download or export task ended. |
 | `dicom:object.added` | 5.0 | type: string, sopInstanceUID: string, seriesInstanceUID: series-uid, provenanceKind: string, provenanceSource: string | A non-image object (KO, PR, SR, SEG, RT) is available. |
 | `dicom:patient.added` | 5.0 | patientID: patient-handle, patientName: string, patientBirthDate: string | A patient entered the explorer. |
 | `dicom:patient.removed` | 5.0 | patientID: patient-handle | A patient and everything under it left the explorer. |
@@ -706,7 +706,7 @@ Usage: `dicom:variation [-h] [--all] [--json] [--fields=<names>] --series=<serie
 | `dicom:series.removed` | 5.0 | id: series-uid, studyInstanceUID: study-uid | A series left the explorer. |
 | `dicom:study.added` | 5.0 | studyInstanceUID: study-uid, patientID: patient-handle, studyDate: string, studyDescription: string, accessionNumber: string | A study entered the explorer. |
 | `dicom:study.closed` | 5.0 | studyInstanceUID: study-uid | No pane of any viewer shows this study anymore. |
-| `dicom:study.opened` | 5.0 | studyInstanceUID: study-uid, view: string, series: series-uid, patientID: patient-handle, patientName: string | A first pane shows a series of this study, or a document of it (PDF, video) was handed to an application of the system. |
+| `dicom:study.opened` | 5.0 | studyInstanceUID: study-uid, view: string, series: series-uid, patientID: patient-handle, issuerOfPatientID: string, patientName: string | A first pane shows a series of this study, or a document of it (PDF, video) was handed to an application of the system. |
 | `dicom:study.removed` | 5.0 | studyInstanceUID: study-uid | A study and its series left the explorer. |
 
 
@@ -4476,8 +4476,8 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | Event | Since | Payload | Description |
 |---|---|---|---|
 | `dicom:loading.progress` (coalesced) | 5.0 | series: series-uid, images: integer | Images arrived in a series; one event per series per tick. |
-| `dicom:loading.started` | 5.0 | source: string, series: series-uid | A load, download or export task started. |
-| `dicom:loading.stopped` | 5.0 | source: string, series: series-uid, canceled: boolean | A load, download or export task ended. |
+| `dicom:loading.started` | 5.0 | source: string, series: series-uid, studyInstanceUID: study-uid, patientID: patient-handle, issuerOfPatientID: string | A load, download or export task started. |
+| `dicom:loading.stopped` | 5.0 | source: string, series: series-uid, studyInstanceUID: study-uid, patientID: patient-handle, issuerOfPatientID: string, canceled: boolean | A load, download or export task ended. |
 | `dicom:object.added` | 5.0 | type: string, sopInstanceUID: string, seriesInstanceUID: series-uid, provenanceKind: string, provenanceSource: string | A non-image object (KO, PR, SR, SEG, RT) is available. |
 | `dicom:patient.added` | 5.0 | patientID: patient-handle, patientName: string, patientBirthDate: string | A patient entered the explorer. |
 | `dicom:patient.removed` | 5.0 | patientID: patient-handle | A patient and everything under it left the explorer. |
@@ -4485,7 +4485,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | `dicom:series.removed` | 5.0 | id: series-uid, studyInstanceUID: study-uid | A series left the explorer. |
 | `dicom:study.added` | 5.0 | studyInstanceUID: study-uid, patientID: patient-handle, studyDate: string, studyDescription: string, accessionNumber: string | A study entered the explorer. |
 | `dicom:study.closed` | 5.0 | studyInstanceUID: study-uid | No pane of any viewer shows this study anymore. |
-| `dicom:study.opened` | 5.0 | studyInstanceUID: study-uid, view: string, series: series-uid, patientID: patient-handle, patientName: string | A first pane shows a series of this study, or a document of it (PDF, video) was handed to an application of the system. |
+| `dicom:study.opened` | 5.0 | studyInstanceUID: study-uid, view: string, series: series-uid, patientID: patient-handle, issuerOfPatientID: string, patientName: string | A first pane shows a series of this study, or a document of it (PDF, video) was handed to an application of the system. |
 | `dicom:study.removed` | 5.0 | studyInstanceUID: study-uid | A study and its series left the explorer. |
 
 ### graphic:

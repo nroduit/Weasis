@@ -9,6 +9,8 @@
  */
 package org.weasis.plugin.manager;
 
+import static org.weasis.plugin.manager.JsonText.text;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -99,11 +101,6 @@ public final class UserPluginRegistry {
       }
     }
     return list;
-  }
-
-  private static String text(Map<?, ?> map, String key) {
-    Object value = map.get(key);
-    return value == null ? null : String.valueOf(value);
   }
 
   public List<Entry> entries() {

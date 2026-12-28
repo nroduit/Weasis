@@ -29,6 +29,7 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -246,8 +247,7 @@ public record CommandPolicy(
             list.stream()
                 .map(String::valueOf)
                 .map(CommandPolicy::substitute)
-                .reduce((a, b) -> a + separator + b)
-                .orElse(""));
+                .collect(Collectors.joining(separator)));
       } else if (value != null) {
         into.put(key, substitute(String.valueOf(value)));
       }
@@ -923,7 +923,6 @@ public record CommandPolicy(
         .map(String::trim)
         .filter(s -> !s.isEmpty())
         .map(s -> Path.of(s).toAbsolutePath().normalize())
-        .map(Path.class::cast)
         .toList();
   }
 

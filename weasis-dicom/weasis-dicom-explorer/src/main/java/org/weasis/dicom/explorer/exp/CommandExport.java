@@ -67,7 +67,7 @@ public final class CommandExport {
 
   /** The transfer syntaxes the export writes, by UID or by name; NONE keeps the original one. */
   public static TransferSyntax syntax(String text) {
-    for (TransferSyntax ts : Headless.SYNTAXES) {
+    for (TransferSyntax ts : LocalExport.TRANSFER_SYNTAXES) {
       if (ts.name().equalsIgnoreCase(text)
           || (ts.getTransferSyntaxUID() != null && ts.getTransferSyntaxUID().equals(text))) {
         return ts;
@@ -77,7 +77,7 @@ public final class CommandExport {
         "Not a transfer syntax of the export: "
             + text
             + " (one of "
-            + Headless.SYNTAXES.stream()
+            + LocalExport.TRANSFER_SYNTAXES.stream()
                 .filter(ts -> ts != TransferSyntax.NONE)
                 .map(ts -> ts.getTransferSyntaxUID() + " " + ts.name())
                 .toList()
@@ -194,21 +194,6 @@ public final class CommandExport {
 
   /** The export page without its dialog: its writers, with the options of the caller. */
   private static final class Headless extends LocalExport {
-    static final List<TransferSyntax> SYNTAXES =
-        List.of(
-            TransferSyntax.NONE,
-            TransferSyntax.EXPLICIT_VR_LE,
-            TransferSyntax.JPEG_LOSSY_8,
-            TransferSyntax.JPEG_LOSSY_12,
-            TransferSyntax.JPEG_LOSSLESS_70,
-            TransferSyntax.JPEGLS_LOSSLESS,
-            TransferSyntax.JPEGLS_NEAR_LOSSLESS,
-            TransferSyntax.JPEG2000_LOSSLESS,
-            TransferSyntax.JPEG2000,
-            TransferSyntax.JPEGXL_LOSSLESS,
-            TransferSyntax.JPEGXL_RECOMPRESSION,
-            TransferSyntax.JPEGXL);
-
     private final Properties options;
     private final CheckTreeModel tree;
 

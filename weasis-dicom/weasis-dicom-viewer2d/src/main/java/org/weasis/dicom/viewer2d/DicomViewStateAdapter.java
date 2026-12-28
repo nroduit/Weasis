@@ -20,6 +20,7 @@ import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.image.WindowOp;
 import org.weasis.core.api.media.data.MediaSeries;
+import org.weasis.core.api.util.BuiltInNames;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
@@ -230,9 +231,6 @@ final class DicomViewStateAdapter implements ViewStateAdapter<DicomImageElement>
 
   /** Lower case letters and digits, each other run as one dash, without a dash at either end. */
   static String slugOf(String name) {
-    String slug = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
-    int start = slug.startsWith("-") ? 1 : 0;
-    int end = slug.length() > start && slug.endsWith("-") ? slug.length() - 1 : slug.length();
-    return slug.substring(start, end);
+    return BuiltInNames.slug(name);
   }
 }

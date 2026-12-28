@@ -794,6 +794,12 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   }
 
   @Override
+  public void disposeView() {
+    super.disposeView();
+    FusionController.release(this);
+  }
+
+  @Override
   public void setSeries(MediaSeries<DicomImageElement> series, DicomImageElement selectedDicom) {
     overlayElements = null;
     super.setSeries(series, selectedDicom);
@@ -1568,6 +1574,23 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       items.add(item);
     }
     return items;
+  }
+
+  /**
+   * The views that view is manually synchronized with, to give the wiring to the view that replaces
+   * it before it is disposed.
+   */
+  @SuppressWarnings("unchecked")
+  public static List<ViewCanvas<DicomImageElement>> manualSyncTargets(
+      ViewCanvas<DicomImageElement> view) {
+    List<ViewCanvas<DicomImageElement>> targets = new ArrayList<>();
+    if (view.getActionsInView().get(ActionW.SYNCH_LINK.cmd()) instanceof ViewSynchData data
+        && data.isManualSynchActivated()) {
+      for (ViewSynchData.ManualSyncData msd : data.getManualSyncDataSet()) {
+        targets.add((ViewCanvas<DicomImageElement>) msd.getTargetPane());
+      }
+    }
+    return targets;
   }
 
   /**

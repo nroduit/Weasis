@@ -14,6 +14,7 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.util.DicomUtils;
@@ -141,6 +142,15 @@ public class ChannelDefinition {
     }
     String meaning = source.getString(Tag.CodeMeaning);
     return meaning != null && !meaning.isBlank() ? meaning.trim() : source.getString(Tag.CodeValue);
+  }
+
+  /** The title, numbered when the titles hold it already (whatever the case), and added to them. */
+  static String uniqueTitle(String title, Set<String> titles) {
+    String unique = title;
+    for (int n = 2; !titles.add(unique.toUpperCase()); n++) {
+      unique = title + " (" + n + ")";
+    }
+    return unique;
   }
 
   /** The name the leads view gives to a channel ("V4"), null when the channel has none. */

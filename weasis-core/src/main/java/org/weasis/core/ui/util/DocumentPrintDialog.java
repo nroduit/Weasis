@@ -29,13 +29,11 @@ import java.util.List;
 import java.util.function.Supplier;
 import javax.print.attribute.PrintRequestAttributeSet;
 import javax.swing.DefaultComboBoxModel;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
@@ -248,41 +246,19 @@ public class DocumentPrintDialog extends JDialog {
 
     destinationComboBox.setModel(
         new DefaultComboBoxModel<>(destinations.toArray(SystemPrinterDestination[]::new)));
-    destinationComboBox.setRenderer(
-        new DefaultListCellRenderer() {
-          @Override
-          public Component getListCellRendererComponent(
-              JList<?> list, Object value, int index, boolean selected, boolean focus) {
-            Object text = value instanceof SystemPrinterDestination d ? d.title() : value;
-            return super.getListCellRendererComponent(list, text, index, selected, focus);
-          }
-        });
+    destinationComboBox.setRenderer(PrintDialog.destinationRenderer());
     destinationComboBox.addActionListener(e -> applyDestination());
     settingsButton.addActionListener(e -> printerSettings());
-    settings.add(label("PrintDialog.destination"));
+    settings.add(PrintDialog.label("PrintDialog.destination"));
     settings.add(destinationComboBox, "span 2"); // NON-NLS
     settings.add(settingsButton, "growx 0"); // NON-NLS
 
-    orientationComboBox.setRenderer(
-        new DefaultListCellRenderer() {
-          @Override
-          public Component getListCellRendererComponent(
-              JList<?> list, Object value, int index, boolean selected, boolean focus) {
-            Object text =
-                value instanceof Orientation o
-                    ? Messages.getString(
-                        o == Orientation.LANDSCAPE
-                            ? "PrintDialog.landscape"
-                            : "PrintDialog.portrait")
-                    : value;
-            return super.getListCellRendererComponent(list, text, index, selected, focus);
-          }
-        });
-    settings.add(label("PrintDialog.paper"));
+    orientationComboBox.setRenderer(PrintDialog.orientationRenderer());
+    settings.add(PrintDialog.label("PrintDialog.paper"));
     settings.add(paperComboBox);
     settings.add(new JLabel(Bundles.field(Messages.common("orientation"))));
     settings.add(orientationComboBox);
-    settings.add(label("PrintDialog.copies"));
+    settings.add(PrintDialog.label("PrintDialog.copies"));
     settings.add(copiesSpinner, "growx 0, width 70lp, wrap"); // NON-NLS
     for (Option option : document.options(this::layoutChanged)) {
       if (option.label() == null) {
@@ -341,14 +317,6 @@ public class DocumentPrintDialog extends JDialog {
     }
   }
 
-  private static JLabel label(String key) {
-    return new JLabel(Bundles.field(Messages.getString(key)));
-  }
-
-  private static WProperties preferences() {
-    return GuiUtils.getUICore().getLocalPersistence();
-  }
-
   private SystemPrinterDestination selectedDestination() {
     return destinationComboBox.getSelectedItem() instanceof SystemPrinterDestination d ? d : null;
   }
@@ -370,7 +338,7 @@ public class DocumentPrintDialog extends JDialog {
   }
 
   private void restorePreferences() {
-    String last = preferences().getProperty(PREF_DESTINATION, "");
+    String last = PrintDialog.preferences().getProperty(PREF_DESTINATION, "");
     for (SystemPrinterDestination destination : destinations) {
       if (destination.id().equals(last)) {
         destinationComboBox.setSelectedItem(destination);
@@ -385,7 +353,7 @@ public class DocumentPrintDialog extends JDialog {
     if (destination == null) {
       return;
     }
-    WProperties prefs = preferences();
+    WProperties prefs = PrintDialog.preferences();
     prefs.setProperty(PREF_DESTINATION, destination.id());
     String key = PREF + destination.id();
     prefs.setProperty(key + KEY_PAPER, selectedPaper().id());
@@ -398,14 +366,15 @@ public class DocumentPrintDialog extends JDialog {
     if (destination == null) {
       return;
     }
-    WProperties prefs = preferences();
+    WProperties prefs = PrintDialog.preferences();
     String key = PREF + destination.id();
     updating = true;
     try {
       List<Paper> papers = destination.papers();
       paperComboBox.setModel(new DefaultComboBoxModel<>(papers.toArray(Paper[]::new)));
       String paperId = prefs.getProperty(key + KEY_PAPER);
-      selectPaper(
+      PrintDialog.selectPaper(
+          paperComboBox,
           papers.stream()
               .filter(p -> p.id().equals(paperId))
               .findFirst()
@@ -423,14 +392,6 @@ public class DocumentPrintDialog extends JDialog {
     } catch (IllegalArgumentException e) {
       return document.defaultOrientation();
     }
-  }
-
-  private void selectPaper(Paper paper) {
-    DefaultComboBoxModel<Paper> model = (DefaultComboBoxModel<Paper>) paperComboBox.getModel();
-    if (model.getIndexOf(paper) < 0) {
-      model.addElement(paper);
-    }
-    paperComboBox.setSelectedItem(paper);
   }
 
   /** Opens the native dialog of the printer and reads its choices back. */
@@ -452,7 +413,7 @@ public class DocumentPrintDialog extends JDialog {
     }
     updating = true;
     try {
-      printer.paper().ifPresent(this::selectPaper);
+      printer.paper().ifPresent(p -> PrintDialog.selectPaper(paperComboBox, p));
       printer.orientation().ifPresent(orientationComboBox::setSelectedItem);
       printer.copies().ifPresent(copiesSpinner::setValue);
     } finally {

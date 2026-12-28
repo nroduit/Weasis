@@ -1665,16 +1665,15 @@ public class DicomExplorer extends PluginTool
     scheduleListRefresh();
   }
 
-  // ========== Utility Methods ==========
-
-  private MediaSeriesGroupNode getPatient(Object item) {
-    if (item instanceof MediaSeriesGroupNode patient) {
-      return patient;
-    }
-    return null;
-  }
-
   // ========== Public API ==========
+
+  /** Stops the listener following the DICOM model, when the DICOM explorer is there. */
+  public static void removeModelListener(PropertyChangeListener listener) {
+    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(NAME);
+    if (dicomView != null) {
+      dicomView.getDataExplorerModel().removePropertyChangeListener(listener);
+    }
+  }
 
   @Override
   public DicomModel getDataExplorerModel() {

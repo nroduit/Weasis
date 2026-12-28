@@ -150,11 +150,6 @@ public final class ItemTexts {
     return String.join(", ", views);
   }
 
-  /** A value from the files, as plain text in an HTML tooltip. */
-  public static String escape(String text) {
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
-  }
-
   static String time(LocalDateTime date) {
     return date == null ? "" : TIME.format(date);
   }

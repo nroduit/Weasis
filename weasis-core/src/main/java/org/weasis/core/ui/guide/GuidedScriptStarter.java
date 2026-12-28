@@ -430,12 +430,7 @@ public final class GuidedScriptStarter {
   /** What a script says of itself: its first comment line, or its path. */
   static String about(Path script) {
     try (Stream<String> lines = Files.lines(script, StandardCharsets.UTF_8)) {
-      return lines
-          .map(String::strip)
-          .filter(line -> line.startsWith("#")) // NON-NLS
-          .map(line -> line.substring(1).strip())
-          .filter(line -> !line.isEmpty())
-          .findFirst()
+      return GuideLessons.firstComment(lines)
           .map(ScriptValues::withLabels)
           .orElse(script.toString());
     } catch (IOException | java.io.UncheckedIOException e) {

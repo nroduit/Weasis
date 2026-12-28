@@ -10,7 +10,6 @@
 package org.weasis.dicom.aiw;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -192,12 +191,9 @@ public final class TaskBoard {
 
   static List<Task> readNow(String studyUid, Source source)
       throws IOException, InterruptedException {
-    List<Task> tasks = new ArrayList<>();
-    for (Attributes workitem :
-        source.service().search(studyUid, source.patientId(), source.accession())) {
-      tasks.add(Task.of(workitem));
-    }
-    return List.copyOf(tasks);
+    return source.service().search(studyUid, source.patientId(), source.accession()).stream()
+        .map(Task::of)
+        .toList();
   }
 
   private void store(String studyUid, Source source, Snapshot snapshot) {

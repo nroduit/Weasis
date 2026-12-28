@@ -26,30 +26,21 @@ import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeries.MEDIA_POSITION;
-import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.JsonUtil;
-import org.weasis.core.ui.editor.SeriesResolver;
-import org.weasis.core.ui.editor.ViewerOpenOptions;
-import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
-import org.weasis.core.ui.editor.image.ViewDisplayState;
 import org.weasis.core.ui.editor.image.ViewportPane;
-import org.weasis.core.util.FileUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.geometry.GeometryOfSlice;
-import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
-import org.weasis.dicom.viewer2d.EventManager;
+import org.weasis.dicom.viewer2d.DerivedSeries;
 import org.weasis.dicom.viewer2d.Messages;
-import org.weasis.dicom.viewer2d.View2dContainer;
 import org.weasis.dicom.viewer2d.mpr.MprView.Plane;
 
 /**
@@ -76,8 +67,7 @@ public final class ReformatService {
     }
 
     boolean isRegistered() {
-      return modelOf(series) instanceof DicomModel model
-          && model.getSeriesNode(seriesUid()) != null;
+      return DerivedSeries.isRegistered(series, seriesUid());
     }
 
     /** The spec a session keeps: the source and the plane. */
@@ -111,7 +101,7 @@ public final class ReformatService {
     if (known != null && known.isRegistered()) {
       return known;
     }
-    MediaSeries<DicomImageElement> source = resolve(sourceUid);
+    MediaSeries<DicomImageElement> source = DerivedSeries.resolve(sourceUid);
     if (source.getTagValue(TagW.Derivation) != null) {
       throw new IllegalStateException("A series Weasis derived is not reformatted again");
     }
@@ -125,7 +115,7 @@ public final class ReformatService {
             built.cacheDir(),
             built.slices(),
             built.spacing());
-    GuiExecutor.invokeAndRethrow(() -> register(derived));
+    GuiExecutor.invokeAndRethrow(() -> DerivedSeries.register(derived.source(), derived.series()));
     DERIVED.put(derived.seriesUid(), derived);
     LOGGER.info(
         "Reformat {} built: {} slices at {} mm",
@@ -133,21 +123,6 @@ public final class ReformatService {
         built.slices(),
         built.spacing());
     return derived;
-  }
-
-  private static void register(Derived derived) {
-    if (!(modelOf(derived.source()) instanceof DicomModel model)) {
-      throw new IllegalStateException("The series is not held by the DICOM explorer");
-    }
-    MediaSeriesGroup study = model.getParent(derived.source(), DicomModel.study);
-    if (study == null) {
-      throw new IllegalStateException("The series has no study");
-    }
-    DicomSeries series = derived.series();
-    series.setTag(TagW.ExplorerModel, model);
-    model.addHierarchyNode(study, series);
-    model.firePropertyChange(
-        new ObservableEvent(ObservableEvent.BasicAction.ADD, model, null, series));
   }
 
   public static Optional<Derived> find(String seriesUid) {
@@ -165,16 +140,7 @@ public final class ReformatService {
     if (derived == null) {
       return false;
     }
-    GuiExecutor.invokeAndRethrow(
-        () -> {
-          if (modelOf(derived.series()) instanceof DicomModel model) {
-            MediaSeriesGroup node = model.getSeriesNode(seriesUid);
-            if (node != null) {
-              model.removeSeries(node);
-            }
-          }
-        });
-    FileUtil.delete(derived.cacheDir());
+    DerivedSeries.delete(derived.series(), seriesUid, derived.cacheDir());
     return true;
   }
 
@@ -183,24 +149,7 @@ public final class ReformatService {
    * in a new viewer; returns the pane it went to when it went to one. EDT only.
    */
   public static JsonObject open(Derived derived) {
-    DicomSeries series = derived.series();
-    DataExplorerModel model = modelOf(series);
-    ImageViewerPlugin<DicomImageElement> container =
-        EventManager.getInstance().getSelectedView2dContainer();
-    if (container instanceof View2dContainer viewer
-        && model instanceof DicomModel dicomModel
-        && viewer.getSelectedViewCanvas() != null
-        && viewer.getGroupID() != null
-        && viewer
-            .getGroupID()
-            .equals(dicomModel.getParent(series, model.getTreeModelNodeForNewPlugin()))) {
-      ViewCanvas<DicomImageElement> view = viewer.getSelectedViewCanvas();
-      viewer.setSeriesToView(view, series);
-      viewer.setSelectedImagePane(view);
-      return ViewDisplayState.target(viewer, view).build();
-    }
-    ViewerPluginBuilder.openInDefaultViewer(series, model, ViewerOpenOptions.defaults());
-    return null;
+    return DerivedSeries.open(derived.series());
   }
 
   /** The JSON of a reformat for the commands. */
@@ -264,7 +213,7 @@ public final class ReformatService {
       return;
     }
     String sourceUid = TagD.getTagValue(source, Tag.SeriesInstanceUID, String.class);
-    DataExplorerModel model = modelOf(source);
+    DataExplorerModel model = DerivedSeries.modelOf(source);
     ExplorerTask<Derived, Void> task =
         new ExplorerTask<>(Messages.getString("ReformatMenu.build"), false) {
           @Override
@@ -358,22 +307,5 @@ public final class ReformatService {
       }
     }
     return nearest;
-  }
-
-  @SuppressWarnings("unchecked")
-  private static MediaSeries<DicomImageElement> resolve(String uid) {
-    MediaSeries<? extends MediaElement> series =
-        SeriesResolver.ofApplication()
-            .resolve(uid)
-            .orElseThrow(() -> new IllegalArgumentException("Unknown series: " + uid));
-    if (series.getMedia(MediaSeries.MEDIA_POSITION.FIRST, null, null)
-        instanceof DicomImageElement) {
-      return (MediaSeries<DicomImageElement>) series;
-    }
-    throw new IllegalStateException("The series holds no image: " + uid);
-  }
-
-  private static DataExplorerModel modelOf(MediaSeries<?> series) {
-    return series.getTagValue(TagW.ExplorerModel) instanceof DataExplorerModel model ? model : null;
   }
 }

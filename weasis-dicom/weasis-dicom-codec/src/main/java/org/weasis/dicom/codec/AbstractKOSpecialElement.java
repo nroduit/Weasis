@@ -28,6 +28,7 @@ import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
+import org.dcm4che3.img.util.DicomObjectUtil;
 import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
@@ -473,17 +474,13 @@ public class AbstractKOSpecialElement extends HiddenSpecialElement {
    */
   public static void syncContentItems(Attributes ko) {
     Map<String, Attributes> evidence = new LinkedHashMap<>();
-    Sequence studies = ko.getSequence(Tag.CurrentRequestedProcedureEvidenceSequence);
-    if (studies != null) {
-      for (Attributes study : studies) {
-        Sequence series = study.getSequence(Tag.ReferencedSeriesSequence);
-        for (Attributes s : series == null ? List.<Attributes>of() : series) {
-          Sequence sops = s.getSequence(Tag.ReferencedSOPSequence);
-          for (Attributes sop : sops == null ? List.<Attributes>of() : sops) {
-            String uid = sop.getString(Tag.ReferencedSOPInstanceUID);
-            if (uid != null) {
-              evidence.putIfAbsent(uid, sop);
-            }
+    for (Attributes study :
+        DicomObjectUtil.getSequence(ko, Tag.CurrentRequestedProcedureEvidenceSequence)) {
+      for (Attributes s : DicomObjectUtil.getSequence(study, Tag.ReferencedSeriesSequence)) {
+        for (Attributes sop : DicomObjectUtil.getSequence(s, Tag.ReferencedSOPSequence)) {
+          String uid = sop.getString(Tag.ReferencedSOPInstanceUID);
+          if (uid != null) {
+            evidence.putIfAbsent(uid, sop);
           }
         }
       }

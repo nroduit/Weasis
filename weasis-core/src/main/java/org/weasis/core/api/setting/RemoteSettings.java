@@ -9,7 +9,6 @@
  */
 package org.weasis.core.api.setting;
 
-import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
@@ -17,7 +16,6 @@ import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.StringReader;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +50,7 @@ import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.util.DocumentStore;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.ListDocument;
+import org.weasis.launcher.integrity.Integrity;
 
 /**
  * Mirrors the user layer — the settings groups and the user documents — to the preference service
@@ -444,13 +443,11 @@ public final class RemoteSettings {
   }
 
   private String indexBody() {
-    JsonArrayBuilder list = JsonUtil.createArrayBuilder();
-    new TreeSet<>(modules).forEach(list::add);
     return canonical(
         JsonUtil.createObjectBuilder()
             .add(ListDocument.KIND_KEY, INDEX_KIND)
             .add(ListDocument.SCHEMA, 1)
-            .add("modules", list) // NON-NLS
+            .add("modules", JsonUtil.createArrayBuilder(new TreeSet<>(modules))) // NON-NLS
             .build());
   }
 
@@ -537,8 +534,8 @@ public final class RemoteSettings {
   }
 
   private static JsonObject parse(String text) throws IOException {
-    try (var reader = JsonUtil.createReader(new StringReader(text))) {
-      return reader.readObject();
+    try {
+      return JsonUtil.readObject(text);
     } catch (JsonException | ClassCastException e) {
       throw new IOException("Not a JSON object", e);
     }
@@ -568,7 +565,7 @@ public final class RemoteSettings {
   }
 
   private static String sha(String text) {
-    return SettingsPackage.sha256(text.getBytes(StandardCharsets.UTF_8));
+    return Integrity.sha256(text.getBytes(StandardCharsets.UTF_8));
   }
 
   /** The preference service of Viewer Hub: {@code <url>?user=&profile=&module=}. */

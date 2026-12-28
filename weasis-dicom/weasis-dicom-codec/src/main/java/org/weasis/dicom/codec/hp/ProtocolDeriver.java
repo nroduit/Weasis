@@ -264,7 +264,7 @@ public final class ProtocolDeriver {
         return Optional.empty();
       }
     }
-    java.util.regex.Matcher plain = PLAIN_GRID.matcher(id);
+    java.util.regex.Matcher plain = ImageBoxPositions.PLAIN_GRID.matcher(id);
     if (plain.matches()) {
       int cells = Integer.parseInt(plain.group(1)) * Integer.parseInt(plain.group(2));
       return cells >= rules.size() && !id.equals(HangingEngine.gridFor(rules.size()))
@@ -275,9 +275,6 @@ public final class ProtocolDeriver {
         .filter(grid -> grid.components().isEmpty() && grid.cellCount() == rules.size())
         .map(ComponentGrid::id);
   }
-
-  private static final java.util.regex.Pattern PLAIN_GRID =
-      java.util.regex.Pattern.compile("(\\d{1,2})x(\\d{1,2})"); // NON-NLS
 
   /**
    * The rule of a series among the study: categorical filters added while they exclude another

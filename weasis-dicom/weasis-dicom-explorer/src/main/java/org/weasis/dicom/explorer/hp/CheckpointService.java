@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.explorer.hp;
 
-import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObjectBuilder;
 import java.awt.Dialog;
 import java.awt.Window;
@@ -255,11 +254,7 @@ public final class CheckpointService implements StateBoundary {
       WorkspaceManager manager,
       long seq,
       boolean automatic) {
-    WorkspaceSnapshot snapshot = manager.capture();
-    Shell shell = Shell.current();
-    if (shell != null) {
-      snapshot = snapshot.withShell(ShellState.capture(shell));
-    }
+    WorkspaceSnapshot snapshot = snapshotOf(manager);
     String selected = manager.selectedView().map(WorkspaceView::viewId).orElse(null);
     String protocol = null;
     int step = 0;
@@ -291,6 +286,13 @@ public final class CheckpointService implements StateBoundary {
         bindings,
         model == null ? List.of() : SessionActions.derivedOf(model, snapshot),
         automatic);
+  }
+
+  /** The workspace as it is, with the state of the shell when there is one. */
+  static WorkspaceSnapshot snapshotOf(WorkspaceManager manager) {
+    WorkspaceSnapshot snapshot = manager.capture();
+    Shell shell = Shell.current();
+    return shell == null ? snapshot : snapshot.withShell(ShellState.capture(shell));
   }
 
   /** The graphic model of every image a pane shows, as the XML the model persists. */
@@ -425,15 +427,15 @@ public final class CheckpointService implements StateBoundary {
     public JsonObjectBuilder toJson() {
       return JsonUtil.createObjectBuilder()
           .add("empty", isEmpty()) // NON-NLS
-          .add("viewsAdded", array(viewsAdded)) // NON-NLS
-          .add("viewsRemoved", array(viewsRemoved)) // NON-NLS
-          .add("viewsChanged", array(viewsChanged)) // NON-NLS
-          .add("graphicsChanged", array(graphicsChanged)) // NON-NLS
-          .add("studiesLoaded", array(studiesLoaded)) // NON-NLS
-          .add("studiesClosed", array(studiesClosed)) // NON-NLS
+          .add("viewsAdded", JsonUtil.createArrayBuilder(viewsAdded)) // NON-NLS
+          .add("viewsRemoved", JsonUtil.createArrayBuilder(viewsRemoved)) // NON-NLS
+          .add("viewsChanged", JsonUtil.createArrayBuilder(viewsChanged)) // NON-NLS
+          .add("graphicsChanged", JsonUtil.createArrayBuilder(graphicsChanged)) // NON-NLS
+          .add("studiesLoaded", JsonUtil.createArrayBuilder(studiesLoaded)) // NON-NLS
+          .add("studiesClosed", JsonUtil.createArrayBuilder(studiesClosed)) // NON-NLS
           .add("selectionChanged", selectionChanged) // NON-NLS
           .add("shellChanged", shellChanged) // NON-NLS
-          .add("documentsChanged", array(documentsChanged)); // NON-NLS
+          .add("documentsChanged", JsonUtil.createArrayBuilder(documentsChanged)); // NON-NLS
     }
   }
 
@@ -508,11 +510,11 @@ public final class CheckpointService implements StateBoundary {
       return checkpoint
           .summary()
           .add("restored", true) // NON-NLS
-          .add("views", array(views)) // NON-NLS
-          .add("notRestored", array(notRestored)) // NON-NLS
-          .add("closedStudies", array(closedStudies)) // NON-NLS
-          .add("documents", array(documents)) // NON-NLS
-          .add("notCaptured", array(Checkpoint.NOT_CAPTURED)); // NON-NLS
+          .add("views", JsonUtil.createArrayBuilder(views)) // NON-NLS
+          .add("notRestored", JsonUtil.createArrayBuilder(notRestored)) // NON-NLS
+          .add("closedStudies", JsonUtil.createArrayBuilder(closedStudies)) // NON-NLS
+          .add("documents", JsonUtil.createArrayBuilder(documents)) // NON-NLS
+          .add("notCaptured", JsonUtil.createArrayBuilder(Checkpoint.NOT_CAPTURED)); // NON-NLS
     }
   }
 
@@ -817,12 +819,6 @@ public final class CheckpointService implements StateBoundary {
             what + " cannot run while the dialog '" + dialog.getTitle() + "' is open");
       }
     }
-  }
-
-  static JsonArrayBuilder array(List<String> values) {
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    values.forEach(array::add);
-    return array;
   }
 
   public static List<EventType> eventTypes() {

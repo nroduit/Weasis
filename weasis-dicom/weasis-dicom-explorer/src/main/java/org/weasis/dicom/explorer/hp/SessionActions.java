@@ -83,11 +83,7 @@ public final class SessionActions {
    */
   public static Session capture(
       DicomModel model, WorkspaceManager manager, String label, boolean pin) {
-    WorkspaceSnapshot snapshot = manager.capture();
-    Shell shell = Shell.current();
-    if (shell != null) {
-      snapshot = snapshot.withShell(ShellState.capture(shell));
-    }
+    WorkspaceSnapshot snapshot = CheckpointService.snapshotOf(manager);
     List<Session.Source> sources = StateCommands.sourcesOf(model, snapshot);
     if (sources.isEmpty()) {
       throw new IllegalStateException("No loaded study is displayed");

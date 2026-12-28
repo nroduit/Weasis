@@ -299,6 +299,7 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
         if (newVal instanceof DicomSeries) {
           if (ecgView != null && ecgView.getSeries() == newVal) {
             close();
+            handleFocusAfterClosing();
           } else if (isAnnotationSource((Series<?>) newVal)) {
             SwingUtilities.invokeLater(this::refreshAnnotations);
           }
@@ -308,6 +309,7 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
             if (group.equals(getGroupID())) {
               // Close the content of the plug-in
               close();
+              handleFocusAfterClosing();
             }
           }
           // Study Group
@@ -316,6 +318,7 @@ public class WaveContainer extends DicomViewerPlugin implements PropertyChangeLi
             for (MediaSeriesGroup s : model.getChildren(group)) {
               if (ecgView != null && ecgView.getSeries() == s) {
                 close();
+                handleFocusAfterClosing();
                 break;
               }
             }

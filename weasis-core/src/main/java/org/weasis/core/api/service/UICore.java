@@ -181,19 +181,17 @@ public final class UICore {
     this.explorerPluginToolbars = Collections.synchronizedList(new ArrayList<>());
     readSystemPreferences();
     String prefDir = systemPreferences.getProperty("weasis.pref.dir"); // NON-NLS
-    if (StringUtil.hasText(prefDir)) {
-      SettingsFileStore.configureUser(Path.of(prefDir));
+    Path prefPath = StringUtil.hasText(prefDir) ? Path.of(prefDir) : null;
+    if (prefPath != null) {
+      SettingsFileStore.configureUser(prefPath);
     }
-    DocumentStore.configure(
-        StringUtil.hasText(prefDir) ? Path.of(prefDir) : null,
+    Path configDir =
         Path.of(
             systemPreferences.getProperty(
-                "weasis.config.dir", AppProperties.WEASIS_PATH.toString()))); // NON-NLS
+                "weasis.config.dir", AppProperties.WEASIS_PATH.toString())); // NON-NLS
+    DocumentStore.configure(prefPath, configDir);
     SettingsFileStore.configureMachine(
-        Path.of(
-            systemPreferences.getProperty(
-                "weasis.config.dir", AppProperties.WEASIS_PATH.toString())), // NON-NLS
-        AppProperties.WEASIS_PATH.resolve("data")); // NON-NLS
+        configDir, AppProperties.WEASIS_PATH.resolve("data")); // NON-NLS
     startRemoteSettings(prefDir);
     // before the registries below: each reads its site document from the resources package
     ResourceUtil.setResourcePath(systemPreferences.getProperty("weasis.resources.path"));

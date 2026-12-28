@@ -9,6 +9,7 @@
  */
 package org.weasis.pref;
 
+import com.formdev.flatlaf.util.SystemInfo;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
@@ -77,7 +78,7 @@ public final class FileServerPolicy {
   private static final class Holder {
     private static final FileServerPolicy INSTANCE =
         new FileServerPolicy(
-            System.getProperty("os.name", "").startsWith("Windows"), // NON-NLS
+            SystemInfo.isWindows,
             System.getProperty(P_TRUSTED_SERVERS),
             PlatformDirectories.get(PlatformDirectories.BaseDir.CONFIG).resolve(STORE_FILE),
             FileServerPolicy::askUser);

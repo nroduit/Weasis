@@ -576,26 +576,28 @@ public class ExplorerCommands implements CommandExtension {
     JsonObjectBuilder json = JsonUtil.createObjectBuilder();
     json.add("active", filter.isActive()); // NON-NLS
     put(json, "text", filter.getText().isEmpty() ? null : filter.getText()); // NON-NLS
-    json.add("modalities", array(filter.getModalities())); // NON-NLS
+    json.add("modalities", JsonUtil.createArrayBuilder(filter.getModalities())); // NON-NLS
     json.add(
         "studies", // NON-NLS
-        array(
+        JsonUtil.createArrayBuilder(
             filter.getStudies().stream()
                 .map(st -> TagD.getTagValue(st, Tag.StudyInstanceUID, String.class))
                 .filter(Objects::nonNull)
                 .toList()));
     json.add(
         "objects", // NON-NLS
-        array(filter.getObjectKinds().stream().map(ObjectKind::getId).toList()));
+        JsonUtil.createArrayBuilder(
+            filter.getObjectKinds().stream().map(ObjectKind::getId).toList()));
     json.add(
         "states", // NON-NLS
-        array(filter.getDownloadStates().stream().map(DownloadState::getId).toList()));
+        JsonUtil.createArrayBuilder(
+            filter.getDownloadStates().stream().map(DownloadState::getId).toList()));
     List<String> interest = new ArrayList<>();
     if (filter.isInterestAny()) {
       interest.add("any"); // NON-NLS
     }
     filter.getInterestSources().forEach(src -> interest.add(src.getId()));
-    json.add("interest", array(interest)); // NON-NLS
+    json.add("interest", JsonUtil.createArrayBuilder(interest)); // NON-NLS
     if (counts != null && counts.length == 2) {
       json.add("matching", counts[0]); // NON-NLS
       json.add("total", counts[1]); // NON-NLS
@@ -700,12 +702,6 @@ public class ExplorerCommands implements CommandExtension {
     }
     String text = masked instanceof String s ? s : String.valueOf(masked);
     return StringUtil.hasText(text) ? text : null;
-  }
-
-  private static JsonArrayBuilder array(Iterable<String> values) {
-    JsonArrayBuilder array = JsonUtil.createArrayBuilder();
-    values.forEach(array::add);
-    return array;
   }
 
   private static void put(JsonObjectBuilder json, String key, String value) {

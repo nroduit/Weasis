@@ -38,7 +38,7 @@ import java.util.stream.Stream;
  * hook). A chain that contains a trusted certificate is trusted; validity dates are not checked, a
  * timestamped signature outlives its certificate.
  */
-final class Integrity {
+public final class Integrity {
 
   enum Level {
     SIGNED,
@@ -95,8 +95,18 @@ final class Integrity {
     return digests;
   }
 
+  /** The order of a launcher set and of its manifest: the launcher jar first, then by name. */
+  public static int launcherFirst(Path a, Path b) {
+    boolean la = a.getFileName().toString().startsWith("weasis-launcher"); // NON-NLS
+    boolean lb = b.getFileName().toString().startsWith("weasis-launcher"); // NON-NLS
+    if (la != lb) {
+      return la ? -1 : 1;
+    }
+    return a.getFileName().compareTo(b.getFileName());
+  }
+
   /** One {@code sha256sum} line per file, in the order given. */
-  static String writeManifest(List<Path> files) throws IOException {
+  public static String writeManifest(List<Path> files) throws IOException {
     StringBuilder sb = new StringBuilder();
     for (Path file : files) {
       sb.append(sha256(file)).append("  ").append(file.getFileName()).append('\n');

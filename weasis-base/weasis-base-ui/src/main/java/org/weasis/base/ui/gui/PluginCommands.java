@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.pf4j.Extension;
 import org.pf4j.PluginDescriptor;
@@ -34,7 +33,6 @@ import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.launcher.integrity.Integrity;
-import org.weasis.plugin.WeasisManifestFinder;
 import org.weasis.plugin.WeasisPluginManager;
 import org.weasis.plugin.manager.LoadedPlugin;
 import org.weasis.plugin.manager.LoadedPlugins;
@@ -515,23 +513,5 @@ public class PluginCommands implements CommandExtension {
     boolean on() {
       return false;
     }
-  }
-
-  /** The names of the capabilities a plugin may declare, for the dialog and the documentation. */
-  public static List<String> pluginCapabilities() {
-    return List.of(
-        Capability.FILE_READ.name(),
-        Capability.FILE_WRITE.name(),
-        Capability.NETWORK_READ.name(),
-        Capability.NETWORK_WRITE.name(),
-        Capability.SEND_DICOM.name(),
-        "NATIVE", // NON-NLS
-        "UI_SHELL", // NON-NLS
-        "SETTINGS_WRITE", // NON-NLS
-        "IDENTITY"); // NON-NLS
-  }
-
-  static String headerName() {
-    return WeasisManifestFinder.WEASIS_CAPABILITIES;
   }
 }

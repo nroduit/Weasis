@@ -2218,18 +2218,33 @@ public class SidePanel extends JPanel {
         role.key() + '/' + toolId, _ -> declareToolPlace(role, toolId));
   }
 
-  /** Declares {@code weasis.sidepanel.<role>.place.<toolId>} once; the catalog may know it. */
-  @SuppressWarnings("unchecked")
   private static Setting<String> declareToolPlace(Role role, String toolId) {
-    String key = "weasis.sidepanel." + role.key() + ".place." + toolId; // NON-NLS
+    return declareToolSetting(
+        SettingType.STRING,
+        role,
+        "place", // NON-NLS
+        toolId,
+        "",
+        "Where " + toolId + " opens: right:0.4 (a side and a share), tab, window:x,y,w,h, slot");
+  }
+
+  /** Declares {@code weasis.sidepanel.<role>.<name>.<toolId>} once; the catalog may know it. */
+  @SuppressWarnings("unchecked")
+  private static <T> Setting<T> declareToolSetting(
+      SettingType<T> type,
+      Role role,
+      String name,
+      String toolId,
+      T defaultValue,
+      String description) {
+    String key = "weasis.sidepanel." + role.key() + '.' + name + '.' + toolId; // NON-NLS
     Optional<Setting<?>> known = SettingCatalog.find(key);
-    if (known.isPresent() && known.get().type() == SettingType.STRING) {
-      return (Setting<String>) known.get();
+    if (known.isPresent() && known.get().type() == type) {
+      return (Setting<T>) known.get();
     }
-    return Setting.builder(SettingType.STRING, AppProperties.CORE_PLUGIN_ID, key, "")
+    return Setting.builder(type, AppProperties.CORE_PLUGIN_ID, key, defaultValue)
         .scope(Scope.MACHINE)
-        .description(
-            "Where " + toolId + " opens: right:0.4 (a side and a share), tab, window:x,y,w,h, slot")
+        .description(description)
         .since("5.0.0") // NON-NLS
         .declare();
   }
@@ -2239,40 +2254,28 @@ public class SidePanel extends JPanel {
         role.key() + '/' + toolId, _ -> declareToolWiden(role, toolId));
   }
 
-  /** Declares {@code weasis.sidepanel.<role>.widen.<toolId>} once; the catalog may know it. */
-  @SuppressWarnings("unchecked")
   private static Setting<Boolean> declareToolWiden(Role role, String toolId) {
-    String key = "weasis.sidepanel." + role.key() + ".widen." + toolId; // NON-NLS
-    Optional<Setting<?>> known = SettingCatalog.find(key);
-    if (known.isPresent() && known.get().type() == SettingType.BOOLEAN) {
-      return (Setting<Boolean>) known.get();
-    }
-    return Setting.builder(SettingType.BOOLEAN, AppProperties.CORE_PLUGIN_ID, key, true)
-        .scope(Scope.MACHINE)
-        .description(
-            "Whether opening " + toolId + " widens the " + role.key() + " side while it is shown")
-        .since("5.0.0") // NON-NLS
-        .declare();
+    return declareToolSetting(
+        SettingType.BOOLEAN,
+        role,
+        "widen", // NON-NLS
+        toolId,
+        true,
+        "Whether opening " + toolId + " widens the " + role.key() + " side while it is shown");
   }
 
-  /** Declares {@code weasis.sidepanel.<role>.ratio.<toolId>} once; the catalog may know it. */
-  @SuppressWarnings("unchecked")
   private static Setting<Double> declareToolRatio(Role role, String toolId) {
-    String key = "weasis.sidepanel." + role.key() + ".ratio." + toolId; // NON-NLS
-    Optional<Setting<?>> known = SettingCatalog.find(key);
-    if (known.isPresent() && known.get().type() == SettingType.DOUBLE) {
-      return (Setting<Double>) known.get();
-    }
-    return Setting.builder(SettingType.DOUBLE, AppProperties.CORE_PLUGIN_ID, key, 0.0)
-        .scope(Scope.MACHINE)
-        .description(
-            "Share of the top slot of the "
-                + role.key()
-                + " side when "
-                + toolId
-                + " is at the bottom")
-        .since("5.0.0") // NON-NLS
-        .declare();
+    return declareToolSetting(
+        SettingType.DOUBLE,
+        role,
+        "ratio", // NON-NLS
+        toolId,
+        0.0,
+        "Share of the top slot of the "
+            + role.key()
+            + " side when "
+            + toolId
+            + " is at the bottom");
   }
 
   private static double clampRatio(double value) {

@@ -37,7 +37,6 @@ import org.weasis.dicom.codec.compare.SeriesProfile;
 import org.weasis.dicom.codec.compare.SeriesProfiles;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.HpStudies;
-import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
 
 /**
@@ -101,15 +100,11 @@ public final class MetadataComparisons {
   /** Compares two studies: how they were made, and which series face each other. */
   public static StudyComparison studies(
       DicomModel model, MediaSeriesGroup reference, MediaSeriesGroup compared) {
-    List<DicomSeries> a = seriesOf(model, reference);
-    List<DicomSeries> b = seriesOf(model, compared);
+    List<DicomSeries> a = StudyContents.of(model, reference).dicomSeries();
+    List<DicomSeries> b = StudyContents.of(model, compared).dicomSeries();
     return new StudyComparison(
         SeriesMatcher.compareStudies(sample(a), sample(b)),
         SeriesMatcher.match(a, b, MetadataComparisons::kindOf));
-  }
-
-  private static List<DicomSeries> seriesOf(DicomModel model, MediaSeriesGroup study) {
-    return StudyContents.of(model, study).series().stream().map(SeriesItem::series).toList();
   }
 
   /** One object of each series stands for its study. */
@@ -163,7 +158,7 @@ public final class MetadataComparisons {
         patients.stream().flatMap(p -> StudyContents.studiesOf(model, p).stream()).toList();
     for (MediaSeriesGroup study : studies) {
       String uid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
-      for (DicomSeries series : seriesOf(model, study)) {
+      for (DicomSeries series : StudyContents.of(model, study).dicomSeries()) {
         ObjectHeader header = transientHeader(series);
         if (header != null) {
           sources.add(new Source(uid, header.dataset()));

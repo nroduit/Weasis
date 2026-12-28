@@ -521,22 +521,16 @@ public class RtSet {
     int n = points.length / 3;
     Point[] pixelPoints = new Point[n];
     for (int i = 0, p = 0; i < points.length; i += 3, p++) {
-      pixelPoints[p] = new Point((points[i] - xOrigin) / dx, (points[i + 1] - yOrigin) / dy);
+      pixelPoints[p] =
+          new Point(
+              Math.round((points[i] - xOrigin) / dx), Math.round((points[i + 1] - yOrigin) / dy));
     }
 
     MatOfPoint poly = new MatOfPoint();
-    poly.fromArray(roundPoints(pixelPoints));
+    poly.fromArray(pixelPoints);
 
     Imgproc.fillPoly(binaryMask, java.util.List.of(poly), new Scalar(255));
     poly.release();
     return binaryMask;
-  }
-
-  private static org.opencv.core.Point[] roundPoints(Point[] in) {
-    Point[] out = new Point[in.length];
-    for (int i = 0; i < in.length; i++) {
-      out[i] = new Point(Math.round(in[i].x), Math.round(in[i].y));
-    }
-    return out;
   }
 }

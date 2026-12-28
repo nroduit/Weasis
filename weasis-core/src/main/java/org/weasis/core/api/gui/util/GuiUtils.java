@@ -395,6 +395,14 @@ public class GuiUtils {
     return "#%06x".formatted(color.getRGB() & 0xFFFFFF); // NON-NLS
   }
 
+  /**
+   * Escapes {@code &}, {@code <} and {@code >} only, for a value shown as text in the HTML of a
+   * Swing component (EscapeChars.forHTML also converts quotes and accented characters).
+   */
+  public static String escapeHtml(String text) {
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
+  }
+
   public static JPanel getFlowLayoutPanel(JComponent... items) {
     return getFlowLayoutPanel(FlowLayout.LEADING, 5, 5, items);
   }

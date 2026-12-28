@@ -10,7 +10,6 @@
 package org.weasis.core.api.util;
 
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,23 +38,10 @@ public final class EntryIds {
     String joined =
         Arrays.stream(parts)
             .filter(Objects::nonNull)
-            .map(p -> p.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")) // NON-NLS
-            .map(EntryIds::trimDashes)
+            .map(BuiltInNames::slug)
             .filter(p -> !p.isEmpty())
             .collect(Collectors.joining("-"));
     return joined.isEmpty() ? "entry" : joined; // NON-NLS
-  }
-
-  private static String trimDashes(String s) {
-    int begin = 0;
-    int end = s.length();
-    while (begin < end && s.charAt(begin) == '-') {
-      begin++;
-    }
-    while (end > begin && s.charAt(end - 1) == '-') {
-      end--;
-    }
-    return s.substring(begin, end);
   }
 
   /** {@code <prefix><kind>.<slug>}, for an entry derived from a legacy document. */

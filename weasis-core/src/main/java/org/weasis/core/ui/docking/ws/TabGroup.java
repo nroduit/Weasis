@@ -9,6 +9,8 @@
  */
 package org.weasis.core.ui.docking.ws;
 
+import static org.weasis.core.api.gui.util.GuiUtils.toHtmlColor;
+
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 import java.awt.Color;
@@ -313,25 +315,21 @@ public final class TabGroup extends JTabbedPane {
     StringBuilder style = new StringBuilder(BASE_STYLE);
     if (line != null) {
       // the card line is painted with the inactive color while the group has no focus
-      style.append(" inactiveUnderlineColor: ").append(hex(line)).append(';'); // NON-NLS
-      style.append(" underlineColor: ").append(hex(line)).append(';'); // NON-NLS
+      style.append(" inactiveUnderlineColor: ").append(toHtmlColor(line)).append(';'); // NON-NLS
+      style.append(" underlineColor: ").append(toHtmlColor(line)).append(';'); // NON-NLS
     }
     if (title != null) {
-      style.append(" selectedForeground: ").append(hex(title)).append(';'); // NON-NLS
+      style.append(" selectedForeground: ").append(toHtmlColor(title)).append(';'); // NON-NLS
     }
     // the selection color belongs to the group that holds the selected view: elsewhere the
     // selected tab is filled as a selection that is not the active one
     Color fill = active ? null : UIManager.getColor("Tree.selectionInactiveBackground"); // NON-NLS
     if (fill != null) {
-      style.append(" selectedBackground: ").append(hex(fill)).append(';'); // NON-NLS
+      style.append(" selectedBackground: ").append(toHtmlColor(fill)).append(';'); // NON-NLS
     }
     putClientProperty(FlatClientProperties.STYLE, style.toString());
     // framed as the slots of the sides, a small margin apart from the neighbor groups
     setBorder(new RoundedTopBorder(GROUP_MARGIN));
-  }
-
-  private static String hex(Color c) {
-    return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue()); // NON-NLS
   }
 
   /** The full title of a tab cut at {@link #MAX_TAB_WIDTH}, when the view gives no tooltip. */

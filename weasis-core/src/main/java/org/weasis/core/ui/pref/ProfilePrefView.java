@@ -13,10 +13,8 @@ import com.formdev.flatlaf.util.SystemFileChooser;
 import com.formdev.flatlaf.util.SystemFileChooser.FileNameExtensionFilter;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.GridLayout;
-import java.awt.Rectangle;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,8 +39,6 @@ import javax.swing.JPopupMenu;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
-import javax.swing.JViewport;
-import javax.swing.Scrollable;
 import javax.swing.SpinnerNumberModel;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
@@ -76,7 +72,7 @@ import org.weasis.core.util.StringUtil;
  * Every section can be left to the current settings, which is how a profile only changes what it is
  * meant to change.
  */
-public class ProfilePrefView extends AbstractItemDialogPage implements Scrollable {
+public class ProfilePrefView extends ScrollablePage {
   private static final Logger LOGGER = LoggerFactory.getLogger(ProfilePrefView.class);
 
   /** A section takes the width of the page even when its content would like more. */
@@ -866,39 +862,6 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
     fillProfiles(selected == null ? null : selected.id());
     Settings.reset(CoreSettings.MEASURE_PROFILE_DEFAULT);
     showDefault();
-  }
-
-  // ---- Scrolling -------------------------------------------------------------------------
-
-  /**
-   * The page takes the width of the dialog instead of asking for its own: its content adapts, and a
-   * preferred width that depends on the current one cannot make the page grow while scrolling.
-   */
-  @Override
-  public boolean getScrollableTracksViewportWidth() {
-    return true;
-  }
-
-  /** Fills the dialog when it is taller than the page, scrolls vertically otherwise. */
-  @Override
-  public boolean getScrollableTracksViewportHeight() {
-    return getParent() instanceof JViewport viewport
-        && viewport.getHeight() > getPreferredSize().height;
-  }
-
-  @Override
-  public Dimension getPreferredScrollableViewportSize() {
-    return getPreferredSize();
-  }
-
-  @Override
-  public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-    return GuiUtils.getScaleLength(16);
-  }
-
-  @Override
-  public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-    return Math.max(GuiUtils.getScaleLength(16), visibleRect.height / 2);
   }
 
   /** A square of the line color, on the button that changes it. */

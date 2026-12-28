@@ -9,13 +9,13 @@
  */
 package org.weasis.core.api.command;
 
+import com.formdev.flatlaf.util.SystemInfo;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -98,11 +98,10 @@ public final class AgentSkill {
   }
 
   private static String platform() {
-    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT); // NON-NLS
-    if (os.startsWith("win")) { // NON-NLS
+    if (SystemInfo.isWindows) {
       return "Windows"; // NON-NLS
     }
-    return os.startsWith("mac") || os.contains("darwin") ? "macOS" : "Linux"; // NON-NLS
+    return SystemInfo.isMacOS ? "macOS" : "Linux"; // NON-NLS
   }
 
   /** The names a skill folder carries beside the instructions. */

@@ -728,10 +728,9 @@ public final class Setup {
     if (count == 0) {
       return null;
     }
-    int selected = Math.min(node.getInt("selected", 0), count - 1); // NON-NLS
     return JsonUtil.createObjectBuilder(node)
         .add(VIEWS, kept)
-        .add("selected", Math.max(0, selected)) // NON-NLS
+        .add("selected", Math.clamp(node.getInt("selected", 0), 0, count - 1)) // NON-NLS
         .build();
   }
 

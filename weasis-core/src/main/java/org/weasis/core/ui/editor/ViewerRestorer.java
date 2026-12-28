@@ -52,7 +52,7 @@ public final class ViewerRestorer implements ViewRestorer {
     this(
         pool,
         () -> GuiUtils.getUICore().getSeriesViewerFactories(),
-        ViewerRestorer::applicationModels,
+        SeriesResolver::applicationModels,
         ViewerRestorer::registerInApplication);
   }
 
@@ -172,10 +172,6 @@ public final class ViewerRestorer implements ViewRestorer {
       }
     }
     return ids;
-  }
-
-  private static List<DataExplorerModel> applicationModels() {
-    return SeriesResolver.applicationModels();
   }
 
   private static void registerInApplication(ViewerPlugin<?> plugin) {

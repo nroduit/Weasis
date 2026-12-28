@@ -1425,7 +1425,6 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     }
   }
 
-  /** Loads the given sources; every list may be empty. */
   /**
    * One source a load command accepted, with the task that brings it in. The task is {@code null}
    * when the source was read on the spot or is an archive, and the kind is the vocabulary of the
@@ -1435,6 +1434,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   public record QueuedLoad(
       String kind, String source, ExplorerTask<?, ?> task, LoadingQueue.Tracked progress) {}
 
+  /** Loads the given sources; every list may be empty. */
   List<QueuedLoad> getCommand(
       List<String> largs,
       List<String> rargs,
@@ -1560,7 +1560,6 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     return queued;
   }
 
-  /** Starts a loading task and describes it for the caller. */
   /**
    * The check a load carries to its task, which runs outside the command: the archive a manifest
    * names, or the addresses a DICOMweb service answers with, are held to the hosts the policy lets
@@ -1576,6 +1575,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     return location -> policy.checkLocation(origin, location, false);
   }
 
+  /** Starts a loading task and describes it for the caller. */
   private static QueuedLoad queue(String kind, String source, ExplorerTask<?, ?> task) {
     return new QueuedLoad(kind, source, task, LOADING_EXECUTOR.executeTracked(task));
   }

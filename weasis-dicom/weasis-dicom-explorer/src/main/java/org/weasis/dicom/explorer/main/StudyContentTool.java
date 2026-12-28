@@ -13,7 +13,6 @@ import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.beans.PropertyChangeListener;
@@ -32,7 +31,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import javax.swing.UIManager;
@@ -41,10 +39,9 @@ import org.dcm4che3.data.Tag;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.WidthTrackingPanel;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
-import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.TagReadable;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
@@ -308,10 +305,11 @@ public class StudyContentTool extends PluginTool {
     attribute(Messages.common("date"), dateTime(dicom, Tag.SeriesDate, series.date()));
     if (series.downloadState() != DownloadState.COMPLETE) {
       attribute(
-          Messages.getString("DicomExplorer.facet_state"), stateLabel(series.downloadState()));
+          Messages.getString("DicomExplorer.facet_state"),
+          FacetChipBar.stateLabel(series.downloadState()));
     }
     for (int tag : new int[] {Tag.BodyPartExamined, Tag.ProtocolName}) {
-      String value = formatted(dicom, tag);
+      String value = ItemTexts.formatted(dicom, tag);
       if (!title.getText().contains(value)) {
         attribute(TagD.get(tag).getDisplayedName(), value);
       }
@@ -482,34 +480,6 @@ public class StudyContentTool extends PluginTool {
     return area;
   }
 
-  /** A panel that takes the width of its scroll pane, whatever its content would like. */
-  private static final class WidthTrackingPanel extends JPanel implements Scrollable {
-    @Override
-    public Dimension getPreferredScrollableViewportSize() {
-      return getPreferredSize();
-    }
-
-    @Override
-    public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
-      return GuiUtils.getScaleLength(16);
-    }
-
-    @Override
-    public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
-      return visible.height;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportWidth() {
-      return true;
-    }
-
-    @Override
-    public boolean getScrollableTracksViewportHeight() {
-      return false;
-    }
-  }
-
   private static JComponent link(String text, javax.swing.Icon icon, Runnable action) {
     JButton button = new JButton(text, icon);
     button.putClientProperty(
@@ -548,25 +518,9 @@ public class StudyContentTool extends PluginTool {
     return object.kind().getId().toUpperCase() + (StringUtil.hasText(label) ? " • " + label : "");
   }
 
-  private static String stateLabel(DownloadState state) {
-    return switch (state) {
-      case COMPLETE -> Messages.getString("DicomExplorer.state_complete");
-      case PENDING -> Messages.getString("DicomExplorer.state_pending");
-      case DOWNLOADING -> Messages.getString("DicomExplorer.state_downloading");
-    };
-  }
-
-  /** Masked and formatted value of a tag, empty when absent. */
-  private static String formatted(TagReadable taggable, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object masked = IdentityMask.maskValue(tag, taggable.getTagValue(tag));
-    String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
-    return StringUtil.hasText(text) ? text : "";
-  }
-
   /** The masked date of the tag with the time of the item, when known. */
   private static String dateTime(TagReadable taggable, int dateTag, LocalDateTime date) {
-    String day = formatted(taggable, dateTag);
+    String day = ItemTexts.formatted(taggable, dateTag);
     if (date == null) {
       return day;
     }

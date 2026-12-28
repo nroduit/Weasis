@@ -121,11 +121,7 @@ public class View2dFactory implements SeriesViewerFactory {
   }
 
   public static void closeSeriesViewer(View2dContainer view2dContainer) {
-    // Unregister the PropertyChangeListener
-    DataExplorerView dicomView = GuiUtils.getUICore().getExplorerPlugin(DicomExplorer.NAME);
-    if (dicomView != null) {
-      dicomView.getDataExplorerModel().removePropertyChangeListener(view2dContainer);
-    }
+    DicomExplorer.removeModelListener(view2dContainer);
   }
 
   @Override

@@ -41,10 +41,7 @@ public class MontageData implements WaveDataReadable {
     java.util.Set<String> titles = new java.util.HashSet<>();
     for (int i = 0; i < rows.size(); i++) {
       Montage.Resolved row = rows.get(i);
-      String title = row.row().title();
-      for (int n = 2; !titles.add(title.toUpperCase()); n++) {
-        title = row.row().title() + " (" + n + ")";
-      }
+      String title = ChannelDefinition.uniqueTitle(row.row().title(), titles);
       ChannelDefinition channel;
       if (row.isRecorded()) {
         channel = row.channels().get(0).at(i, title);

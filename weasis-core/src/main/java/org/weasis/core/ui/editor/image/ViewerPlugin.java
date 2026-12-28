@@ -204,9 +204,7 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
   }
 
   private static String truncatedTitle(String fullName) {
-    return fullName == null
-        ? null
-        : StringUtil.getTruncatedString(fullName, TITLE_MAX_LENGTH, StringUtil.Suffix.THREE_PTS);
+    return StringUtil.getTruncatedString(fullName, TITLE_MAX_LENGTH, StringUtil.Suffix.THREE_PTS);
   }
 
   /**

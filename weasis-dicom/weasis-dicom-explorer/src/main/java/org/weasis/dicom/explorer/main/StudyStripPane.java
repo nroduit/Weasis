@@ -44,14 +44,12 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import net.miginfocom.swing.MigLayout;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagUtil;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.TagD;
@@ -248,9 +246,9 @@ public class StudyStripPane extends JPanel {
     if (date != null) {
       lines.add("<b>" + TagUtil.formatDateTime(date) + "</b>"); // NON-NLS
     }
-    String description = masked(study, Tag.StudyDescription);
+    String description = ItemTexts.formatted(study, Tag.StudyDescription);
     if (!description.isEmpty()) {
-      lines.add(ItemTexts.escape(description));
+      lines.add(GuiUtils.escapeHtml(description));
     }
     if (interval != null && interval.days() > 0) {
       lines.add(Messages.format("StudyStripPane.after", interval.text())); // NON-NLS
@@ -305,14 +303,6 @@ public class StudyStripPane extends JPanel {
       return null;
     }
     return IdentityMask.maskValue(TagD.get(Tag.StudyDate), date) instanceof LocalDate d ? d : null;
-  }
-
-  /** Masked and formatted value of a tag, empty when absent. */
-  private static String masked(MediaSeriesGroup group, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object value = IdentityMask.maskValue(tag, group.getTagValue(tag));
-    String text = value == null ? null : tag.getFormattedTagValue(value, null);
-    return StringUtil.hasText(text) ? text : "";
   }
 
   /**
@@ -545,7 +535,7 @@ public class StudyStripPane extends JPanel {
       Graphics2D g2 = (Graphics2D) g.create();
       try {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setColor(color("Component.accentColor", Color.BLUE)); // NON-NLS
+        g2.setColor(CardThumbnails.color("Component.accentColor", Color.BLUE)); // NON-NLS
         float width = GuiUtils.getScaleLength(2f);
         g2.setStroke(new BasicStroke(width));
         int arc = GuiUtils.getScaleLength(10);
@@ -565,10 +555,10 @@ public class StudyStripPane extends JPanel {
 
     private void paintAxis(Graphics2D g2) {
       boolean ltr = getComponentOrientation().isLeftToRight();
-      Color line = color("Separator.foreground", Color.GRAY); // NON-NLS
-      Color faint = color("Label.disabledForeground", Color.GRAY); // NON-NLS
-      Color accent = color("Component.accentColor", faint); // NON-NLS
-      Color text = color("Label.foreground", Color.BLACK); // NON-NLS
+      Color line = CardThumbnails.color("Separator.foreground", Color.GRAY); // NON-NLS
+      Color faint = CardThumbnails.color("Label.disabledForeground", Color.GRAY); // NON-NLS
+      Color accent = CardThumbnails.color("Component.accentColor", faint); // NON-NLS
+      Color text = CardThumbnails.color("Label.foreground", Color.BLACK); // NON-NLS
 
       FontMetrics yearMetrics = g2.getFontMetrics(yearFont());
       FontMetrics gapMetrics = g2.getFontMetrics(gapFont());
@@ -701,11 +691,6 @@ public class StudyStripPane extends JPanel {
       g2.setFont(yearFont());
       g2.setColor(text);
       g2.drawString(year, center - w / 2, top + metrics.getAscent());
-    }
-
-    private static Color color(String key, Color fallback) {
-      Color c = UIManager.getColor(key);
-      return c == null ? fallback : c;
     }
   }
 }

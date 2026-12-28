@@ -49,6 +49,10 @@ import org.weasis.dicom.explorer.exp.DicomExportFactory;
 import org.weasis.dicom.explorer.exp.ExportDicom;
 import org.weasis.dicom.explorer.main.DicomExplorer;
 
+/**
+ * The export of the presentation states drawn in Weasis, as a dialog of its own: the only export
+ * left as a dialog, with the send page of the send plugin as its single page.
+ */
 public class DicomExportPR extends AbstractWizardDialog {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(DicomExportPR.class);
@@ -59,10 +63,6 @@ public class DicomExportPR extends AbstractWizardDialog {
   private final DicomModel dicomModel;
   private final CheckTreeModel treeModel;
 
-  /**
-   * The export of the presentation states drawn in Weasis, as a dialog of its own: the only export
-   * left as a dialog, with the send page of the send plugin as its single page.
-   */
   /**
    * The File menu action that exports the graphics of the shown images as presentation states, when
    * the site enables it ({@code weasis.export.annotations}).

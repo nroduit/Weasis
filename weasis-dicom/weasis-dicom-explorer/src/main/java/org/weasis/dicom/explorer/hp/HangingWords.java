@@ -168,7 +168,7 @@ public final class HangingWords {
     };
   }
 
-  private static String featureName(Key feature) {
+  static String featureName(Key feature) {
     return Messages.getString("ProtocolEditor.feature." + feature.id()); // NON-NLS
   }
 }

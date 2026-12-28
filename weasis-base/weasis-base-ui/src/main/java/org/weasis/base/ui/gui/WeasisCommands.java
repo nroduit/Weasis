@@ -12,12 +12,10 @@ package org.weasis.base.ui.gui;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
-import jakarta.json.JsonReader;
 import java.awt.Frame;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.io.IOException;
-import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -188,9 +186,7 @@ public class WeasisCommands implements CommandExtension {
         CommandPolicy policy = CommandContext.current().policy();
         org.weasis.core.api.command.JsonWriter out = new org.weasis.core.api.command.JsonWriter();
         policy.write(out);
-        try (JsonReader reader = JsonUtil.createReader(new StringReader(out.toString()))) {
-          json.add("policy", reader.readObject()); // NON-NLS
-        }
+        json.add("policy", JsonUtil.readObject(out.toString())); // NON-NLS
         json.add("policyLocked", policy.locked()); // NON-NLS
         // whether a question nobody answers is declined: see ui:dialogs
         json.add(
@@ -780,9 +776,7 @@ public class WeasisCommands implements CommandExtension {
       if (result.status() != CommandResult.OK || !result.body().strip().startsWith("{")) {
         return null;
       }
-      try (JsonReader reader = JsonUtil.createReader(new StringReader(result.body()))) {
-        return reader.readObject();
-      }
+      return JsonUtil.readObject(result.body());
     }
 
     private static JsonObject views(boolean full) {

@@ -286,7 +286,7 @@ public class CheckTreeModel {
       StringBuilder buf = new StringBuilder();
       boolean newElement = initToolTipText(s, buf);
       String line = ItemTexts.seriesLine(s, s.size(null));
-      buf.append(newElement ? ItemTexts.escape(line) : line);
+      buf.append(newElement ? GuiUtils.escapeHtml(line) : line);
       if (newElement) {
         buf.append(GuiUtils.HTML_END);
       }

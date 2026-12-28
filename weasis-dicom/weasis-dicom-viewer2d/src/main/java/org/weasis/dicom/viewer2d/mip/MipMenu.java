@@ -12,25 +12,23 @@ package org.weasis.dicom.viewer2d.mip;
 import static org.weasis.dicom.explorer.DicomModel.LOADING_EXECUTOR;
 
 import java.awt.Component;
-import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
-import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.Feature.BasicActionStateValue;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.ViewCanvas;
-import org.weasis.core.ui.editor.image.ViewSynchData;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.explorer.LoadLocalDicom;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.explorer.main.DicomExplorer;
 import org.weasis.dicom.viewer2d.EventManager;
 import org.weasis.dicom.viewer2d.Messages;
+import org.weasis.dicom.viewer2d.View2d;
 
 /**
  * The MIP of a stack: whether a pane can show one, the replacement of a pane by a {@link MipView}
@@ -110,7 +108,7 @@ public final class MipMenu {
 
     // Capture manual sync targets BEFORE the old view is disposed. The replacement will call
     // disposeView() → resetSynchState(), which clears the per-view sync wiring.
-    List<ViewCanvas<DicomImageElement>> manualSyncTargets = collectManualSyncTargets(selView);
+    List<ViewCanvas<DicomImageElement>> manualSyncTargets = View2d.manualSyncTargets(selView);
 
     container.setSelectedAndGetFocus();
     MipView newView = MipView.swapIn(em, container, selView);
@@ -131,24 +129,5 @@ public final class MipMenu {
     // Restore focus after the replacement is rendered
     SwingUtilities.invokeLater(() -> container.setSelectedImagePaneFromFocus(newView));
     return newView;
-  }
-
-  /**
-   * Returns the list of views that {@code selView} is currently manually synchronized with. Called
-   * before the view is replaced so that the wiring can be transferred to its successor.
-   */
-  @SuppressWarnings("unchecked")
-  private static List<ViewCanvas<DicomImageElement>> collectManualSyncTargets(
-      ViewCanvas<DicomImageElement> selView) {
-    ViewSynchData synchData =
-        (ViewSynchData) selView.getActionsInView().get(ActionW.SYNCH_LINK.cmd());
-    if (synchData == null || !synchData.isManualSynchActivated()) {
-      return List.of();
-    }
-    List<ViewCanvas<DicomImageElement>> targets = new ArrayList<>();
-    for (ViewSynchData.ManualSyncData msd : synchData.getManualSyncDataSet()) {
-      targets.add((ViewCanvas<DicomImageElement>) msd.getTargetPane());
-    }
-    return targets;
   }
 }

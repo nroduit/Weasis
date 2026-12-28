@@ -253,9 +253,7 @@ public record MaskingModel(
     mask.regions().forEach(region -> regions.add(toJson(region)));
     entry.add("regions", regions); // NON-NLS
     if (!mask.profiles().isEmpty()) {
-      JsonArrayBuilder profileIds = JsonUtil.createArrayBuilder();
-      mask.profiles().forEach(profileIds::add);
-      entry.add("profiles", profileIds); // NON-NLS
+      entry.add("profiles", JsonUtil.createArrayBuilder(mask.profiles())); // NON-NLS
     }
     if (!mask.enabled()) {
       entry.add("enabled", false); // NON-NLS

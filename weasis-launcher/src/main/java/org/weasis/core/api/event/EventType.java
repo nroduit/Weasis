@@ -89,11 +89,7 @@ public record EventType(
 
     /** A field whose type is a semantic type of the vocabulary ({@code ViewId} → view-id). */
     public Builder field(String fieldName, Class<?> type, String what) {
-      String typeName =
-          SemanticType.class.isAssignableFrom(type)
-              ? SemanticType.nameOf(type)
-              : SemanticType.primitiveOf(type);
-      fields.add(new Field(fieldName, typeName, what));
+      fields.add(new Field(fieldName, SemanticType.typeName(type), what));
       return this;
     }
 

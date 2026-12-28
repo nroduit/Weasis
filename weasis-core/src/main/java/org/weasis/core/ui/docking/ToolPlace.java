@@ -94,7 +94,8 @@ record ToolPlace(Kind kind, DockSide side, double share, Rectangle bounds) {
     if (parent instanceof JSplitPane split) {
       boolean first = split.getLeftComponent() == group;
       boolean horizontal = split.getOrientation() == JSplitPane.HORIZONTAL_SPLIT;
-      int room = (horizontal ? split.getWidth() : split.getHeight()) - split.getDividerSize();
+      int room =
+          (horizontal ? split.getWidth() : split.getHeight()) - GuiUtils.getDividerSize(split);
       DockSide side =
           horizontal
               ? first ? DockSide.LEFT : DockSide.RIGHT

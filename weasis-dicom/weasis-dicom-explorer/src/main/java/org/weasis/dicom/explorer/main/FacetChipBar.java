@@ -35,15 +35,12 @@ import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.JScrollPopupMenu;
 import org.weasis.core.api.gui.util.WrapLayout;
-import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
-import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.FontItem;
 import org.weasis.core.ui.util.TitleMenuItem;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
 import org.weasis.dicom.codec.ObjectKind;
-import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.FacetCounts;
@@ -443,11 +440,11 @@ final class FacetChipBar extends JPanel {
 
   /** The study date as the panes show it (masked under the identity policy), else its ID. */
   static String studyLabel(MediaSeriesGroup study) {
-    String date = formatted(study, Tag.StudyDate);
+    String date = ItemTexts.formatted(study, Tag.StudyDate);
     if (!date.isEmpty()) {
       return date;
     }
-    String id = formatted(study, Tag.StudyID);
+    String id = ItemTexts.formatted(study, Tag.StudyID);
     return id.isEmpty() ? Messages.common("study") : id;
   }
 
@@ -473,12 +470,5 @@ final class FacetChipBar extends JPanel {
       case DOWNLOADING -> Messages.getString("DicomExplorer.state_downloading");
       case INCOMPLETE -> Messages.getString("DicomExplorer.state_incomplete");
     };
-  }
-
-  private static String formatted(MediaSeriesGroup group, int tagId) {
-    TagW tag = TagD.get(tagId);
-    Object masked = IdentityMask.maskValue(tag, group.getTagValue(tag));
-    String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
-    return StringUtil.hasText(text) ? text : "";
   }
 }

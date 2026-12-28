@@ -60,10 +60,7 @@ public record LoadProblem(Kind kind, String title, String details, Runnable retr
     String cut =
         StringUtil.getTruncatedString(
             StringUtil.getEmptyStringIfNull(text), MAX_REASON, Suffix.THREE_PTS);
-    return cut.replace("&", "&amp;") // NON-NLS
-        .replace("<", "&lt;") // NON-NLS
-        .replace(">", "&gt;") // NON-NLS
-        .replace("\n", "<br>"); // NON-NLS
+    return GuiUtils.escapeHtml(cut).replace("\n", "<br>"); // NON-NLS
   }
 
   /** Shows the problem; called from any thread. */

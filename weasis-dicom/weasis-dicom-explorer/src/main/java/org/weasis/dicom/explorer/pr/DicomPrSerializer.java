@@ -375,8 +375,7 @@ public class DicomPrSerializer {
    * Adds Displayed Area Selection Sequence to the DICOM attributes. See <a
    * href="https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.10.4.html#table_C.10-4">C.10-4.
    * Displayed Area Module Attributes</a>
-   */
-  /**
+   *
    * @param pixelSpacing the Presentation Pixel Spacing, or null to give the aspect ratio of the
    *     image pixels
    */
