@@ -9,9 +9,6 @@
  */
 package org.weasis.dicom.explorer.main;
 
-import com.formdev.flatlaf.ui.FlatUIUtils;
-import java.awt.Color;
-import java.awt.Container;
 import java.awt.Toolkit;
 import java.awt.event.InputEvent;
 import java.util.*;
@@ -40,19 +37,12 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
   public static final String SELECTION_FOREGROUND = "List.selectionForeground";
   public static final String SELECTION_BACKGROUND = "List.selectionBackground";
 
-  // Default Colors (fallback)
-  private static final Color DEFAULT_FOREGROUND = Color.DARK_GRAY;
-  private static final Color DEFAULT_BACKGROUND = Color.LIGHT_GRAY;
-  private static final Color DEFAULT_SELECTION_FOREGROUND = Color.LIGHT_GRAY;
-  private static final Color DEFAULT_SELECTION_BACKGROUND = Color.DARK_GRAY;
-
   private final DicomExplorer explorer;
   private final List<SelectionChangeListener> listeners = new CopyOnWriteArrayList<>();
 
   private DicomSeries anchorSelection;
   private DicomSeries leadSelection;
   private volatile boolean openingSeries = false;
-  private final Set<DicomSeries> pendingUpdates = new LinkedHashSet<>();
 
   /** Functional interface for listening to selection changes. */
   @FunctionalInterface
@@ -75,7 +65,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
   public void add(int index, DicomSeries element) {
     if (element != null && !contains(element)) {
       super.add(index, element);
-      updateSeriesVisualState(element, true);
       notifySelectionChanged();
     }
   }
@@ -85,7 +74,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     if (series != null && !contains(series)) {
       boolean added = super.add(series);
       if (added) {
-        updateSeriesVisualState(series, true);
         notifySelectionChanged();
       }
       return added;
@@ -103,7 +91,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     for (DicomSeries series : collection) {
       if (series != null && !contains(series)) {
         super.add(series);
-        updateSeriesVisualState(series, true);
         modified = true;
       }
     }
@@ -130,7 +117,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
 
     boolean modified = super.addAll(index, toAdd);
     if (modified) {
-      toAdd.forEach(series -> updateSeriesVisualState(series, true));
       notifySelectionChanged();
     }
     return modified;
@@ -141,9 +127,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     if (isEmpty()) {
       return;
     }
-    // Update visual state for all series
-    forEach(series -> updateSeriesVisualState(series, false));
-
     // Clear selection anchors
     anchorSelection = null;
     leadSelection = null;
@@ -158,7 +141,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     }
     DicomSeries removed = super.remove(index);
     if (removed != null) {
-      updateSeriesVisualState(removed, false);
       updateSelectionAnchors(removed);
       notifySelectionChanged();
     }
@@ -172,7 +154,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     }
     boolean removed = super.remove(series);
     if (removed) {
-      updateSeriesVisualState(series, false);
       updateSelectionAnchors(series);
       notifySelectionChanged();
     }
@@ -184,10 +165,9 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     if (fromIndex >= toIndex || fromIndex < 0 || toIndex > size()) {
       return;
     }
-    // Update visual state for removed series
+    // The anchors may not outlive the removed series
     for (int i = fromIndex; i < toIndex; i++) {
       DicomSeries series = get(i);
-      updateSeriesVisualState(series, false);
       updateSelectionAnchors(series);
     }
     super.removeRange(fromIndex, toIndex);
@@ -202,10 +182,8 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
 
     DicomSeries old = super.set(index, element);
     if (old != null) {
-      updateSeriesVisualState(old, false);
       updateSelectionAnchors(old);
     }
-    updateSeriesVisualState(element, true);
     notifySelectionChanged();
     return old;
   }
@@ -331,7 +309,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     List<DicomSeries> toRemove = findSeriesInInterval(anchor, lead);
     toRemove.forEach(this::remove);
 
-    requestFocusForSeries(lead);
     updateSelectionAnchors(anchor, lead);
   }
 
@@ -352,7 +329,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
       addAll(intervalSeries);
     }
 
-    requestFocusForSeries(lead);
     updateSelectionAnchors(anchor, lead);
   }
 
@@ -472,65 +448,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
 
   // ========== Private Helper Methods ==========
 
-  /** Updates the visual state of a series (background/foreground colors). */
-  private void updateSeriesVisualState(DicomSeries series, boolean selected) {
-    if (series == null) {
-      return;
-    }
-
-    SwingUtilities.invokeLater(
-        () -> {
-          Optional<Thumbnail> thumbnail = getThumbnailForSeries(series);
-          thumbnail.ifPresent(thumb -> updateThumbnailVisualState(thumb, selected));
-        });
-  }
-
-  /** Updates the visual state of a thumbnail. */
-  private void updateThumbnailVisualState(Thumbnail thumbnail, boolean selected) {
-    Container parent = thumbnail.getParent();
-    if (!(parent instanceof JPanel)) {
-      return;
-    }
-
-    Color background =
-        selected
-            ? FlatUIUtils.getUIColor(SELECTION_BACKGROUND, DEFAULT_SELECTION_BACKGROUND)
-            : FlatUIUtils.getUIColor(BACKGROUND, DEFAULT_BACKGROUND);
-
-    Color foreground =
-        selected
-            ? FlatUIUtils.getUIColor(SELECTION_FOREGROUND, DEFAULT_SELECTION_FOREGROUND)
-            : FlatUIUtils.getUIColor(FOREGROUND, DEFAULT_FOREGROUND);
-    parent.setBackground(background);
-    if (parent instanceof SeriesPane pane) {
-      pane.getLabel().setForeground(foreground);
-    }
-  }
-
-  /** Gets the thumbnail for a series. */
-  private Optional<Thumbnail> getThumbnailForSeries(DicomSeries series) {
-    if (series == null) {
-      return Optional.empty();
-    }
-
-    Object thumbnailObj = series.getTagValue(TagW.Thumbnail);
-    return thumbnailObj instanceof Thumbnail thumb ? Optional.of(thumb) : Optional.empty();
-  }
-
-  /** Requests focus for a series thumbnail. */
-  private void requestFocusForSeries(DicomSeries series) {
-    if (series == null) {
-      return;
-    }
-    getThumbnailForSeries(series)
-        .ifPresent(
-            thumbnail -> {
-              if (!thumbnail.hasFocus() && thumbnail.isRequestFocusEnabled()) {
-                SwingUtilities.invokeLater(thumbnail::requestFocus);
-              }
-            });
-  }
-
   /** Updates selection anchors after a series is removed. */
   private void updateSelectionAnchors(DicomSeries removed) {
     if (anchorSelection == removed) {
@@ -547,50 +464,25 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     this.leadSelection = lead;
   }
 
-  /** Finds all series in the interval between two series. */
+  /** The shown series from one to the other, both included, whichever comes first. */
   private List<DicomSeries> findSeriesInInterval(DicomSeries anchor, DicomSeries lead) {
-    List<DicomSeries> result = new ArrayList<>();
-
-    Optional<MediaSeriesGroupNode> patient = Optional.ofNullable(explorer.getSelectedPatient());
-    if (patient.isEmpty()) {
-      return result;
-    }
-
-    boolean inInterval = false;
-    boolean foundFirst = false;
-
-    outer:
-    for (StudyPane studyPane : explorer.getPaneManager().getStudyList(patient.get())) {
-      for (SeriesPane seriesPane : studyPane.getSeriesPaneList()) {
-        DicomSeries series = seriesPane.getDicomSeries();
-
-        if (series == anchor || series == lead) {
-          result.add(series);
-          if (foundFirst) {
-            break outer; // Found both endpoints
-          }
-          foundFirst = true;
-          inInterval = true;
-        } else if (inInterval) {
-          result.add(series);
-        }
-      }
-    }
-
-    return result;
+    return interval(explorer.visibleSeries(), anchor, lead);
   }
 
-  /** Gets a stream of all series in the current patient. */
-  private Stream<DicomSeries> getPatientSeries() {
-    Optional<MediaSeriesGroupNode> patient = Optional.ofNullable(explorer.getSelectedPatient());
-    if (patient.isEmpty()) {
-      return Stream.empty();
+  /** An end that is not in the list (the filter hides it) reduces the interval to the other end. */
+  static List<DicomSeries> interval(List<DicomSeries> shown, DicomSeries a, DicomSeries b) {
+    int from = shown.indexOf(a);
+    int to = shown.indexOf(b);
+    if (from < 0 || to < 0) {
+      int only = Math.max(from, to);
+      return only < 0 ? List.of() : List.of(shown.get(only));
     }
+    return List.copyOf(shown.subList(Math.min(from, to), Math.max(from, to) + 1));
+  }
 
-    return explorer.getPaneManager().getStudyList(patient.get()).stream()
-        .flatMap(studyPane -> studyPane.getSeriesPaneList().stream())
-        .map(SeriesPane::getDicomSeries)
-        .filter(Objects::nonNull);
+  /** The series of the current patient as shown: the filter applies. */
+  private Stream<DicomSeries> getPatientSeries() {
+    return explorer.visibleSeries().stream();
   }
 
   /** Checks if the control modifier key is down. */
@@ -673,14 +565,6 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
       return false;
     } finally {
       setOpeningSeries(false);
-    }
-  }
-
-  /** Requests focus on the lead selection thumbnail. */
-  public void requestFocusOnSelection() {
-    DicomSeries lead = getLeadSelection();
-    if (lead != null) {
-      requestFocusForSeries(lead);
     }
   }
 

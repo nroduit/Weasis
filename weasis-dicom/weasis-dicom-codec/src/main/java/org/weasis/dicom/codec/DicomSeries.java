@@ -32,6 +32,7 @@ import org.weasis.core.api.util.Bundles;
 import org.weasis.core.ui.editor.image.DefaultView2d;
 import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.MathUtil;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.codec.seg.SegSpecialElement;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
@@ -114,6 +115,21 @@ public class DicomSeries extends Series<DicomImageElement> {
   @Override
   public String getToolTips() {
     StringBuilder toolTips = getToolTips(this);
+    addSizeToolTips(toolTips);
+    toolTips.append(GuiUtils.HTML_END);
+    return toolTips.toString();
+  }
+
+  /** The lines a list of the series leaves out: the full date, the slide and the file size. */
+  public void addFactsToolTips(StringBuilder toolTips) {
+    if (StringUtil.hasText(
+        DcmMediaReader.buildDateTimeWithTimeZone(this, Tag.SeriesDate, Tag.SeriesTime))) {
+      addToolTipsDateTime(toolTips, Messages.common("date"), this, Tag.SeriesDate, Tag.SeriesTime);
+    }
+    addSizeToolTips(toolTips);
+  }
+
+  private void addSizeToolTips(StringBuilder toolTips) {
     if (isWholeSlide()) {
       addWholeSlideToolTips(toolTips);
     }
@@ -123,8 +139,6 @@ public class DicomSeries extends Series<DicomImageElement> {
               Messages.common("size"), FileUtil.humanReadableByte(getFileSize(), false)));
       toolTips.append(GuiUtils.HTML_BR);
     }
-    toolTips.append(GuiUtils.HTML_END);
-    return toolTips.toString();
   }
 
   // Levels and base size from the pyramid instances kept as special elements

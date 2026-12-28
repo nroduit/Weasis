@@ -67,6 +67,8 @@ import javax.swing.JSplitPane;
 import javax.swing.JToggleButton;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 import org.slf4j.Logger;
@@ -2224,9 +2226,22 @@ public class SidePanel extends JPanel {
           }
         };
 
+    final JLabel title = new JLabel();
+
     /** The title bar, underlined as in a tool window; its tint is painted by {@link #panel}. */
     final JPanel header =
         new JPanel(new BorderLayout()) {
+          /** The whole title when it is cut; here and not on the label, which would stop a drag. */
+          @Override
+          public String getToolTipText() {
+            return title.getPreferredSize().width > title.getWidth() ? title.getText() : null;
+          }
+
+          @Override
+          public String getToolTipText(MouseEvent event) {
+            return getToolTipText();
+          }
+
           @Override
           public void updateUI() {
             super.updateUI();
@@ -2240,7 +2255,6 @@ public class SidePanel extends JPanel {
         };
 
     final JPanel content = new JPanel(new BorderLayout());
-    final JLabel title = new JLabel();
     final JButton minimize = new JButton();
 
     /** The icon of the "open as a tab" menu item; the action has no button of its own. */
@@ -2255,6 +2269,7 @@ public class SidePanel extends JPanel {
       headerButton(minimize, "Docking.minimize", e -> collapse(slot));
       more.setName("slot-menu"); // NON-NLS
       header.add(title, BorderLayout.CENTER);
+      ToolTipManager.sharedInstance().registerComponent(header);
       JPanel actions = new JPanel();
       actions.setOpaque(false);
       actions.setLayout(new BoxLayout(actions, BoxLayout.LINE_AXIS));

@@ -103,7 +103,7 @@ import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.explorer.imp.DicomDirLoader;
 import org.weasis.dicom.explorer.imp.DicomZipMediaIO;
-import org.weasis.dicom.explorer.main.SeriesPane;
+import org.weasis.dicom.explorer.main.SeriesThumbnails;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DicomManager;
 import org.weasis.dicom.explorer.wado.DownloadManager;
@@ -997,7 +997,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     SeriesThumbnail t = (SeriesThumbnail) dicomSeries.getTagValue(TagW.Thumbnail);
     if (t == null) {
       int thumbnailSize = SeriesThumbnail.getThumbnailSizeFromPreferences();
-      t = SeriesPane.createThumbnail(dicomSeries, this, thumbnailSize);
+      t = SeriesThumbnails.createThumbnail(dicomSeries, this, thumbnailSize);
       dicomSeries.setTag(TagW.Thumbnail, t);
       firePropertyChange(new ObservableEvent(BasicAction.ADD, this, null, dicomSeries));
     }

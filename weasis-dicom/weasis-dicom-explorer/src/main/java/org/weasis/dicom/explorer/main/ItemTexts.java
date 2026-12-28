@@ -12,17 +12,25 @@ package org.weasis.dicom.explorer.main;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.util.StringUtil;
+import org.weasis.dicom.codec.DcmMediaReader;
+import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.DownloadSummary;
@@ -31,11 +39,17 @@ import org.weasis.dicom.explorer.items.Interest;
 import org.weasis.dicom.explorer.items.SeriesBadge;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
+import org.weasis.launcher.UiOrientation;
 
 /** The texts the list and the card modes show for a study, a series or an object. */
 final class ItemTexts {
 
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm"); // NON-NLS
+
+  /** The images of a series read for their views: more of them are a stack, not views. */
+  private static final int MAX_VIEWS = 8;
+
+  private static final TagW SUBJECT = new TagW("SeriesSubject", TagType.OBJECT); // NON-NLS
 
   private ItemTexts() {}
 
@@ -45,6 +59,100 @@ final class ItemTexts {
     Object masked = IdentityMask.maskValue(tag, taggable.getTagValue(tag));
     String text = masked == null ? null : tag.getFormattedTagValue(masked, null);
     return StringUtil.hasText(text) ? text : "";
+  }
+
+  /**
+   * What a series shows: its description, else the side and the view of its images (a mammography,
+   * a radiograph) or the identifier on the glass of a slide, else the protocol, else the body part;
+   * empty when the files say none of them.
+   */
+  static String describe(DicomSeries series) {
+    String text = formatted(series, Tag.SeriesDescription);
+    if (text.isEmpty()) {
+      Subject subject = subject(series);
+      text = subject.views();
+      if (text.isEmpty() && subject.container() != null) {
+        TagW tag = TagD.get(Tag.ContainerIdentifier);
+        Object masked = IdentityMask.maskValue(tag, subject.container());
+        text = masked == null ? "" : masked.toString();
+      }
+    }
+    if (text.isEmpty()) {
+      text = formatted(series, Tag.ProtocolName);
+    }
+    return text.isEmpty() ? formatted(series, Tag.BodyPartExamined) : text;
+  }
+
+  /**
+   * A series on one line where there is no room for a card, in the trees of the export, the send
+   * and the retrieve: "CT Lung · #3 · 120 images", without the parts that are unknown.
+   */
+  public static String seriesLine(MediaSeries<?> series, int images) {
+    List<String> parts = new ArrayList<>();
+    String text =
+        series instanceof DicomSeries dicom
+            ? describe(dicom)
+            : formatted(series, Tag.SeriesDescription);
+    parts.add((formatted(series, Tag.Modality) + " " + text).trim());
+    Integer number = TagD.getTagValue(series, Tag.SeriesNumber, Integer.class);
+    if (number != null) {
+      Integer split = TagD.getTagValue(series, TagD.SplitSeriesNumber, Integer.class);
+      parts.add("#" + number + (split == null ? "" : "." + split));
+    }
+    if (images > 0) {
+      parts.add(Messages.format("DicomExplorer.card_images", images));
+    }
+    return UiOrientation.join(" · ", parts);
+  }
+
+  /** What the headers say of a series, for this number of images; the container is not masked. */
+  private record Subject(int size, String views, String container) {}
+
+  /** Reads the headers once, a card being painted often; again when images arrive. */
+  private static Subject subject(DicomSeries series) {
+    int size = series.size(null);
+    if (series.getTagValue(SUBJECT) instanceof Subject known && known.size() == size) {
+      return known;
+    }
+    Subject subject = new Subject(size, "", null);
+    if (size <= MAX_VIEWS) {
+      List<Attributes> headers = new ArrayList<>();
+      for (DicomImageElement image : series.copyOfMedias(null, null)) {
+        DcmMediaReader reader = image.getMediaReader();
+        Attributes header = reader == null ? null : reader.getDicomObject();
+        if (header != null) {
+          headers.add(header);
+        }
+      }
+      String container =
+          headers.isEmpty() ? null : headers.getFirst().getString(Tag.ContainerIdentifier);
+      subject =
+          new Subject(
+              size,
+              views(series, headers),
+              StringUtil.hasText(container) ? container.strip() : null);
+    }
+    series.setTag(SUBJECT, subject);
+    return subject;
+  }
+
+  /** The views of the images, as "R CC, L CC", empty when one has none: a stack. */
+  static String views(DicomSeries series, List<Attributes> headers) {
+    Set<String> views = new LinkedHashSet<>();
+    for (Attributes header : headers) {
+      String view = SeriesFeatureExtractor.view(header);
+      if (view == null) {
+        return "";
+      }
+      String side = SeriesFeatureExtractor.laterality(series, header);
+      views.add((side == null ? "" : side + " ") + view.replace('_', ' '));
+    }
+    return String.join(", ", views);
+  }
+
+  /** A value from the files, as plain text in an HTML tooltip. */
+  static String escape(String text) {
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
   }
 
   static String time(LocalDateTime date) {
@@ -64,6 +172,10 @@ final class ItemTexts {
   /** Images of interest, download state, rejected images, objects and plugin badges. */
   static List<String> flags(DicomExplorer explorer, SeriesItem item) {
     List<String> flags = new ArrayList<>();
+    if (item.series().getTagValue(TagW.Derivation) instanceof String derivation
+        && StringUtil.hasText(derivation)) {
+      flags.add(derivation);
+    }
     int interest = Interest.of(item.series()).count();
     if (interest > 0) {
       flags.add("★" + interest);
@@ -126,6 +238,27 @@ final class ItemTexts {
     return summary.isComplete()
         ? ""
         : Messages.format("StudyContentTool.downloaded", summary.complete(), summary.total());
+  }
+
+  /** "Opens with: CT", the protocol or the kept session of a study; empty for none. */
+  static String opensWith(DicomExplorer explorer, MediaSeriesGroup study) {
+    String hint = explorer.studyHint(study);
+    return StringUtil.hasText(hint) ? Messages.format("DicomExplorer.card_opens_with", hint) : "";
+  }
+
+  /** "8 series · 1240 images · 2 open", without the parts that are zero. */
+  static String counts(List<SeriesItem> series) {
+    List<String> parts = new ArrayList<>();
+    parts.add(Messages.format("DicomExplorer.card_series", series.size()));
+    int images = series.stream().mapToInt(i -> i.series().size(null)).sum();
+    if (images > 0) {
+      parts.add(Messages.format("DicomExplorer.card_images", images));
+    }
+    long open = series.stream().filter(i -> i.series().isOpen()).count();
+    if (open > 0) {
+      parts.add(Messages.format("DicomExplorer.card_open", open));
+    }
+    return UiOrientation.join(" · ", parts);
   }
 
   /** The group row text of the list: title, object counts and download state. */

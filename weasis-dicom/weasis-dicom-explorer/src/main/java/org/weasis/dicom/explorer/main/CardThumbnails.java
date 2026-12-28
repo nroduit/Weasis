@@ -31,7 +31,10 @@ final class CardThumbnails {
   /** Sizes in device pixels: a card draws the next larger one scaled down. */
   private static final int STEP = 96;
 
-  private final Map<DicomSeries, BufferedImage> cache = new HashMap<>();
+  /** A copy of the pixels of a thumbnail, valid for one of its revisions. */
+  private record Picture(BufferedImage image, int revision) {}
+
+  private final Map<DicomSeries, Picture> cache = new HashMap<>();
   private final Timer poll;
 
   CardThumbnails(Runnable repaint) {
@@ -42,14 +45,22 @@ final class CardThumbnails {
   /** The picture of a series at least {@code size} device pixels wide, null while not built. */
   BufferedImage get(DicomSeries series, int size) {
     int bucket = Math.max(STEP, (size + STEP - 1) / STEP * STEP);
-    BufferedImage cached = cache.get(series);
+    Picture picture = cache.get(series);
+    SeriesThumbnail thumbnail =
+        series.getTagValue(TagW.Thumbnail) instanceof SeriesThumbnail t ? t : null;
+    // Rebuilt since the copy: the old pixels may show a region that is hidden now
+    BufferedImage cached =
+        picture == null || (thumbnail != null && thumbnail.getRevision() != picture.revision())
+            ? null
+            : picture.image();
     if (cached != null && Math.max(cached.getWidth(), cached.getHeight()) >= bucket - 1) {
       return cached;
     }
-    if (series.getTagValue(TagW.Thumbnail) instanceof SeriesThumbnail thumbnail) {
+    if (thumbnail != null) {
+      int revision = thumbnail.getRevision();
       BufferedImage image = thumbnail.getScaledImage(bucket);
       if (image != null) {
-        cache.put(series, image);
+        cache.put(series, new Picture(image, revision));
         return image;
       }
       poll.restart();
@@ -90,6 +101,11 @@ final class CardThumbnails {
   static Color color(String key, Color fallback) {
     Color c = UIManager.getColor(key);
     return c == null ? fallback : c;
+  }
+
+  /** The accent of the look and feel, else the blue of the action icons. */
+  static Color relatedColor() {
+    return color("Component.accentColor", GuiUtils.IconColor.ACTIONS_BLUE.getColor()); // NON-NLS
   }
 
   /** {@code a} moved toward {@code b} by {@code ratio}. */

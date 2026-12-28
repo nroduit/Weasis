@@ -527,13 +527,6 @@
       "category": "DICOM"
     },
     {
-      "code": "weasis.dicom.explorer.filter.mode",
-      "value": "TEXT",
-      "description": "Default series filter mode in the DICOM explorer. Possible values: TEXT (full text), DATE (study date), MODALITY",
-      "type": "F",
-      "category": "DICOM"
-    },
-    {
       "code": "weasis.dicom.explorer.rejected",
       "value": "count",
       "description": "What the DICOM explorer shows of the instances rejected by a rejection note (IOCM), which are never displayed. Possible values: hidden (no trace), count (the series row and the study content panel give the number of rejected images), list (the count, and the rejection notes listed as objects of the study)",

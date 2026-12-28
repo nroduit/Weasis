@@ -22,6 +22,7 @@ import java.util.Set;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
+import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.HiddenSeriesManager;
@@ -35,8 +36,8 @@ import org.weasis.dicom.explorer.DicomSorter;
 /**
  * Everything a study holds as the explorer lists it: its image series and the non-image objects
  * (KO, PR, SEG, RT...) that belong to it or reference its series. A headless snapshot read from the
- * {@link DicomModel} and the {@link HiddenSeriesManager} index, which the panes, the verbs and the
- * filters share so they never disagree on what a study contains.
+ * {@link DicomModel} and the {@link HiddenSeriesManager} index, which the display modes, the verbs
+ * and the filters share so they never disagree on what a study contains.
  */
 public final class StudyContents {
 
@@ -71,7 +72,7 @@ public final class StudyContents {
       }
     }
 
-    // The order of the panes: series number, then the sorting rules of DicomSorter
+    // The order of the explorer: series number, then the sorting rules of DicomSorter
 
     series.sort((a, b) -> DicomSorter.SERIES_COMPARATOR.compare(a.series(), b.series()));
 
@@ -239,6 +240,26 @@ public final class StudyContents {
       if (elements != null) {
         for (HiddenSpecialElement element : elements) {
           kinds.add(ObjectDescriptor.kindOf(element));
+        }
+      }
+    }
+    return kinds;
+  }
+
+  /**
+   * The kinds of the objects behind an icon that marks the image series; empty when the icon comes
+   * from elsewhere, e.g. a plugin.
+   */
+  public static Set<ObjectKind> kindsOfIcon(String seriesInstanceUID, ResourceIconPath icon) {
+    Set<ObjectKind> kinds = EnumSet.noneOf(ObjectKind.class);
+    if (StringUtil.hasText(seriesInstanceUID)) {
+      HiddenSeriesManager manager = HiddenSeriesManager.getInstance();
+      for (String origin : manager.reference2Series.getOrDefault(seriesInstanceUID, Set.of())) {
+        for (HiddenSpecialElement element :
+            manager.series2Elements.getOrDefault(origin, Set.of())) {
+          if (icon.equals(element.getIconPath())) {
+            kinds.add(ObjectDescriptor.kindOf(element));
+          }
         }
       }
     }

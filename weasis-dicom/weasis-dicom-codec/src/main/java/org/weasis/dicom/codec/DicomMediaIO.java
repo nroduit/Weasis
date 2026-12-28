@@ -158,6 +158,7 @@ public class DicomMediaIO implements DcmMediaReader {
     tagManager.addTag(Tag.PreferredPlaybackSequencing, Level.SERIES);
     tagManager.addTag(Tag.KVP, Level.SERIES);
     tagManager.addTag(Tag.BodyPartExamined, Level.SERIES);
+    tagManager.addTag(Tag.ProtocolName, Level.SERIES);
     tagManager.addTag(Tag.FrameOfReferenceUID, Level.SERIES);
     tagManager.addTag(Tag.NumberOfSeriesRelatedInstances, Level.SERIES);
     tagManager.addTag(Tag.Laterality, Level.SERIES);

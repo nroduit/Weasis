@@ -106,6 +106,8 @@ class CardGridPanel extends JPanel implements Scrollable {
 
   /** The grid itself; full rows break the flow of the cells. */
   static final class GridLayout implements LayoutManager {
+    static final int GAP = 6; // logical pixels
+
     int minCellWidth;
 
     GridLayout(int minCellWidth) {
@@ -113,7 +115,7 @@ class CardGridPanel extends JPanel implements Scrollable {
     }
 
     int gap() {
-      return GuiUtils.getScaleLength(6);
+      return GuiUtils.getScaleLength(GAP);
     }
 
     int columnsFor(int width) {

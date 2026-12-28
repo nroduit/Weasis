@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URISyntaxException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.SeriesImporter;
+import org.weasis.core.api.media.data.TagUtil;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.HiddenSeriesManager;
@@ -40,15 +42,15 @@ import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.items.DownloadState;
+import org.weasis.dicom.explorer.items.FacetCounts.Facet;
 import org.weasis.dicom.explorer.items.InterestSource;
 import org.weasis.dicom.explorer.items.StudyContents;
-import org.weasis.dicom.explorer.main.SeriesFilter.Mode;
 
 @DisplayNameGeneration(ReplaceUnderscores.class)
 class SeriesFilterTest {
 
   @Test
-  void default_text_mode_is_inactive_and_matches_everything() {
+  void new_filter_is_inactive_and_matches_everything() {
     SeriesFilter filter = new SeriesFilter();
     assertFalse(filter.isActive());
     assertTrue(filter.test(series("CT", 1, "Chest", "CHEST"), study("Thorax")));
@@ -60,7 +62,7 @@ class SeriesFilterTest {
   }
 
   @Test
-  void text_mode_matches_series_description_case_insensitively() {
+  void text_matches_series_description_case_insensitively() {
     SeriesFilter filter = new SeriesFilter();
     filter.setText("CHEST");
     assertTrue(filter.isActive());
@@ -69,7 +71,7 @@ class SeriesFilterTest {
   }
 
   @Test
-  void text_mode_matches_series_number_body_part_and_study_description() {
+  void text_matches_series_number_body_part_and_study_description() {
     SeriesFilter number = new SeriesFilter();
     number.setText("305");
     assertTrue(number.test(series("CT", 305, "Chest", null), study("x")));
@@ -84,7 +86,7 @@ class SeriesFilterTest {
   }
 
   @Test
-  void text_mode_matches_the_resolved_anatomy_and_its_region_groups() {
+  void text_matches_the_resolved_anatomy_and_its_region_groups() {
     SeriesFilter chest = new SeriesFilter();
     chest.setText("chest");
     SeriesFilter liver = new SeriesFilter();
@@ -101,7 +103,7 @@ class SeriesFilterTest {
   }
 
   @Test
-  void text_mode_matches_series_and_study_instance_uid() {
+  void text_matches_series_and_study_instance_uid() {
     DicomSeries series = new DicomSeries("1.2.3.4.5.99");
     series.setTagNoNull(TagD.get(Tag.SeriesInstanceUID), "1.2.3.4.5.99");
     MediaSeriesGroup study =
@@ -118,9 +120,8 @@ class SeriesFilterTest {
   }
 
   @Test
-  void modality_mode_keeps_only_selected_modalities() {
+  void modality_facet_keeps_only_selected_modalities() {
     SeriesFilter filter = new SeriesFilter();
-    filter.setMode(Mode.MODALITY);
     filter.setModalities(List.of("CT", "MR"));
     assertTrue(filter.isActive());
     assertTrue(filter.test(series("CT", 1, "Chest", null), study("x")));
@@ -130,32 +131,56 @@ class SeriesFilterTest {
   }
 
   @Test
-  void date_mode_keeps_only_the_selected_study() {
-    MediaSeriesGroup studyA = study("A");
-    MediaSeriesGroup studyB = study("B");
+  void every_word_of_the_text_must_match_in_any_order_and_any_attribute() {
     SeriesFilter filter = new SeriesFilter();
-    filter.setMode(Mode.DATE);
-    filter.setStudy(studyA);
-    assertTrue(filter.isActive());
-    assertTrue(filter.test(series("CT", 1, "s", null), studyA));
-    assertFalse(filter.test(series("CT", 2, "s", null), studyB));
+    filter.setText("  lung   CT ");
+    assertAll(
+        () -> assertTrue(filter.test(series("CT", 1, "Lung 1.0", null), study("x"))),
+        () -> assertTrue(filter.test(series("CT", 2, "Scan", null), study("Lung screening"))),
+        () -> assertFalse(filter.test(series("MR", 3, "Lung", null), study("x"))),
+        () -> assertFalse(filter.test(series("CT", 4, "Liver", null), study("x"))));
   }
 
   @Test
-  void switching_mode_clears_the_previous_criterion() {
-    SeriesFilter filter = new SeriesFilter();
-    filter.setText("chest");
-    assertTrue(filter.isActive());
-    filter.setMode(Mode.MODALITY);
-    assertFalse(filter.isActive());
-    // Text is no longer applied in modality mode
-    assertTrue(filter.test(series("CT", 1, "Abdomen", null), study("x")));
+  void one_or_two_letters_start_a_word() {
+    assertAll(
+        () -> assertTrue(SeriesFilter.contains("CT", "ct")),
+        () -> assertTrue(SeriesFilter.contains("cor_T2 fs", "t2")),
+        () -> assertFalse(SeriesFilter.contains("Reconstruction", "ct")),
+        () -> assertTrue(SeriesFilter.contains("Reconstruction, CT", "ct"), "a later match"),
+        () -> assertTrue(SeriesFilter.contains("Reconstruction", "str")),
+        () -> assertTrue(SeriesFilter.contains("平扫胸部", "胸部"), "no spaces between the words"),
+        () -> assertFalse(SeriesFilter.contains(null, "ct")));
+  }
+
+  @Test
+  void text_matches_the_study_date_as_shown_and_in_iso_form() {
+    MediaSeriesGroup march = study("x");
+    march.setTag(TagD.get(Tag.StudyDate), LocalDate.of(2024, 3, 15));
+    MediaSeriesGroup june = study("x");
+    june.setTag(TagD.get(Tag.StudyDate), LocalDate.of(2023, 6, 1));
+    DicomSeries series = series("CT", 1, "Scan", null);
+    // A UID holds a year by chance: a number alone is not searched in it
+    series.setTag(TagD.get(Tag.SeriesInstanceUID), "1.2.20240399.4");
+    for (String text :
+        List.of(
+            "2024",
+            "2024-03",
+            "20240315",
+            "ct 2024-03-15",
+            TagUtil.formatDateTime(LocalDate.of(2024, 3, 15)))) {
+      SeriesFilter filter = new SeriesFilter();
+      filter.setText(text);
+      assertAll(
+          text,
+          () -> assertTrue(filter.test(series, march)),
+          () -> assertFalse(filter.test(series, june)));
+    }
   }
 
   @Test
   void clear_resets_all_dimensions() {
     SeriesFilter filter = new SeriesFilter();
-    filter.setMode(Mode.MODALITY);
     filter.setModalities(List.of("CT"));
     filter.clear();
     assertFalse(filter.isActive());
@@ -163,7 +188,7 @@ class SeriesFilterTest {
   }
 
   @Test
-  void facets_combine_with_and_and_a_mode_switch_keeps_the_code_facets() {
+  void facets_combine_with_and() {
     SeriesFilter filter = new SeriesFilter();
     filter.setText("chest");
     filter.setModalities(List.of("CT"));
@@ -173,13 +198,10 @@ class SeriesFilterTest {
     assertFalse(filter.test(series("CT", 1, "Abdomen", null), study("x")), "modality yes, text no");
 
     filter.setDownloadStates(List.of(DownloadState.COMPLETE));
-    filter.setMode(Mode.MODALITY);
     assertAll(
-        () -> assertTrue(filter.getText().isEmpty(), "field facets cleared by the mode switch"),
-        () -> assertTrue(filter.getModalities().isEmpty()),
-        () -> assertEquals(Set.of(DownloadState.COMPLETE), filter.getDownloadStates()),
-        () -> assertTrue(filter.isActive()),
-        () -> assertFalse(filter.isFieldActive()));
+        () -> assertEquals("chest", filter.getText()),
+        () -> assertEquals(Set.of("CT"), filter.getModalities()),
+        () -> assertEquals(2, filter.countMenuValues(), "the text is in the field, not the menu"));
     filter.clear();
     assertFalse(filter.isActive());
   }
@@ -197,10 +219,66 @@ class SeriesFilterTest {
         () -> assertTrue(filter.test(series("CT", 1, "x", null), a)),
         () -> assertTrue(filter.test(series("CT", 1, "x", null), b)),
         () -> assertFalse(filter.test(series("CT", 1, "x", null), c)));
-    filter.setMode(Mode.TEXT);
-    assertEquals(Set.of(a, b), filter.getStudies(), "a field mode switch keeps the strip facet");
+    assertFalse(filter.retainStudies(List.of(a, b, c)));
+    assertTrue(filter.retainStudies(List.of(b, c)), "a study was removed");
+    assertEquals(Set.of(b), filter.getStudies());
     filter.clear();
     assertTrue(filter.getStudies().isEmpty());
+  }
+
+  @Test
+  void the_series_criteria_ignore_the_selected_studies() {
+    MediaSeriesGroup a = study("A");
+    MediaSeriesGroup b = study("B");
+    SeriesFilter filter = new SeriesFilter();
+    filter.setStudies(List.of(a));
+    assertFalse(filter.hasSeriesCriteria());
+    filter.setModalities(List.of("CT"));
+    assertAll(
+        () -> assertTrue(filter.hasSeriesCriteria()),
+        () -> assertFalse(filter.test(series("CT", 1, "x", null), b)),
+        () -> assertTrue(filter.testSeries(series("CT", 1, "x", null), b)),
+        () -> assertFalse(filter.testSeries(series("MR", 1, "x", null), a)));
+  }
+
+  @Test
+  void the_failed_facets_agree_with_the_test() {
+    MediaSeriesGroup a = study("A");
+    MediaSeriesGroup b = study("B");
+    SeriesFilter filter = new SeriesFilter();
+    filter.setModalities(List.of("CT"));
+    filter.setStudies(List.of(a));
+    filter.setText("lung");
+    assertAll(
+        () -> assertEquals(Set.of(), filter.failedFacets(series("CT", 1, "lung", null), a)),
+        () -> assertTrue(filter.test(series("CT", 1, "lung", null), a)),
+        () ->
+            assertEquals(
+                Set.of(Facet.TEXT, Facet.STUDY, Facet.MODALITY),
+                filter.failedFacets(series("MR", 1, "knee", null), b)));
+  }
+
+  @Test
+  void a_study_stays_for_its_objects_alone_only_without_criteria_on_the_series() {
+    MediaSeriesGroup a = study("A");
+    MediaSeriesGroup b = study("B");
+    SeriesFilter filter = new SeriesFilter();
+    assertAll(
+        "no filter",
+        () -> assertTrue(filter.keepsStudy(a, true, false)),
+        () -> assertTrue(filter.keepsStudy(a, false, true)),
+        () -> assertFalse(filter.keepsStudy(a, false, false)));
+    filter.setModalities(List.of("CT"));
+    assertAll(
+        "a criterion on the series",
+        () -> assertTrue(filter.keepsStudy(a, true, true)),
+        () -> assertFalse(filter.keepsStudy(a, false, true)));
+    filter.clear();
+    filter.setStudies(List.of(a));
+    assertAll(
+        "a selected study",
+        () -> assertTrue(filter.keepsStudy(a, false, true)),
+        () -> assertFalse(filter.keepsStudy(b, true, true)));
   }
 
   @Test

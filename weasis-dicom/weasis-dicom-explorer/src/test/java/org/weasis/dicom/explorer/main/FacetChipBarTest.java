@@ -25,10 +25,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.AbstractButton;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
+import org.dcm4che3.data.Tag;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.dicom.codec.ObjectKind;
+import org.weasis.dicom.codec.TagD;
+import org.weasis.dicom.codec.TagD.Level;
+import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.FacetCounts;
 import org.weasis.dicom.explorer.items.InterestSource;
@@ -39,6 +45,7 @@ class FacetChipBarTest {
   private static final FacetCounts COUNTS =
       new FacetCounts(
           3,
+          Map.of(),
           Map.of("CT", 2, "MR", 1),
           Map.of(ObjectKind.KEY_OBJECT, 1),
           1,
@@ -49,7 +56,7 @@ class FacetChipBarTest {
   void menu_lists_each_facet_value_with_its_count_and_toggles_the_facet() {
     SeriesFilter filter = new SeriesFilter();
     AtomicInteger applied = new AtomicInteger();
-    JPopupMenu menu = FacetChipBar.menu(COUNTS, filter, applied::incrementAndGet);
+    JPopupMenu menu = FacetChipBar.menu(() -> COUNTS, filter, applied::incrementAndGet);
 
     List<String> labels = labels(menu);
     assertAll(
@@ -77,7 +84,7 @@ class FacetChipBarTest {
         () -> assertTrue(filter.isInterestAny()),
         () -> assertEquals(3, applied.get()));
 
-    JPopupMenu again = FacetChipBar.menu(COUNTS, filter, applied::incrementAndGet);
+    JPopupMenu again = FacetChipBar.menu(() -> COUNTS, filter, applied::incrementAndGet);
     assertAll(
         () -> assertTrue(item(again, "CT (2)").isSelected()),
         () -> assertFalse(item(again, "MR (1)").isSelected()),
@@ -86,6 +93,76 @@ class FacetChipBarTest {
     assertTrue(filter.getModalities().isEmpty());
     item(again, "Clear").doClick(0);
     assertAll(() -> assertFalse(filter.isActive()), () -> assertEquals(5, applied.get()));
+  }
+
+  @Test
+  void menu_lists_the_studies_only_when_there_is_a_choice_and_stays_open() {
+    MediaSeriesGroup knee = study("1.2.1", "Knee");
+    MediaSeriesGroup hip = study("1.2.2", "Hip");
+    SeriesFilter filter = new SeriesFilter();
+    filter.setModalities(List.of("CT"));
+
+    JPopupMenu one = FacetChipBar.menu(() -> counts(Map.of(knee, 3)), filter, () -> {});
+    assertFalse(labels(one).contains("Knee (3)"));
+
+    JPopupMenu menu = FacetChipBar.menu(() -> counts(Map.of(knee, 2, hip, 1)), filter, () -> {});
+    item(menu, "Knee (2)").doClick(0);
+    item(menu, "Hip (1)").doClick(0);
+    assertAll(
+        () -> assertEquals(Set.of(knee, hip), filter.getStudies()),
+        () -> assertEquals(Set.of("CT"), filter.getModalities(), "the other facets stay"),
+        () ->
+            assertEquals(
+                Boolean.TRUE,
+                item(menu, "Hip (1)")
+                    .getClientProperty("CheckBoxMenuItem.doNotCloseOnMouseClick")));
+
+    filter.clear();
+    JPopupMenu again = FacetChipBar.menu(() -> counts(Map.of(knee, 2, hip, 1)), filter, () -> {});
+    assertFalse(item(again, "Clear").isEnabled());
+    item(again, "Hip (1)").doClick(0);
+    assertTrue(item(again, "Clear").isEnabled(), "follows the choices while the menu is open");
+  }
+
+  @Test
+  void the_open_menu_follows_the_counts_and_a_value_that_keeps_nothing_can_only_be_unticked() {
+    SeriesFilter filter = new SeriesFilter();
+    // The US series is in no other facet value than its own: a tick on KO leaves none
+    JPopupMenu menu =
+        FacetChipBar.menu(
+            () ->
+                new FacetCounts(
+                    3,
+                    Map.of(),
+                    Map.of("CT", 2, "US", filter.getObjectKinds().isEmpty() ? 1 : 0),
+                    Map.of(ObjectKind.KEY_OBJECT, filter.getModalities().contains("US") ? 0 : 1),
+                    0,
+                    Map.of(),
+                    Map.of()),
+            filter,
+            () -> {});
+    item(menu, "KO (1)").doClick(0);
+    assertFalse(item(menu, "US (0)").isEnabled());
+    item(menu, "KO (1)").doClick(0);
+    assertTrue(item(menu, "US (1)").isEnabled());
+
+    filter.setObjectKinds(List.of(ObjectKind.KEY_OBJECT));
+    item(menu, "US (1)").setEnabled(true);
+    item(menu, "US (1)").doClick(0);
+    assertAll(
+        () -> assertTrue(item(menu, "US (0)").isEnabled(), "ticked: it can be removed"),
+        () -> assertTrue(item(menu, "CT (2)").isEnabled()));
+  }
+
+  private static FacetCounts counts(Map<MediaSeriesGroup, Integer> studies) {
+    return new FacetCounts(3, studies, Map.of("CT", 3), Map.of(), 0, Map.of(), Map.of());
+  }
+
+  private static MediaSeriesGroup study(String uid, String description) {
+    MediaSeriesGroup study =
+        new MediaSeriesGroupNode(TagD.getUID(Level.STUDY), uid, DicomModel.study.tagView());
+    study.setTag(TagD.get(Tag.StudyDescription), description);
+    return study;
   }
 
   @Test

@@ -30,8 +30,8 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * <p>The parts a translator does not touch keep their text: {@code {0}} arguments of {@code
- * MessageFormat}, HTML tags and entities, the {@code $V} value patterns of the DICOM display
- * formats.
+ * MessageFormat} (a choice stays in English), HTML tags and entities, the {@code $V} value patterns
+ * of the DICOM display formats.
  */
 public final class PseudoLocale {
 
@@ -45,7 +45,8 @@ public final class PseudoLocale {
   private static final char PDF = '\u202C';
 
   private static final Pattern KEPT =
-      Pattern.compile("\\{[^{}]*}|<[^<>]*>|&[a-zA-Z#0-9]+;|\\$V(?::[a-z]\\$[^$]*\\$)?");
+      Pattern.compile(
+          "\\{(?:[^{}]|\\{[^{}]*})*}|<[^<>]*>|&[a-zA-Z#0-9]+;|\\$V(?::[a-z]\\$[^$]*\\$)?");
   private static final String FROM = "aeiouycnAEIOUYCN";
   private static final String TO = "åéïöüÿçñÅÉÏÖÜŸÇÑ";
 

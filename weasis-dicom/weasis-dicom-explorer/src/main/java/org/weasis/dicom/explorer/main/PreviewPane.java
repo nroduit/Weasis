@@ -41,7 +41,6 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 import javax.swing.TransferHandler;
-import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -57,6 +56,7 @@ import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.items.SeriesItem;
+import org.weasis.launcher.UiOrientation;
 
 /**
  * The preview mode: the selected series in a large picture whose images are browsed by moving the
@@ -75,12 +75,14 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
   private final SeriesCardsPane cards;
   private final JScrollPane cardsScroll;
   private final Stage stage = new Stage();
+  private final SeriesFollower follower = new SeriesFollower(_ -> stage.repaint());
   private final SeriesSelectionModel.SelectionChangeListener selectionListener =
       _ -> followSelection();
 
   private DicomSeries shown;
   private int index;
   private BufferedImage lastFrame;
+  private int lastRevision;
 
   PreviewPane(DicomExplorer explorer) {
     super(new BorderLayout());
@@ -137,12 +139,18 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       stage.frames.retain(shown == null ? List.of() : List.of(shown));
       stage.revalidate();
     }
+    follower.follow(shown == null ? List.of() : List.of(shown));
     stage.repaint();
   }
 
   @Override
   public void reveal(DicomSeries series) {
     cards.reveal(series);
+  }
+
+  @Override
+  public void scrollTo(DicomSeries series) {
+    cards.scrollTo(series);
   }
 
   @Override
@@ -153,6 +161,7 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
   @Override
   public void dispose() {
     explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
+    follower.dispose();
     stage.dispose();
     cards.dispose();
   }
@@ -353,6 +362,11 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       return getFontMetrics(FontItem.MINI.getFont()).getHeight();
     }
 
+    /** The line under the picture, kept free when there is a single image. */
+    private int hintHeight() {
+      return miniHeight() + GuiUtils.getScaleLength(2);
+    }
+
     /** The height of the picture: 3/4 of its width, at most half of the pane. */
     private int pictureHeight(int width) {
       int max = GuiUtils.getScaleLength(360);
@@ -386,9 +400,13 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       int h;
       if (isWide()) {
         int facts = lineHeight() + 4 * miniHeight() + open.getPreferredSize().height + 2 * pad;
-        h = Math.max(r.height, facts);
+        h = Math.max(r.height + hintHeight(), facts);
       } else {
-        h = r.height + pad + Math.max(lineHeight() + miniHeight(), open.getPreferredSize().height);
+        h =
+            r.height
+                + hintHeight()
+                + pad
+                + Math.max(lineHeight() + miniHeight(), open.getPreferredSize().height);
       }
       return new Dimension(width, h + 2 * pad);
     }
@@ -404,14 +422,16 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
         int y = r.y + lineHeight() + 4 * miniHeight() + 2 * pad;
         open.setBounds(x, y, b.width, b.height);
       } else {
-        open.setBounds(getWidth() - pad - b.width, r.y + r.height + pad, b.width, b.height);
+        int y = r.y + r.height + hintHeight() + pad;
+        open.setBounds(getWidth() - pad - b.width, y, b.width, b.height);
       }
     }
 
+    /** The picture only browses the images: how is told by the line under it. */
     @Override
     public String getToolTipText(MouseEvent event) {
-      return shown != null && picture().contains(event.getPoint())
-          ? Messages.getString("DicomExplorer.preview_hint")
+      return shown != null && isOnTransfer(event.getPoint())
+          ? TransferButton.tooltip(Transfer.of(shown))
           : null;
     }
 
@@ -437,8 +457,12 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       int count = frames.count(shown);
       int size = (int) Math.ceil(Math.max(r.width, r.height) * g.getTransform().getScaleX());
       BufferedImage frame = frames.get(shown, index, size);
+      int revision = SeriesFrames.revisionOf(shown);
       if (frame != null) {
         lastFrame = frame;
+        lastRevision = revision;
+      } else if (revision != lastRevision) {
+        lastFrame = null; // its regions to hide may have changed
       }
       BufferedImage image = lastFrame != null ? lastFrame : images.get(shown, size);
       CardThumbnails.draw(g, image, r.x, r.y, r.width, r.height);
@@ -458,6 +482,13 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       Font mini = FontItem.MINI.getFont();
       FontMetrics tfm = g.getFontMetrics(titleFont);
       FontMetrics mfm = g.getFontMetrics(mini);
+      if (count > 1) {
+        String hint = Messages.getString("DicomExplorer.preview_browse");
+        g.setFont(mini);
+        g.setColor(muted);
+        int y = r.y + r.height + GuiUtils.getScaleLength(2);
+        g.drawString(SeriesCard.fit(hint, mfm, r.width), r.x, y + mfm.getAscent());
+      }
       if (isWide()) {
         int x = r.x + r.width + 2 * pad;
         int w = getWidth() - x - pad;
@@ -472,11 +503,11 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
           g.drawString(SeriesCard.fit(line, mfm, w), x, y + mfm.getAscent());
           y += mfm.getHeight();
         }
-        g.setColor(SeriesPane.relatedColor());
+        g.setColor(CardThumbnails.relatedColor());
         g.drawString(SeriesCard.fit(flags, mfm, w), x, y + mfm.getAscent());
       } else {
         int x = r.x;
-        int y = r.y + r.height + pad;
+        int y = r.y + r.height + hintHeight() + pad;
         int w = open.getX() - x - pad;
         String line1 = position.isEmpty() ? title : title + " · " + (index + 1) + " / " + count;
         g.setFont(titleFont);
@@ -492,13 +523,14 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
           parts.add(flags);
         }
         g.setColor(muted);
-        g.drawString(SeriesCard.fit(String.join(" · ", parts), mfm, w), x, y + mfm.getAscent());
+        g.drawString(
+            SeriesCard.fit(UiOrientation.join(" · ", parts), mfm, w), x, y + mfm.getAscent());
       }
     }
 
     private String title(SeriesItem item) {
       String number = item == null ? "" : ItemTexts.number(item);
-      String description = ItemTexts.formatted(shown, Tag.SeriesDescription);
+      String description = ItemTexts.describe(shown);
       String prefix = number.isEmpty() ? "" : "#" + number + " ";
       String title = prefix + description;
       return StringUtil.hasText(title) ? title.trim() : "";
@@ -517,7 +549,7 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       if (!time.isEmpty()) {
         parts.add(time);
       }
-      return String.join(" · ", parts);
+      return UiOrientation.join(" · ", parts);
     }
   }
 }

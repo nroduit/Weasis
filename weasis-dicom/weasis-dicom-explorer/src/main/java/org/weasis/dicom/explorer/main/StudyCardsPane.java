@@ -54,6 +54,9 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
 
   private final DicomExplorer explorer;
   private final CardThumbnails images = new CardThumbnails(this::repaint);
+  private final SeriesFollower follower = new SeriesFollower(_ -> repaintCards());
+  private final SeriesSelectionModel.SelectionChangeListener selectionListener =
+      _ -> repaintCards();
   private final SeriesCardsPane seriesPane;
   private final CardGridPanel overview;
   private final CardGridPanel master = new CardGridPanel(10_000);
@@ -68,6 +71,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
     this.explorer = Objects.requireNonNull(explorer);
     this.seriesPane = new SeriesCardsPane(explorer);
     this.overview = new CardGridPanel(studyWidth(explorer.getListDensity()));
+    explorer.getSelectionList().addSelectionChangeListener(selectionListener);
     setOpaque(false);
     int inset = GuiUtils.getScaleLength(4);
     overview.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
@@ -105,6 +109,11 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
       case MEDIUM -> 230;
       case LARGE -> 300;
     };
+  }
+
+  private void repaintCards() {
+    overview.repaint();
+    master.repaint();
   }
 
   private boolean isWide() {
@@ -145,7 +154,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
         StudyContents contents = StudyContents.of(model, study);
         List<SeriesItem> visible =
             contents.series().stream().filter(s -> filter.test(s.series(), study)).toList();
-        if (!visible.isEmpty() || contents.hasObjects()) {
+        if (filter.keepsStudy(study, !visible.isEmpty(), contents.hasObjects())) {
           list.add(new Shown(contents, visible));
         }
       }
@@ -201,6 +210,8 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
       }
     }
     images.retain(pictured);
+    follower.follow(
+        studies.stream().flatMap(s -> s.visible().stream()).map(SeriesItem::series).toList());
     revalidate();
     repaint();
     if (getParent() != null) {
@@ -245,6 +256,13 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
   }
 
   @Override
+  public void scrollTo(DicomSeries series) {
+    if (openStudyUID != null) {
+      seriesPane.scrollTo(series); // a series of another study has no card there
+    }
+  }
+
+  @Override
   public void applyDensity(ListDensity density) {
     overview.setMinCellWidth(studyWidth(density));
     seriesPane.applyDensity(density);
@@ -252,6 +270,8 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
 
   @Override
   public void dispose() {
+    explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
+    follower.dispose();
     images.dispose();
     seriesPane.dispose();
   }

@@ -10,7 +10,6 @@
 package org.weasis.core.api.media.data;
 
 import com.formdev.flatlaf.extras.FlatSVGIcon;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.FontMetrics;
@@ -33,6 +32,8 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.*;
@@ -42,6 +43,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.DragGhost;
+import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.image.OpManager;
@@ -79,6 +81,9 @@ public class SeriesThumbnail extends Thumbnail
   private DragSource dragSource = null;
   private OpManager opManager;
   private Supplier<Badge> badge;
+  // Null while the super constructor runs, which already repaints
+  private final Set<Consumer<MediaSeries<?>>> changeListeners = new CopyOnWriteArraySet<>();
+  private volatile int revision;
 
   /**
    * A short text drawn in the top-left corner of the thumbnail, next to the open mark, with a line
@@ -229,6 +234,7 @@ public class SeriesThumbnail extends Thumbnail
         FileUtil.delete(thumbnailPath.toPath()); // delete old temp file
       }
       removeImageFromCache();
+      revision++; // NOSONAR only written under the lock of this method
       thumbnailPath = file;
       readable = true;
       /*
@@ -238,6 +244,35 @@ public class SeriesThumbnail extends Thumbnail
       buildThumbnail(media, series.getTagValue(TagW.ExplorerModel) != null, opManager);
       revalidate();
       repaint();
+    }
+  }
+
+  /**
+   * Changes each time the thumbnail is rebuilt from other pixels (end of a download, regions to
+   * hide): what was copied from {@link #getScaledImage} under another revision must not be shown.
+   */
+  public int getRevision() {
+    return revision;
+  }
+
+  /**
+   * Adds a listener told, on the event thread, that the state the thumbnail draws has changed
+   * (open, active, download progress, pixels), for the other presentations of the same series.
+   */
+  public void addChangeListener(Consumer<MediaSeries<?>> listener) {
+    changeListeners.add(listener);
+  }
+
+  public void removeChangeListener(Consumer<MediaSeries<?>> listener) {
+    changeListeners.remove(listener);
+  }
+
+  /** Every change of state of the series asks its thumbnail for a repaint, displayed or not. */
+  @Override
+  public void repaint(long tm, int x, int y, int width, int height) {
+    super.repaint(tm, x, y, width, height);
+    if (changeListeners != null && !changeListeners.isEmpty()) {
+      GuiExecutor.execute(() -> changeListeners.forEach(l -> l.accept(series)));
     }
   }
 
@@ -419,16 +454,10 @@ public class SeriesThumbnail extends Thumbnail
       Object[] oldRenderingHints = GuiUtils.setRenderingHints(g2d, true, false, true);
       int inset = GuiUtils.getScaleLength(2);
       int badgeX = x + inset;
-      if (series.isOpen()) {
-        if (series.isSelected() && series.isFocused()) {
-          g2d.setPaint(IconColor.ACTIONS_YELLOW.getColor());
-        } else {
-          g2d.setPaint(IconColor.ACTIONS_GREEN.getColor());
-        }
+      SeriesState state = SeriesState.of(series);
+      if (state.open()) {
         int size = inset * 5;
-        g2d.fillArc(x + inset, y + inset, size, size, 0, 360);
-        g2d.setPaint(Color.BLACK);
-        g2d.drawArc(x + inset, y + inset, size, size, 0, 360);
+        state.paintOpenMark(g2d, x + inset, y + inset, size);
         badgeX += size + inset;
       }
 
@@ -448,35 +477,26 @@ public class SeriesThumbnail extends Thumbnail
             y + inset + fontHeight - (float) descent,
             IconColor.ACTIONS_YELLOW.getColor());
       }
-      Integer splitNb = (Integer) series.getTagValue(TagW.SplitSeriesNumber);
-      if (splitNb != null) {
-        String nb = "#" + splitNb;
-        int w = g2d.getFontMetrics().stringWidth(nb);
+      String split = state.splitLabel();
+      if (split != null) {
+        int w = g2d.getFontMetrics().stringWidth(split);
         int sx = x + width - inset - w;
         FontTools.paintColorFontOutline(
             g2d,
-            nb,
+            split,
             sx,
             y + inset + fontHeight - (float) descent,
             IconColor.ACTIONS_BLUE.getColor());
       }
 
-      int number = series.size(null);
-      String count = number > 0 ? String.valueOf(number) : null;
-      Color countColor = IconColor.ACTIONS_BLUE.getColor();
-      if (series.getSeriesLoader() != null) {
-        // A transfer is attached: what is here over what it brings, grey while nothing is here
-        int expected = expectedInstances();
-        if (expected > number) {
-          count = number + "/" + expected;
-          if (number == 0) {
-            countColor = IconColor.ACTIONS_GREY.getColor();
-          }
-        }
-      }
+      String count = state.countLabel();
       if (count != null) {
         FontTools.paintColorFontOutline(
-            g2d, count, x + (float) inset, y + height - (float) (inset + descent), countColor);
+            g2d,
+            count,
+            x + (float) inset,
+            y + height - (float) (inset + descent),
+            state.countColor());
       }
 
       // To avoid concurrency issue
@@ -500,12 +520,6 @@ public class SeriesThumbnail extends Thumbnail
       }
       GuiUtils.resetRenderingHints(g2d, oldRenderingHints);
     }
-  }
-
-  /** Instances the attached transfer announces (series-level count or manifest), 0 if unknown. */
-  private int expectedInstances() {
-    TagW tag = TagW.get("NumberOfSeriesRelatedInstances"); // NON-NLS
-    return tag != null && series.getTagValue(tag) instanceof Integer n ? n : 0;
   }
 
   private void drawProgression(

@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.57, protocol 2, application development.
+Command API 2.60, protocol 2, application development.
 
 ## color
 
@@ -579,7 +579,7 @@ The explorer panel: its filter facets, its selection and what it shows. 'dicom:'
 
 ### explorer:facets (since 5.0)
 
-The values the series filter can take for the selected patient, with the number of its series each value keeps: modalities, kinds of objects referencing the series, sources of images of interest, download states. The menu of the filter button shows the same; lets an agent choose a filter before 'explorer:filter'.
+The values the series filter can take for the selected patient, with the number of its series each value keeps: studies, modalities, kinds of objects referencing the series, sources of images of interest, download states. A value counts the series that pass the other facets of the current filter, 0 when none does; 'total' ignores the filter. The menu of the filter button shows the same; lets an agent choose a filter before 'explorer:filter'.
 
 Usage: `explorer:facets [-h] [--json]`
 
@@ -602,17 +602,17 @@ Usage: `explorer:filter [-h] [--clear] [--json] [--text=<text>] [--interest=<int
 | --objects | string | [] | Keep the series referenced by an object of one of these kinds: ko, pr, seg, rtstruct, rtplan, rtdose, rejection, other (repeatable, or comma-separated). |
 | --state | string | [] | Download states to keep: complete, pending, downloading. |
 | --study | study-uid | [] | Study Instance UID from 'dicom:list': only its series; repeatable, as a selection on the timeline strip. |
-| --text | string |  | Free text over series and study attributes, anatomy and its region group. |
+| --text | string |  | Words to find, in any order, in the series and study attributes, the study date (as 2024-03-15 or as shown), the anatomy and its region group. |
 
 ### explorer:mode (since 5.0)
 
-Sets how the DICOM explorer draws the selected patient: 'thumbnails' (the column of thumbnails) or 'list' (one row per series and per object, studies as group rows). Without argument, prints the current mode.
+Sets how the DICOM explorer draws the selected patient: 'cards' (a card per series), 'studies' (a card per study), 'list' (one row per series and per object, studies as group rows) or 'preview' (the selected series in a large picture). Without argument, prints the current mode.
 
 Usage: `explorer:mode [-h] [--json] [<explorer-mode>]`
 
 | Parameter | Type | Description |
 |---|---|---|
-| <explorer-mode> | string | thumbnails, list, cards, studies, preview, compare, or auto (forget the choice, let the rules decide). |
+| <explorer-mode> | string | list, cards, studies, preview, or auto (forget the choice, back to the default mode). The former 'thumbnails' is read as 'cards', 'compare' as 'studies'. |
 
 | Option | Type | Default | Description |
 |---|---|---|---|

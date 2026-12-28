@@ -9,14 +9,14 @@ $load = dicom:load --path "${data}" --wait
 $list = dicom:list
 @expect ${list.patients[0].studies[0].series[0].imageCount} >= 0
 
-# S1: the mode follows the content; a mode you pick stays until you choose automatic
+# S1: a mode you pick stays until auto goes back to the default; the former thumbnails are the cards
 $state = explorer:state
 @expect ${state.explorer} == dicom
 $listMode = explorer:mode list
 @expect ${listMode.mode} == list
 @expect ${listMode.modeSource} == user
-$thumbs = explorer:mode thumbnails
-@expect ${thumbs.mode} == thumbnails
+$cards = explorer:mode thumbnails
+@expect ${cards.mode} == cards
 $auto = explorer:mode auto
 @expect ${auto.modeSource} == auto
 

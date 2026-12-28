@@ -22,6 +22,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.media.data.SeriesThumbnail;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.Redaction;
@@ -44,7 +46,8 @@ final class SeriesFrames {
   /** Memory kept for the rendered images, in bytes. */
   private static final long BUDGET = 48L * 1024 * 1024;
 
-  private record Key(DicomImageElement media, int size) {}
+  /** The revision is the one of the thumbnail: a redaction change makes the old images useless. */
+  private record Key(DicomImageElement media, int size, int revision) {}
 
   private record Request(DicomSeries series, Key key) {}
 
@@ -99,12 +102,19 @@ final class SeriesFrames {
       return null;
     }
     int bucket = Math.max(STEP, (size + STEP - 1) / STEP * STEP);
-    Key key = new Key(list.get(index), bucket);
+    Key key = new Key(list.get(index), bucket, revisionOf(series));
     BufferedImage image = cache.get(key);
     if (image == null && next.getAndSet(new Request(series, key)) == null) {
       worker.execute(this::renderNext);
     }
     return image;
+  }
+
+  /** Changes when the pixels to show changed, see {@link SeriesThumbnail#getRevision()}. */
+  static int revisionOf(DicomSeries series) {
+    return series.getTagValue(TagW.Thumbnail) instanceof SeriesThumbnail thumbnail
+        ? thumbnail.getRevision()
+        : 0;
   }
 
   private void renderNext() {
