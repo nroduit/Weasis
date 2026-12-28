@@ -72,10 +72,13 @@ import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.PluginOpeningStrategy;
 import org.weasis.dicom.explorer.TransferKind;
 import org.weasis.dicom.explorer.TransferTool;
+import org.weasis.dicom.explorer.exp.DicomExportFactory;
 import org.weasis.dicom.explorer.exp.DiscExportTool;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.explorer.exp.ExportHostTool;
 import org.weasis.dicom.explorer.exp.ExportTool;
+import org.weasis.dicom.explorer.exp.NewObjects;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
 import org.weasis.dicom.explorer.exp.SendTool;
 import org.weasis.dicom.explorer.imp.DicomDirImport;
 import org.weasis.dicom.explorer.imp.ImportTool;
@@ -242,6 +245,8 @@ public class DicomExplorer extends PluginTool
     // the transfer tools and the study content serve this explorer: the stripe shows them with it
     transferTools.forEach(tool -> tool.setFamily(TOOL_ID));
     contentTool.setFamily(TOOL_ID);
+    // the mark of the objects not stored yet follows a send
+    NewObjects.addListener(this::scheduleListRefresh);
   }
 
   @Override
@@ -264,7 +269,7 @@ public class DicomExplorer extends PluginTool
     add(getMainPanel(), "");
     add(bodyView, "newline, top");
     add(loadingPanel, "newline, growx, wmin 0"); // NON-NLS
-    add(remoteNotice, "newline, hidemode 3"); // NON-NLS
+    add(remoteNotice, "newline, growx, wmin 0, hidemode 3"); // NON-NLS
   }
 
   /** Gets the patient selection manager. */
@@ -513,7 +518,6 @@ public class DicomExplorer extends PluginTool
       return;
     }
     patientListShown = list;
-    bodyView.setViewportView(shownBody().component());
     // The filter, the timeline and the key images belong to one patient
     filterBar.setVisible(!list);
     updateFilterIndicator();
@@ -546,13 +550,11 @@ public class DicomExplorer extends PluginTool
     strategy.reset();
   }
 
-  /** What the scroll pane shows: the list of the patients or the body of the mode. */
-  private ExplorerBody shownBody() {
-    return patientListShown ? patientList : body(mode);
-  }
-
   /** Rebuilds the body of the shown mode now. */
   private void refreshList() {
+    if (forgetRemovedStudies()) {
+      updateFilterIndicator();
+    }
     ExplorerBody body = patientListShown ? patientList : bodies.get(mode);
     if (body != null) {
       body.refresh();
@@ -1012,9 +1014,6 @@ public class DicomExplorer extends PluginTool
     facetButton.setText(values == 0 ? null : String.valueOf(values));
     facetButton.setSelected(values > 0);
     chipBar.update(seriesFilter, seriesFilter.isActive() ? countSeries() : null);
-    if (patientListShown) {
-      chipBar.setVisible(false);
-    }
     if (patientListShown) {
       chipBar.setVisible(false);
     }
@@ -1628,6 +1627,20 @@ public class DicomExplorer extends PluginTool
 
   // ========== UI State Management ==========
 
+  /**
+   * Shows what a load could not do at the bottom of the explorer.
+   *
+   * @return false when the explorer is not on the screen: the user would not see it
+   */
+  public boolean showProblem(LoadProblem problem) {
+    if (!loadingPanel.isShowing()) {
+      return false;
+    }
+    loadingPanel.addProblem(problem);
+    revalidate();
+    return true;
+  }
+
   private void downloadsChanged() {
     loadingPanel.refreshDownloads();
     // A stopped transfer announces itself here: the download lines follow
@@ -1800,11 +1813,12 @@ public class DicomExplorer extends PluginTool
                 org.weasis.dicom.explorer.Messages.getString("DicomExplorer.export_archive"),
                 ResourceUtil.getIcon(ResourceUtil.ActionIcon.SEND),
                 event -> SendTool.open(null)));
+        actions.add(NewObjectsSend.buildAction(model));
       }
     }
     if (GuiUtils.getUICore()
         .getSystemPreferences()
-        .getBooleanProperty("weasis.export.annotations", false)) {
+        .getBooleanProperty(DicomExportFactory.ANNOTATIONS_FEATURE, false)) {
       actions.add(DicomExportPR.buildAction(this, model));
     }
     return actions;

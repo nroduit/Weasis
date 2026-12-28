@@ -202,6 +202,10 @@ public class DicomImageElement extends ImageElement implements DicomElement {
       return super.calibrationProvenance();
     }
     String description = getPixelSizeCalibrationDescription();
+    if (PresentationStateReader.CALIBRATION_FROM_STATE.equals(description)) {
+      return Provenance.header(
+          TagUtils.toString(Tag.PresentationPixelSpacing), "Presentation Pixel Spacing");
+    }
     if ("At Detector".equals(description)) { // NON-NLS
       return Provenance.header(TagUtils.toString(Tag.ImagerPixelSpacing), "Imager Pixel Spacing");
     }

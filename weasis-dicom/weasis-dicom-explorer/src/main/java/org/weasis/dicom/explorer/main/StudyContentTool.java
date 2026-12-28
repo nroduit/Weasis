@@ -54,6 +54,8 @@ import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.exp.NewObjects;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
 import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.ExplorerItem;
@@ -108,6 +110,9 @@ public class StudyContentTool extends PluginTool {
           refresh.restart();
         }
       };
+
+  // an object stored is not new anymore: its state line and its send button go
+  private final Runnable newObjectsListener = refresh::restart;
 
   private ExplorerItem item;
 
@@ -176,6 +181,7 @@ public class StudyContentTool extends PluginTool {
     explorer.getSelectionList().addSelectionChangeListener(selectionListener);
     explorer.addItemFocusListener(focusListener);
     model.addPropertyChangeListener(modelListener);
+    NewObjects.addListener(newObjectsListener);
     DicomSeries lead = leadOf(explorer.getSelectionList());
     if (item == null && lead != null) {
       item = SeriesItem.of(lead, model.getParent(lead, DicomModel.study));
@@ -188,6 +194,7 @@ public class StudyContentTool extends PluginTool {
     explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
     explorer.removeItemFocusListener(focusListener);
     model.removePropertyChangeListener(modelListener);
+    NewObjects.removeListener(newObjectsListener);
     refresh.stop();
     super.removeNotify();
   }
@@ -410,6 +417,12 @@ public class StudyContentTool extends PluginTool {
     open.setEnabled(openable);
     open.addActionListener(_ -> ItemActions.open(object, model));
     actions.add(open);
+    if (NewObjects.isNew(model, object)) {
+      attribute(null, Messages.getString("NewObjects.mark_tip"));
+      JButton send = new JButton(NewObjectsSend.objectActionLabel());
+      send.addActionListener(_ -> NewObjectsSend.run(model, object));
+      actions.add(send);
+    }
   }
 
   private static String openLabel(ObjectKind kind) {

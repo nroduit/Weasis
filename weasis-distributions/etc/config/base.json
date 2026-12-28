@@ -698,10 +698,18 @@
     {
       "code": "weasis.export.annotations",
       "value": "false",
-      "description": "Show the Export Annotations button in the toolbar",
+      "description": "Add the export of the annotations (presentation states) to the File menu; its dialog has the DICOM send page even when weasis.export.dicom.send is false",
       "type": "A",
       "javaType": "BOOLEAN",
       "category": "UI"
+    },
+    {
+      "code": "weasis.export.annotations.node",
+      "value": "",
+      "description": "Storage node that receives the exported annotations: the id, the description or the AE title of a DICOM or DICOMweb storage node. When it names one, the dialog offers this destination only. Empty: the user chooses among the storage nodes",
+      "type": "A",
+      "javaType": "STRING",
+      "category": "DICOM"
     },
     {
       "code": "weasis.toolbar.mouse.buttons",

@@ -267,6 +267,19 @@ public interface ViewCanvas<E extends ImageElement>
     image.initPixelConfiguration();
   }
 
+  /**
+   * Whether what the view applies to the image, as a presentation state, has a calibration of its
+   * own.
+   */
+  default boolean hasStateCalibration(ImageElement image) {
+    return false;
+  }
+
+  /** Applies the calibration {@link #hasStateCalibration} tells about to the displayed image. */
+  default void applyStateCalibration(ImageElement image) {
+    // No state by default
+  }
+
   /** True when a manual calibration applies to the whole series unless the user says otherwise. */
   default boolean isSeriesCalibrationDefault() {
     return false;

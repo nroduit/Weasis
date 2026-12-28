@@ -24,6 +24,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.ActionW;
@@ -51,6 +52,7 @@ import org.weasis.dicom.viewer2d.Messages;
 import org.weasis.dicom.viewer2d.PRManager;
 import org.weasis.dicom.viewer2d.View2dContainer;
 import org.weasis.dicom.viewer2d.View2dFactory;
+import org.weasis.dicom.viewer2d.ViewerSettings;
 
 public class ViewerPrefView extends AbstractItemDialogPage {
 
@@ -66,6 +68,7 @@ public class ViewerPrefView extends AbstractItemDialogPage {
   private final JSlider slider = new JSlider(-100, 100, 0);
   private JComboBox<ZoomOp.Interpolation> comboBoxInterpolation;
   private JCheckBox checkBoxZoomCursor;
+  private JTextField prModalities;
   private JCheckBox checkBoxWLcolor;
   private JCheckBox checkBoxLevelInverse;
   private JCheckBox checkBoxApplyPR;
@@ -179,6 +182,15 @@ public class ViewerPrefView extends AbstractItemDialogPage {
         GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, checkBoxLevelInverse));
     otherPanel.add(
         GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, checkBoxApplyPR));
+    prModalities = new JTextField(Settings.get(ViewerSettings.PR_APPLY_MODALITIES), 12);
+    prModalities.setToolTipText(Messages.getString("ViewerPrefView.apply_pr_modalities_tip"));
+    prModalities.setEnabled(!Settings.isLocked(ViewerSettings.PR_APPLY_MODALITIES));
+    otherPanel.add(
+        GuiUtils.getFlowLayoutPanel(
+            ITEM_SEPARATOR_LARGE,
+            ITEM_SEPARATOR,
+            new JLabel(Messages.getString("ViewerPrefView.apply_pr_modalities")),
+            prModalities));
     otherPanel.add(
         GuiUtils.getFlowLayoutPanel(new JLabel(Messages.getString("overlay.color")), overlayColor));
 
@@ -216,6 +228,9 @@ public class ViewerPrefView extends AbstractItemDialogPage {
     eventManager.getOptions().putBooleanProperty(WindowOp.P_APPLY_WL_COLOR, applyWLcolor);
 
     eventManager.getOptions().putBooleanProperty(PRManager.PR_APPLY, checkBoxApplyPR.isSelected());
+    if (!Settings.isLocked(ViewerSettings.PR_APPLY_MODALITIES)) {
+      Settings.set(ViewerSettings.PR_APPLY_MODALITIES, prModalities.getText().trim());
+    }
     eventManager
         .getOptions()
         .putBooleanProperty(WindowOp.P_INVERSE_LEVEL, checkBoxLevelInverse.isSelected());
@@ -262,6 +277,9 @@ public class ViewerPrefView extends AbstractItemDialogPage {
     checkBoxWLcolor.setSelected(properties.getBooleanProperty(WindowOp.P_APPLY_WL_COLOR, true));
     checkBoxLevelInverse.setSelected(properties.getBooleanProperty(WindowOp.P_INVERSE_LEVEL, true));
     checkBoxApplyPR.setSelected(properties.getBooleanProperty(PRManager.PR_APPLY, false));
+    if (!Settings.isLocked(ViewerSettings.PR_APPLY_MODALITIES)) {
+      prModalities.setText(ViewerSettings.PR_APPLY_MODALITIES.defaultValue());
+    }
     GuiUtils.getUICore()
         .getSystemPreferences()
         .putColorProperty(OverlayOp.OVERLAY_COLOR_KEY, Color.WHITE);

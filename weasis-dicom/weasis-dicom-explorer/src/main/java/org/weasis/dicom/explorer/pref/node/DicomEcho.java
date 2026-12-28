@@ -85,26 +85,15 @@ public final class DicomEcho {
     if (!StringUtil.hasText(key)) {
       return Optional.empty();
     }
-    List<AbstractDicomNode> nodes = new java.util.ArrayList<>();
-    nodes.addAll(AbstractDicomNode.loadDicomNodes(Type.DICOM, UsageType.BOTH));
-    nodes.addAll(AbstractDicomNode.loadDicomNodes(Type.PRINTER, UsageType.BOTH));
-    String wanted = key.trim();
-    for (AbstractDicomNode node : nodes) {
-      if (node instanceof DefaultDicomNode d && wanted.equals(d.getId())) {
-        return Optional.of(d);
+    List<DefaultDicomNode> nodes = new java.util.ArrayList<>();
+    for (Type type : List.of(Type.DICOM, Type.PRINTER)) {
+      for (AbstractDicomNode node : AbstractDicomNode.loadDicomNodes(type, UsageType.BOTH)) {
+        if (node instanceof DefaultDicomNode d) {
+          nodes.add(d);
+        }
       }
     }
-    for (AbstractDicomNode node : nodes) {
-      if (node instanceof DefaultDicomNode d && wanted.equalsIgnoreCase(d.getDescription())) {
-        return Optional.of(d);
-      }
-    }
-    for (AbstractDicomNode node : nodes) {
-      if (node instanceof DefaultDicomNode d && wanted.equalsIgnoreCase(d.getAeTitle())) {
-        return Optional.of(d);
-      }
-    }
-    return Optional.empty();
+    return StorageNodes.find(nodes, key);
   }
 
   /** The parameters of an association with that connect and accept time-out. */

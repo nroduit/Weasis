@@ -768,6 +768,19 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
         specialElementList, referencedSeriesInstanceUID, sopUID, dicomFrameNumber);
   }
 
+  /** The presentation states that reference a series, the most recent first. */
+  public static List<PRSpecialElement> getPrSpecialElements(
+      MediaSeries<DicomImageElement> dicomSeries) {
+    String patientPseudoUID = getPatientPseudoUID(dicomSeries);
+    List<PRSpecialElement> specialElementList =
+        HiddenSeriesManager.getHiddenElementsFromPatient(PRSpecialElement.class, patientPseudoUID);
+    if (specialElementList.isEmpty()) {
+      return Collections.emptyList();
+    }
+    return PRSpecialElement.getPRSpecialElements(
+        specialElementList, TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class));
+  }
+
   public static List<PRSpecialElement> getPrSpecialElements(
       MediaSeries<DicomImageElement> dicomSeries, DicomImageElement img) {
     String patientPseudoUID = getPatientPseudoUID(dicomSeries);

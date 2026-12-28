@@ -137,8 +137,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
           public void mouseExited(MouseEvent e) {
             hover = false;
             transferHover = false;
-            scrub = -1;
-            lastFrame = null;
+            stopBrowsing();
             repaint();
           }
         });
@@ -210,7 +209,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
           @Override
           public void mouseMoved(MouseEvent e) {
             hoverTransfer(isOnTransferButton(e.getPoint()));
-            scrubAt(e.getPoint());
+            pointAt(e.getPoint());
           }
         });
   }
@@ -324,6 +323,10 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
             if (SwingUtilities.isLeftMouseButton(e)) {
               requestFocusInWindow();
               context.focusObject(object);
+            } else if (SwingUtilities.isRightMouseButton(e)) {
+              context.focusObject(object);
+              ItemTexts.objectMenu(context.explorer(), object)
+                  .show(SeriesCard.this, e.getX(), e.getY());
             }
           }
 
@@ -339,8 +342,23 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   /** The picture browses its images; the button and the icons over it and the texts explain. */
   @Override
   public String getToolTipText(MouseEvent event) {
-    Transfer transfer = isOnTransferButton(event.getPoint()) ? Transfer.of(series.series()) : null;
-    return transfer == null ? tooltip() : TransferButton.tooltip(transfer);
+    if (series == null) {
+      return objectTooltip();
+    }
+    Point p = event.getPoint();
+    Transfer transfer = isOnTransferButton(p) ? Transfer.of(series.series()) : null;
+    if (transfer != null) {
+      return TransferButton.tooltip(transfer);
+    }
+    Mark mark = markAt(p);
+    if (mark != null) {
+      return mark.tooltip();
+    }
+    if (isBrowsable(p)) {
+      return null;
+    }
+    String text = marksLine != null && marksLine.contains(p) ? marksTooltip() : "";
+    return html(text.isEmpty() ? seriesTooltip() : text);
   }
 
   /** Under the card, out of the way of its picture; at the pointer for what is over the picture. */
@@ -428,6 +446,10 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
         object.descriptor().provenance() == null
             ? object.descriptor().creator()
             : object.descriptor().provenance().describe();
+    String state = ItemTexts.objectNewTip(context.explorer(), object);
+    if (state != null) {
+      tip = StringUtil.hasText(tip) ? tip + " · " + state : state;
+    }
     return StringUtil.hasText(tip) ? tip : null;
   }
 
@@ -479,7 +501,7 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
     if (series != null) {
       return String.join(" · ", ItemTexts.flags(context.explorer(), series));
     }
-    return StringUtil.getEmptyStringIfNull(object.descriptor().creator());
+    return ItemTexts.objectMarks(context.explorer(), object);
   }
 
   // ----- geometry

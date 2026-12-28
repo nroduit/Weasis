@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.66",
+  "apiVersion": "2.68",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -2727,9 +2727,9 @@
         },
         {
           "name": "send",
-          "description": "Stores loaded studies or series on a configured DICOM node (C-STORE), as the send page does: the files as they are, with the presentation states of the graphics drawn. The objects carry the identity of the patient: a remote caller needs the network.write policy of the instance, and a weasis:// link never sends. Returns how many files were stored.",
+          "description": "Stores loaded studies or series on a configured storage node (C-STORE, or STOW-RS for a DICOMweb node), as the send page does: the files as they are. With '--new', stores what was made in the session and no archive has yet: the key objects, and one presentation state for each series whose graphics are new, with the graphics of all its images; they are not new afterwards. The objects carry the identity of the patient: a remote caller needs the network.write policy of the instance, and a weasis:// link never sends. Returns how many files were stored and how many the node refused ('complete' tells whether it kept them all); a refused object stays new.",
           "since": "5.0",
-          "usage": "dicom:send [-h] [--all] [--json] [--aet=<aet>] [--fields=<names>] --node=<node> [--timeout=<seconds>] [--series=<series-uid>]... [--study=<study-uid>]...",
+          "usage": "dicom:send [-h] [--all] [--json] [--new] [--aet=<aet>] [--fields=<names>] [--node=<node>] [--timeout=<seconds>] [--series=<series-uid>]... [--study=<study-uid>]...",
           "needs": [
             "network-write",
             "send-dicom"
@@ -2779,13 +2779,24 @@
             },
             {
               "names": [
+                "--new"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Send the new objects of the patient of the selected viewer, instead of studies or series.",
+              "since": "5.0"
+            },
+            {
+              "names": [
                 "--node"
               ],
               "label": "<node>",
               "type": "string",
               "arity": "1",
-              "required": true,
-              "description": "The storage node: its id, its description or its AE title, from the DICOM nodes."
+              "required": false,
+              "description": "The storage node: its id, its description or its AE title, from the DICOM nodes (default: the node of weasis.send.default.node)."
             },
             {
               "names": [
@@ -2826,17 +2837,17 @@
               {
                 "name": "node",
                 "type": "object",
-                "description": "the node: id, description, aet, host, port"
+                "description": "the node: id, description, and aet, host, port or, for DICOMweb, url"
               },
               {
                 "name": "aet",
                 "type": "string",
-                "description": "the calling AE title used"
+                "description": "the calling AE title used by a C-STORE"
               },
               {
                 "name": "series",
                 "type": "integer",
-                "description": "series sent"
+                "description": "series sent, 0 with --new"
               },
               {
                 "name": "files",
@@ -2844,9 +2855,24 @@
                 "description": "files stored"
               },
               {
+                "name": "failed",
+                "type": "integer",
+                "description": "files the node refused; they are still new"
+              },
+              {
+                "name": "complete",
+                "type": "boolean",
+                "description": "whether the node stored every file sent"
+              },
+              {
+                "name": "message",
+                "type": "string",
+                "description": "when not complete: what the node answered"
+              },
+              {
                 "name": "size",
                 "type": "integer",
-                "description": "their total size in bytes"
+                "description": "their total size in bytes, 0 with --new"
               }
             ]
           }

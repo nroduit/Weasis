@@ -22,10 +22,16 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.Vector;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -79,7 +85,6 @@ import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.core.ui.util.MaskingProfileSelector;
 import org.weasis.core.util.FileUtil;
-import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.StreamUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.core.util.StringUtil.Suffix;
@@ -99,6 +104,7 @@ import org.weasis.dicom.explorer.HangingProtocols;
 import org.weasis.dicom.explorer.LoadLocalDicom;
 import org.weasis.dicom.explorer.LocalPersistence;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.exp.CheckTreeModel.GraphicsNode;
 import org.weasis.dicom.explorer.imp.DicomDirLoader;
 import org.weasis.dicom.explorer.pr.DicomPrSerializer;
 import org.weasis.dicom.param.AttributeEditor;
@@ -745,18 +751,12 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
 
     try {
       synchronized (exportTree) {
-        ArrayList<String> seriesGph = new ArrayList<>();
+        // the images whose graphics are checked: their graphics are written beside the picture
+        Set<MediaElement> withGraphics = new HashSet<>();
         TreePath[] paths = model.getCheckingPaths();
         for (TreePath treePath : paths) {
-          DefaultMutableTreeNode node = (DefaultMutableTreeNode) treePath.getLastPathComponent();
-          if (node.getUserObject() instanceof Series) {
-            MediaSeries<?> s = (MediaSeries<?>) node.getUserObject();
-            if (LangUtil.nullToFalse((Boolean) s.getTagValue(TagW.ObjectToSave))) {
-              Series<?> series = (Series<?>) s.getTagValue(CheckTreeModel.SourceSeriesForPR);
-              if (series != null) {
-                seriesGph.add((String) series.getTagValue(TagD.get(Tag.SeriesInstanceUID)));
-              }
-            }
+          if (treePath.getLastPathComponent() instanceof GraphicsNode graphics) {
+            withGraphics.add(graphics.getImage());
           }
         }
 
@@ -816,7 +816,7 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
               if (mustBeReleased) {
                 ImageConversion.releasePlanarImage(image.get());
               }
-              if (seriesGph.contains(img.getTagValue(TagD.get(Tag.SeriesInstanceUID)))) {
+              if (withGraphics.contains(img)) {
                 XmlSerializer.writePresentation(img, destinationFile);
               }
             } else {
@@ -946,38 +946,31 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
               }
               writeInDicomDir(writer, attributes, node, iuid, destinationFile);
             }
-          } else if (node.getUserObject() instanceof Series) {
-            MediaSeries<?> s = (MediaSeries<?>) node.getUserObject();
-            if (LangUtil.nullToFalse((Boolean) s.getTagValue(TagW.ObjectToSave))) {
-              Series<?> series = (Series<?>) s.getTagValue(CheckTreeModel.SourceSeriesForPR);
-              if (series != null) {
-                String seriesInstanceUID = UIDUtils.createUID();
-                for (MediaElement dcm : series.getMedias(null, null)) {
-                  GraphicModel grModel = (GraphicModel) dcm.getTagValue(TagW.PresentationModel);
-                  if (grModel != null && grModel.hasSerializableGraphics()) {
-                    String path =
-                        buildPath(dcm, keepNames, cdCompatible, node, getUIDs(editor, dcm));
-                    String outputFile =
-                        buildAndWritePR(
-                            dcm,
-                            keepNames,
-                            new File(exportDir, path),
-                            writer,
-                            node,
-                            seriesInstanceUID);
-                    if (outputFile != null) {
-                      File f = new File(outputFile);
-                      DicomModel.LOADING_EXECUTOR.execute(
-                          new LoadLocalDicom(
-                              new File[] {f},
-                              false,
-                              dicomModel,
-                              HangingProtocols.OpeningViewer.ALL_PATIENTS));
-                    }
-                  }
-                }
-              }
-            }
+          }
+        }
+        // one presentation state for the checked images of a series
+        for (var entry : checkedGraphics(paths).entrySet()) {
+          if (task.isCancelled()) {
+            return;
+          }
+          GraphicsNode first = entry.getValue().getFirst();
+          MediaElement dcm = first.getImage();
+          String path = buildPath(dcm, keepNames, cdCompatible, first, getUIDs(editor, dcm));
+          List<WrittenPr> states =
+              buildAndWritePR(
+                  entry.getValue().stream().map(GraphicsNode::getImage).toList(),
+                  keepNames,
+                  new File(exportDir, path),
+                  writer,
+                  first,
+                  seriesUidOf(entry.getKey()));
+          if (!states.isEmpty()) {
+            DicomModel.LOADING_EXECUTOR.execute(
+                new LoadLocalDicom(
+                    states.stream().map(WrittenPr::file).toArray(File[]::new),
+                    false,
+                    dicomModel,
+                    HangingProtocols.OpeningViewer.ALL_PATIENTS));
           }
         }
       }
@@ -1000,39 +993,85 @@ public class LocalExport extends AbstractItemDialogPage implements ExportDicom {
     return Collections.emptyList();
   }
 
-  public static String buildAndWritePR(
-      MediaElement img,
+  /** A presentation state written for the graphics of images of a series. */
+  public record WrittenPr(File file, String sopInstanceUid, List<MediaElement> images) {}
+
+  /**
+   * Writes the graphics of the images of a series as one presentation state, or as several when the
+   * images cannot share one (see {@link DicomPrSerializer#groups}), all in the same series.
+   *
+   * @param node a node of the tree under the series of the graphics, for the DICOMDIR
+   */
+  public static List<WrittenPr> buildAndWritePR(
+      List<? extends MediaElement> images,
       boolean keepNames,
       File destinationDir,
       DicomDirWriter writer,
       DefaultMutableTreeNode node,
       String seriesInstanceUID) {
-    Attributes imgAttributes =
-        img.getMediaReader() instanceof DcmMediaReader reader ? reader.getDicomObject() : null;
-    if (imgAttributes != null) {
-      GraphicModel grModel = (GraphicModel) img.getTagValue(TagW.PresentationModel);
-      if (grModel != null && grModel.hasSerializableGraphics()) {
-        String prUid = UIDUtils.createUID();
-        File outputFile = new File(destinationDir, keepNames ? prUid : makeFileIDs(prUid));
-        destinationDir.mkdirs();
-        Attributes prAttributes =
-            DicomPrSerializer.writePresentation(
-                grModel,
-                (img instanceof DicomImageElement ? (DicomImageElement) img : null),
-                outputFile,
-                seriesInstanceUID,
-                prUid);
-        if (prAttributes != null) {
-          try {
-            writeInDicomDir(writer, prAttributes, node, outputFile.getName(), outputFile);
-            return outputFile.getPath();
-          } catch (IOException e) {
-            LOGGER.error("Writing DICOMDIR", e);
-          }
+    List<DicomPrSerializer.Source> sources = new ArrayList<>();
+    Map<DicomPrSerializer.Source, MediaElement> imageOf = new IdentityHashMap<>();
+    for (MediaElement img : images) {
+      if (img instanceof DicomImageElement dicom
+          && img.getMediaReader() instanceof DcmMediaReader reader
+          && reader.getDicomObject() != null
+          && img.getTagValue(TagW.PresentationModel) instanceof GraphicModel grModel
+          && grModel.hasSerializableGraphics()) {
+        DicomPrSerializer.Source source = DicomPrSerializer.Source.of(dicom, grModel);
+        sources.add(source);
+        imageOf.put(source, img);
+      }
+    }
+    List<WrittenPr> written = new ArrayList<>();
+    String seriesUid = seriesInstanceUID == null ? UIDUtils.createUID() : seriesInstanceUID;
+    for (List<DicomPrSerializer.Source> group : DicomPrSerializer.groups(sources)) {
+      String prUid = UIDUtils.createUID();
+      File outputFile = new File(destinationDir, keepNames ? prUid : makeFileIDs(prUid));
+      destinationDir.mkdirs();
+      Attributes prAttributes =
+          DicomPrSerializer.writePresentation(group, outputFile, seriesUid, prUid, stateName(node));
+      if (prAttributes != null) {
+        try {
+          writeInDicomDir(writer, prAttributes, node, outputFile.getName(), outputFile);
+          written.add(new WrittenPr(outputFile, prUid, group.stream().map(imageOf::get).toList()));
+        } catch (IOException e) {
+          LOGGER.error("Writing DICOMDIR", e);
         }
       }
     }
+    return written;
+  }
+
+  // The name given to the state of the series of graphics a node belongs to
+  private static String stateName(DefaultMutableTreeNode node) {
+    for (TreeNode n = node; n != null; n = n.getParent()) {
+      if (n instanceof DefaultMutableTreeNode treeNode
+          && CheckTreeModel.sourceOfGraphics(treeNode.getUserObject())
+              instanceof MediaSeries<?> s) {
+        return CheckTreeModel.getStateName(s);
+      }
+    }
     return null;
+  }
+
+  /** The checked images with graphics of the tree, by the node of their series of graphics. */
+  static Map<DefaultMutableTreeNode, List<GraphicsNode>> checkedGraphics(TreePath[] paths) {
+    Map<DefaultMutableTreeNode, List<GraphicsNode>> bySeries = new LinkedHashMap<>();
+    for (TreePath treePath : paths) {
+      if (treePath.getLastPathComponent() instanceof GraphicsNode graphics
+          && graphics.getParent() instanceof DefaultMutableTreeNode parent) {
+        bySeries.computeIfAbsent(parent, _ -> new ArrayList<>()).add(graphics);
+      }
+    }
+    // the order of the tree, which is the order of the images, whatever the order of the checks
+    bySeries.forEach((parent, nodes) -> nodes.sort(Comparator.comparingInt(parent::getIndex)));
+    return bySeries;
+  }
+
+  static String seriesUidOf(DefaultMutableTreeNode graphicsSeriesNode) {
+    return graphicsSeriesNode.getUserObject() instanceof MediaSeries<?> prSeries
+        ? TagD.getTagValue(prSeries, Tag.SeriesInstanceUID, String.class)
+        : null;
   }
 
   public static String buildPath(

@@ -85,6 +85,7 @@ import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.Relevance;
 import org.weasis.core.ui.editor.SeriesViewerEvent;
 import org.weasis.core.ui.editor.SeriesViewerEvent.EVENT;
+import org.weasis.core.ui.editor.image.Calibration;
 import org.weasis.core.ui.editor.image.ImageViewerEventManager;
 import org.weasis.core.ui.editor.image.ImageViewerPlugin;
 import org.weasis.core.ui.editor.image.SynchCineEvent;
@@ -451,11 +452,12 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
                   .orElse(null);
           if (pr != null && !PresentationStateReader.isImageApplicable(pr, windowed)) {
             // Remove the calibration included in the PR
-            view2d.getImage().initPixelConfiguration();
+            Calibration.resetToChoice(view2d.getImage());
             pr = null;
           }
           DefaultWlPresentation wlp =
-              new DefaultWlPresentation(pr == null ? null : pr.getPrDicomObject(), pixelPadding);
+              new DefaultWlPresentation(
+                  PRManager.getWindowState(view2d, pr, windowed), pixelPadding);
 
           List<PresetWindowLevel> newPresetList = windowed.getPresetList(wlp);
 
@@ -693,8 +695,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
                       .getParamValue(
                           WindowOp.OP_NAME, ActionW.IMAGE_PIX_PADDING.cmd(), Boolean.class)
                       .orElse(true);
-              PrDicomObject pr =
-                  PRManager.getPrDicomObject(v.getActionValue(ActionW.PR_STATE.cmd()));
+              PrDicomObject pr = PRManager.getWindowState(v, image);
               image.getPresetList(new DefaultWlPresentation(pr, pixelPadding), true);
             }
           }
@@ -1231,8 +1232,24 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
     triggerDrawingToolKeyEvent(keyEvent, modifiers);
   }
 
+  /** Marks the images of interest of the series of the selected view on the scroll slider. */
+  void updateInterestMarks(ViewCanvas<DicomImageElement> view2d) {
+    if (view2d != null && view2d == getSelectedViewPane()) {
+      int[] marks = InterestNavigator.marks(view2d);
+      getAction(ActionW.SCROLL_SERIES).ifPresent(a -> a.setSliderMarks(marks));
+    }
+  }
+
+  private void moveInterest(boolean forward) {
+    if (getSelectedViewPane() instanceof View2d view) {
+      InterestNavigator.move(view, forward);
+    }
+  }
+
   private ShortcutActions buildDicomShortcuts() {
     return new ShortcutActions()
+        .on(ShortcutManager.ID_DICOM_PREV_INTEREST, () -> moveInterest(false))
+        .on(ShortcutManager.ID_DICOM_NEXT_INTEREST, () -> moveInterest(true))
         .on(ShortcutManager.ID_DICOM_PREV_STUDY, () -> moveStudy(ListPosition.PREVIOUS))
         .on(ShortcutManager.ID_DICOM_NEXT_STUDY, () -> moveStudy(ListPosition.NEXT))
         .on(ShortcutManager.ID_DICOM_PREV_SERIES, () -> moveSeries(ListPosition.PREVIOUS))
@@ -1733,6 +1750,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
       currentSlice = view2d.getFrameIndex() + 1;
     }
     cineAction.ifPresent(a -> a.setSliderMinMaxValue(1, maxSlice, currentSlice, false));
+    updateInterestMarks(view2d);
 
     Double cineRate = TagD.getTagValue(view2d.getImage(), Tag.CineRate, Double.class);
     cineAction.ifPresent(
@@ -1835,8 +1853,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
       LutShape lutShapeItem = (LutShape) n.getParam(ActionW.LUT_SHAPE.cmd());
       boolean pixelPadding =
           LangUtil.nullToTrue((Boolean) n.getParam(ActionW.IMAGE_PIX_PADDING.cmd()));
-      PrDicomObject prDicomObject =
-          PRManager.getPrDicomObject(view2d.getActionValue(ActionW.PR_STATE.cmd()));
+      PrDicomObject prDicomObject = PRManager.getWindowState(view2d, image);
       DefaultWlPresentation wlp = new DefaultWlPresentation(prDicomObject, pixelPadding);
 
       getAction(ActionW.DEFAULT_PRESET)

@@ -779,6 +779,9 @@ public class WeasisWin {
     if (leaveWindowFullscreen(e)) {
       return true;
     }
+    if (dispatchApplicationShortcut(e)) {
+      return true;
+    }
     ViewerPlugin<?> plugin = getSelectedPlugin();
     if (plugin == null) {
       return false;
@@ -786,6 +789,24 @@ public class WeasisWin {
     Optional<Consumer<ViewerPlugin<?>>> action = dockingActions.find(e);
     action.ifPresent(a -> a.accept(plugin));
     return action.isPresent();
+  }
+
+  /**
+   * The actions plugins bound for the whole application ({@link
+   * ShortcutManager#applicationActions()}). A modal dialog keeps its keys, and so does a text field
+   * for a key without Ctrl, Alt or Meta: it is being typed.
+   */
+  private static boolean dispatchApplicationShortcut(KeyEvent e) {
+    KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+    if (focus.getActiveWindow() instanceof java.awt.Dialog dialog && dialog.isModal()) {
+      return false;
+    }
+    int command = InputEvent.CTRL_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK;
+    if (focus.getFocusOwner() instanceof javax.swing.text.JTextComponent
+        && (e.getModifiersEx() & command) == 0) {
+      return false;
+    }
+    return ShortcutManager.getInstance().applicationActions().dispatch(e);
   }
 
   /**

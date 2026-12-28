@@ -23,6 +23,8 @@ import java.awt.Component;
 import java.awt.ComponentOrientation;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -70,6 +72,7 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 import org.slf4j.Logger;
@@ -404,6 +407,11 @@ public class SidePanel extends JPanel {
   /** The divider of the side split, as a user double-clicks it, for tests. */
   Component splitDivider() {
     return split != null && split.getUI() instanceof BasicSplitPaneUI ui ? ui.getDivider() : null;
+  }
+
+  /** Reads again what the stripe buttons show of their tools: state, tooltip and badge. */
+  public void updateStripe() {
+    rebuildStripe();
   }
 
   /** The fixed vertical button stripe, to be placed on the window edge (not in the split pane). */
@@ -1758,13 +1766,20 @@ public class SidePanel extends JPanel {
         button.putClientProperty(AS_TAB, asView);
         button.repaint();
       }
+      String badge = tool.getStripeBadge();
+      if (!Objects.equals(button.getClientProperty(BADGE), badge)) {
+        button.putClientProperty(BADGE, badge);
+        button.repaint();
+      }
       String name = tool.getComponentName() + familySuffix(tool.getFamily(), tool.isFamilyHead());
-      button.setToolTipText(
+      String tip =
           asView
               ? Messages.format("Docking.as_tab", name)
               : slot.filter(s -> s == Slot.BOTTOM)
                   .map(s -> Messages.format("Docking.at_bottom", name))
-                  .orElse(name));
+                  .orElse(name);
+      String badgeTip = badge == null ? null : tool.getStripeBadgeTip();
+      button.setToolTipText(badgeTip == null ? tip : tip + " – " + badgeTip);
     }
     for (StripeAction action : actions) {
       JButton button = actionButtons.get(action.id());
@@ -1905,6 +1920,8 @@ public class SidePanel extends JPanel {
   /** The client property of a stripe button whose tool is shown as a tab. */
   private static final String AS_TAB = "weasis.stripe.asTab"; // NON-NLS
 
+  private static final String BADGE = "weasis.stripe.badge"; // NON-NLS
+
   /** Shows the menu of a stripe button on the popup trigger, when it has one. */
   private void showButtonMenu(MouseEvent e, String toolId) {
     if (!e.isPopupTrigger()) {
@@ -1998,6 +2015,9 @@ public class SidePanel extends JPanel {
     @Override
     protected void paintChildren(Graphics g) {
       super.paintChildren(g);
+      if (getClientProperty(BADGE) instanceof String badge) {
+        paintBadge(g, badge);
+      }
       if (!isSelected()) {
         return;
       }
@@ -2009,6 +2029,32 @@ public class SidePanel extends JPanel {
         int h = Math.round(getHeight() * 0.6f);
         int x = leftEdge ? 0 : getWidth() - w;
         g2.fillRoundRect(x, (getHeight() - h) / 2, w, h, w, w);
+      } finally {
+        g2.dispose();
+      }
+    }
+
+    // A pill in the upper corner away from the window edge, where the bar of a shown tool is not
+    private void paintBadge(Graphics g, String badge) {
+      Graphics2D g2 = (Graphics2D) g.create();
+      try {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setRenderingHint(
+            RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setFont(getFont().deriveFont(Font.BOLD, getFont().getSize2D() * 0.72f));
+        FontMetrics metrics = g2.getFontMetrics();
+        int pad = GuiUtils.getScaleLength(3);
+        int h = metrics.getAscent() + GuiUtils.getScaleLength(2);
+        int w = Math.max(h, metrics.stringWidth(badge) + 2 * pad);
+        int margin = GuiUtils.getScaleLength(1);
+        int x = leftEdge ? getWidth() - w - margin : margin; // absolute side: the window edge
+        g2.setColor(FlatUIUtils.getUIColor("Component.accentColor", new Color(0x4A88C7)));
+        g2.fillRoundRect(x, margin, w, h, h, h);
+        g2.setColor(Color.WHITE);
+        g2.drawString(
+            badge,
+            x + (w - metrics.stringWidth(badge)) / 2f,
+            margin + (h + metrics.getAscent() - metrics.getDescent()) / 2f);
       } finally {
         g2.dispose();
       }

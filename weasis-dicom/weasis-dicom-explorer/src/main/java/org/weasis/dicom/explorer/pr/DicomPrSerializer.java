@@ -17,6 +17,7 @@ import java.awt.color.ColorSpace;
 import java.awt.color.ICC_ColorSpace;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.FlatteningPathIterator;
+import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -30,9 +31,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
@@ -49,6 +54,8 @@ import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.gui.util.GeomUtil;
 import org.weasis.core.api.image.util.Unit;
+import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.util.GzipManager;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.GraphicModel;
@@ -72,6 +79,7 @@ import org.weasis.core.util.MathUtil;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.DcmMediaReader;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.PRSpecialElement;
 import org.weasis.dicom.codec.PresentationStateReader;
 import org.weasis.dicom.codec.display.CharsetEncoding;
 
@@ -86,7 +94,11 @@ public class DicomPrSerializer {
 
   private static final String PIXEL = "PIXEL";
   private static final double ASPECT_PRECISION = 1e6;
-  private static final String GSPS = "GSPS"; // NON-NLS
+  private static final String GSPS = PRSpecialElement.DEFAULT_CONTENT_LABEL;
+
+  /** Tag of an image series: the name the user gave to the presentation state of its graphics. */
+  public static final TagW STATE_NAME = new TagW("PresentationStateName", TagType.STRING);
+
   private static final String DESCRIPTION = "Weasis Graphics and Annotations"; // NON-NLS
   private static final String YES = "Y"; // NON-NLS
   private static final String NO = "N"; // NON-NLS
@@ -158,6 +170,28 @@ public class DicomPrSerializer {
       Point2D offset,
       AffineTransform pixelToImage,
       double[] presentationPixelSpacing) {
+    return writePresentation(
+        model,
+        parentAttributes,
+        outputFile,
+        seriesInstanceUID,
+        sopInstanceUID,
+        offset,
+        pixelToImage,
+        presentationPixelSpacing,
+        null);
+  }
+
+  private static Attributes writePresentation(
+      GraphicModel model,
+      Attributes parentAttributes,
+      File outputFile,
+      String seriesInstanceUID,
+      String sopInstanceUID,
+      Point2D offset,
+      AffineTransform pixelToImage,
+      double[] presentationPixelSpacing,
+      String name) {
     Objects.requireNonNull(model, "GraphicModel cannot be null");
     Objects.requireNonNull(outputFile, "Output file cannot be null");
 
@@ -174,7 +208,8 @@ public class DicomPrSerializer {
           sopInstanceUID,
           offset,
           pixelToImage,
-          presentationPixelSpacing);
+          presentationPixelSpacing,
+          name);
     } catch (Exception e) {
       LOGGER.error("Cannot write Presentation State to file: {}", outputFile.getAbsolutePath(), e);
       return null;
@@ -236,7 +271,8 @@ public class DicomPrSerializer {
       String sopInstanceUID,
       Point2D offset,
       AffineTransform pixelToImage,
-      double[] presentationPixelSpacing)
+      double[] presentationPixelSpacing,
+      String name)
       throws Exception {
 
     GraphicModel serializedModel = getModelForSerialization(model, offset);
@@ -245,7 +281,7 @@ public class DicomPrSerializer {
     addDisplayedAreaSelectionSequence(attributes, parentAttributes, presentationPixelSpacing);
     addGraphicAnnotationSequence(attributes);
 
-    writeCommonTags(attributes);
+    writeCommonTags(attributes, name);
     writeReferences(attributes, serializedModel, parentAttributes.getString(Tag.SOPClassUID));
     writeGraphics(serializedModel, attributes);
     if (pixelToImage != null) {
@@ -257,6 +293,276 @@ public class DicomPrSerializer {
       return attributes;
     } else {
       throw new IOException("Failed to save DICOM PR to file: " + outputFile.getAbsolutePath());
+    }
+  }
+
+  // ========== One presentation state for several images ==========
+
+  /**
+   * One image, or one frame, of a presentation state written for several of them.
+   *
+   * @param model the graphics of the image; its references name the image and the frame
+   * @param image the attributes of the image
+   * @param pixelToImage from the pixels of the file to the image stretched to square pixels, null
+   *     when they are the same
+   * @param pixelSpacing the Presentation Pixel Spacing of a calibration made by the user, or null
+   */
+  public record Source(
+      GraphicModel model, Attributes image, AffineTransform pixelToImage, double[] pixelSpacing) {
+
+    public static Source of(DicomImageElement img, GraphicModel model) {
+      return new Source(
+          model, extractImageAttributes(img), PrGraphicUtil.pixelToImage(img), getCalibration(img));
+    }
+  }
+
+  /**
+   * Splits images on what a presentation state holds once: the study, the SOP class (grayscale,
+   * color or pseudo-color) and, for color images, the ICC profile. What it holds for each image
+   * (graphics, frames, size, pixel spacing, calibration) never splits. The order is kept.
+   */
+  public static List<List<Source>> groups(List<Source> sources) {
+    Map<String, List<Source>> groups = new LinkedHashMap<>();
+    for (Source source : sources) {
+      if (source.image() != null && source.model() != null) {
+        groups.computeIfAbsent(groupKey(source.image()), _ -> new ArrayList<>()).add(source);
+      }
+    }
+    return new ArrayList<>(groups.values());
+  }
+
+  private static String groupKey(Attributes image) {
+    String sopClass = determinePresentationStateSopClass(image);
+    String profile = "";
+    if (!UID.GrayscaleSoftcopyPresentationStateStorage.equals(sopClass)) {
+      profile = String.valueOf(Arrays.hashCode(image.getSafeBytes(Tag.ICCProfile)));
+    }
+    return String.join("|", image.getString(Tag.StudyInstanceUID, ""), sopClass, profile);
+  }
+
+  /**
+   * Writes one presentation state for the images of a group of {@link #groups}: each image has its
+   * own annotations, displayed area and model. A group of one image is written as {@link
+   * #writePresentation(GraphicModel, DicomImageElement, File, String, String)} writes it.
+   *
+   * @return the attributes written, or null when it failed
+   */
+  public static Attributes writePresentation(
+      List<Source> group, File outputFile, String seriesInstanceUID, String sopInstanceUID) {
+    return writePresentation(group, outputFile, seriesInstanceUID, sopInstanceUID, null);
+  }
+
+  /**
+   * @param name the name of the state: its Content Description, and its Content Label in the short
+   *     form of {@link PRSpecialElement#contentLabel}; null or blank for the default ones
+   */
+  public static Attributes writePresentation(
+      List<Source> group,
+      File outputFile,
+      String seriesInstanceUID,
+      String sopInstanceUID,
+      String name) {
+    Objects.requireNonNull(outputFile, "Output file cannot be null");
+    if (group == null || group.isEmpty()) {
+      return null;
+    }
+    try {
+      if (group.size() == 1) {
+        Source source = group.getFirst();
+        return writePresentation(
+            source.model(),
+            source.image(),
+            outputFile,
+            seriesInstanceUID,
+            sopInstanceUID,
+            null,
+            source.pixelToImage(),
+            source.pixelSpacing(),
+            name);
+      }
+      Attributes attributes = createGroupedState(group, seriesInstanceUID, sopInstanceUID, name);
+      if (saveToFile(outputFile, attributes)) {
+        return attributes;
+      }
+      throw new IOException("Failed to save DICOM PR to file: " + outputFile.getAbsolutePath());
+    } catch (Exception e) {
+      LOGGER.error("Cannot write Presentation State to file: {}", outputFile.getAbsolutePath(), e);
+      return null;
+    }
+  }
+
+  static Attributes createGroupedState(
+      List<Source> group, String seriesInstanceUID, String sopInstanceUID) throws Exception {
+    return createGroupedState(group, seriesInstanceUID, sopInstanceUID, null);
+  }
+
+  static Attributes createGroupedState(
+      List<Source> group, String seriesInstanceUID, String sopInstanceUID, String name)
+      throws Exception {
+    Attributes pr = createDicomPR(group.getFirst().image(), seriesInstanceUID, sopInstanceUID);
+    writeCommonTags(pr, name);
+
+    List<GraphicModel> models = new ArrayList<>(group.size());
+    for (Source source : group) {
+      models.add(getModelForSerialization(source.model(), null));
+    }
+    writeGroupReferences(pr, group, models);
+    writeGroupDisplayedAreas(pr, group, models);
+    writeGroupGraphics(pr, group, models);
+    writeGroupPrivateTags(pr, models);
+    return pr;
+  }
+
+  /** The references of the images of the group, the frames of an instance in one item. */
+  private static void writeGroupReferences(
+      Attributes pr, List<Source> group, List<GraphicModel> models) {
+    // series -> instance -> {SOP class, frames}; an instance without frame is referenced whole
+    Map<String, Map<String, Object[]>> series = new LinkedHashMap<>();
+    for (int i = 0; i < group.size(); i++) {
+      String sopClass = group.get(i).image().getString(Tag.SOPClassUID);
+      for (ReferencedSeries seriesRef : models.get(i).getReferencedSeries()) {
+        Map<String, Object[]> images =
+            series.computeIfAbsent(seriesRef.getUuid(), _ -> new LinkedHashMap<>());
+        for (ReferencedImage imageRef : seriesRef.getImages()) {
+          Object[] entry =
+              images.computeIfAbsent(
+                  imageRef.getUuid(), _ -> new Object[] {sopClass, new TreeSet<Integer>()});
+          @SuppressWarnings("unchecked")
+          Set<Integer> frames = (Set<Integer>) entry[1];
+          if (frames != null && imageRef.getFrames() != null && !imageRef.getFrames().isEmpty()) {
+            frames.addAll(imageRef.getFrames());
+          } else {
+            entry[1] = null;
+          }
+        }
+      }
+    }
+    Sequence seriesSeq = pr.newSequence(Tag.ReferencedSeriesSequence, series.size());
+    series.forEach(
+        (seriesUid, images) -> {
+          Attributes seriesItem = new Attributes(2);
+          seriesItem.setString(Tag.SeriesInstanceUID, VR.UI, seriesUid);
+          Sequence imageSeq = seriesItem.newSequence(Tag.ReferencedImageSequence, images.size());
+          images.forEach(
+              (sopUid, entry) -> {
+                @SuppressWarnings("unchecked")
+                Set<Integer> frames = (Set<Integer>) entry[1];
+                imageSeq.add(
+                    createReferencedImageAttributes(
+                        new ReferencedImage(sopUid, frames == null ? null : List.copyOf(frames)),
+                        (String) entry[0]));
+              });
+          seriesSeq.add(seriesItem);
+        });
+  }
+
+  /** The image and the frame a model belongs to, as items of a Referenced Image Sequence. */
+  private static List<Attributes> imageReferences(GraphicModel model, String sopClassUID) {
+    List<Attributes> items = new ArrayList<>();
+    for (ReferencedSeries seriesRef : model.getReferencedSeries()) {
+      for (ReferencedImage imageRef : seriesRef.getImages()) {
+        items.add(createReferencedImageAttributes(imageRef, sopClassUID));
+      }
+    }
+    return items;
+  }
+
+  /** One Displayed Area Selection item for each geometry, with the images that have it. */
+  private static void writeGroupDisplayedAreas(
+      Attributes pr, List<Source> group, List<GraphicModel> models) {
+    Map<String, Attributes> areas = new LinkedHashMap<>();
+    for (int i = 0; i < group.size(); i++) {
+      Source source = group.get(i);
+      Attributes item = displayedAreaItem(source.image(), source.pixelSpacing());
+      String key =
+          Arrays.toString(item.getInts(Tag.DisplayedAreaBottomRightHandCorner))
+              + Arrays.toString(item.getInts(Tag.PresentationPixelAspectRatio))
+              + Arrays.toString(item.getDoubles(Tag.PresentationPixelSpacing));
+      Attributes area = areas.computeIfAbsent(key, _ -> item);
+      Sequence images = area.ensureSequence(Tag.ReferencedImageSequence, 1);
+      images.addAll(imageReferences(models.get(i), source.image().getString(Tag.SOPClassUID)));
+    }
+    if (areas.size() == 1) {
+      // the item applies to every image of the object: it names none
+      areas.values().forEach(area -> area.remove(Tag.ReferencedImageSequence));
+    }
+    Sequence sequence = pr.newSequence(Tag.DisplayedAreaSelectionSequence, areas.size());
+    sequence.addAll(areas.values());
+  }
+
+  /**
+   * One Graphic Annotation item for each image and layer that has graphics, naming its image, in
+   * the pixels of that image; the layers are declared once.
+   */
+  private static void writeGroupGraphics(
+      Attributes pr, List<Source> group, List<GraphicModel> models)
+      throws NoninvertibleTransformException {
+    Sequence annotationSeq = pr.newSequence(Tag.GraphicAnnotationSequence, group.size());
+    Map<String, Attributes> layerItems = new LinkedHashMap<>();
+    for (int i = 0; i < group.size(); i++) {
+      Source source = group.get(i);
+      GraphicModel model = models.get(i);
+      for (GraphicLayer layer : getSerializableLayers(model.getLayers())) {
+        List<Graphic> graphics = getGraphicsByLayer(model, layer.getUuid());
+        if (graphics.isEmpty()) {
+          continue;
+        }
+        String layerName = layer.getType().name();
+        if (!layerItems.containsKey(layerName)) {
+          layerItems.put(layerName, createLayerAttributes(layer, layerName, layerItems.size()));
+        }
+        Attributes annotation = createAnnotationAttributes(layerName, graphics);
+        removeEmptySequence(annotation, Tag.GraphicObjectSequence);
+        removeEmptySequence(annotation, Tag.TextObjectSequence);
+        annotation
+            .newSequence(Tag.ReferencedImageSequence, 1)
+            .addAll(imageReferences(model, source.image().getString(Tag.SOPClassUID)));
+        if (source.pixelToImage() != null) {
+          annotationToSourcePixels(annotation, source.pixelToImage().createInverse());
+        }
+        annotationSeq.add(annotation);
+      }
+    }
+    Sequence layerSeq = pr.newSequence(Tag.GraphicLayerSequence, layerItems.size());
+    layerSeq.addAll(layerItems.values());
+  }
+
+  private static void removeEmptySequence(Attributes item, int tag) {
+    Sequence sequence = item.getSequence(tag);
+    if (sequence != null && sequence.isEmpty()) {
+      item.remove(tag);
+    }
+  }
+
+  /** The models of Weasis, one for each image and frame, in the private element. */
+  private static void writeGroupPrivateTags(Attributes pr, List<GraphicModel> models) {
+    try {
+      Marshaller marshaller = XmlSerializer.presentationContext().createMarshaller();
+      Map<String, byte[]> entries = new LinkedHashMap<>();
+      for (GraphicModel model : models) {
+        ByteArrayOutputStream xml = new ByteArrayOutputStream();
+        marshaller.marshal(model, xml);
+        byte[] data = GzipManager.gzipCompressToByte(xml.toByteArray());
+        for (ReferencedSeries seriesRef : model.getReferencedSeries()) {
+          for (ReferencedImage imageRef : seriesRef.getImages()) {
+            List<Integer> frames = imageRef.getFrames();
+            if (frames == null || frames.isEmpty()) {
+              entries.put(PrGraphicUtil.modelKey(imageRef.getUuid(), 0), data);
+            } else {
+              frames.forEach(
+                  f -> entries.put(PrGraphicUtil.modelKey(imageRef.getUuid(), f + 1), data));
+            }
+          }
+        }
+      }
+      pr.setString(
+          PresentationStateReader.PRIVATE_CREATOR_TAG,
+          VR.LO,
+          PresentationStateReader.PR_GROUP_MODEL_ID);
+      pr.setBytes(
+          PresentationStateReader.PR_MODEL_PRIVATE_TAG, VR.OB, PrGraphicUtil.packModels(entries));
+    } catch (Exception | NoClassDefFoundError e) {
+      LOGGER.error("Cannot save XML models to private tags", e);
     }
   }
 
@@ -383,6 +689,10 @@ public class DicomPrSerializer {
       Attributes attributes, Attributes sourceAttributes, double[] pixelSpacing) {
 
     Sequence displayedAreaSeq = attributes.newSequence(Tag.DisplayedAreaSelectionSequence, 1);
+    displayedAreaSeq.add(displayedAreaItem(sourceAttributes, pixelSpacing));
+  }
+
+  private static Attributes displayedAreaItem(Attributes sourceAttributes, double[] pixelSpacing) {
     Attributes displayedAreaItem = new Attributes();
 
     int imageWidth = sourceAttributes.getInt(Tag.Columns, 512);
@@ -398,8 +708,7 @@ public class DicomPrSerializer {
     } else {
       displayedAreaItem.setDouble(Tag.PresentationPixelSpacing, VR.DS, pixelSpacing);
     }
-
-    displayedAreaSeq.add(displayedAreaItem);
+    return displayedAreaItem;
   }
 
   /**
@@ -434,17 +743,22 @@ public class DicomPrSerializer {
    */
   static void toSourcePixels(Attributes pr, AffineTransform imageToPixel) {
     for (Attributes annotation : pr.getSequence(Tag.GraphicAnnotationSequence)) {
-      Sequence graphics = annotation.getSequence(Tag.GraphicObjectSequence);
-      if (graphics != null) {
-        graphics.forEach(g -> transformPoints(g, Tag.GraphicData, imageToPixel));
-      }
-      Sequence texts = annotation.getSequence(Tag.TextObjectSequence);
-      if (texts != null) {
-        for (Attributes text : texts) {
-          transformPoints(text, Tag.AnchorPoint, imageToPixel);
-          transformPoints(text, Tag.BoundingBoxTopLeftHandCorner, imageToPixel);
-          transformPoints(text, Tag.BoundingBoxBottomRightHandCorner, imageToPixel);
-        }
+      annotationToSourcePixels(annotation, imageToPixel);
+    }
+  }
+
+  private static void annotationToSourcePixels(
+      Attributes annotation, AffineTransform imageToPixel) {
+    Sequence graphics = annotation.getSequence(Tag.GraphicObjectSequence);
+    if (graphics != null) {
+      graphics.forEach(g -> transformPoints(g, Tag.GraphicData, imageToPixel));
+    }
+    Sequence texts = annotation.getSequence(Tag.TextObjectSequence);
+    if (texts != null) {
+      for (Attributes text : texts) {
+        transformPoints(text, Tag.AnchorPoint, imageToPixel);
+        transformPoints(text, Tag.BoundingBoxTopLeftHandCorner, imageToPixel);
+        transformPoints(text, Tag.BoundingBoxBottomRightHandCorner, imageToPixel);
       }
     }
   }
@@ -528,12 +842,19 @@ public class DicomPrSerializer {
     }
   }
 
-  private static void writeCommonTags(Attributes attributes) {
+  private static void writeCommonTags(Attributes attributes, String name) {
     attributes.setInt(Tag.InstanceNumber, VR.IS, 1);
     attributes.setString(Tag.ContentCreatorName, VR.PN, AppProperties.WEASIS_USER);
-    attributes.setString(Tag.ContentLabel, VR.CS, GSPS);
-    attributes.setString(Tag.ContentDescription, VR.LO, DESCRIPTION);
+    boolean named = StringUtil.hasText(name);
+    attributes.setString(
+        Tag.ContentLabel, VR.CS, named ? PRSpecialElement.contentLabel(name) : GSPS);
+    attributes.setString(
+        Tag.ContentDescription,
+        VR.LO,
+        named ? PRSpecialElement.contentDescription(name) : DESCRIPTION);
     attributes.setInt(Tag.SeriesNumber, VR.IS, DEFAULT_SERIES_NUMBER);
+    // General Equipment: type 2, the application that made the object
+    attributes.setString(Tag.Manufacturer, VR.LO, AppProperties.WEASIS_NAME);
     attributes.setString(Tag.SoftwareVersions, VR.LO, AppProperties.WEASIS_VERSION);
     attributes.setString(
         Tag.SeriesDescription, VR.LO, String.join(" ", AppProperties.WEASIS_NAME, GSPS));

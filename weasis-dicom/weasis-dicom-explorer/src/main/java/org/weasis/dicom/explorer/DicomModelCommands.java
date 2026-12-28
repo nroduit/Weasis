@@ -112,6 +112,8 @@ import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.codec.utils.DicomResource;
 import org.weasis.dicom.explorer.exp.CommandExport;
 import org.weasis.dicom.explorer.exp.LocalExport;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
+import org.weasis.dicom.explorer.exp.StoreResult;
 import org.weasis.dicom.explorer.hp.PriorLookup;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.Interest;
@@ -121,8 +123,11 @@ import org.weasis.dicom.explorer.items.ObjectItem;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
 import org.weasis.dicom.explorer.main.InterestOpener;
+import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
 import org.weasis.dicom.explorer.pref.node.DicomEcho;
+import org.weasis.dicom.explorer.pref.node.DicomWebNode;
+import org.weasis.dicom.explorer.pref.node.StorageNodes;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.DownloadStrategy;
@@ -1052,12 +1057,38 @@ final class DicomModelCommands {
                     "Unknown node: " + name, "the DICOM node preferences")); // NON-NLS
   }
 
+  private static JsonObjectBuilder storageNodeJson(AbstractDicomNode node) {
+    if (node instanceof DefaultDicomNode dicom) {
+      return nodeJson(dicom);
+    }
+    JsonObjectBuilder json =
+        JsonUtil.createObjectBuilder()
+            .add("id", String.valueOf(node.getId())) // NON-NLS
+            .add("description", String.valueOf(node.getDescription())); // NON-NLS
+    if (node instanceof DicomWebNode web) {
+      json.add("url", String.valueOf(web.getUrl())); // NON-NLS
+    }
+    return json;
+  }
+
+  private static String hostOf(AbstractDicomNode node) {
+    return switch (node) {
+      case DefaultDicomNode dicom -> dicom.getHostname();
+      case DicomWebNode web when web.getUrl() != null -> web.getUrl().getHost();
+      default -> null;
+    };
+  }
+
   /** Refuses a node whose host the instance does not list for a remote caller. */
   private static void allowed(DefaultDicomNode node, boolean write) {
+    allowedHost(node.getHostname(), write);
+  }
+
+  private static void allowedHost(String host, boolean write) {
     CommandContext context = CommandContext.current();
     context
         .policy()
-        .checkNode(context.origin(), node.getHostname(), write)
+        .checkNode(context.origin(), host, write)
         .ifPresent(
             refusal -> {
               throw new CommandFailure(CommandError.refused(refusal));
@@ -1083,11 +1114,13 @@ final class DicomModelCommands {
   @Command(
       name = "send",
       description =
-          "Stores loaded studies or series on a configured DICOM node (C-STORE), as the send"
-              + " page does: the files as they are, with the presentation states of the graphics"
-              + " drawn. The objects carry the identity of the patient: a remote caller needs"
-              + " the network.write policy of the instance, and a weasis:// link never sends."
-              + " Returns how many files were stored.")
+          "Stores loaded studies or series on a configured storage node (C-STORE, or STOW-RS"
+              + " for a DICOMweb node), as the send page does: the files as they are. With"
+              + " '--new', stores what was made in the session and no archive has yet: the key"
+              + " objects, and one presentation state for each series whose graphics are new, with"
+              + " the graphics of all its images; they are not new afterwards. The objects carry the identity of the patient: a remote"
+              + " caller needs the network.write policy of the instance, and a weasis:// link"
+              + " never sends. Returns how many files were stored and how many the node refused ('complete' tells whether it kept them all); a refused object stays new.")
   @Since("5.0")
   @Needs({Capability.NETWORK_WRITE, Capability.SEND_DICOM})
   static class Send extends Verb implements Returns {
@@ -1107,11 +1140,19 @@ final class DicomModelCommands {
     List<SeriesUid> series = new ArrayList<>();
 
     @Option(
+        names = "--new",
+        description =
+            "Send the new objects of the patient of the selected viewer, instead of studies or"
+                + " series.")
+    @Since("5.0")
+    boolean newObjects;
+
+    @Option(
         names = "--node",
-        required = true,
         paramLabel = "<node>",
         description =
-            "The storage node: its id, its description or its AE title, from the DICOM nodes.")
+            "The storage node: its id, its description or its AE title, from the DICOM nodes"
+                + " (default: the node of weasis.send.default.node).")
     String node;
 
     @Option(
@@ -1130,16 +1171,20 @@ final class DicomModelCommands {
 
     @Override
     protected void run() throws IOException {
-      if (!all && studies.isEmpty() && series.isEmpty()) {
-        throw invalid("Give --all or at least one study or series");
+      boolean chosen = all || !studies.isEmpty() || !series.isEmpty();
+      if (newObjects == chosen) {
+        throw invalid("Give --new, or --all or at least one study or series");
       }
-      DefaultDicomNode target = node(node);
-      allowed(target, true);
+      AbstractDicomNode target = storageNode();
+      allowedHost(hostOf(target), true);
       DicomModel model = parent.model;
+      String calling = aet == null ? DicomEcho.defaultCallingAet() : aet.trim();
+      if (newObjects) {
+        sendNew(model, target, calling);
+        return;
+      }
       List<MediaSeries<?>> selected =
           GuiExecutor.invokeAndRethrow(() -> selection(model, all, studies, series));
-      String calling = aet == null ? DicomEcho.defaultCallingAet() : aet.trim();
-      AdvancedParams params = association(target, timeout);
       // what the send page stores: the files written as an export would write them
       Path folder =
           FileUtil.createTempDir(
@@ -1152,41 +1197,119 @@ final class DicomModelCommands {
         CommandExport.Written written =
             CommandExport.export(model, selected, LocalExport.Format.DICOM, folder, options);
         List<String> files = filesUnder(folder).stream().map(Path::toString).toList();
-        DicomState state =
-            CStore.process(
-                params, new DicomNode(calling), target.getDicomNode(), files, new DicomProgress());
-        if (state.getStatus() != Status.Success) {
-          String message =
-              state.getMessage() == null ? state.getErrorMessage() : state.getMessage();
-          throw new CommandFailure(
-              CommandError.of(
-                  CommandError.FAILED, "Send to " + target.getAeTitle() + " failed: " + message));
+        StoreResult result;
+        if (target instanceof DefaultDicomNode dicom) {
+          // each response is kept: the state of the association only tells the last one
+          DicomProgress progress = new DicomProgress();
+          StoreResult.Collector responses = new StoreResult.Collector();
+          progress.addProgressListener(responses);
+          result =
+              responses.result(
+                  CStore.process(
+                      association(dicom, timeout),
+                      new DicomNode(calling),
+                      dicom.getDicomNode(),
+                      files,
+                      progress));
+        } else {
+          result = NewObjectsSend.store(target, files, new DicomProgress());
         }
-        JsonObject body =
-            JsonUtil.createObjectBuilder()
-                .add("node", nodeJson(target)) // NON-NLS
-                .add("aet", calling) // NON-NLS
-                .add("series", written.series()) // NON-NLS
-                .add("files", files.size()) // NON-NLS
-                .add("size", written.bytes()) // NON-NLS
-                .build();
-        print(
-            isJson()
-                ? body.toString()
-                : files.size() + " files stored on " + target.getAeTitle()); // NON-NLS
+        if (!result.anyStored()) {
+          throw sendFailure(target, result);
+        }
+        int refused = result.failed().size();
+        int stored = result.stored() == null ? files.size() - refused : result.stored().size();
+        answer(target, calling, written.series(), files.size(), stored, written.bytes(), result);
       } finally {
         FileUtil.delete(folder);
       }
     }
 
+    // The node named, else the default destination of a send
+    private AbstractDicomNode storageNode() {
+      if (node == null) {
+        return GuiExecutor.invokeAndRethrow(StorageNodes::defaultNode)
+            .orElseThrow(
+                () ->
+                    invalid(
+                        "Give --node: no default destination is set (weasis.send.default.node)"));
+      }
+      return StorageNodes.find(node)
+          .orElseThrow(
+              () ->
+                  CommandFailure.unknownHandle(
+                      "Unknown storage node: " + node, "the DICOM node preferences")); // NON-NLS
+    }
+
+    private void sendNew(DicomModel model, AbstractDicomNode target, String calling) {
+      MediaSeriesGroup patient = GuiExecutor.invokeAndRethrow(NewObjectsSend::currentPatient);
+      if (patient == null) {
+        throw new CommandFailure(
+            CommandError.of(CommandError.NOT_APPLICABLE, "No patient is open")); // NON-NLS
+      }
+      NewObjectsSend.Result result =
+          NewObjectsSend.send(model, patient, target, new DicomProgress());
+      if (result.answer() != null && result.stored() == 0) {
+        throw sendFailure(target, result.answer());
+      }
+      answer(target, calling, 0, result.objects(), result.stored(), 0, result.answer());
+    }
+
+    private static CommandFailure sendFailure(AbstractDicomNode target, StoreResult result) {
+      return new CommandFailure(
+          CommandError.of(
+              CommandError.FAILED,
+              "Send to " // NON-NLS
+                  + target.getDescription()
+                  + " failed, no object was stored: " // NON-NLS
+                  + result.message()));
+    }
+
+    // result: what the node answered, null when there was nothing to send
+    private void answer(
+        AbstractDicomNode target,
+        String calling,
+        int seriesCount,
+        int files,
+        int stored,
+        long bytes,
+        StoreResult result) {
+      boolean complete = stored == files;
+      JsonObjectBuilder body =
+          JsonUtil.createObjectBuilder()
+              .add("node", storageNodeJson(target)) // NON-NLS
+              .add("aet", calling) // NON-NLS
+              .add("series", seriesCount) // NON-NLS
+              .add("files", stored) // NON-NLS
+              .add("failed", files - stored) // NON-NLS
+              .add("complete", complete) // NON-NLS
+              .add("size", bytes); // NON-NLS
+      if (!complete && result != null && result.message() != null) {
+        body.add("message", result.message()); // NON-NLS
+      }
+      print(
+          isJson()
+              ? body.build().toString()
+              : stored
+                  + " files stored on " // NON-NLS
+                  + target.getDescription()
+                  + (complete ? "" : ", " + (files - stored) + " refused")); // NON-NLS
+    }
+
     @Override
     public ResultSchema result() {
       return ResultSchema.of()
-          .field("node", "object", "the node: id, description, aet, host, port") // NON-NLS
-          .field("aet", String.class, "the calling AE title used") // NON-NLS
-          .field("series", int.class, "series sent") // NON-NLS
+          .field(
+              "node",
+              "object",
+              "the node: id, description, and aet, host, port or, for DICOMweb, url") // NON-NLS
+          .field("aet", String.class, "the calling AE title used by a C-STORE") // NON-NLS
+          .field("series", int.class, "series sent, 0 with --new") // NON-NLS
           .field("files", int.class, "files stored") // NON-NLS
-          .field("size", long.class, "their total size in bytes") // NON-NLS
+          .field("failed", int.class, "files the node refused; they are still new") // NON-NLS
+          .field("complete", boolean.class, "whether the node stored every file sent") // NON-NLS
+          .field("message", String.class, "when not complete: what the node answered") // NON-NLS
+          .field("size", long.class, "their total size in bytes, 0 with --new") // NON-NLS
           .build();
     }
   }

@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.66, protocol 2, application development.
+Command API 2.68, protocol 2, application development.
 
 ## acquire
 
@@ -613,9 +613,9 @@ Needs: network read
 
 ### dicom:send (since 5.0)
 
-Stores loaded studies or series on a configured DICOM node (C-STORE), as the send page does: the files as they are, with the presentation states of the graphics drawn. The objects carry the identity of the patient: a remote caller needs the network.write policy of the instance, and a weasis:// link never sends. Returns how many files were stored.
+Stores loaded studies or series on a configured storage node (C-STORE, or STOW-RS for a DICOMweb node), as the send page does: the files as they are. With '--new', stores what was made in the session and no archive has yet: the key objects, and one presentation state for each series whose graphics are new, with the graphics of all its images; they are not new afterwards. The objects carry the identity of the patient: a remote caller needs the network.write policy of the instance, and a weasis:// link never sends. Returns how many files were stored and how many the node refused ('complete' tells whether it kept them all); a refused object stays new.
 
-Usage: `dicom:send [-h] [--all] [--json] [--aet=<aet>] [--fields=<names>] --node=<node> [--timeout=<seconds>] [--series=<series-uid>]... [--study=<study-uid>]...`
+Usage: `dicom:send [-h] [--all] [--json] [--new] [--aet=<aet>] [--fields=<names>] [--node=<node>] [--timeout=<seconds>] [--series=<series-uid>]... [--study=<study-uid>]...`
 
 Needs: network write, send dicom
 
@@ -625,18 +625,22 @@ Needs: network write, send dicom
 | --all | boolean |  | Send every loaded study. |
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
-| --node | string |  | The storage node: its id, its description or its AE title, from the DICOM nodes. |
+| --new | boolean |  | Send the new objects of the patient of the selected viewer, instead of studies or series. (since 5.0) |
+| --node | string |  | The storage node: its id, its description or its AE title, from the DICOM nodes (default: the node of weasis.send.default.node). |
 | --series | series-uid | [] | Series Instance UID, or series id, to send; may be repeated. |
 | --study | study-uid | [] | Study Instance UID to send; may be repeated. |
 | --timeout | integer | 10 | Connect and accept time-out (default: 10). |
 
 | Result | Type | Description |
 |---|---|---|
-| node | object | the node: id, description, aet, host, port |
-| aet | string | the calling AE title used |
-| series | integer | series sent |
+| node | object | the node: id, description, and aet, host, port or, for DICOMweb, url |
+| aet | string | the calling AE title used by a C-STORE |
+| series | integer | series sent, 0 with --new |
 | files | integer | files stored |
-| size | integer | their total size in bytes |
+| failed | integer | files the node refused; they are still new |
+| complete | boolean | whether the node stored every file sent |
+| message | string | when not complete: what the node answered |
+| size | integer | their total size in bytes, 0 with --new |
 
 ### dicom:tag (since 5.0)
 

@@ -21,6 +21,7 @@ to a finding; an observer runs them all on a candidate before a session.
 | `whole-slide.weasis` | a slide from files, the pyramid, a magnification, a measurement, the SR export | one DICOM slide |
 | `settings-sites.weasis` | where the settings live, a package exported and read back, the layers | none |
 | `ai-tasks.weasis` | AI tasks as UPS-RS workitems: the servers, a task created on a study, listed as waiting, never created twice, canceled | a study loaded from a DICOMweb server that takes AI tasks: `--set study=<uid> --set code=<a code no performer takes> --set scheme=<scheme>`; no `out` |
+| `send-new-objects.weasis` | what the viewer made is sent once: a drawing and a key object are new, a send stores them, they are new again only once changed | one CT study and a storage node of a test archive: `--set node=<node>`; the instance must allow network writes |
 | `guided-lesson.weasis` | a script shown to a person: captions, things pointed at, a pause, a turn checked with a hint; `--guided` to show it, `--to-section 2` to run it unattended | one CT study |
 | `commands.weasis` | the instance, a transaction and its rollback, the events, the feedback link | any study |
 

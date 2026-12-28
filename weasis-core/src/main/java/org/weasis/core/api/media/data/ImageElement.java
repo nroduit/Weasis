@@ -201,6 +201,48 @@ public class ImageElement extends MediaElement {
     this.pixelSizeModifiedByUser = false;
   }
 
+  /**
+   * Whether the image has a pixel spacing of its own, the one {@link #initPixelConfiguration()}
+   * gives. The configuration in use is left as it is.
+   */
+  public boolean hasOwnPixelSpacing() {
+    double sizeX = pixelSizeX;
+    double sizeY = pixelSizeY;
+    Unit unit = pixelSpacingUnit;
+    String description = pixelSizeCalibrationDescription;
+    boolean byUser = pixelSizeModifiedByUser;
+    try {
+      initPixelConfiguration();
+      return pixelSpacingUnit != null && pixelSpacingUnit != Unit.PIXEL;
+    } finally {
+      pixelSizeX = sizeX;
+      pixelSizeY = sizeY;
+      pixelSpacingUnit = unit;
+      pixelSizeCalibrationDescription = description;
+      pixelSizeModifiedByUser = byUser;
+    }
+  }
+
+  /**
+   * Drops every calibration: the measurements are in pixels. The shape of the pixels of the image
+   * is kept, so an image of non-square pixels is still shown stretched.
+   */
+  public void setPixelUnits() {
+    initPixelConfiguration();
+    double sizeX = pixelSizeX;
+    double sizeY = pixelSizeY;
+    if (MathUtil.isEqual(sizeX, sizeY)) {
+      setPixelSize(1.0, 1.0);
+    } else if (sizeX < sizeY) {
+      setPixelSize(1.0, sizeY / sizeX);
+    } else {
+      setPixelSize(sizeX / sizeY, 1.0);
+    }
+    pixelSpacingUnit = Unit.PIXEL;
+    pixelSizeCalibrationDescription = null;
+    pixelSizeModifiedByUser = false;
+  }
+
   public void setPixelSize(double pixelSize) {
     if (MathUtil.isEqual(pixelSizeX, pixelSizeY)) {
       setPixelSize(pixelSize, pixelSize);

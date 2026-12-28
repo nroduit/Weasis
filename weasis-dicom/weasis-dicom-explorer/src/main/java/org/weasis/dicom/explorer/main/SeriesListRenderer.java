@@ -149,7 +149,13 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
         parts.addAll(ItemTexts.marks(explorer, s.item()));
         yield join(parts);
       }
-      case ObjectRow o -> objectTip(o.item());
+      case ObjectRow o -> {
+        List<String> parts = new ArrayList<>();
+        parts.add(objectTip(o.item()));
+        parts.add(ItemTexts.objectNewTip(explorer, o.item()));
+        parts.removeIf(p -> !StringUtil.hasText(p));
+        yield join(parts);
+      }
       case null -> null;
     };
   }
@@ -496,7 +502,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
   private String marks() {
     return switch (row) {
       case SeriesRow s -> String.join(" · ", ItemTexts.marks(explorer, s.item()));
-      case ObjectRow o -> StringUtil.getEmptyStringIfNull(o.item().descriptor().creator());
+      case ObjectRow o -> ItemTexts.objectMarks(explorer, o.item());
       default -> "";
     };
   }

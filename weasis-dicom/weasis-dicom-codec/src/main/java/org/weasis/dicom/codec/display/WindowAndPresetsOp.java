@@ -24,6 +24,7 @@ import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.util.LangUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.PRSpecialElement;
+import org.weasis.dicom.codec.PresentationStateReader;
 import org.weasis.opencv.data.PlanarImage;
 import org.weasis.opencv.op.lut.DefaultWlPresentation;
 
@@ -77,7 +78,16 @@ public class WindowAndPresetsOp extends WindowOp {
                   .filter(PRSpecialElement.class::isInstance)
                   .map(PRSpecialElement.class::cast)
                   .orElse(null);
-          setParam(P_PR_ELEMENT, pr == null ? null : pr.getPrDicomObject());
+          // A state that says nothing about the gray levels, or whose graphics only are asked
+          // for, is not one for the window
+          PrDicomObject prObject = pr == null ? null : pr.getPrDicomObject();
+          setParam(
+              P_PR_ELEMENT,
+              img instanceof DicomImageElement dcm
+                      && (PresentationStateReader.isGraphicsOnly(p)
+                          || !PresentationStateReader.definesWindowLevel(prObject, dcm))
+                  ? null
+                  : prObject);
 
           PresetWindowLevel preset = (PresetWindowLevel) p.get(ActionW.PRESET.cmd());
           if (preset == null && img instanceof DicomImageElement imageElement) {

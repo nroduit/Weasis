@@ -30,6 +30,7 @@ import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.img.data.PrDicomObject;
 import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.joml.Vector3d;
 import org.slf4j.Logger;
@@ -74,6 +76,7 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.ImageElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.service.AuditLog;
 import org.weasis.core.api.util.FontTools;
@@ -81,6 +84,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.core.ui.editor.Relevance;
 import org.weasis.core.ui.editor.ViewContexts;
+import org.weasis.core.ui.editor.image.Calibration;
 import org.weasis.core.ui.editor.image.CaptureAction;
 import org.weasis.core.ui.editor.image.ContextMenuHandler;
 import org.weasis.core.ui.editor.image.DefaultView2d;
@@ -137,7 +141,7 @@ import org.weasis.dicom.codec.seg.LazyContourLoader;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomSeriesHandler;
 import org.weasis.dicom.explorer.pr.PrGraphicUtil;
-import org.weasis.dicom.explorer.tag.DicomFieldsView;
+import org.weasis.dicom.explorer.tag.DicomInformationTool;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton;
 import org.weasis.dicom.viewer2d.KOComponentFactory.KOViewButton.eState;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
@@ -264,6 +268,22 @@ public class View2d extends DefaultView2d<DicomImageElement> {
         && getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr
         && PresentationStateReader.isImageApplicable(pr, dicomImage)) {
       PRManager.applyPixelSpacing(this, new PresentationStateReader(pr), dicomImage);
+    }
+  }
+
+  @Override
+  public boolean hasStateCalibration(ImageElement image) {
+    return image == getImage()
+        && image instanceof DicomImageElement dicomImage
+        && getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr
+        && PRManager.hasPixelSpacing(pr, dicomImage);
+  }
+
+  @Override
+  public void applyStateCalibration(ImageElement image) {
+    if (hasStateCalibration(image)
+        && getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr) {
+      PRManager.applyPixelSpacing(this, new PresentationStateReader(pr), (DicomImageElement) image);
     }
   }
 
@@ -580,8 +600,17 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     if (!newImage && Objects.equals(old, val)) {
       return;
     }
+    if (newImage
+        && !(val instanceof PRSpecialElement)
+        && actionsInView.get(PRManager.TAG_PR_APPLIED) == null) {
+      // No state is shown and none comes with the image: the display is already the one of the
+      // view, and its zoom, its pan and its window are kept from one image to the next
+      actionsInView.put(ActionW.PR_STATE.cmd(), val);
+      return;
+    }
 
     actionsInView.put(ActionW.PR_STATE.cmd(), val);
+    actionsInView.put(PRManager.TAG_PR_APPLIED, val instanceof PRSpecialElement ? val : null);
     PresentationStateReader pr =
         val instanceof PRSpecialElement prSpecialElement
             ? new PresentationStateReader(prSpecialElement)
@@ -595,6 +624,17 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     // Reset display parameter
     ((DefaultViewModel) getViewModel()).setEnableViewModelChangeListeners(false);
     imageLayer.setEnableDispOperations(false);
+    // A state that says nothing about the gray levels keeps the window and the level of the view
+    PrDicomObject windowState =
+        pr != null
+            ? pr.getPrDicomObject()
+            : old instanceof PRSpecialElement previous ? previous.getPrDicomObject() : null;
+    Map<String, Object> keptWindow =
+        windowState != null
+                && (PresentationStateReader.isGraphicsOnly(actionsInView)
+                    || !PresentationStateReader.definesWindowLevel(windowState, m))
+            ? currentWindow()
+            : null;
     imageLayer.fireOpEvent(new ImageOpEvent(ImageOpEvent.OpEvent.RESET_DISPLAY, series, m, null));
 
     boolean changePixConfig =
@@ -603,7 +643,8 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       // Restore the original image pixel size
       if (changePixConfig) {
         Unit oldUnit = m.getPixelSpacingUnit();
-        m.initPixelConfiguration();
+        // the calibration of the file, or the one the user chose instead
+        Calibration.resetToChoice(m);
         Unit newUnit = m.getPixelSpacingUnit();
         if (oldUnit != null && newUnit != null) {
           if (oldUnit.equals(newUnit)) {
@@ -653,6 +694,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       disOp.setParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd(), preset);
       resetZoom();
       resetPan();
+      restoreWindow(keptWindow);
     } else {
       PRManager.applyPresentationState(this, pr, m);
     }
@@ -677,6 +719,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     if (pr != null) {
       imageLayer.fireOpEvent(
           new ImageOpEvent(ImageOpEvent.OpEvent.APPLY_PR, series, m, actionsInView));
+      restoreWindow(keptWindow);
       actionsInView.put(
           ActionW.ROTATION.cmd(), actionsInView.get(PresentationStateReader.TAG_PR_ROTATION));
       actionsInView.put(ActionW.FLIP.cmd(), actionsInView.get(PresentationStateReader.TAG_PR_FLIP));
@@ -699,6 +742,34 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     ((DefaultViewModel) getViewModel()).setEnableViewModelChangeListeners(true);
     imageLayer.setEnableDispOperations(true);
     eventManager.updateComponentsListener(this);
+  }
+
+  private static final List<String> WINDOW_PARAMS =
+      List.of(
+          ActionW.WINDOW.cmd(),
+          ActionW.LEVEL.cmd(),
+          ActionW.LUT_SHAPE.cmd(),
+          ActionW.PRESET.cmd(),
+          ActionW.DEFAULT_PRESET.cmd());
+
+  /** The window, the level, the shape and the preset the view shows, null before any window. */
+  private Map<String, Object> currentWindow() {
+    ImageOpNode node = getDisplayOpManager().getNode(WindowOp.OP_NAME).orElse(null);
+    if (node == null || node.getParam(ActionW.WINDOW.cmd()) == null) {
+      return null;
+    }
+    Map<String, Object> values = new HashMap<>();
+    WINDOW_PARAMS.forEach(key -> values.put(key, node.getParam(key)));
+    return values;
+  }
+
+  private void restoreWindow(Map<String, Object> values) {
+    if (values != null) {
+      getDisplayOpManager()
+          .getNode(WindowOp.OP_NAME)
+          .ifPresent(node -> WINDOW_PARAMS.forEach(key -> node.setParam(key, values.get(key))));
+      WINDOW_PARAMS.forEach(key -> actionsInView.put(key, values.get(key)));
+    }
   }
 
   @Override
@@ -802,6 +873,10 @@ public class View2d extends DefaultView2d<DicomImageElement> {
   @Override
   public void setSeries(MediaSeries<DicomImageElement> series, DicomImageElement selectedDicom) {
     overlayElements = null;
+    if (series != this.series) {
+      // The choice of the graphics only is made for the states of a series
+      actionsInView.remove(PresentationStateReader.TAG_PR_GRAPHICS_ONLY);
+    }
     super.setSeries(series, selectedDicom);
 
     // TODO
@@ -867,6 +942,10 @@ public class View2d extends DefaultView2d<DicomImageElement> {
         && manager.getSelectedViewPane() == this) {
       manager.updateWindowLevelComponentsListener(img, this);
     }
+    if (newImg && eventManager instanceof EventManager manager) {
+      // a drawing or a key image made since the last image is one more mark
+      manager.updateInterestMarks(this);
+    }
 
     if (img == null) {
       // An emptied view (a tile past the end of the series) has no image in a KO
@@ -885,6 +964,51 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     super.reset();
     if (getActionValue(ActionW.PR_STATE.cmd()) instanceof PRSpecialElement pr) {
       setPresentationState(pr, true);
+    }
+  }
+
+  /** Whether only the graphics of the presentation states are applied to this view. */
+  boolean isPresentationGraphicsOnly() {
+    return PresentationStateReader.isGraphicsOnly(actionsInView);
+  }
+
+  /**
+   * Applies the whole presentation states, or their graphics, shutter and spatial transformation
+   * only: the window, the level and the color map then stay the ones of the view.
+   */
+  void setPresentationGraphicsOnly(boolean graphicsOnly) {
+    if (graphicsOnly == isPresentationGraphicsOnly()) {
+      return;
+    }
+    Object current = actionsInView.get(ActionW.PR_STATE.cmd());
+    boolean shown =
+        current instanceof PRSpecialElement && actionsInView.get(PRManager.TAG_PR_APPLIED) != null;
+    if (shown) {
+      // Leaves the state with the old rule: its window goes with it, the one of the user stays
+      setPresentationState(null, true);
+    }
+    actionsInView.put(PresentationStateReader.TAG_PR_GRAPHICS_ONLY, graphicsOnly);
+    if (shown) {
+      setPresentationState(current, true);
+    }
+  }
+
+  /** Shows an image of the series, through the scroll action when the view is the selected one. */
+  void showImage(DicomImageElement image) {
+    if (image == null || !(series instanceof Series<DicomImageElement> stack)) {
+      return;
+    }
+    @SuppressWarnings("unchecked")
+    Filter<DicomImageElement> filter =
+        (Filter<DicomImageElement>) actionsInView.get(ActionW.FILTERED_SERIES.cmd());
+    int index = stack.getImageIndex(image, filter, getCurrentSortComparator());
+    if (index < 0) {
+      return;
+    }
+    if (this == eventManager.getSelectedViewPane()) {
+      eventManager.getAction(ActionW.SCROLL_SERIES).ifPresent(s -> s.setSliderValue(index + 1));
+    } else {
+      setImage(image);
     }
   }
 
@@ -1569,8 +1693,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       JMenuItem item =
           new JMenuItem(ActionW.SHOW_HEADER.getTitle(), ResourceUtil.getIcon(ActionIcon.METADATA));
       GuiUtils.applySelectedIconEffect(item);
-      item.addActionListener(
-          e -> DicomFieldsView.displayHeader(manager.getSelectedView2dContainer()));
+      item.addActionListener(_ -> DicomInformationTool.open());
       items.add(item);
     }
     return items;
@@ -1638,6 +1761,9 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       stack.add(manager.getCineMenu(prop.apply("cine"))); // NON-NLS
     }
     stack.add(manager.getSortStackMenu(prop.apply("sortstack"))); // NON-NLS
+    if (view != null) {
+      stack.add(InterestNavigator.menu(view));
+    }
 
     List<JMenuItem> viewport = new ArrayList<>();
     viewport.add(manager.getViewportLayoutMenu(prop.apply("viewport"))); // NON-NLS

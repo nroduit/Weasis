@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.weasis.core.api.media.data.IdentityMask;
@@ -32,10 +34,15 @@ import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
+import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.exp.NewObjects;
+import org.weasis.dicom.explorer.exp.NewObjectsSend;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.ExplorerActions;
 import org.weasis.dicom.explorer.items.Interest;
+import org.weasis.dicom.explorer.items.ItemActions;
+import org.weasis.dicom.explorer.items.ObjectItem;
 import org.weasis.dicom.explorer.items.SeriesBadge;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
@@ -102,7 +109,7 @@ public final class ItemTexts {
     if (images > 0) {
       parts.add(Messages.format("DicomExplorer.card_images", images));
     }
-    return parts.stream().filter(StringUtil::hasText).collect(Collectors.joining(" · "));
+    return UiOrientation.join(" · ", parts);
   }
 
   /** What the headers say of a series, for this number of images; the container is not masked. */
@@ -181,6 +188,42 @@ public final class ItemTexts {
   }
 
   /** Images of interest, rejected images, objects and plugin badges. */
+  /** The mark of an object not stored yet, then who made it. */
+  static String objectMarks(DicomExplorer explorer, ObjectItem item) {
+    String creator = StringUtil.getEmptyStringIfNull(item.descriptor().creator());
+    if (!NewObjects.isNew(explorer.getDataExplorerModel(), item)) {
+      return creator;
+    }
+    String mark = Messages.getString("NewObjects.mark");
+    return creator.isEmpty() ? mark : UiOrientation.join(" · ", List.of(mark, creator));
+  }
+
+  /** The line of the tooltip of an object not stored yet, null for the others. */
+  static String objectNewTip(DicomExplorer explorer, ObjectItem item) {
+    return NewObjects.isNew(explorer.getDataExplorerModel(), item)
+        ? Messages.getString("NewObjects.mark_tip")
+        : null;
+  }
+
+  /**
+   * The context menu of an object: open what it refers to and, while no archive has it, send it.
+   */
+  static JPopupMenu objectMenu(DicomExplorer explorer, ObjectItem item) {
+    DicomModel model = explorer.getDataExplorerModel();
+    JPopupMenu menu = new JPopupMenu();
+    JMenuItem open = new JMenuItem(Messages.common("open"));
+    open.setEnabled(
+        ItemActions.isShowable(item) && !ItemActions.referencedLoadedSeries(item, model).isEmpty());
+    open.addActionListener(_ -> ItemActions.open(item, model));
+    menu.add(open);
+    if (NewObjects.isNew(model, item)) {
+      JMenuItem send = new JMenuItem(NewObjectsSend.objectActionLabel());
+      send.addActionListener(_ -> NewObjectsSend.run(model, item));
+      menu.add(send);
+    }
+    return menu;
+  }
+
   static List<String> marks(DicomExplorer explorer, SeriesItem item) {
     List<String> flags = new ArrayList<>();
     if (item.series().getTagValue(TagW.Derivation) instanceof String derivation

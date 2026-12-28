@@ -160,6 +160,8 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
                 table.setRowSelectionInterval(viewRow, viewRow);
               }
               showContextMenu(e, s.item().series());
+            } else if (SwingUtilities.isRightMouseButton(e) && row instanceof ObjectRow o) {
+              ItemTexts.objectMenu(explorer, o.item()).show(table, e.getX(), e.getY());
             }
           }
 

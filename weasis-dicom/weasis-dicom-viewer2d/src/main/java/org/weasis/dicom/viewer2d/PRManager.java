@@ -22,6 +22,8 @@ import java.util.*;
 import java.util.List;
 import java.util.Optional;
 import javax.swing.ButtonGroup;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
@@ -38,6 +40,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
+import org.weasis.core.api.gui.util.Filter;
 import org.weasis.core.api.gui.util.RadioMenuItem;
 import org.weasis.core.api.image.CropOp;
 import org.weasis.core.api.image.ImageOpNode;
@@ -50,8 +53,10 @@ import org.weasis.core.api.image.util.Unit;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.TagW;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
+import org.weasis.core.ui.editor.image.Calibration;
 import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.dockable.MeasureTool;
@@ -62,6 +67,7 @@ import org.weasis.core.ui.model.graphic.imp.AnnotationGraphic;
 import org.weasis.core.ui.model.layer.GraphicLayer;
 import org.weasis.core.ui.model.layer.LayerType;
 import org.weasis.core.ui.model.layer.imp.DefaultLayer;
+import org.weasis.core.ui.model.utils.bean.GraphicClipboard;
 import org.weasis.core.ui.model.utils.exceptions.InvalidShapeException;
 import org.weasis.core.ui.util.TitleMenuItem;
 import org.weasis.core.util.EscapeChars;
@@ -75,6 +81,7 @@ import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomColorPalette;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.items.ItemActions;
+import org.weasis.dicom.explorer.pr.DicomPrSerializer;
 import org.weasis.dicom.explorer.pr.PrGraphicUtil;
 import org.weasis.dicom.viewer2d.fusion.FusionController;
 import org.weasis.dicom.viewer2d.fusion.FusionOp;
@@ -104,6 +111,9 @@ public class PRManager {
   public static final String TAG_CHANGE_PIX_CONFIG = "change.pixel";
   public static final String TAG_PR_ZOOM = "original.zoom";
   public static final String TAG_DICOM_LAYERS = "pr.layers";
+
+  /** The state the display of the view comes from, null when the view shows the image as it is. */
+  public static final String TAG_PR_APPLIED = "pr.applied";
 
   // Internal constants
   private static final String TRUE_SIZE_MODE = "TRUE SIZE"; // NON-NLS
@@ -144,8 +154,21 @@ public class PRManager {
   public static void applyPixelSpacing(
       ViewCanvas<DicomImageElement> view, PresentationStateReader reader, DicomImageElement img) {
     if (isValidInput(view, reader, img)) {
-      new PixelSpacingProcessor(new PresentationContext(view, reader, img)).process();
+      reader.readDisplayArea(img);
+      new PixelSpacingProcessor(new PresentationContext(view, reader, img), true).process();
     }
+  }
+
+  /** Whether a state gives a pixel spacing, or through it a pixel aspect, for an image. */
+  public static boolean hasPixelSpacing(PRSpecialElement pr, DicomImageElement img) {
+    if (pr == null || img == null || !PresentationStateReader.isImageApplicable(pr, img)) {
+      return false;
+    }
+    PresentationStateReader reader = new PresentationStateReader(pr);
+    reader.readDisplayArea(img);
+    double[] spacing = TagD.getTagValue(reader, Tag.PresentationPixelSpacing, double[].class);
+    // pixels that are not square only give their aspect, which is a calibration of the state too
+    return spacing != null && spacing.length == 2 && spacing[0] > 0.0 && spacing[1] > 0.0;
   }
 
   /**
@@ -174,13 +197,48 @@ public class PRManager {
       return null;
     }
 
-    List<PRSpecialElement> prList = DicomModel.getPrSpecialElements(series, img);
-    if (prList.isEmpty()) {
+    // Every state of the series is listed: one that does not apply to this image leads to the
+    // first image it applies to
+    List<PRSpecialElement> seriesStates = statesOf(series, img);
+    if (seriesStates.isEmpty()) {
       return null;
     }
+    List<PRSpecialElement> prList = PRSpecialElement.getPRSpecialElements(seriesStates, img);
+    return new PrSelectionHandler(view, series, prList, seriesStates).createButton();
+  }
 
-    PrSelectionHandler selectionHandler = new PrSelectionHandler(view, series, prList);
-    return selectionHandler.createButton();
+  private static List<PRSpecialElement> statesOf(
+      MediaSeries<DicomImageElement> series, DicomImageElement img) {
+    String seriesUID = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
+    if (!Objects.equals(seriesUID, TagD.getTagValue(img, Tag.SeriesInstanceUID, String.class))) {
+      return Collections.emptyList();
+    }
+    return DicomModel.getPrSpecialElements(series);
+  }
+
+  /**
+   * Whether the most recent state of an image is applied when the image is shown: the preference of
+   * the viewer, or the modality of the series when it is one of {@link
+   * ViewerSettings#PR_APPLY_MODALITIES}.
+   */
+  static boolean appliesLatest(View2d view, MediaSeries<DicomImageElement> series) {
+    return view.getEventManager().getOptions().getBooleanProperty(PR_APPLY, false)
+        || appliesByModality(
+            Settings.get(ViewerSettings.PR_APPLY_MODALITIES),
+            TagD.getTagValue(series, Tag.Modality, String.class));
+  }
+
+  /** Whether a modality is in a list of modalities separated by commas or spaces. */
+  static boolean appliesByModality(String modalities, String modality) {
+    if (!StringUtil.hasText(modalities) || !StringUtil.hasText(modality)) {
+      return false;
+    }
+    for (String item : modalities.split("[,;\\\\\\s]+")) {
+      if (item.equalsIgnoreCase(modality.trim())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -191,6 +249,134 @@ public class PRManager {
    */
   public static PrDicomObject getPrDicomObject(Object prElement) {
     return prElement instanceof PRSpecialElement pr ? pr.getPrDicomObject() : null;
+  }
+
+  /**
+   * The presentation state to compute the window, the level and the presets of an image with: null
+   * when the state says nothing about the gray levels, the values are then the ones of the image.
+   *
+   * @see PresentationStateReader#definesWindowLevel(PrDicomObject, DicomImageElement)
+   */
+  public static PrDicomObject getWindowState(ViewCanvas<?> view, DicomImageElement img) {
+    return getWindowState(view, view.getActionValue(ActionW.PR_STATE.cmd()), img);
+  }
+
+  /**
+   * The state to compute the window of an image with, for a state that may not be the selected one
+   * of the view; null as well when the view asks for the graphics of its state only.
+   */
+  public static PrDicomObject getWindowState(
+      ViewCanvas<?> view, Object prElement, DicomImageElement img) {
+    if (view != null && PresentationStateReader.isGraphicsOnly(view.getActionsInView())) {
+      return null;
+    }
+    PrDicomObject pr = getPrDicomObject(prElement);
+    return PresentationStateReader.definesWindowLevel(pr, img) ? pr : null;
+  }
+
+  /** Tag of an image series: the SOP Instance UIDs of the states already copied to its drawings. */
+  static final TagW EDITED_STATES = new TagW("PresentationStatesEdited", TagW.TagType.OBJECT);
+
+  /** The state whose graphics the view shows now and {@link #editCopy} would copy, or null. */
+  static PRSpecialElement editableState(View2d view) {
+    return view.getActionValue(TAG_PR_APPLIED) instanceof PRSpecialElement pr
+            && view.getActionValue(TAG_DICOM_LAYERS) instanceof List<?> layers
+            && !layers.isEmpty()
+        ? pr
+        : null;
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Set<String> editedStates(MediaSeries<DicomImageElement> series, boolean create) {
+    Object value = series.getTagValue(EDITED_STATES);
+    if (value == null && create) {
+      value = new HashSet<String>();
+      series.setTag(EDITED_STATES, value);
+    }
+    return value == null ? Set.of() : (Set<String>) value;
+  }
+
+  private static String sopUid(PRSpecialElement pr) {
+    return TagD.getTagValue(pr, Tag.SOPInstanceUID, String.class);
+  }
+
+  /** Whether {@link #editCopy} has already copied the graphics of the state on this series. */
+  static boolean isEdited(MediaSeries<DicomImageElement> series, PRSpecialElement pr) {
+    return series != null && pr != null && editedStates(series, false).contains(sopUid(pr));
+  }
+
+  /** Whether a state has graphic or text annotations for an image, or for one of its frames. */
+  static boolean isAnnotated(PRSpecialElement pr, DicomImageElement image) {
+    PrDicomObject state = pr.getPrDicomObject();
+    if (state == null) {
+      return false;
+    }
+    String sopUid = TagD.getTagValue(image, Tag.SOPInstanceUID, String.class);
+    int frame = image.getKey() instanceof Integer index ? index + 1 : DEFAULT_DICOM_FRAME;
+    for (Attributes annotation : state.getGraphicAnnotationSequence()) {
+      // an annotation without a reference is for every image of the state
+      if (DicomObjectUtil.isImageFrameApplicableToReferencedImageSequence(
+          DicomObjectUtil.getSequence(annotation, Tag.ReferencedImageSequence),
+          Tag.ReferencedFrameNumber,
+          sopUid,
+          frame,
+          false)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Makes the graphics of the state shown by the view editable: on each image of the series the
+   * state applies to, they are copied to the drawings of the image, where they are moved, reshaped
+   * and deleted as any other, and others are added. The state itself is never changed: it is no
+   * longer applied to the view, and what the user saves or sends is a new state of the series,
+   * under the same name.
+   *
+   * @return the number of graphics copied
+   */
+  static int editCopy(View2d view) {
+    PRSpecialElement pr = editableState(view);
+    MediaSeries<DicomImageElement> series = view.getSeries();
+    if (pr == null || series == null || isEdited(series, pr)) {
+      return 0;
+    }
+    DicomImageElement shown = view.getImage();
+    int count = 0;
+    for (DicomImageElement image : series.copyOfMedias(null, view.getCurrentSortComparator())) {
+      if (!PresentationStateReader.isImageApplicable(pr, image) || !isAnnotated(pr, image)) {
+        continue;
+      }
+      if (image != view.getImage()) {
+        // The graphics of a state are built by the view that shows the image
+        if (!image.isImageAvailable()) {
+          image.getImage();
+        }
+        view.setImage(image);
+      }
+      if (view.getActionValue(TAG_PR_APPLIED) == pr
+          && view.getActionValue(TAG_DICOM_LAYERS) instanceof List<?> layers) {
+        List<Graphic> graphics =
+            view.getGraphicManager().getAllGraphics().stream()
+                .filter(g -> layers.contains(g.getLayer()))
+                .toList();
+        count += GraphicClipboard.editableCopies(view, graphics).size();
+      }
+    }
+    if (shown != null && shown != view.getImage()) {
+      view.setImage(shown);
+    }
+    // The state would draw its graphics over their copies
+    view.setPresentationState(ActionState.NoneLabel.NONE_SERIES, false);
+    editedStates(series, true).add(sopUid(pr));
+    if (count > 0
+        && series.getTagValue(DicomPrSerializer.STATE_NAME) == null
+        && !PRSpecialElement.DEFAULT_CONTENT_LABEL.equals(pr.getStateName())) {
+      series.setTag(DicomPrSerializer.STATE_NAME, pr.getStateName());
+    }
+    view.getJComponent().repaint();
+    return count;
   }
 
   // ========== Private Helper Methods ==========
@@ -204,8 +390,16 @@ public class PRManager {
     context.reader().applySpatialTransformationModule(actionsInView);
 
     boolean pixelPadding = getPixelPaddingValue(context.view());
+    // Without anything on the gray levels in the state, or with its graphics only, the presets
+    // are the ones of the image
+    boolean graphicsOnly = PresentationStateReader.isGraphicsOnly(actionsInView);
+    PrDicomObject prObject = context.reader().getPrDicomObject();
     DefaultWlPresentation wlp =
-        new DefaultWlPresentation(context.reader().getPrDicomObject(), pixelPadding);
+        new DefaultWlPresentation(
+            !graphicsOnly && PresentationStateReader.definesWindowLevel(prObject, context.img())
+                ? prObject
+                : null,
+            pixelPadding);
 
     List<PresetWindowLevel> presetList = context.img().getPresetList(wlp, true);
     if (!presetList.isEmpty()) {
@@ -218,7 +412,9 @@ public class PRManager {
       actionsInView.put(ActionW.LUT_SHAPE.cmd(), preset.getLutShape());
       actionsInView.put(ActionW.DEFAULT_PRESET.cmd(), true);
     }
-    applyPseudoColorPalette(context, actionsInView);
+    if (!graphicsOnly) {
+      applyPseudoColorPalette(context, actionsInView);
+    }
   }
 
   /**
@@ -230,7 +426,8 @@ public class PRManager {
     PrDicomObject pr = context.reader().getPrDicomObject();
     if (pr == null
         || pr.getPresentationStateType() != PresentationStateType.BLENDING_SOFTCOPY
-        || pr.getSuperimposedLayer().isEmpty()) {
+        || pr.getSuperimposedLayer().isEmpty()
+        || PresentationStateReader.isGraphicsOnly(context.view().getActionsInView())) {
       return;
     }
     ViewCanvas<DicomImageElement> view = context.view();
@@ -365,7 +562,7 @@ public class PRManager {
 
   private static void applyGraphics(PresentationContext context) {
     GraphicModel graphicModel =
-        PrGraphicUtil.getPresentationModel(context.reader().getDicomObject());
+        PrGraphicUtil.getPresentationModel(context.reader().getDicomObject(), context.img());
 
     List<GraphicLayer> layers =
         (graphicModel != null)
@@ -427,13 +624,27 @@ public class PRManager {
   private static class PixelSpacingProcessor {
     private final PresentationContext context;
     private final Map<String, Object> actionsInView;
+    private final boolean force;
 
     public PixelSpacingProcessor(PresentationContext context) {
+      this(context, false);
+    }
+
+    /**
+     * @param force applies the spacing of the state whatever the user chose before: the user asks
+     *     for it
+     */
+    public PixelSpacingProcessor(PresentationContext context, boolean force) {
       this.context = context;
       this.actionsInView = context.view().getActionsInView();
+      this.force = force;
     }
 
     public void process() {
+      if (!force && !Calibration.acceptsStateCalibration(context.img())) {
+        // The user calibrated the image or chose another calibration for it
+        return;
+      }
       // Presentation Pixel Spacing is applied independently of the Presentation Size Mode.
       // If the pixels are not squared, their aspect is only normalized, but the spatial unit
       // remains in pixels.
@@ -455,6 +666,9 @@ public class PRManager {
         if (MathUtil.isEqual(prPixSize[0], prPixSize[1])) {
           changePixelSize(context.img(), actionsInView, prPixSize);
           context.img().setPixelSpacingUnit(Unit.MILLIMETER);
+          // The view first: the action below only reaches the selected view, and not at all when
+          // it already holds this unit, as it does for a state applied while the series opens
+          actionsInView.put(ActionW.SPATIAL_UNIT.cmd(), Unit.MILLIMETER);
           EventManager.getInstance()
               .getAction(ActionW.SPATIAL_UNIT)
               .ifPresent(c -> c.setSelectedItem(Unit.MILLIMETER));
@@ -462,7 +676,7 @@ public class PRManager {
           // If pixels are not squared, the ratio is handled below
           applyAspectRatio(context.img(), actionsInView, prPixSize);
         }
-        context.img().setPixelSizeCalibrationDescription("From DICOM PR");
+        context.img().setPixelSizeCalibrationDescription(Calibration.FROM_STATE);
       }
     }
 
@@ -935,7 +1149,10 @@ public class PRManager {
 
   /** Handles presentation state selection UI operations. */
   private record PrSelectionHandler(
-      View2d view, MediaSeries<DicomImageElement> series, List<PRSpecialElement> prList) {
+      View2d view,
+      MediaSeries<DicomImageElement> series,
+      List<PRSpecialElement> prList,
+      List<PRSpecialElement> seriesStates) {
 
     public ViewButton createButton() {
       setupInitialPrState();
@@ -956,7 +1173,7 @@ public class PRManager {
         }
       }
       Object currentPr = view.getActionValue(ActionW.PR_STATE.cmd());
-      boolean applyLatest = view.getEventManager().getOptions().getBooleanProperty(PR_APPLY, false);
+      boolean applyLatest = appliesLatest(view, series);
 
       if (!applyLatest && !(currentPr instanceof PRSpecialElement)) {
         // Nothing is applied by default, but a state the user selected stays selected
@@ -969,7 +1186,7 @@ public class PRManager {
           || currentPr instanceof PRSpecialElement) {
         if (prList.contains(currentPr)) {
           view.setPresentationState(currentPr, true);
-        } else if (applyLatest) {
+        } else if (applyLatest && !prList.isEmpty()) {
           // Otherwise set the most recent PR by default
           view.setPresentationState(prList.getFirst(), true);
         } else {
@@ -983,16 +1200,47 @@ public class PRManager {
 
     private Object[] createMenuItems() {
       int offset = series.size(null) > 1 ? 2 : 1;
-      Object[] items = new Object[prList.size() + offset];
+      Object[] items = new Object[seriesStates.size() + offset];
       items[0] = ActionState.NoneLabel.NONE;
       if (offset == 2) {
         items[1] = ActionState.NoneLabel.NONE_SERIES;
       }
-      for (int i = 0; i < prList.size(); i++) {
-        items[i + offset] = prList.get(i);
+      for (int i = 0; i < seriesStates.size(); i++) {
+        items[i + offset] = seriesStates.get(i);
       }
 
       return items;
+    }
+
+    /**
+     * The images of the series a state applies to, in the order and with the filter of the view.
+     */
+    private List<DicomImageElement> imagesOf(PRSpecialElement pr, boolean filtered) {
+      @SuppressWarnings("unchecked")
+      Filter<DicomImageElement> filter =
+          filtered
+              ? (Filter<DicomImageElement>) view.getActionValue(ActionW.FILTERED_SERIES.cmd())
+              : null;
+      List<DicomImageElement> images = new ArrayList<>();
+      for (DicomImageElement image : series.copyOfMedias(filter, view.getCurrentSortComparator())) {
+        if (PresentationStateReader.isImageApplicable(pr, image)) {
+          images.add(image);
+        }
+      }
+      return images;
+    }
+
+    private void select(Object item) {
+      if (item instanceof PRSpecialElement pr && !prList.contains(pr)) {
+        // The state says nothing about this image: go to the first image it applies to
+        List<DicomImageElement> images = imagesOf(pr, true);
+        if (!images.isEmpty()) {
+          view.setActionsInView(ActionW.PR_STATE.cmd(), pr);
+          view.showImage(images.getFirst());
+          return;
+        }
+      }
+      view.setPresentationState(item, false);
     }
 
     private void showPrSelectionMenu(Component invoker, int x, int y) {
@@ -1012,6 +1260,9 @@ public class PRManager {
         String title;
         if (item instanceof PRSpecialElement pr) {
           title = buildPrTitle(pr);
+          if (series.size(null) > 1) {
+            title = Messages.format("PRManager.state_images", title, imagesOf(pr, false).size());
+          }
         } else {
           title = item.toString();
         }
@@ -1020,12 +1271,29 @@ public class PRManager {
         menuItem.addActionListener(
             e -> {
               if (e.getSource() instanceof RadioMenuItem radioItem) {
-                view.setPresentationState(radioItem.getUserObject(), false);
+                select(radioItem.getUserObject());
               }
             });
         buttonGroup.add(menuItem);
         popupMenu.add(menuItem);
       }
+
+      popupMenu.addSeparator();
+      PRSpecialElement editable = editableState(view);
+      boolean edited = isEdited(series, editable);
+      JMenuItem editCopy = new JMenuItem(Messages.getString("PRManager.edit_copy"));
+      editCopy.setEnabled(editable != null && !edited);
+      editCopy.setToolTipText(
+          Messages.getString(edited ? "PRManager.edit_copy_done" : "PRManager.edit_copy_tip"));
+      editCopy.addActionListener(_ -> editCopy(view));
+      popupMenu.add(editCopy);
+      JCheckBoxMenuItem graphicsOnly =
+          new JCheckBoxMenuItem(
+              Messages.getString("PRManager.graphics_only"), view.isPresentationGraphicsOnly());
+      graphicsOnly.setToolTipText(Messages.getString("PRManager.graphics_only_tip"));
+      graphicsOnly.addActionListener(
+          _ -> view.setPresentationGraphicsOnly(graphicsOnly.isSelected()));
+      popupMenu.add(graphicsOnly);
 
       return popupMenu;
     }

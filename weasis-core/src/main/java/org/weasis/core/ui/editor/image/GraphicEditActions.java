@@ -419,6 +419,11 @@ public final class GraphicEditActions {
       closePath.addActionListener(
           _ -> convert(view, polyline, () -> PathConversion.close(polyline)));
       popupMenu.add(closePath);
+    } else if (PathConversion.isOutlineShape(graphic)) {
+      JMenuItem toPolygon = new JMenuItem(Messages.getString("GraphicEditActions.to_polygon"));
+      toPolygon.addActionListener(
+          _ -> convert(view, graphic, () -> PathConversion.toPolygon(graphic)));
+      popupMenu.add(toPolygon);
     }
 
     if (graphic instanceof DragGraphic dragGraphic

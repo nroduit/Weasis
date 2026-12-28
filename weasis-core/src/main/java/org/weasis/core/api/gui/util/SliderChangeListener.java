@@ -39,6 +39,7 @@ public abstract class SliderChangeListener extends MouseActionAdapter
   protected Double realMin;
   protected Double realMax;
   private boolean exactValueKept;
+  private int[] marks;
   private Double exactValue;
 
   /** The model of the slider, which can tell a change that its step does not show. */
@@ -301,6 +302,7 @@ public abstract class SliderChangeListener extends MouseActionAdapter
     if (basicState.registerActionState(c)) {
       if (c instanceof JSliderW slider) {
         slider.setModel(model);
+        slider.setMarks(marks);
         updateSliderProperties(slider);
       }
       return true;
@@ -313,6 +315,17 @@ public abstract class SliderChangeListener extends MouseActionAdapter
     basicState.unregisterActionState(c);
     if (c instanceof JSliderW slider) {
       slider.setModel(new DefaultBoundedRangeModel(0, 0, 0, 100));
+      slider.setMarks(null);
+    }
+  }
+
+  /** Marks values on the sliders of this action, see {@link JSliderW#setMarks(int[])}. */
+  public void setSliderMarks(int[] marks) {
+    this.marks = marks == null || marks.length == 0 ? null : marks.clone();
+    for (Object c : basicState.getComponents()) {
+      if (c instanceof JSliderW slider) {
+        slider.setMarks(this.marks);
+      }
     }
   }
 

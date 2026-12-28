@@ -24,7 +24,9 @@ import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.opencv.core.Point3;
 import org.weasis.core.ui.model.graphic.SpatialAnchor;
+import org.weasis.core.ui.model.graphic.imp.area.EllipseGraphic;
 import org.weasis.core.ui.model.graphic.imp.area.PolygonGraphic;
+import org.weasis.core.ui.model.graphic.imp.area.RectangleGraphic;
 import org.weasis.core.ui.model.graphic.imp.line.FreehandGraphic;
 import org.weasis.core.ui.model.graphic.imp.line.PolylineGraphic;
 import org.weasis.core.ui.model.layer.LayerType;
@@ -54,6 +56,52 @@ class PathConversionTest {
             MouseEvent.BUTTON1);
     evt.setImageCoordinates(x, y);
     return evt;
+  }
+
+  @Test
+  void an_ellipse_becomes_a_polygon_of_the_same_outline() throws Exception {
+    EllipseGraphic ellipse = new EllipseGraphic();
+    ellipse.setLayerType(LayerType.MEASURE);
+    ellipse.setPaint(Color.RED);
+    ellipse.buildGraphic(new java.awt.geom.Rectangle2D.Double(100, 50, 80, 40));
+
+    assertTrue(PathConversion.isOutlineShape(ellipse));
+    PolygonGraphic polygon = PathConversion.toPolygon(ellipse);
+    java.awt.geom.Rectangle2D bounds = polygon.getShape().getBounds2D();
+    double ellipseArea = Math.PI * 40 * 20;
+    assertAll(
+        () -> assertEquals(ellipse.getUuid(), polygon.getUuid()),
+        () -> assertEquals(LayerType.MEASURE, polygon.getLayerType()),
+        () -> assertEquals(Color.RED, polygon.getColorPaint()),
+        () -> assertTrue(polygon.getPts().size() >= 16 && polygon.getPts().size() <= 64),
+        () -> assertEquals(100, bounds.getMinX(), 0.5),
+        () -> assertEquals(180, bounds.getMaxX(), 0.5),
+        () -> assertEquals(50, bounds.getMinY(), 0.5),
+        () -> assertEquals(90, bounds.getMaxY(), 0.5),
+        () -> assertEquals(ellipseArea, area(polygon.getPts()), ellipseArea * 0.01),
+        () -> assertFalse(PathConversion.isOutlineShape(polygon)));
+  }
+
+  @Test
+  void a_rectangle_becomes_a_polygon_of_four_points() throws Exception {
+    RectangleGraphic rectangle = new RectangleGraphic();
+    rectangle.setLayerType(LayerType.DRAW);
+    rectangle.buildGraphic(new java.awt.geom.Rectangle2D.Double(10, 20, 30, 40));
+
+    PolygonGraphic polygon = PathConversion.toPolygon(rectangle);
+    assertAll(
+        () -> assertEquals(4, polygon.getPts().size()),
+        () -> assertEquals(1200, area(polygon.getPts()), 1e-6));
+  }
+
+  private static double area(List<Point2D> pts) {
+    double sum = 0;
+    for (int i = 0; i < pts.size(); i++) {
+      Point2D a = pts.get(i);
+      Point2D b = pts.get((i + 1) % pts.size());
+      sum += a.getX() * b.getY() - b.getX() * a.getY();
+    }
+    return Math.abs(sum) / 2;
   }
 
   @Test

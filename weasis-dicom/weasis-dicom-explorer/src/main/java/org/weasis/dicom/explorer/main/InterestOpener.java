@@ -45,14 +45,22 @@ public final class InterestOpener {
     if (interest == null || interest.isEmpty()) {
       return null;
     }
-    Set<String> uids = interest.images();
-    return new Filter<>() {
-      @Override
-      public boolean passes(DicomImageElement item) {
-        return item != null
-            && uids.contains(TagD.getTagValue(item, Tag.SOPInstanceUID, String.class));
-      }
-    };
+    return new InterestFilter(interest.images());
+  }
+
+  /** The stack filter of the images of interest, as they were when it was made. */
+  public static final class InterestFilter extends Filter<DicomImageElement> {
+    private final Set<String> uids;
+
+    InterestFilter(Set<String> uids) {
+      this.uids = Set.copyOf(uids);
+    }
+
+    @Override
+    public boolean passes(DicomImageElement item) {
+      return item != null
+          && uids.contains(TagD.getTagValue(item, Tag.SOPInstanceUID, String.class));
+    }
   }
 
   /** Opens the series in its default viewer, then keeps its images of interest only. */

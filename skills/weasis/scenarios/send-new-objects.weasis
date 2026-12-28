@@ -1,0 +1,46 @@
+# send-new-objects.weasis — what the viewer made is sent once: a drawing and a key object are new, a send stores them, nothing is new until a drawing changes.
+# Run it with: weasis-cli script:run --file send-new-objects.weasis --set data=<folder of one CT study> --set node=<storage node> --report <file.xml>
+# The node is a storage node of the DICOM node preferences (its id, its description or its AE title), on a test archive:
+# the script stores three presentation states and a key object on it. The instance must allow network writes
+# (preference Commands, or weasis.commands.policy.network.write=allow).
+
+$cp = state:checkpoint --label "scenario send new objects"
+@expect ${cp.taken} == true
+$load = dicom:load --path "${data}" --wait
+@expect ${load.loaded} == true
+$list = dicom:list
+$open = dicom:open --series ${list.patients[0].studies[0].series[modality=CT].id} --wait
+@expect ${open.target.viewerType} == 2d
+
+# nothing was made yet: a send of the new objects stores nothing
+$none = dicom:send --new --node "${node}"
+@expect ${none.files} == 0
+@expect ${none.complete} == true
+
+# a drawing on an image and a key object are two new objects
+$line = view2d:measure --view ${open.target.view} --type line --points 100,100,200,100
+@expect ${line.type} == line
+$ko = ko:create --series ${open.target.series} --title 113004 --description "scenario send"
+$first = dicom:send --new --node "${node}"
+@expect ${first.files} == 2
+@expect ${first.failed} == 0
+@expect ${first.complete} == true
+
+# stored: they are not new anymore
+$again = dicom:send --new --node "${node}"
+@expect ${again.files} == 0
+
+# another drawing on the same image makes the graphics of the series new again; the key object stays stored
+$second = view2d:measure --view ${open.target.view} --type line --points 100,150,200,150
+$changed = dicom:send --new --node "${node}"
+@expect ${changed.files} == 1
+@expect ${changed.complete} == true
+
+# a drawing on another image of the series: its presentation state is written again, with both images
+$scroll = view2d:scroll --view ${open.target.view} --by 2
+$third = view2d:measure --view ${open.target.view} --type line --points 100,100,200,100
+$other = dicom:send --new --node "${node}"
+@expect ${other.files} == 1
+
+$back = state:rollback --to ${cp.checkpoint} --close-new
+@expect ${back.restored} == true

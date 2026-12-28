@@ -62,5 +62,20 @@ public final class ExplorerSettings {
                   + " of downloading the slide")
           .declare();
 
+  /** The storage node a send goes to when the user names none. */
+  public static final Setting<String> SEND_DEFAULT_NODE =
+      Setting.builder(
+              SettingType.STRING,
+              "weasis-dicom-explorer", // NON-NLS
+              "weasis.send.default.node", // NON-NLS
+              "")
+          .since("5.0") // NON-NLS
+          .description(
+              "Default destination of a send: the id, the description or the AE title of a DICOM"
+                  + " or DICOMweb storage node. With it, Send new objects stores the new objects"
+                  + " without showing the send tool; empty, the send tool opens for the user to"
+                  + " choose")
+          .declare();
+
   private ExplorerSettings() {}
 }

@@ -152,6 +152,8 @@ public final class ShortcutManager {
 
   private final PropertyChangeSupport pcs = new PropertyChangeSupport(this);
   private final Map<String, ShortcutEntry> shortcuts = new LinkedHashMap<>();
+  // made when first asked: the table of the actions reads this manager, which is being built here
+  private ShortcutActions applicationActions;
   private Preferences loadedNode;
 
   private ShortcutManager() {}
@@ -392,6 +394,8 @@ public final class ShortcutManager {
   public static final String ID_DICOM_NEXT_STUDY = "dicom.nextStudy";
   public static final String ID_DICOM_PREV_PATIENT = "dicom.prevPatient";
   public static final String ID_DICOM_NEXT_PATIENT = "dicom.nextPatient";
+  public static final String ID_DICOM_PREV_INTEREST = "dicom.prevInterest";
+  public static final String ID_DICOM_NEXT_INTEREST = "dicom.nextInterest";
   public static final String ID_DICOM_FIRST_SERIES = "dicom.firstSeries";
   public static final String ID_DICOM_LAST_SERIES = "dicom.lastSeries";
   public static final String ID_DICOM_FIRST_STUDY = "dicom.firstStudy";
@@ -439,6 +443,9 @@ public final class ShortcutManager {
   public static final String ID_EXPLORER_SELECT_LAST = "explorer.selectLast";
   public static final String ID_EXPLORER_SELECT_LAST_ALT = "explorer.selectLastAlt";
   public static final String ID_EXPLORER_SELECT_ALL = "explorer.selectAll";
+
+  /** Sends the new objects of the patient; an action of the whole application, without a key. */
+  public static final String ID_SEND_NEW_OBJECTS = "explorer.sendNewObjects";
 
   // -- Registration --
   /**
@@ -827,6 +834,20 @@ public final class ShortcutManager {
         KeyEvent.VK_PAGE_DOWN,
         0);
     register(
+        ID_DICOM_PREV_INTEREST,
+        Messages.getString("ShortcutManager.prev_interest"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_UP,
+        InputEvent.SHIFT_DOWN_MASK);
+    register(
+        ID_DICOM_NEXT_INTEREST,
+        Messages.getString("ShortcutManager.next_interest"),
+        CATEGORY_DICOM_NAV,
+        ShortcutContext.DICOM_VIEWER,
+        KeyEvent.VK_PAGE_DOWN,
+        InputEvent.SHIFT_DOWN_MASK);
+    register(
         ID_DICOM_FIRST_STUDY,
         Messages.getString("ShortcutManager.first_study"),
         CATEGORY_DICOM_NAV,
@@ -1026,6 +1047,15 @@ public final class ShortcutManager {
         KeyEvent.VK_2,
         InputEvent.ALT_DOWN_MASK);
 
+    // ---- Whole application (applicationActions()); no key until the user gives one ----
+    register(
+        ID_SEND_NEW_OBJECTS,
+        Messages.getString("ShortcutManager.send_new_objects"),
+        CATEGORY_DICOM_EXPLORER,
+        ShortcutContext.VIEW_CANVAS,
+        0,
+        0);
+
     // ---- DICOM Explorer shortcuts (ThumbnailMouseAndKeyAdapter.keyPressed()) ----
     register(
         ID_EXPLORER_OPEN,
@@ -1198,6 +1228,17 @@ public final class ShortcutManager {
   public KeyStroke getKeyStroke(String id) {
     ShortcutEntry entry = shortcuts.get(id);
     return entry == null ? null : entry.getBinding().toKeyStroke();
+  }
+
+  /**
+   * The actions that run wherever the focus is in a window of the application, by shortcut id: a
+   * plugin binds its action here, the main window dispatches the keys.
+   */
+  public synchronized ShortcutActions applicationActions() {
+    if (applicationActions == null) {
+      applicationActions = new ShortcutActions();
+    }
+    return applicationActions;
   }
 
   /** Returns an unmodifiable view of all registered shortcut entries. */

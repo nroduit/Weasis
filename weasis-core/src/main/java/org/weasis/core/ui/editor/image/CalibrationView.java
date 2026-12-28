@@ -53,10 +53,13 @@ public class CalibrationView extends JPanel {
   private final JRadioButton radioButtonSeries = new JRadioButton(Messages.common("series"));
   private final JRadioButton radioButtonImage =
       new JRadioButton(Messages.getString("CalibrationView.current"));
+  private final JComboBox<Calibration.Source> sourceBox = new JComboBox<>();
+  private final Calibration.Source initialSource;
 
   public CalibrationView(LineGraphic line, ViewCanvas<?> view2d, boolean selectSeries) {
     this.line = line;
     this.view2d = view2d;
+    this.initialSource = Calibration.current(view2d.getImage());
     List<Unit> units = Unit.getPhysicalUnits();
     this.jComboBoxUnit = new JComboBox<>(units.toArray(new Unit[0]));
     try {
@@ -87,8 +90,39 @@ public class CalibrationView extends JPanel {
     ratioGroup.add(radioButtonSeries);
     ratioGroup.add(radioButtonImage);
 
+    Calibration.sources(view2d).forEach(sourceBox::addItem);
+    sourceBox.setSelectedItem(initialSource);
+    // another source is taken as it is: the known distance is for a new calibration
+    sourceBox.addActionListener(
+        _ -> {
+          boolean calibrate = sourceBox.getSelectedItem() == initialSource;
+          jTextFieldLineWidth.setEnabled(calibrate);
+          jComboBoxUnit.setEnabled(calibrate);
+        });
+    JLabel lblSource = new JLabel(Bundles.field(Messages.getString("Calibration.source")));
+
+    add(GuiUtils.getFlowLayoutPanel(lblSource, sourceBox));
     add(GuiUtils.getFlowLayoutPanel(jLabelKnownDist, jTextFieldLineWidth, jComboBoxUnit));
     add(GuiUtils.getFlowLayoutPanel(lblApplyTo, radioButtonSeries, radioButtonImage));
+  }
+
+  /** The source chosen in the dialog when it is not the one the image had, else null. */
+  public Calibration.Source getChosenSource() {
+    Object selected = sourceBox.getSelectedItem();
+    return selected instanceof Calibration.Source source && source != initialSource ? source : null;
+  }
+
+  /**
+   * Applies what the dialog shows: the calibration of the source chosen instead of the current one,
+   * else a new calibration from the known distance.
+   */
+  public void apply() {
+    Calibration.Source source = getChosenSource();
+    if (source != null) {
+      Calibration.select(view2d, source, radioButtonSeries.isSelected());
+    } else {
+      applyNewCalibration();
+    }
   }
 
   /** A finished plain measurement line, not one of the tools built on it. */
@@ -101,14 +135,14 @@ public class CalibrationView extends JPanel {
 
   /**
    * Asks for the real length of a line and calibrates the image, or the series, with it; the dialog
-   * also offers to go back to pixel units.
+   * also offers the other calibrations of the image: none (pixels), the one of its file, the one of
+   * the presentation state applied to the view, the one the user made before.
    */
   public static void showDialog(LineGraphic line, ViewCanvas<?> view) {
     CalibrationView content = new CalibrationView(line, view, view.isSeriesCalibrationDefault());
     ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(view.getJComponent());
     String apply = Messages.common("apply");
-    String remove = Messages.getString("CalibrationView.remove");
-    Object[] options = {apply, remove, UIManager.getString("OptionPane.cancelButtonText")};
+    Object[] options = {apply, UIManager.getString("OptionPane.cancelButtonText")};
     int choice =
         JOptionPane.showOptionDialog(
             ColorLayerUI.getContentPane(layer),
@@ -123,9 +157,7 @@ public class CalibrationView extends JPanel {
       layer.hideUI();
     }
     if (choice == 0) {
-      content.applyNewCalibration();
-    } else if (choice == 1) {
-      content.removeCalibration();
+      content.apply();
     }
   }
 

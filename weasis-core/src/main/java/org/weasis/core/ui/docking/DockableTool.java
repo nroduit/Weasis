@@ -68,6 +68,19 @@ public interface DockableTool extends Insertable, Relevant {
     return false;
   }
 
+  /**
+   * A short text over the stripe button of the tool, such as a count of what waits in it; null for
+   * none. The side reads it again on {@link SidePanel#updateStripe()}.
+   */
+  default String getStripeBadge() {
+    return null;
+  }
+
+  /** What the badge counts, added to the tooltip of the stripe button; null for nothing. */
+  default String getStripeBadgeTip() {
+    return null;
+  }
+
   /** The slot the tool opens in when the user clicks its stripe button. */
   default Slot getPreferredSlot() {
     return Slot.TOP;
