@@ -57,6 +57,13 @@ class NetworkUtilTest {
           ex.close();
         });
     server.createContext(
+        "/to-file",
+        ex -> {
+          ex.getResponseHeaders().add("Location", "file:///etc/hosts");
+          ex.sendResponseHeaders(HttpURLConnection.HTTP_MOVED_TEMP, -1);
+          ex.close();
+        });
+    server.createContext(
         "/echo-method",
         ex -> {
           byte[] body = ex.getRequestMethod().getBytes();
@@ -235,6 +242,30 @@ class NetworkUtilTest {
     conn.setInstanceFollowRedirects(false);
     var result = NetworkUtil.readResponse(conn, Map.of());
     assertEquals(200, ((HttpURLConnection) result).getResponseCode());
+  }
+
+  @Test
+  void aRedirectToALocalFileIsRefused() {
+    assertThrows(
+        StreamIOException.class,
+        () -> NetworkUtil.getUrlConnection(baseUrl + "/to-file", URLParameters.DEFAULT));
+  }
+
+  @Test
+  void aRedirectStaysOnHttpAndNeverLeavesHttps() throws IOException {
+    var http = URI.create("http://host/dir/a").toURL();
+    var https = URI.create("https://host/dir/a").toURL();
+    assertEquals("http://host/b", NetworkUtil.resolveRedirect(http, "/b").toString());
+    assertEquals("http://host/dir/b?x=1", NetworkUtil.resolveRedirect(http, "b?x=1").toString());
+    assertEquals(
+        "https://other/b", NetworkUtil.resolveRedirect(http, "https://other/b").toString());
+    assertEquals("https://other/b", NetworkUtil.resolveRedirect(https, "//other/b").toString());
+    for (String location : new String[] {"file:///etc/hosts", "ftp://host/b", "http://bad host/"}) {
+      assertThrows(
+          StreamIOException.class, () -> NetworkUtil.resolveRedirect(http, location), location);
+    }
+    assertThrows(
+        StreamIOException.class, () -> NetworkUtil.resolveRedirect(https, "http://host/b"));
   }
 
   @Test

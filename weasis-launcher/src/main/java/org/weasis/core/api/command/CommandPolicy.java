@@ -29,8 +29,10 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.pref.FileServerPolicy;
 
 /**
  * What a remote caller is allowed to do, decided by the instance and never by the caller: where a
@@ -545,11 +547,15 @@ public record CommandPolicy(
    * What refuses a location a load found on its way, such as the archive a manifest names: the
    * static check only saw the URL the caller typed, so the download layer asks here before it
    * contacts another host. The rules are those of a typed URL: https outside this machine, and one
-   * of the allowed hosts when the instance lists some. A location that is not a URL passes.
+   * of the allowed hosts when the instance lists some. A location that is not a URL passes. For a
+   * link, only a file server is checked.
    *
    * @param write true for a location data is sent to, false for one that is fetched
    */
   public Optional<Refusal> checkLocation(CommandOrigin origin, String location, boolean write) {
+    if (origin == CommandOrigin.URI) {
+      return checkLinkLocation(location);
+    }
     if (origin != CommandOrigin.REMOTE || location == null || location.isBlank()) {
       return Optional.empty();
     }
@@ -686,7 +692,20 @@ public record CommandPolicy(
     if (request.needs(Capability.EVENTS)) {
       return refuse("link.events", "a weasis:// link does not open the events"); // NON-NLS
     }
-    return Optional.empty();
+    return Stream.concat(request.reads().stream(), request.urls().stream())
+        .map(location -> checkLinkLocation(location.toString()))
+        .flatMap(Optional::stream)
+        .findFirst();
+  }
+
+  /** A link opens files from a file server only when it is trusted; the user may be asked. */
+  private static Optional<Refusal> checkLinkLocation(String location) {
+    if (FileServerPolicy.get().allows(location)) {
+      return Optional.empty();
+    }
+    return refuse(
+        "link.file.server", // NON-NLS
+        location + " is on a file server that is not trusted for a weasis:// link");
   }
 
   /**

@@ -13,7 +13,6 @@ import static java.util.stream.Collectors.*;
 
 import com.formdev.flatlaf.json.Json;
 import com.formdev.flatlaf.json.ParseException;
-import com.formdev.flatlaf.util.SystemInfo;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -117,6 +116,7 @@ public class ConfigData {
           P_WEASIS_LOG_DIR,
           LinkCommands.P_SCOPES,
           OriginPolicy.P_TRUSTED_ORIGINS,
+          FileServerPolicy.P_TRUSTED_SERVERS,
           // The log file and its line pattern: they would let a launch write any file
           "org.apache.sling.commons.log.file", // NON-NLS
           "org.apache.sling.commons.log.file.pattern", // NON-NLS
@@ -855,21 +855,7 @@ public class ConfigData {
 
     if (files) {
       for (String arg : args) {
-        String val = arg;
-        // DICOM files
-        if (val.startsWith("file:")) { // NON-NLS
-          try {
-            URI u = new URI(arg);
-            if (u.getAuthority() != null && SystemInfo.isWindows) {
-              val = "\\\\" + u.getAuthority() + u.getPath();
-            } else {
-              val = Paths.get(u).toFile().getPath();
-            }
-          } catch (URISyntaxException e) {
-            LOGGER.error("Convert URI to file", e);
-          }
-        }
-        arguments.add("dicom:get -l \"" + val + "\""); // NON-NLS
+        Utils.toLoadCommand(arg).ifPresent(arguments::add);
       }
     }
   }

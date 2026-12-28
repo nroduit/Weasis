@@ -174,7 +174,7 @@ public class LoadRemoteDicomManifest extends ExplorerTask<Boolean, String> {
       LOGGER.error("Download failed", e);
       if (tryDownloadingAgain(e)) {
         LOGGER.info("Try downloading again: {}", xmlFiles);
-        LoadRemoteDicomManifest mf = new LoadRemoteDicomManifest(xmlFiles, dicomModel);
+        LoadRemoteDicomManifest mf = new LoadRemoteDicomManifest(xmlFiles, dicomModel, gate);
         mf.retryNb.set(retryNb.get());
         mf.execute();
       }

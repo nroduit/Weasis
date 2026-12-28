@@ -423,4 +423,16 @@ class ConfigDataTest {
         ConfigData.commandsOf(List.of("/tmp/b.dcm"))); // NON-NLS
     assertTrue(ConfigData.commandsOf(List.of()).isEmpty());
   }
+
+  /** A URL on the command line is downloaded, and a bad URI does not stop the launch. */
+  @Test
+  void aLaunchArgumentIsLoadedByItsKind() {
+    assertEquals(
+        List.of(
+            "dicom:get -r \"https://pacs.org/a.dcm\"", // NON-NLS
+            "dicom:get -l \"/tmp/b.dcm\""), // NON-NLS
+        ConfigData.commandsOf(
+            List.of("https://pacs.org/a.dcm", "ftp://pacs.org/a.dcm", "/tmp/b.dcm")));
+    assertTrue(ConfigData.commandsOf(List.of("file:///tmp/a%00.dcm")).isEmpty());
+  }
 }

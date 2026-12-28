@@ -164,4 +164,11 @@ class OriginPolicyTest {
             assertEquals(
                 "http://pacs.org:8080", OriginPolicy.origin(URI.create("http://pacs.org:8080/"))));
   }
+
+  @Test
+  void aNetworkPathGivesItsUriWithoutLookingAtTheFile() throws Exception {
+    assertEquals(
+        URI.create("file://nas/a%20b/x.json"), OriginPolicy.shareUri("\\\\nas\\a b\\x.json"));
+    assertEquals(URI.create("file://nas/"), OriginPolicy.shareUri("//nas"));
+  }
 }

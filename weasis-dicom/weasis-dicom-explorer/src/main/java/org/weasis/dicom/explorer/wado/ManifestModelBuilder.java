@@ -42,6 +42,7 @@ import org.weasis.dicom.explorer.pref.node.DicomWebNode.WebType;
 import org.weasis.dicom.mf.ArcParameters;
 import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.mf.WadoParameters;
+import org.weasis.pref.FileServerPolicy;
 
 /**
  * Builds the {@link DicomModel} hierarchy from manifest attributes, independently of the source
@@ -116,6 +117,29 @@ final class ManifestModelBuilder {
             refusal -> {
               throw new ManifestRefusedException(refusal);
             });
+  }
+
+  /** The same for the instances and the thumbnail given as files of a file server. */
+  static void requireAllowedFiles(
+      DicomSeries dicomSeries, SeriesInstanceList instances, ReaderParams params) {
+    WadoParameters wado = (WadoParameters) dicomSeries.getTagValue(TagW.WadoParameters);
+    String base = wado == null ? "" : wado.getBaseURL();
+    // Composed as the downloads do
+    String thumbnail = (String) dicomSeries.getTagValue(TagW.DirectDownloadThumbnail);
+    if (thumbnail != null) {
+      requireAllowedFile(thumbnail.contains("://") ? thumbnail : base + thumbnail, params);
+    }
+    for (SopInstance sop : instances.getSortedList()) {
+      if (sop.getDirectDownloadFile() != null) {
+        requireAllowedFile(base + sop.getDirectDownloadFile(), params);
+      }
+    }
+  }
+
+  private static void requireAllowedFile(String location, ReaderParams params) {
+    if (FileServerPolicy.server(location).isPresent()) {
+      requireAllowed(location, params);
+    }
   }
 
   /**
@@ -342,6 +366,7 @@ final class ManifestModelBuilder {
     if (seriesInstanceList.isEmpty() && params.bulkSeriesRetrieve) {
       dicomSeries.setTag(LoadSeries.SERIES_BULK_RETRIEVE, Boolean.TRUE);
     }
+    requireAllowedFiles(dicomSeries, seriesInstanceList, params);
     dicomSeries.setTag(TagW.WadoInstanceReferenceList, seriesInstanceList);
     boolean bulkRetrieve =
         Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE));

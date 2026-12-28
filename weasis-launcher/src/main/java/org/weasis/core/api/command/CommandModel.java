@@ -326,10 +326,10 @@ public final class CommandModel {
     }
     try {
       if (needs.contains(Capability.FILE_WRITE)) {
-        writes.add(Path.of(value));
+        writes.add(Path.of(value.trim())); // as the converter reads it
       }
       if (needs.contains(Capability.FILE_READ)) {
-        reads.add(Path.of(value));
+        reads.add(Path.of(value.trim()));
       }
       if (needs.contains(Capability.NETWORK_READ)
           || needs.contains(Capability.NETWORK_WRITE)

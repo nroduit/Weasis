@@ -1124,8 +1124,8 @@ Starting PF4J Plugins...
     LOGGER.info("Get URI event from OS. URI: {}", uri);
     int index = Utils.getWeasisProtocolIndex(uri);
     if (index < 0) {
-      uri = "dicom:get -r \"" + uri + "\""; // NON-NLS
-      instance.executeCommandsWhenLoaded(List.of(uri));
+      Utils.toLoadCommand(uri)
+          .ifPresent(command -> instance.executeCommandsWhenLoaded(List.of(command)));
     } else {
       boolean sameInstance = System.currentTimeMillis() - time < 3000;
       String[] args = getArgsForURI(uri);
@@ -1143,10 +1143,29 @@ Starting PF4J Plugins...
               System.getProperty(BootstrapContract.P_APPDIR));
       return macOpenArgs(bundle, uri);
     } else if (SystemInfo.isWindows) {
-      return new String[] {"cmd", "/c", "start", uri}; // NON-NLS
+      return windowsRelaunchArgs(uri);
     } else {
       return new String[] {"xdg-open", uri}; // NON-NLS
     }
+  }
+
+  /**
+   * Relaunches Weasis for a {@code weasis://} URI on Windows by running the native launcher
+   * directly with the URI as one argument. Never through {@code cmd /c start}: {@code cmd.exe}
+   * re-parses {@code & | ^ " < >} even inside quotes, so a crafted URI could break out of the
+   * {@code start} command and run arbitrary commands. jpackage sets {@code jpackage.app-path} to
+   * the launcher executable of the installed image.
+   *
+   * @return the process arguments, or an empty array when the launcher path is unknown (a
+   *     development run): the caller then keeps the current instance instead of using a shell
+   */
+  static String[] windowsRelaunchArgs(String uri) {
+    String appPath = System.getProperty("jpackage.app-path"); // NON-NLS
+    if (appPath == null || appPath.isBlank()) {
+      LOGGER.warn("Cannot relaunch Weasis for the URI without the native launcher path: {}", uri);
+      return new String[0];
+    }
+    return new String[] {appPath, uri};
   }
 
   /** The {@code open} command starting a new instance of the bundle (or of the bundle id). */
@@ -1182,6 +1201,9 @@ Starting PF4J Plugins...
 
   private static void launchProcess(
       String[] args, boolean sameInstance, boolean noArgs, WeasisLauncher instance) {
+    if (args == null || args.length == 0) {
+      return;
+    }
     try {
       ProcessBuilder pb = new ProcessBuilder(args);
       // Do not leak JVM options of this process into a URI-triggered secondary instance
@@ -1200,10 +1222,10 @@ Starting PF4J Plugins...
   }
 
   private static void handleOpenFile(OpenFilesEvent e, WeasisLauncher instance) {
-    List<String> files =
-        e.getFiles().stream()
-            .map(f -> "dicom:get -l \"" + f.getPath() + "\"") // NON-NLS
-            .toList();
+    List<String> files = new ArrayList<>();
+    for (File f : e.getFiles()) {
+      Utils.toLoadCommand(f.getPath()).ifPresent(files::add);
+    }
     LOGGER.info("Get open file event from OS. Files: {}", files);
     instance.executeCommandsWhenLoaded(files);
   }

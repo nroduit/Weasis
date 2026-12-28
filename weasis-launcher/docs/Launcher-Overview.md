@@ -137,6 +137,14 @@ the user is asked once (Allow once, Always allow, Refuse), and a refusal starts 
 configuration. The decisions reach stage 2 as `weasis.bootstrap.origins.allowed` and
 `.refused`, so that `OriginPolicy` in the launcher, which checks the plugins, the translations,
 the resources and the remote preferences, does not ask again. Without a link nothing is checked.
+
+On Windows, a link that opens files from a **file server** (`\\server\share`, also as a `file:`
+URI or inside the manifest it loads) asks the user in the same way (`FileServerPolicy`), because
+Windows sends the credentials of the user to that server. The servers of
+`weasis.trusted.file.servers` (a Java option or a site setting, comma separated, `*.domain` or `*`
+accepted) and those the user always allows (`trusted-file-servers.properties` of the configuration
+folder) pass. This list is separate from the trusted origins: it never lets a server provide code.
+
 Before anything else, stage 1 applies the **site settings** of the administrator
 (`SiteFile`, see [Configuration Sources and Precedence](#configuration-sources-and-precedence)).
 
