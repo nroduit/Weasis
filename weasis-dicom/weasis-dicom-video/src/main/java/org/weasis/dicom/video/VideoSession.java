@@ -68,6 +68,9 @@ public final class VideoSession implements VideoPlayer.Listener {
   /** The stream of a video left on its server, null for a video that is a file. */
   private StreamedVideo streamed;
 
+  /** Whether the stream was fetched whole after the player could not read it by pieces. */
+  private boolean fetched;
+
   private int users;
   private volatile boolean opened;
   private volatile String failure;
@@ -259,6 +262,9 @@ public final class VideoSession implements VideoPlayer.Listener {
 
   @Override
   public void failed(String reason) {
+    if (playWhole(reason)) {
+      return;
+    }
     SwingUtilities.invokeLater(
         () -> {
           failure = reason;

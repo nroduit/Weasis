@@ -36,6 +36,9 @@ public final class StreamedVideo implements AutoCloseable {
   private final URI address;
   private final VideoLocation location;
 
+  /** The file given by {@link #download()}, deleted with this stream. */
+  private Path whole;
+
   private StreamedVideo(RangeSource source, URI address, VideoLocation location) {
     this.source = source;
     this.address = address;
@@ -110,6 +113,43 @@ public final class StreamedVideo implements AutoCloseable {
     };
   }
 
+  /**
+   * Fetches the whole stream and gives it as a file: what is left to a player that could not read
+   * the stream by pieces. What was read before is not asked again.
+   *
+   * @return a file named as its container, which lasts as long as this stream
+   */
+  public synchronized Path download() throws IOException {
+    if (whole == null) {
+      whole = whole(source, location.isoMedia());
+    }
+    return whole;
+  }
+
+  /** Reads every byte of a source into its cache file and names the file as its container. */
+  static Path whole(RangeSource source, boolean isoMedia) throws IOException {
+    byte[] bytes = new byte[RangeSource.BLOCK];
+    long position = 0;
+    int count;
+    while ((count = source.read(position, bytes, 0, bytes.length)) > 0) {
+      position += count;
+    }
+    if (!source.complete()) {
+      throw new IOException("the stream ends before its length"); // NON-NLS
+    }
+    // The video frameworks choose their reader by the extension of the file
+    Path cache = source.file();
+    Path named =
+        cache.resolveSibling(cache.getFileName() + (isoMedia ? ".mp4" : ".mpg")); // NON-NLS
+    Files.deleteIfExists(named);
+    try {
+      Files.createLink(named, cache);
+    } catch (IOException | UnsupportedOperationException e) {
+      Files.copy(cache, named);
+    }
+    return named;
+  }
+
   /** Where the player reads the stream. */
   public VideoLocation location() {
     return location;
@@ -128,5 +168,14 @@ public final class StreamedVideo implements AutoCloseable {
       // No server, no address
     }
     source.close();
+    synchronized (this) {
+      if (whole != null) {
+        try {
+          Files.deleteIfExists(whole);
+        } catch (IOException e) {
+          // It goes with the cache folder
+        }
+      }
+    }
   }
 }

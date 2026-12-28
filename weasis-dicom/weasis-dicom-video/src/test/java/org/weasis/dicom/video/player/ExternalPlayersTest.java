@@ -87,8 +87,9 @@ class ExternalPlayersTest {
 
   @Test
   void a_chosen_player_is_an_absolute_path_to_a_program() {
-    Path mpv = Path.of("/usr/bin/mpv");
-    Path text = Path.of("/home/u/notes.txt");
+    // An absolute path on every system: on Windows it takes the letter of the current drive
+    Path mpv = Path.of("/usr/bin/mpv").toAbsolutePath();
+    Path text = Path.of("/home/u/notes.txt").toAbsolutePath();
     Set<Path> files = Set.of(mpv, text);
     Set<Path> programs = Set.of(mpv);
     Player player =
@@ -102,14 +103,17 @@ class ExternalPlayersTest {
         ExternalPlayers.playerAt(Path.of("mpv"), p -> true, p -> true, p -> false).isEmpty());
     assertTrue(
         ExternalPlayers.playerAt(
-                Path.of("/usr/bin/missing"), files::contains, programs::contains, p -> false)
+                Path.of("/usr/bin/missing").toAbsolutePath(),
+                files::contains,
+                programs::contains,
+                p -> false)
             .isEmpty());
     assertTrue(ExternalPlayers.playerAt(null).isEmpty());
   }
 
   @Test
   void a_chosen_application_of_macos_is_opened_by_the_system() {
-    Path app = Path.of("/Applications/IINA.app");
+    Path app = Path.of("/Applications/IINA.app").toAbsolutePath();
     Player player =
         ExternalPlayers.playerAt(app, p -> false, p -> false, Set.of(app)::contains).orElseThrow();
     assertEquals("IINA", player.name());

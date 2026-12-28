@@ -8,7 +8,9 @@
  * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
  */
 /**
- * The video backend of Windows: Media Foundation. Not written yet: on Windows the view offers the
- * external player.
+ * The video backend of Windows: Media Foundation, called through the Foreign Function and Memory
+ * API. A source reader decodes the frames; the stream paces them itself, and the sound follows its
+ * clock. A sink writer encodes the MP4 files of an export and takes the coded frames of a clip. A
+ * stream without container is first put into a transport stream, which the source reader reads.
  */
 package org.weasis.dicom.video.player.windows;

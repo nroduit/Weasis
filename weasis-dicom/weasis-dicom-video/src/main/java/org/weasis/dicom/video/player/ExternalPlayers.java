@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.video.player;
 
+import com.formdev.flatlaf.util.SystemInfo;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -63,12 +64,20 @@ public final class ExternalPlayers {
    *
    * @param again true to look for it once more, after the user may have installed it
    */
+  /** The system as the search of VLC names it. */
+  private static String systemName() {
+    if (SystemInfo.isWindows) {
+      return "windows"; // NON-NLS
+    }
+    return SystemInfo.isMacOS ? "mac" : "linux"; // NON-NLS
+  }
+
   public static Optional<Player> vlc(boolean again) {
     Optional<Player> found = vlc;
     if (found == null || again && found.isEmpty()) {
       found =
           findVlc(
-              System.getProperty("os.name", ""), // NON-NLS
+              systemName(),
               System.getenv(),
               System.getProperty("user.home", ""), // NON-NLS
               Files::isExecutable,

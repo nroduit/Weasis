@@ -141,7 +141,7 @@ LoadSeries ──> SlideHeaders (/metadata) ──> header files + StreamedSerie
                                               └─> StreamedVideo ─> RangeSource (/rendered, Range) ─> LocalStreamServer ─> video framework
 ```
 
-- **Which series**: WADO-RS, setting `weasis.dicom.video.stream` on (the default), a player that reads an address (Linux for now), and a server that lists only video transfer syntaxes for the series (Available Transfer Syntax UID in the answer of the series query).
+- **Which series**: WADO-RS, setting `weasis.dicom.video.stream` on (the default), a player that reads an address (the three backends do), and a server that lists only video transfer syntaxes for the series (Available Transfer Syntax UID in the answer of the series query).
   The SOP class does not tell a video.
 - **The server must answer ranges**: one request for the first byte of each video is made on its rendered address.
   Without `206` and a total length, the series is downloaded as any other.
@@ -150,6 +150,13 @@ LoadSeries ──> SlideHeaders (/metadata) ──> header files + StreamedSerie
   A changed `ETag` or total length starts the cache again; a `200` to a range request is never taken for the range.
 - **The video framework never sees the server.**
   It reads an address of this computer (`LocalStreamServer`: loopback only, a random path for each video), so the credentials and the TLS settings stay in Weasis.
+- **On macOS** the asset reader of AVFoundation refuses an asset at an address, but takes one whose bytes it asks from a delegate.
+  `AvResource` is that delegate: each range the framework asks for is asked from the address of `LocalStreamServer` and passed on.
+  The framework takes all that it is given, so an answer is slowed down after its first 2 MB to three times the byte rate of the video at the rate it plays: a video is not fetched whole behind a view that shows a part of it.
+- **A player that cannot read the address after all** leaves the video to `VideoSession`, which fetches the stream whole through the same `RangeSource` and plays its cache file.
+  A system whose framework lacks what reading an address needs, or the decoder of the coding, tells so before (`VideoBackends.opensAddresses`), and the series is downloaded as any other.
+- **On Windows** only an MP4 file is read by pieces.
+  Media Foundation tells the duration of a program or transport stream at an address from its first bytes and seeks no further: an MPEG-2 series is downloaded, and an H.264 or HEVC stream that is not an MP4 file is fetched whole by `VideoSession`.
 - **The container is read from the first bytes**, not from the media type.
 - **What a header cannot do**: a video left on its server is not exported, sent nor burned, has no stream to write and no clip, and does not open in an external player.
   An MPEG-2 video has no frame index, which would need the whole stream: it does not step back.

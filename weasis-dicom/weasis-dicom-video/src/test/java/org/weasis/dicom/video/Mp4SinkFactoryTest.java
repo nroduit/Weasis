@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.weasis.core.ui.editor.image.export.FrameSink;
 import org.weasis.dicom.video.player.VideoBackends;
-import org.weasis.dicom.video.player.linux.GstVideoStream;
+import org.weasis.dicom.video.player.VideoStream;
 
 /** The sink runs where an H.264 encoder is found; those tests are skipped elsewhere. */
 class Mp4SinkFactoryTest {
@@ -60,7 +60,7 @@ class Mp4SinkFactoryTest {
         sink.write(frame, 100);
       }
     }
-    GstVideoStream stream = new GstVideoStream(file);
+    VideoStream stream = VideoBackends.open(file);
     try {
       assertEquals(322, stream.width());
       assertEquals(242, stream.height());

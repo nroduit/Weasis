@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.video;
 
+import com.formdev.flatlaf.util.SystemInfo;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -29,6 +30,7 @@ import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ActionIcon;
 import org.weasis.dicom.video.player.ExternalPlayers;
 import org.weasis.dicom.video.player.ExternalPlayers.Player;
+import org.weasis.dicom.video.player.VideoBackends;
 
 /**
  * What a view shows when it cannot play a video: why, what to install or update on this system so
@@ -83,7 +85,7 @@ public class VideoFallbackPanel extends JPanel {
     add(why);
     add(vlcAdvice);
     actions.setOpaque(false);
-    actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
+    actions.setLayout(new BoxLayout(actions, BoxLayout.PAGE_AXIS));
     add(actions);
     refresh(false);
   }
@@ -158,7 +160,11 @@ public class VideoFallbackPanel extends JPanel {
     return switch (cause) {
       case DISABLED -> Messages.getString("VideoFallback.disabled");
       case NO_PLAYER_FOR_SYSTEM -> Messages.getString("VideoFallback.no_player");
-      case NO_FRAMEWORK -> Messages.getString("VideoFallback.no_framework");
+      case NO_FRAMEWORK ->
+          Messages.getString(
+              SystemInfo.isWindows
+                  ? "VideoFallback.no_framework_windows"
+                  : "VideoFallback.no_framework");
       case STREAM ->
           coding == null
               ? Messages.getString("VideoFallback.no_decoder")
@@ -171,9 +177,7 @@ public class VideoFallbackPanel extends JPanel {
     if (VideoSettings.external()) {
       return Cause.DISABLED;
     }
-    return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("linux")
-        ? Cause.NO_FRAMEWORK
-        : Cause.NO_PLAYER_FOR_SYSTEM;
+    return VideoBackends.hasBackendForSystem() ? Cause.NO_FRAMEWORK : Cause.NO_PLAYER_FOR_SYSTEM;
   }
 
   /** Looks for the player outside Weasis and offers what fits: opening in it, or getting VLC. */

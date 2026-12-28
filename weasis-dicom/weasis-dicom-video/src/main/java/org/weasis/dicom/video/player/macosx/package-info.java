@@ -8,7 +8,9 @@
  * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
  */
 /**
- * The video backend of macOS: AVFoundation. Not written yet: on macOS the view offers the external
- * player.
+ * The video backend of macOS: AVFoundation, whose objects are sent their messages through the
+ * Objective-C runtime with the Foreign Function and Memory API. An asset reader decodes the frames;
+ * the stream paces them itself, and the sound follows its clock. An asset writer encodes the MP4
+ * files and takes the coded frames of a clip.
  */
 package org.weasis.dicom.video.player.macosx;
