@@ -346,7 +346,6 @@ public class WsiView2d extends View2d {
   }
 
   private void slideOpened(Slide slide) {
-    build.complete();
     releaseProbe();
     boolean resized = slide.width() != slideWidth;
     slideWidth = slide.width();
@@ -373,8 +372,12 @@ public class WsiView2d extends View2d {
     annotationElements = null;
     applyReportOverlays();
     repaint();
+    // The graphics were measured with the pixel size of the thumbnail until the slide was read
+    graphicManager.updateLabels(Boolean.TRUE, this);
     // The toolbar shows the planes, paths and annotations of the slide once it is read
     notifyToolbar();
+    // Last: who waits for the slide may go to a place of it, which the fit above would undo
+    build.complete();
   }
 
   /** The focal plane shown, as an index from 0. */
@@ -705,6 +708,16 @@ public class WsiView2d extends View2d {
     }
   }
 
+  /** Whether the tiles come from a DICOMweb server. */
+  public boolean isStreamed() {
+    return session.source().map(DicomTileSource::isRemote).orElse(false);
+  }
+
+  /** Whether the server gave lossy renderings of the tiles, not what it stores. */
+  public boolean isRendered() {
+    return session.source().map(DicomTileSource::isRendered).orElse(false);
+  }
+
   public OptionalDouble baseMagnification() {
     return session.slide().map(Slide::magnification).orElseGet(OptionalDouble::empty);
   }
@@ -824,16 +837,27 @@ public class WsiView2d extends View2d {
               info.setPixelSize(spacing.column());
             });
     try {
-      PlanarImage tile = probe(source.get(), location.get().tile());
-      if (tile != null && location.get().x() < tile.width() && location.get().y() < tile.height()) {
-        double[] values = tile.get(location.get().y(), location.get().x());
-        if (values != null && values.length > 0) {
-          info.setValues(values);
-          info.setChannelNames(getChannelNames(tile));
-        }
+      TileId tile = location.get().tile();
+      if (source.get().isRemote()) {
+        // The pointer never waits for the server: no value until the tile is shown
+        layer.get().readLoaded(tile, image -> fillPixelValues(info, image, location.get()));
+      } else {
+        fillPixelValues(info, probe(source.get(), tile), location.get());
       }
     } catch (IOException | RuntimeException e) {
       LOGGER.debug("Cannot read the pixel under the pointer", e);
+    }
+    return info;
+  }
+
+  private PixelInfo fillPixelValues(
+      PixelInfo info, PlanarImage tile, SlidePixels.Location location) {
+    if (tile != null && location.x() < tile.width() && location.y() < tile.height()) {
+      double[] values = tile.get(location.y(), location.x());
+      if (values != null && values.length > 0) {
+        info.setValues(values);
+        info.setChannelNames(getChannelNames(tile));
+      }
     }
     return info;
   }

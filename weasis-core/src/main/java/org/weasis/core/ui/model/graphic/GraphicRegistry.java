@@ -10,6 +10,7 @@
 package org.weasis.core.ui.model.graphic;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -160,6 +161,16 @@ public final class GraphicRegistry {
       return entries.values().stream()
           .filter(e -> e.descriptor().category() == category && !isHidden(e.descriptor()))
           .map(Entry::prototype)
+          .toList();
+    }
+  }
+
+  /** Keys of the tools whose provider serves one of these modalities, in registration order. */
+  public List<String> keysFor(Collection<String> modalities) {
+    synchronized (entries) {
+      return entries.values().stream()
+          .filter(e -> e.provider().getModalities().stream().anyMatch(modalities::contains))
+          .map(e -> e.descriptor().key())
           .toList();
     }
   }

@@ -140,6 +140,12 @@ public class DicomSpecialElement extends MediaElement implements DicomElement {
   public static Attributes saveToFile(
       DicomElement dicom, File output, List<AttributeEditor> dicomEditors) {
     DcmMediaReader reader = dicom.getMediaReader();
+    if (reader instanceof DicomMediaIO io && io.isHeaderOnly()) {
+      LOGGER.error(
+          "Cannot write {}: its pixel data is on the server only",
+          TagD.getTagValue(io, Tag.SOPInstanceUID, String.class));
+      return null;
+    }
     boolean hasTransformation = dicomEditors != null && !dicomEditors.isEmpty();
     // When object is in memory, write it
     if (reader.isEditableDicom() || hasTransformation) {

@@ -8,6 +8,7 @@ A developer guide to the five ways Weasis fills a series and the common download
 - [The five transports](#the-five-transports)
 - [Entry points](#entry-points)
 - [Which series are downloaded](#which-series-are-downloaded)
+- [Slides read on demand](#slides-read-on-demand)
 - [Local sources](#local-sources)
 - [Reference: files and symbols](#reference-files-and-symbols)
 
@@ -98,6 +99,33 @@ The series that are not stay in the explorer, counted as not downloaded, and sho
   A series of one instance (a multi-frame object, a tomosynthesis) is whole once probed.
   The features that need every image of a series (several views or several volumes in one series) are exact only when the series is complete; the hanging is planned again when a series the plan was waiting for arrives.
 
+## Slides read on demand
+
+A whole slide image weighs gigabytes and a view shows a few dozen tiles of it, so a slide of a DICOMweb server is not downloaded.
+`SeriesDownloadManager.streamSlide` fills the series from its headers, and the slide viewer asks the server for the tiles it shows.
+
+```
+LoadSeries ──> SlideHeaders (/metadata) ──> header files + StreamedSeries tag on the series
+                                              └─> SlideSession ─> DicomWebFrameStore (/frames) ─> TileScheduler
+```
+
+- **Which series**: WADO-RS, modality SM, setting `weasis.dicom.slides.stream` on (the default).
+  When the headers cannot be read, the series is downloaded as any other.
+- **Headers** come from the metadata of the series, or of each instance when the server refuses it.
+  They are written as files without pixel data (`DicomMediaIO.ofSlideHeader`), because those of a sparse slide take hundreds of megabytes.
+- **Values left on the server** (ICC profile) are only read from the server of the series, whatever address its answer gives: the credentials never go elsewhere.
+- **How a frame is asked for** is found per instance, since servers disagree on the media types.
+  Any transfer syntax is asked first, then any type, then named syntaxes; the stored codestream is preferred to pixels the server decompressed.
+  The rendering of the server is the last resort, and the view says the images are lossy.
+- **Lists or single frames**: Orthanc reads a whole instance for a list, dcm4chee is several times faster with one, so a first short list is timed (`RequestTimes`).
+- **A list is always in ascending order.**
+  dcm4chee 5.36 answers an unordered one with the pixels of other frames, without an error.
+- **Loading**: a few requests at once per view, given up when all their tiles left the view; a tile that fails is asked for again a few times.
+- **Cache**: the frames received stay in the temporary folder of the instance until the slide is closed.
+- **What a header cannot do**: a streamed slide is not exported, sent nor burned.
+  The export tools ask before going on without it, and `dicom:export` counts the instances left out.
+- **Limit**: Orthanc needs seconds per frame for an instance of more than a gigabyte, whatever the client; turn the setting off for such an archive.
+
 ## Local sources
 
 Every local entry (import page, drop, disc button, `dicom:load --path`, portable viewer, ZIP archive) goes through the same two tasks, both run on `DicomModel.LOADING_EXECUTOR`:
@@ -126,6 +154,9 @@ Every local entry (import page, drop, disc button, `dicom:load --path`, portable
 | `DownloadManager` | `weasis-dicom-explorer` | Priority queue and the two executors |
 | `DownloadStrategy` | `weasis-dicom-explorer` | Which series a remote load downloads by itself |
 | `SelectiveDownload` | `weasis-dicom-explorer` | Asks for the series a hanging shows, or for all of them |
+| `StreamedSeries` | `weasis-dicom-explorer` | Where the frames of a slide are, with the credentials to ask for them |
+| `SlideHeaders` | `weasis-dicom-explorer` | Headers of a slide read into files |
+| `DicomWebFrameStore` | `weasis-dicom-wsi` | Frames of a slide asked for on demand |
 | `RsQueryParams` / `RsQueryResult` | `weasis-dicom-explorer` | Headless QIDO/WADO-RS query behind `dicom:load-dicomweb` |
 | `ManifestModelBuilder` | `weasis-dicom-explorer` | Builds the model and tasks from a manifest |
 | `PatientComparator` | `weasis-dicom-codec` | Patient pseudo UID, the cross-source identity key |

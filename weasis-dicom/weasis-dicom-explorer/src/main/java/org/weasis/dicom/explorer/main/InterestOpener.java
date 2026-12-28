@@ -99,7 +99,7 @@ public final class InterestOpener {
     }
   }
 
-  /** Sets the stack filter of a view and shows the first image that passes it. */
+  /** Sets the stack filter of a view and shows the first image that passes it, at its drawings. */
   public static boolean applyToView(
       ViewCanvas<DicomImageElement> view, DicomSeries series, Filter<DicomImageElement> filter) {
     if (view == null || series == null || filter == null || series.size(filter) == 0) {
@@ -116,6 +116,8 @@ public final class InterestOpener {
           .getEventManager()
           .getAction(ActionW.SCROLL_SERIES)
           .ifPresent(s -> s.setSliderMinMaxValue(1, series.size(filter), 1));
+      // On a large image or a slide the drawings are out of view, or a dot
+      view2d.showGraphics(Interest.drawnGraphics(view2d.getGraphicManager()));
       return true;
     }
     return false;

@@ -204,6 +204,9 @@ line naming the current spelling. Use the current one everywhere.
 9. **Read a whole slide** (modality SM) in its own viewer: `dicom:open --series <uid>` opens it
    there. `wsi:info` describes the slide (size in base pixels, pixel spacing, objective
    magnification, pyramid levels) and what the pane shows (zoom, center, level, tiles loaded).
+   A slide of a DICOMweb server is not downloaded: its tiles are read as they are shown
+   (`streamed` is true, `rendered` when the server sends lossy copies of them), and
+   `dicom:export` leaves it out (`skipped`).
    `wsi:goto --at x,y` centers the view on a base pixel, `--objective 20` shows it at 20× and
    `--zoom 0.5` at a scale, `--focal-plane 2` and `--optical-path DAPI` pick the plane of a
    Z-stack and the channel of a multi-path slide (`wsi:info` lists them), `--complete` answers

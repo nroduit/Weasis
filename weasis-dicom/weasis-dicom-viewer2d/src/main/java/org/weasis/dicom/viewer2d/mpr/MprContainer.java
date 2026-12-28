@@ -14,10 +14,13 @@ import java.awt.Dimension;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.prefs.Preferences;
@@ -42,6 +45,7 @@ import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.image.cv.CvUtil;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.service.BundlePreferences;
 import org.weasis.core.api.util.Bundles;
@@ -59,20 +63,27 @@ import org.weasis.core.ui.editor.image.MeasureToolBar;
 import org.weasis.core.ui.editor.image.RotationToolBar;
 import org.weasis.core.ui.editor.image.SynchData;
 import org.weasis.core.ui.editor.image.SynchView;
+import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewerToolBar;
 import org.weasis.core.ui.editor.image.ZoomToolBar;
+import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.imp.line.PolylineGraphic;
 import org.weasis.core.ui.util.ColorLayerUI;
 import org.weasis.core.ui.util.DefaultAction;
 import org.weasis.core.ui.util.PrintDialog;
 import org.weasis.core.ui.util.Toolbar;
 import org.weasis.dicom.codec.DicomImageElement;
+import org.weasis.dicom.codec.DicomSeries;
+import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
+import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.codec.geometry.ImageOrientation;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomViewerPlugin;
+import org.weasis.dicom.explorer.VolumeDrawings;
+import org.weasis.dicom.explorer.VolumetricPrTarget;
 import org.weasis.dicom.explorer.print.DicomPrintDestination;
 import org.weasis.dicom.viewer2d.Basic3DToolBar;
 import org.weasis.dicom.viewer2d.EventManager;
@@ -92,6 +103,8 @@ import org.weasis.dicom.viewer2d.mpr.cmpr.CurvedMprView;
 public class MprContainer extends DicomViewerPlugin
     implements PropertyChangeListener,
         VolumeProvider,
+        VolumeDrawings,
+        VolumetricPrTarget,
         org.weasis.dicom.codec.PatientPositionTarget {
   private static final Logger LOGGER = LoggerFactory.getLogger(MprContainer.class);
 
@@ -208,6 +221,12 @@ public class MprContainer extends DicomViewerPlugin
   private Thread process;
   private FusionState inheritedFusion;
   private final OpenTracker build = new OpenTracker();
+
+  private MediaSeries<DicomImageElement> source;
+  private VolumetricPrSpecialElement shownPresentation;
+  private MprPresentations.Applied applied;
+  private MprState beforePresentation;
+  private final Set<String> presentationDrawings = new LinkedHashSet<>();
 
   public MprContainer() {
     this(VIEWS_1x1, null);
@@ -384,6 +403,160 @@ public class MprContainer extends DicomViewerPlugin
     return true;
   }
 
+  // ---- drawings of the volume ----------------------------------------------------------------
+
+  /** Named by the series: the images of the planes have a new identifier each time. */
+  @Override
+  public Optional<String> getDrawingsKey() {
+    Volume<?, ?> volume = mprController == null ? null : mprController.getVolume();
+    if (source == null || (volume != null && volume.isBasic())) {
+      return Optional.empty();
+    }
+    Object id = source.getTagValue(source.getTagID());
+    return Optional.ofNullable(id).map(v -> "mpr:" + v); // NON-NLS
+  }
+
+  @Override
+  public Optional<String> getDrawings() {
+    List<Graphic> drawings = collectDrawings();
+    return drawings.isEmpty()
+        ? Optional.empty()
+        : Optional.ofNullable(MprGraphicStore.toXml(drawings));
+  }
+
+  /** The drawings of the volume, with the ones the views show now. */
+  List<Graphic> collectDrawings() {
+    MprGraphicStore store = getMprController().getGraphicStore();
+    if (mprController.getVolume() != null) {
+      for (MprView view : mprController.getMprViews()) {
+        if (view != null) {
+          store.adopt(view.getGraphicManager());
+        }
+      }
+    }
+    return store.graphics();
+  }
+
+  @Override
+  public void restoreDrawings(String xml) {
+    whenReady()
+        .thenRun(
+            () ->
+                GuiExecutor.execute(
+                    () -> {
+                      MprGraphicStore store = getMprController().getGraphicStore();
+                      collectDrawings();
+                      store.clear();
+                      MprGraphicStore.fromXml(xml).forEach(store::adopt);
+                      rebuildDrawings();
+                    }));
+  }
+
+  /** Shows in every plane what the volume holds. */
+  void rebuildDrawings() {
+    for (Plane plane : Plane.values()) {
+      MprAxis axis = getMprController().getMprAxis(plane);
+      if (axis != null) {
+        axis.rebuildGraphics();
+      }
+    }
+    repaint();
+  }
+
+  // ---- presentation states -------------------------------------------------------------------
+
+  @Override
+  public boolean showsVolumeOf(DicomSeries series) {
+    return series != null && source == series;
+  }
+
+  @Override
+  public void showVolumetricPr(VolumetricPrSpecialElement state) {
+    whenReady()
+        .thenRun(
+            () ->
+                GuiExecutor.execute(
+                    () -> {
+                      try {
+                        applyPresentation(state);
+                      } catch (RuntimeException e) {
+                        MprPresentationMenu.showError(this, e);
+                      }
+                    }));
+  }
+
+  /** Goes to the views of a state; on the event dispatch thread, once the volume is built. */
+  MprPresentations.Applied applyPresentation(VolumetricPrSpecialElement state) {
+    MprState before = beforePresentation == null ? MprState.capture(this) : beforePresentation;
+    applied = MprPresentations.apply(this, state);
+    shownPresentation = state;
+    beforePresentation = before;
+    presentationDrawings.addAll(applied.drawings());
+    refreshPresentationButtons();
+    return applied;
+  }
+
+  /** Goes back to what was shown before a state, without the drawings it brought. */
+  void leavePresentation() {
+    if (beforePresentation == null) {
+      return;
+    }
+    MprGraphicStore store = getMprController().getGraphicStore();
+    collectDrawings().stream()
+        .filter(g -> presentationDrawings.contains(g.getUuid()))
+        .forEach(store::remove);
+    rebuildDrawings();
+    beforePresentation.applyTo(this);
+    forgetPresentation();
+  }
+
+  private void forgetPresentation() {
+    shownPresentation = null;
+    applied = null;
+    beforePresentation = null;
+    presentationDrawings.clear();
+  }
+
+  List<VolumetricPrSpecialElement> savePresentation(String name, Collection<Plane> planes) {
+    List<VolumetricPrSpecialElement> saved = MprPresentations.save(this, name, planes);
+    refreshPresentationButtons();
+    return saved;
+  }
+
+  /** The state the user went to last, null for none; the views may have moved since. */
+  VolumetricPrSpecialElement getShownPresentation() {
+    return shownPresentation;
+  }
+
+  MprPresentations.Applied getAppliedPresentation() {
+    return applied;
+  }
+
+  /** The state asked for when the viewer was opened from the explorer, once. */
+  private void showRequestedPresentation() {
+    if (source instanceof MediaSeriesGroupNode node
+        && node.getTagValue(ObjectDescriptor.REQUESTED_OBJECT)
+            instanceof VolumetricPrSpecialElement state) {
+      node.removeTag(ObjectDescriptor.REQUESTED_OBJECT);
+      showVolumetricPr(state);
+    }
+  }
+
+  private void refreshPresentationButtons() {
+    for (Plane plane : Plane.values()) {
+      MprView view = getMprView(plane);
+      if (view != null) {
+        view.getViewButtons()
+            .removeIf(b -> b != null && MprPresentationMenu.BUTTON.equals(b.getName()));
+        ViewButton button = MprPresentationMenu.button(this);
+        if (button != null) {
+          view.getViewButtons().add(button);
+        }
+        view.repaint();
+      }
+    }
+  }
+
   @Override
   public void close() {
     stopCurrentProcess();
@@ -433,6 +606,14 @@ public class MprContainer extends DicomViewerPlugin
               }
             }
           }
+        }
+      } else if (ObservableEvent.BasicAction.UPDATE.equals(action)) {
+        // sent once a presentation state has joined its series
+        if (newVal instanceof VolumetricPrSpecialElement
+            || (newVal instanceof DicomSeries series
+                && DicomModel.getFirstSpecialElement(series, VolumetricPrSpecialElement.class)
+                    != null)) {
+          GuiExecutor.execute(this::refreshPresentationButtons);
         }
       } else if (ObservableEvent.BasicAction.REPLACE.equals(action)) {
         if (newVal instanceof Series series) {
@@ -652,6 +833,8 @@ public class MprContainer extends DicomViewerPlugin
   @Override
   public void addSeries(MediaSeries<DicomImageElement> sequence) {
     stopCurrentProcess();
+    source = sequence;
+    forgetPresentation();
     CompletableFuture<Void> done = build.begin();
     AxesControl control = mprController.getAxesControl();
     control.resetListeners();
@@ -745,6 +928,8 @@ public class MprContainer extends DicomViewerPlugin
 
       applyInheritedFusion();
       done.complete(null);
+      refreshPresentationButtons();
+      showRequestedPresentation();
     } catch (RuntimeException e) {
       LOGGER.error("Finish MPR build", e);
       done.completeExceptionally(e);

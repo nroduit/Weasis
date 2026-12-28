@@ -49,5 +49,18 @@ public final class ExplorerSettings {
                   + "patient closes the viewers of the other one)")
           .declare();
 
+  /** Whether the tiles of a slide of a DICOMweb server are read on demand, not downloaded. */
+  public static final Setting<Boolean> STREAM_SLIDES =
+      Setting.builder(
+              SettingType.BOOLEAN,
+              "weasis-dicom-explorer", // NON-NLS
+              "weasis.dicom.slides.stream", // NON-NLS
+              true)
+          .since("5.0") // NON-NLS
+          .description(
+              "Read the tiles of a whole slide from its DICOMweb server while it is shown, instead"
+                  + " of downloading the slide")
+          .declare();
+
   private ExplorerSettings() {}
 }

@@ -619,7 +619,9 @@ public class WsiCommands implements CommandExtension {
             JsonUtil.createObjectBuilder()
                 .add("loaded", layer.readyTiles()) // NON-NLS
                 .add("planned", plan.painted().size()) // NON-NLS
-                .add("partial", plan.truncated())); // NON-NLS
+                .add("partial", plan.truncated())) // NON-NLS
+        .add("streamed", view.isStreamed()) // NON-NLS
+        .add("rendered", view.isRendered()); // NON-NLS
     return json.build();
   }
 }

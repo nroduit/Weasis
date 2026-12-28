@@ -10,6 +10,7 @@
 package org.weasis.core.ui.model.utils;
 
 import java.util.Objects;
+import java.util.regex.Pattern;
 import javax.swing.undo.AbstractUndoableEdit;
 import javax.swing.undo.UndoManager;
 import org.slf4j.Logger;
@@ -84,6 +85,9 @@ public final class GraphicUndoHistory {
       return ""; // the menu says "Undo" and "Redo", the kind of edit is not named
     }
   }
+
+  private static final Pattern LAYERS =
+      Pattern.compile("<layers\\s*/>|<layers>.*?</layers>", Pattern.DOTALL); // NON-NLS
 
   private final UndoManager manager = new UndoManager();
   private final Restorer restorer;
@@ -168,7 +172,7 @@ public final class GraphicUndoHistory {
       return false;
     }
     String after = snapshot(model);
-    if (after == null || after.equals(current)) {
+    if (after == null || sameGraphics(after, current)) {
       return false;
     }
     if (current != null) {
@@ -214,6 +218,17 @@ public final class GraphicUndoHistory {
     } finally {
       applying = false;
     }
+  }
+
+  /**
+   * Whether two snapshots hold the same graphics. The list of the layers is left out: it also names
+   * the layers that are not written with their graphics, such as the lines an MPR view draws, and
+   * its order follows the order the graphics came in, so it changes while the user edits nothing.
+   */
+  static boolean sameGraphics(String a, String b) {
+    return a != null
+        && b != null
+        && LAYERS.matcher(a).replaceFirst("").equals(LAYERS.matcher(b).replaceFirst(""));
   }
 
   private static String snapshot(GraphicModel model) {

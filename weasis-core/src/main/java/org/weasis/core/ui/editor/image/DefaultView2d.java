@@ -36,6 +36,7 @@ import java.awt.geom.Rectangle2D;
 import java.beans.PropertyChangeEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -102,6 +103,7 @@ import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.DragGraphic;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.GraphicSelectionListener;
+import org.weasis.core.ui.model.graphic.SpatialOverlays;
 import org.weasis.core.ui.model.graphic.imp.seg.SegGraphic;
 import org.weasis.core.ui.model.graphic.imp.seg.SegRegion;
 import org.weasis.core.ui.model.imp.XmlGraphicModel;
@@ -151,6 +153,15 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
 
   public static final Cursor EDIT_CURSOR =
       Feature.getImageCursor("editPoint.png", "Edit Point", 0.5f, 0.5f); // NON-NLS
+
+  /** Over the middle of a segment, where a press adds a vertex. */
+  public static final Cursor ADD_POINT_CURSOR =
+      Feature.getSvgCursor("addPoint.svg", "Add Point", 0.5f, 0.5f); // NON-NLS
+
+  /** Over a vertex with Alt held, where a click removes it. */
+  public static final Cursor REMOVE_POINT_CURSOR =
+      Feature.getSvgCursor("removePoint.svg", "Remove Point", 0.5f, 0.5f); // NON-NLS
+
   public static final Cursor HAND_CURSOR =
       Feature.getSvgCursor("hand.svg", "hand", 0.5f, 0.5f); // NON-NLS
   public static final Cursor WAIT_CURSOR = DefaultView2d.getNewCursor(Cursor.WAIT_CURSOR);
@@ -1252,6 +1263,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
       GraphicModel previous = graphicManager;
       setGraphicManager(modelList);
       gListeners.forEach(l -> graphicManager.addGraphicSelectionListener(l));
+      SpatialOverlays.apply(this);
       trackGraphicUndo(previous, img, modelList);
     }
   }
@@ -1330,12 +1342,39 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     if (restored == null) {
       restored = new XmlGraphicModel(image);
     }
+    GraphicModel replaced = (GraphicModel) image.getTagValue(TagW.PresentationModel);
     image.setTag(TagW.PresentationModel, restored);
     if (image == getImage()) {
       @SuppressWarnings("unchecked")
       E shown = (E) image;
       updateGraphicManager(shown, true);
+      graphicsRestored(replaced, restored);
       repaint();
+    }
+  }
+
+  /**
+   * Called when an undo or a redo has put another model on the shown image. A view that keeps the
+   * graphics somewhere else than in the model of the image, as the MPR does for the whole volume,
+   * brings that place in line here.
+   *
+   * @param replaced the model the image had, null when it had none
+   * @param restored the model it has now
+   */
+  protected void graphicsRestored(GraphicModel replaced, GraphicModel restored) {
+    // nothing to bring in line: the model of the image is the only place
+  }
+
+  /**
+   * Starts the history again from the graphics shown now. For a view that has rebuilt the model of
+   * its image rather than edited it: the entries describe a model that no longer exists, and the
+   * rebuilding itself must not become one.
+   */
+  public void restartGraphicUndo() {
+    undoSettle.stop();
+    graphicUndo.clear();
+    if (graphicUndo.isEnabled() && getImage() != null) {
+      graphicUndo.track(getImage(), graphicManager);
     }
   }
 
@@ -1820,6 +1859,61 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     if (MathUtil.isEqualToZero(viewScale)) {
       refreshScaleGroup();
     }
+  }
+
+  /**
+   * Brings graphics of the image into view: nothing moves when they are all visible and large
+   * enough to be seen; else the view is centered on them, zoomed out when they do not fit and in
+   * when they are only a dot.
+   */
+  public void showGraphics(Collection<? extends Graphic> graphics) {
+    Rectangle2D bounds = GraphicsFraming.boundsOf(graphics);
+    if (bounds == null) {
+      return;
+    }
+    // A view just opened still has the size it was created with: the layout first, then the resize
+    // events it posts, which fit the image to the size of the view
+    Window window = SwingUtilities.getWindowAncestor(this);
+    if (window != null) {
+      window.validate();
+    }
+    SwingUtilities.invokeLater(() -> showBounds(bounds));
+  }
+
+  private void showBounds(Rectangle2D bounds) {
+    if (getWidth() == 0 || getHeight() == 0) {
+      return;
+    }
+    Rectangle2D shown = inView(bounds);
+    double current = getViewModel().getViewScale();
+    double scale =
+        GraphicsFraming.scale(
+            shown.getWidth(), shown.getHeight(), getWidth(), getHeight(), current);
+    if (MathUtil.isDifferent(scale, current)) {
+      zoom(scale);
+      shown = inView(bounds);
+    } else if (shown.getMinX() >= 0
+        && shown.getMinY() >= 0
+        && shown.getMaxX() <= getWidth()
+        && shown.getMaxY() <= getHeight()) {
+      return;
+    }
+    double applied = getViewModel().getViewScale();
+    moveOrigin(
+        (shown.getCenterX() - getWidth() / 2.0) / applied,
+        (shown.getCenterY() - getHeight() / 2.0) / applied);
+    if (eventManager.getSelectedViewPane() == this) {
+      eventManager.updateComponentsListener(this); // the zoom slider follows
+    }
+    repaint();
+  }
+
+  /** The area of the view an area of the image takes. */
+  private Rectangle2D inView(Rectangle2D imageArea) {
+    Rectangle2D area = affineTransform.createTransformedShape(imageArea).getBounds2D();
+    Point2D p = getClipViewCoordinatesOffset();
+    area.setRect(area.getX() + p.getX(), area.getY() + p.getY(), area.getWidth(), area.getHeight());
+    return area;
   }
 
   protected void updateAffineTransform() {

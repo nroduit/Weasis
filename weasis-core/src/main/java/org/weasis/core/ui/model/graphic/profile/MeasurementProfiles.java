@@ -12,9 +12,11 @@ package org.weasis.core.ui.model.graphic.profile;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.weasis.core.api.gui.util.ActionState;
 import org.weasis.core.api.gui.util.ActionW;
 import org.weasis.core.api.gui.util.ComboItemListener;
@@ -45,7 +47,7 @@ public final class MeasurementProfiles {
     }
     List<Graphic> result = new ArrayList<>();
     all.stream().filter(SelectGraphic.class::isInstance).findFirst().ifPresent(result::add);
-    for (String key : profile.tools()) {
+    for (String key : toolKeys(profile, registry)) {
       registry
           .prototype(key)
           .filter(all::contains)
@@ -53,6 +55,19 @@ public final class MeasurementProfiles {
           .ifPresent(result::add);
     }
     return result;
+  }
+
+  /**
+   * The tool keys of a profile that has a list: a bundled one also shows the tools that a plugin
+   * brings for its modalities, which its list cannot know.
+   */
+  public static List<String> toolKeys(MeasurementProfile profile, GraphicRegistry registry) {
+    if (!profile.builtIn()) {
+      return profile.tools();
+    }
+    Set<String> keys = new LinkedHashSet<>(profile.tools());
+    keys.addAll(registry.keysFor(profile.modalities()));
+    return List.copyOf(keys);
   }
 
   /** The palette of a category for the registry's active profile. */

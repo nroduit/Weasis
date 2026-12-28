@@ -36,6 +36,7 @@ Every extension point is an interface that extends `org.pf4j.ExtensionPoint`; an
 | `org.weasis.core.ui.editor.DerivedSeriesProvider` | derives series from loaded ones and rebuilds them from a small spec when a session is restored |
 | `org.weasis.core.ui.editor.VolumePrefetcher` | builds the volume of a series ahead of its use |
 | `org.weasis.core.ui.model.graphic.GraphicToolProvider` | adds graphic (measurement and annotation) tools to the registry |
+| `org.weasis.core.ui.model.graphic.SpatialOverlayProvider` | shows graphics of the patient space on every view whose plane they concern, in the 2D viewer and in MPR; they are built again for each image and never saved ([Measurement tools](../weasis-core/docs/Measurement-Tools.md#patient-space)) |
 | `org.weasis.core.ui.model.graphic.GraphicsExporter` | adds a format that `measure:export` writes the graphics of a pane to (the core gives `xml` and `csv`, the DICOM plugins `sr` and `pr`) |
 | `org.weasis.core.ui.print.PrintDestinationProvider` | adds print destinations |
 | `org.weasis.core.ui.editor.SeriesViewerFactory` | adds a viewer type: it says which media it opens and creates the viewer for a series |

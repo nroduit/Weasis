@@ -55,6 +55,7 @@ import org.weasis.core.api.net.HttpUtils;
 import org.weasis.core.api.net.URIUtils;
 import org.weasis.core.api.net.URLParameters;
 import org.weasis.core.api.net.auth.AuthMethod;
+import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.ThreadUtil;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.util.FileUtil;
@@ -70,6 +71,8 @@ import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.DicomWebOrigin;
+import org.weasis.dicom.explorer.ExplorerSettings;
 import org.weasis.dicom.explorer.rs.RsQueryResult;
 import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.mf.WadoParameters;
@@ -106,6 +109,9 @@ public class SeriesDownloadManager {
 
   private final AtomicBoolean seriesInitialized;
   private final Semaphore downloadSemaphore;
+
+  /** The viewer opens once the slide is known as a whole, not at its first instance. */
+  private volatile boolean openingHeld;
 
   public SeriesDownloadManager(
       LoadSeries loadSeries,
@@ -147,6 +153,9 @@ public class SeriesDownloadManager {
     WadoParameters wado = (WadoParameters) dicomSeries.getTagValue(TagW.WadoParameters);
     if (wado == null) {
       return false;
+    }
+    if (streamSlide(wado)) {
+      return true;
     }
 
     if (Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE))) {
@@ -211,6 +220,9 @@ public class SeriesDownloadManager {
     if (!isEmptySeries()) {
       return true;
     }
+    if (streamSlide(wado)) {
+      return true; // one level of a slide can weigh gigabytes
+    }
     if (Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE))
         && !completeMissingInstances(wado)) {
       return false;
@@ -227,6 +239,127 @@ public class SeriesDownloadManager {
     LOGGER.debug("Probe of the series {} with the instance {}", dicomSeries, url);
     new Download(url).call();
     return !isEmptySeries();
+  }
+
+  /**
+   * Fills a whole slide series of a DICOMweb server from its headers, leaving the pixel data on the
+   * server: the slide viewer asks for the tiles it shows ({@link StreamedSeries}). The thumbnail of
+   * the slide is downloaded, being the image of the series.
+   *
+   * @return false when the series is not such a slide, or when its headers cannot be read: it is
+   *     then downloaded
+   */
+  private boolean streamSlide(WadoParameters wado) {
+    if (dicomSeries.getTagValue(StreamedSeries.TAG) != null && !isEmptySeries()) {
+      return true; // nothing left to fetch
+    }
+    StreamedSeries streamed = streamedSeries(wado);
+    if (streamed == null || !isEmptySeries()) {
+      return false;
+    }
+    SeriesInstanceList listed = loadSeries.getSeriesInstanceList();
+    int[] overrideList = wado.getOverrideDicomTagIDList();
+    SlideHeaders reader =
+        new SlideHeaders(
+            streamed,
+            DicomMediaIO.DICOM_EXPORT_DIR,
+            uid -> listed.isEmpty() || listed.getSopInstance(uid) != null,
+            dataset -> applyOverrides(dataset, overrideList),
+            loadSeries::isCancelled);
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    GuiExecutor.execute(() -> progressBar.setIndeterminate(true));
+    try {
+      List<SlideHeaders.Header> headers = reader.read();
+      if (headers.stream().allMatch(h -> h.file() == null)) {
+        return false;
+      }
+      LOGGER.info("The tiles of the slide {} are read from the server on demand", dicomSeries);
+      dicomSeries.setTag(StreamedSeries.TAG, streamed);
+      addSlide(headers, streamed);
+      return true;
+    } catch (IOException | RuntimeException e) {
+      if (loadSeries.isCancelled()) {
+        return true;
+      }
+      LOGGER.warn("Cannot read the headers of the slide {}, downloading it", dicomSeries, e);
+      return false;
+    } finally {
+      GuiExecutor.execute(() -> progressBar.setIndeterminate(false));
+    }
+  }
+
+  /** How to read the series on demand, null when it is not a slide of a DICOMweb server. */
+  private StreamedSeries streamedSeries(WadoParameters wado) {
+    if (!wado.isWadoRS()
+        || !"SM".equals(TagD.getTagValue(dicomSeries, Tag.Modality, String.class))
+        || !Settings.get(ExplorerSettings.STREAM_SLIDES)) {
+      return null;
+    }
+    MediaSeriesGroup study = dicomModel.getParent(dicomSeries, DicomModel.study);
+    String studyUID = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
+    String seriesUID = TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class);
+    String baseUrl = DicomWebOrigin.normalize(LoadSeries.dicomWebBaseUrl(wado, dicomSeries));
+    if (!StringUtil.hasText(baseUrl)
+        || !baseUrl.toLowerCase().startsWith("http") // NON-NLS
+        || !StringUtil.hasText(studyUID)
+        || !StringUtil.hasText(seriesUID)) {
+      return null;
+    }
+    return new StreamedSeries(
+        baseUrl + "/studies/" + studyUID + "/series/" + seriesUID, // NON-NLS
+        urlParams,
+        authMethod);
+  }
+
+  private void addSlide(List<SlideHeaders.Header> headers, StreamedSeries streamed) {
+    initializeProgressBar(headers.size());
+    openingHeld = true;
+    try {
+      // The measurements of a slide belong to its thumbnail, which must be there when it opens
+      for (SlideHeaders.Header header : headers) {
+        if (header.file() == null) {
+          new Download(streamed.instanceUrl(header.sopInstanceUID())).call();
+        } else if (header.thumbnail()) {
+          addThumbnail(header, streamed);
+        }
+      }
+      for (SlideHeaders.Header header : headers) {
+        if (header.file() != null && !header.thumbnail()) {
+          addSlideHeader(header);
+        }
+      }
+    } finally {
+      openingHeld = false;
+    }
+    openViewerIfNeeded();
+  }
+
+  // A slide without its thumbnail is still a slide: nothing is missing for the user
+  private void addThumbnail(SlideHeaders.Header header, StreamedSeries streamed) {
+    int before = failures.get();
+    new Download(streamed.instanceUrl(header.sopInstanceUID())).call();
+    if (failures.get() == before) {
+      FileUtil.delete(header.file());
+      return;
+    }
+    failures.set(before);
+    loadSeries.setHasError(false);
+    addSlideHeader(header);
+  }
+
+  private void addSlideHeader(SlideHeaders.Header header) {
+    DicomMediaIO reader = DicomMediaIO.ofSlideHeader(header.file());
+    if (!reader.isReadableDicom()) {
+      markAsError();
+      return;
+    }
+    boolean first = seriesInitialized.compareAndSet(false, true);
+    if (first) {
+      updateSeriesMetadata(reader);
+    }
+    if (handleReadableFile(reader, header.file(), first)) {
+      incrementProgressBarValue();
+    }
   }
 
   private boolean isEmptySeries() {
@@ -871,6 +1004,9 @@ public class SeriesDownloadManager {
   }
 
   private void openViewerIfNeeded() {
+    if (openingHeld) {
+      return;
+    }
     MediaSeriesGroup patient = dicomModel.getParent(dicomSeries, DicomModel.patient);
     if (patient != null) {
       var openingStrategy = loadSeries.getOpeningStrategy();

@@ -91,6 +91,7 @@ import org.weasis.dicom.codec.SortSeriesStack;
 import org.weasis.dicom.codec.SpecialElementReferences;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TagD.Level;
+import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.codec.display.Modality;
 import org.weasis.dicom.codec.seg.SegBuildScheduler;
 import org.weasis.dicom.codec.seg.SegSpecialElement;
@@ -1244,6 +1245,8 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
         HiddenSeriesManager.getInstance()
             .registerReferencedSeries(prDicomObject.getReferencedSeriesSequence(), seriesUID, null);
       }
+    } else if (hiddenElement instanceof VolumetricPrSpecialElement view) {
+      HiddenSeriesManager.getInstance().extractReferencedSeries(view.getDicomObject(), seriesUID);
     } else if (hiddenElement instanceof KOSpecialElement ko) {
       if (StringUtil.hasText(seriesUID)) {
         Set<String> referencedSeriesUIDs = ko.getReferencedSeriesInstanceUIDSet();

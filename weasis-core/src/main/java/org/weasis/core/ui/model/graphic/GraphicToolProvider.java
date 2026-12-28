@@ -10,6 +10,7 @@
 package org.weasis.core.ui.model.graphic;
 
 import java.util.List;
+import java.util.Set;
 import org.pf4j.ExtensionPoint;
 
 /**
@@ -19,4 +20,14 @@ import org.pf4j.ExtensionPoint;
 public interface GraphicToolProvider extends ExtensionPoint {
 
   List<GraphicToolDescriptor> getTools();
+
+  /**
+   * The DICOM modalities the tools are for: the bundled measurement profiles of these modalities,
+   * whose tools are a fixed list, show them after their own. A profile of a site or of the user
+   * lists the tool keys it wants. Empty by default: the tools are then only in the profiles that
+   * show every tool or name them.
+   */
+  default Set<String> getModalities() {
+    return Set.of();
+  }
 }

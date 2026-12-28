@@ -68,6 +68,19 @@ class OpenGLInfoTest {
   }
 
   @ParameterizedTest
+  @CsvSource({
+    "3.3.0, Intel(R) HD Graphics, 2048, true",
+    "3.2.0, Intel(R) HD Graphics, 2048, false",
+    "4.6.0, llvmpipe (LLVM 22.1.2), 2048, false",
+    "4.6.0, NVIDIA RTX A4000, 16, false"
+  })
+  void onlyAnAdapterThatMeetsTheMinimumIsSufficient(
+      String version, String renderer, int texture, boolean sufficient) {
+    assertEquals(
+        sufficient, new OpenGLInfo(version, version, "vendor", renderer, texture).isSufficient());
+  }
+
+  @ParameterizedTest
   @ValueSource(strings = {"Apple M1 Pro", "NVIDIA GeForce RTX 3080/PCIe/SSE2"})
   void looksSoftwareAcceptsRealGpu(String renderer) {
     assertFalse(new OpenGLInfo("4.1", "4.1", "vendor", renderer, 2048).looksSoftware());

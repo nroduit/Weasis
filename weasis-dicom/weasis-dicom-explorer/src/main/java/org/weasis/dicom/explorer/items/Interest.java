@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
@@ -86,7 +87,6 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
     return set == null ? 0 : set.size();
   }
 
-  /** Reads the images of interest of a series. */
   /**
    * Where the interest of a source comes from: the provenance of the first object of that kind
    * pointing at the series (a key object by its creator, a segmentation by its algorithm), or the
@@ -131,6 +131,7 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
     return null;
   }
 
+  /** Reads the images of interest of a series. */
   public static Interest of(DicomSeries series) {
     if (series == null) {
       return NONE;
@@ -226,16 +227,20 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
 
   /** Measurements, drawings, annotations and points, not the layers of DICOM objects. */
   static boolean hasDrawnGraphic(GraphicModel model) {
-    for (Graphic graphic : model.getAllGraphics()) {
-      LayerType type = graphic.getLayerType();
-      if (type == LayerType.MEASURE
-          || type == LayerType.DRAW
-          || type == LayerType.ANNOTATION
-          || type == LayerType.POINTS) {
-        return true;
-      }
-    }
-    return false;
+    return model.getAllGraphics().stream().anyMatch(Interest::isDrawn);
+  }
+
+  /** The graphics that make an image one of interest, see {@link InterestSource#GRAPHICS}. */
+  public static List<Graphic> drawnGraphics(GraphicModel model) {
+    return model.getAllGraphics().stream().filter(Interest::isDrawn).toList();
+  }
+
+  private static boolean isDrawn(Graphic graphic) {
+    LayerType type = graphic.getLayerType();
+    return type == LayerType.MEASURE
+        || type == LayerType.DRAW
+        || type == LayerType.ANNOTATION
+        || type == LayerType.POINTS;
   }
 
   private static Set<String> allImages(DicomSeries series) {

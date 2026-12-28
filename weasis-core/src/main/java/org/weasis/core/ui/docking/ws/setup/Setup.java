@@ -77,7 +77,7 @@ public final class Setup {
 
   /** Keys of a viewer state whose value is a display, valid on other data. */
   private static final Set<String> VIEW_KEYS =
-      Set.of(VIEW, "camera", "rendering", "preset"); // NON-NLS
+      Set.of(VIEW, "camera", "rendering", "preset", "colorMap", "lighting", "cut"); // NON-NLS
 
   /** Keys no setup may hold: demographics and secrets. */
   private static final Set<String> FORBIDDEN =

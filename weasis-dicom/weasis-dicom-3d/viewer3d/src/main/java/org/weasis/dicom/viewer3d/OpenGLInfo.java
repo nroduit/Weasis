@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.semver4j.Semver;
 import org.slf4j.LoggerFactory;
+import org.weasis.dicom.viewer3d.vr.RenderingLayer;
 
 public record OpenGLInfo(
     String shortVersion, String version, String vendor, String renderer, int max3dTextureSize) {
@@ -55,6 +56,13 @@ public record OpenGLInfo(
   public boolean isComputeShaderCapable() {
     Semver minimalVersion = Semver.create(4, 3, 0);
     return getVersion().compareTo(minimalVersion) >= 0;
+  }
+
+  /** Whether this adapter meets the minimum of the volume renderer. */
+  public boolean isSufficient() {
+    return isVersionCompliant()
+        && !looksSoftware()
+        && max3dTextureSize >= RenderingLayer.MIN_TEXTURE_SIZE;
   }
 
   /**

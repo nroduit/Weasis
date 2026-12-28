@@ -69,6 +69,7 @@ import org.weasis.dicom.codec.seg.SegSpecialElement;
 import org.weasis.dicom.codec.utils.DicomColorPalette;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.codec.utils.PatientComparator;
+import org.weasis.dicom.codec.vps.MprPresentationIO;
 import org.weasis.opencv.data.PlanarImage;
 
 public class DicomMediaIO implements DcmMediaReader {
@@ -227,6 +228,9 @@ public class DicomMediaIO implements DcmMediaReader {
 
           @Override
           public DicomSpecialElement buildDicomSpecialElement(DicomMediaIO mediaIO) {
+            if (VolumetricPrSpecialElement.isVolumetric(mediaIO)) {
+              return new VolumetricPrSpecialElement(mediaIO);
+            }
             return new PRSpecialElement(mediaIO);
           }
         });
@@ -308,6 +312,9 @@ public class DicomMediaIO implements DcmMediaReader {
 
   private final FileCache fileCache;
 
+  /** The file holds the header only: the pixel data stays on the server the header came from. */
+  private boolean headerOnly;
+
   public DicomMediaIO(URI uri) {
     this.uri = Objects.requireNonNull(uri);
     this.numberOfFrame = 0;
@@ -329,6 +336,23 @@ public class DicomMediaIO implements DcmMediaReader {
         new URI(
             "data:" + Objects.requireNonNull(dcmItems).getString(Tag.SOPInstanceUID))); // NON-NLS
     this.dcmMetadata = new DicomMetaData(dcmItems, UID.ExplicitVRLittleEndian);
+  }
+
+  /**
+   * A whole slide instance known by its header, its frames being read from a server on demand. It
+   * is an instance of its series like another one, but has no pixel data to show, copy or send.
+   *
+   * @param header a DICOM file without pixel data
+   */
+  public static DicomMediaIO ofSlideHeader(Path header) {
+    DicomMediaIO reader = new DicomMediaIO(header);
+    reader.headerOnly = true;
+    return reader;
+  }
+
+  /** Whether only the header of the instance is here, see {@link #ofSlideHeader(Path)}. */
+  public boolean isHeaderOnly() {
+    return headerOnly;
   }
 
   private static void readTagsInModalityView(TagView[] views) {
@@ -395,6 +419,7 @@ public class DicomMediaIO implements DcmMediaReader {
         return Reading.EXCLUDED;
       }
       if (fromFile
+          && !headerOnly
           && !hasPixel
           && DicomMediaUtils.isPixelDataMissing(
               header, md.getMediaStorageSOPClassUID().orElse(null))) {
@@ -403,7 +428,14 @@ public class DicomMediaIO implements DcmMediaReader {
         close();
         return Reading.ERROR;
       }
-      if (hasPixel) {
+      if (headerOnly) {
+        if (!UID.VLWholeSlideMicroscopyImageStorage.equals(header.getString(Tag.SOPClassUID))) {
+          mimeType = UNREADABLE;
+          close();
+          return Reading.UNSUPPORTED;
+        }
+        mimeType = SERIES_WSI_MIMETYPE;
+      } else if (hasPixel) {
         if (md.isVideoTransferSyntaxUID()) {
           mimeType = SERIES_VIDEO_MIMETYPE;
         } else {
@@ -520,7 +552,8 @@ public class DicomMediaIO implements DcmMediaReader {
     setTag(TagD.get(Tag.InstanceNumber), instNb);
     setTag(
         TagD.get(Tag.SOPInstanceUID), header.getString(Tag.SOPInstanceUID, String.valueOf(instNb)));
-    if (fmi != null) {
+    // The syntax of a header file says nothing of the frames on the server
+    if (fmi != null && !headerOnly) {
       setTagNoNull(TagD.get(Tag.TransferSyntaxUID), fmi.getString(Tag.TransferSyntaxUID));
     }
 
@@ -551,7 +584,7 @@ public class DicomMediaIO implements DcmMediaReader {
 
     boolean pr = SERIES_PR_MIMETYPE.equals(mimeType);
     boolean ko = SERIES_KO_MIMETYPE.equals(mimeType);
-    if (pr) {
+    if (pr && !MprPresentationIO.isVolumetric(header.getString(Tag.SOPClassUID))) {
       PrDicomObject prDcm = new PrDicomObject(header, md.getImageDescriptor());
       setTag(TagW.PrDicomObject, prDcm);
     }
@@ -608,7 +641,7 @@ public class DicomMediaIO implements DcmMediaReader {
   }
 
   private void writeImageValues(DicomMetaData md) {
-    if (md != null && md.getDicomObject() != null && hasPixel) {
+    if (md != null && md.getDicomObject() != null && (hasPixel || headerOnly)) {
       Attributes header = md.getDicomObject();
       ImageDescriptor desc = md.getImageDescriptor();
       TagD.get(Tag.ImagePositionPatient).readValue(header, this);
@@ -859,11 +892,15 @@ public class DicomMediaIO implements DcmMediaReader {
    * the slide is an image (the series thumbnail); the pyramid levels, the label and the overview
    * are kept as one element each, for the information and for the slide viewer that reads their
    * tiles. The label and the overview are never images of the series: they may show the identity of
-   * the patient, whatever Burned In Annotation says.
+   * the patient, whatever Burned In Annotation says. A thumbnail without its pixels is no image
+   * either.
    */
   private DicomSpecialElement buildWholeSlideElement() {
     String[] imageType = TagD.getTagValue(this, Tag.ImageType, String[].class);
-    if (imageType != null && imageType.length > 2 && "THUMBNAIL".equals(imageType[2])) {
+    if (!headerOnly
+        && imageType != null
+        && imageType.length > 2
+        && "THUMBNAIL".equals(imageType[2])) {
       image = new DicomImageElement[] {new DicomImageElement(this, 0)};
       return null;
     }

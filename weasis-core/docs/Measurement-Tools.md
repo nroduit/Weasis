@@ -61,6 +61,10 @@ A graphic edited on an image that knows its position in the patient (a DICOM ima
 The image exposes that position as a `PlaneGeometry` through its measurable layer; images without one keep 2D pixel points only.
 The anchor is refreshed each time the graphic is edited in a view, written in the XML next to the pixel points, and is what lets a measurement be located on another plane of the same frame of reference.
 
+What a plugin knows in patient space rather than on one image is shown through a `SpatialOverlayProvider`: asked for each image a view displays, with its `PlaneGeometry`, it returns the graphics of that plane.
+`SpatialOverlays` puts them in a layer of their own, which is built again for every image, never saved, and locked unless the provider says it is editable; `SpatialOverlays.refresh()` asks again after a change.
+A provider that takes edits stores them itself, in the graphics of an image for instance.
+
 The Draw & measure tool lists the values of the selected graphic.
 Its context menu copies one value or the whole table with its header, at full precision.
 Under the values it recalls the origin of the pixel size and the slice thickness when the image provides them.
@@ -82,6 +86,32 @@ The binding context is built from the registry and follows it.
 
 For DICOM images the same XML travels gzipped in a private tag of the Presentation State produced by the explorer, next to the standard graphic annotation module.
 
+## Editing a graphic
+
+What happens to a graphic once it is drawn follows one contract, whoever asks: the mouse, a menu, a shortcut, a command or a plugin.
+
+**One place for the actions.** `GraphicEditActions` holds copy, cut, paste, duplicate, undo, redo, the vertex actions and the end of a drawing, and builds the context menu of a selection.
+A viewer adds no edit code of its own: it calls these methods, and its menu comes from `buildGraphicContextMenu`.
+
+**Vertices.** A tool whose `getVariablePointsNumber()` is true is edited through four methods of `DragGraphic`: `insertHandlePoint(segment, point)`, `canRemoveHandlePoint(index)`, `removeHandlePoint(index, event)` and `resumeDrawing()`.
+`canRemoveHandlePoint` is where a tool states its minimum, so the gesture, the menu and `measure:vertex` refuse the same removal.
+`MidpointHandles` gives the handle in the middle of a segment and its hit test; a segment too short on the screen has none.
+`GraphicMouseHandler` turns the gestures into these calls and picks the cursor: `ADD_POINT_CURSOR` over a midpoint handle, `REMOVE_POINT_CURSOR` over a vertex that Alt + click would remove, the edit cursor over the other handles.
+
+**Clipboard.** `GraphicClipboard` never holds a graphic of a model: `copy` stores detached copies, each paste copies them again, so the content is what was selected at the time of the copy.
+A paste keeps the image coordinates, moved as a whole when it lands at the cursor, and leaves the rest to the target: the values are recomputed with the calibration of its image, the anchor in patient space is recomputed on its plane and dropped when it has none.
+A graphic of a locked layer (a presentation state) is copied, never cut, and its copy lands on an editable layer.
+The shared instance also offers a copy to the system clipboard, as the presentation XML under the flavor `application/x-weasis-graphics+xml` and as tab-separated values, and pastes what another Weasis put there.
+
+**Undo.** `GraphicUndoHistory` keeps, for each view, snapshots of the graphic model of the shown image, as the XML the model persists; an edit holds the model before and after, and none knows how to invert itself.
+An action therefore needs no undo code: it changes the model, the view records the change once it has settled, and one drag is one entry.
+A caller that acts and then undoes without waiting, such as a command, calls `settleGraphicUndo()` before and after its change.
+Changing the series clears the history, and a model above `weasis.draw.undo.maxGraphics` graphics is not tracked.
+Two snapshots are compared without their list of layers, which also names the layers that are not written and changes order on its own: only a change of the written graphics is an entry.
+A view that keeps its graphics elsewhere than in the model of the image overrides `graphicsRestored` to follow an undo, and calls `restartGraphicUndo()` when it rebuilds the model: the MPR does both, its graphics being kept for the whole volume, so its history is that of the shown plane and starts again with each change of plane.
+
+**Removal.** A graphic leaves its model by `fireRemoveAction()`, which ignores a graphic still being drawn; `fireRemoveDraftAction()` is the one that removes a draft.
+
 ## Headless use
 
 `MeasurementService` is the entry point shared by the panel and the commands: build a graphic from a tool key and image points, add it to a view, compute its values in a display unit, get the pixel statistics of an area, and read or write the presentation model.
@@ -90,6 +120,9 @@ For DICOM images the same XML travels gzipped in a private tag of the Presentati
 
 Implement the graphic (usually a subclass of `AbstractDragGraphic` or `AbstractDragGraphicArea`) with an `@XmlRootElement` naming its element and `Measurement` constants with keys, publish a `GraphicToolProvider` returning its descriptor, and add its icon.
 Nothing in the core needs to change.
+`GraphicToolProvider.getModalities()` names the modalities the tools are for: the bundled profiles of these modalities, whose tools are a fixed list, then show them too. Without it, the tool is missing from the palette as soon as such a profile is active.
+A tool that places several graphics in a row, one per click, returns true from `Graphic.isSequenceTool()`: it then stays selected whatever the "draw only once" setting says.
+Give the category `MEASURE` to a tool with a panel: the panel follows the selection of the measure palette, not of the drawing one.
 
 ## Commands
 
@@ -109,3 +142,7 @@ The headless side of the tools is the `measure` namespace of the command bridge,
 - `measure:calibrate --graphic <id> --length <n> --unit mm [--series]` calibrates the image from
   a line of known length, `--remove` drops the user's calibration; the calibration dialog calls
   the same `Calibration` service.
+- `measure:copy`, `measure:cut` (`--graphic` repeated, or the selection), `measure:paste [--at x,y]
+  [--frames first-last]` and `measure:vertex --graphic <id> (--add --segment n [--at x,y] |
+  --remove --index n)` are the edit actions of [Editing a graphic](#editing-a-graphic);
+  `view2d:undo` and `view2d:redo` walk the history of the pane, each command being one entry.

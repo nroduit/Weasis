@@ -398,6 +398,7 @@ Needs: file write, export dicom
 | syntaxes | array | the transfer syntaxes of the files written, by UID: the writer keeps a file it cannot transcode as it is |
 | otherSyntaxes | object | with --syntax, the files written in another transfer syntax, by UID: already compressed without --force, or a structure the codec cannot write |
 | markedLossy | integer | the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels changed while converted to RGB |
+| skipped | integer | the instances not written because their pixels are on their server only: the levels of a slide read as it is shown; absent when there is none |
 
 ### dicom:info (since 5.0)
 
@@ -1698,6 +1699,46 @@ Usage: `mpr:list [-h] [--json] [--fields=<names>]`
 |---|---|---|---|
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
+
+### mpr:pr-apply (since 5.0)
+
+Goes to the view of a presentation state in an MPR, with the ones saved with it, or back to what was shown before. To open the MPR on it, see 'dicom:open --object'.
+
+Usage: `mpr:pr-apply [-h] [--json] [--off] [--fields=<names>] [--object=<sop-uid>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --object | string |  | A presentation state, from 'mpr:pr-list'. One of --object and --off. |
+| --off | boolean |  | Back to the views shown before a state, without the drawings it brought. |
+| --view | view-id |  | An MPR viewer, from 'workspace:list' (default: the selected one, else the only one open). |
+
+### mpr:pr-list (since 5.0)
+
+The presentation states of the volume an MPR shows, with their plane in the patient coordinate system (LPS, mm) and what of each one Weasis does not show.
+
+Usage: `mpr:pr-list [-h] [--json] [--fields=<names>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --view | view-id |  | An MPR viewer, from 'workspace:list' (default: the selected one, else the only one open). |
+
+### mpr:pr-save (since 5.0)
+
+Experimental, off unless weasis.mpr.presentation.save.enable is true. Saves the views of an MPR as DICOM presentation states of the study (Grayscale Planar MPR, or Compositing Planar MPR with a color map; one object per plane): plane, visible area, slab, gray levels, color map and drawings. They are sent and exported with the study like any object.
+
+Usage: `mpr:pr-save [-h] [--json] [--fields=<names>] --name=<name> [--plane=<plane>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --name | string |  | The name shown in the lists, 64 characters at most. |
+| --plane | string |  | AXIAL, CORONAL or SAGITTAL alone (default: every plane shown). |
+| --view | view-id |  | An MPR viewer, from 'workspace:list' (default: the selected one, else the only one open). |
 
 ### mpr:prefetch (since 5.0)
 
@@ -4534,7 +4575,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:priors, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 

@@ -1585,6 +1585,11 @@
                 "name": "markedLossy",
                 "type": "integer",
                 "description": "the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels changed while converted to RGB"
+              },
+              {
+                "name": "skipped",
+                "type": "integer",
+                "description": "the instances not written because their pixels are on their server only: the levels of a slide read as it is shown; absent when there is none"
               }
             ]
           }
@@ -7386,6 +7391,166 @@
               "arity": "0",
               "required": false,
               "description": "Structured JSON output (default for remote calls)."
+            }
+          ]
+        },
+        {
+          "name": "pr-apply",
+          "description": "Goes to the view of a presentation state in an MPR, with the ones saved with it, or back to what was shown before. To open the MPR on it, see 'dicom:open --object'.",
+          "since": "5.0",
+          "usage": "mpr:pr-apply [-h] [--json] [--off] [--fields=<names>] [--object=<sop-uid>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--object"
+              ],
+              "label": "<sop-uid>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "A presentation state, from 'mpr:pr-list'. One of --object and --off."
+            },
+            {
+              "names": [
+                "--off"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Back to the views shown before a state, without the drawings it brought."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "An MPR viewer, from 'workspace:list' (default: the selected one, else the only one open)."
+            }
+          ]
+        },
+        {
+          "name": "pr-list",
+          "description": "The presentation states of the volume an MPR shows, with their plane in the patient coordinate system (LPS, mm) and what of each one Weasis does not show.",
+          "since": "5.0",
+          "usage": "mpr:pr-list [-h] [--json] [--fields=<names>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "An MPR viewer, from 'workspace:list' (default: the selected one, else the only one open)."
+            }
+          ]
+        },
+        {
+          "name": "pr-save",
+          "description": "Experimental, off unless weasis.mpr.presentation.save.enable is true. Saves the views of an MPR as DICOM presentation states of the study (Grayscale Planar MPR, or Compositing Planar MPR with a color map; one object per plane): plane, visible area, slab, gray levels, color map and drawings. They are sent and exported with the study like any object.",
+          "since": "5.0",
+          "usage": "mpr:pr-save [-h] [--json] [--fields=<names>] --name=<name> [--plane=<plane>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--name"
+              ],
+              "label": "<name>",
+              "type": "string",
+              "arity": "1",
+              "required": true,
+              "description": "The name shown in the lists, 64 characters at most."
+            },
+            {
+              "names": [
+                "--plane"
+              ],
+              "label": "<plane>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "AXIAL, CORONAL or SAGITTAL alone (default: every plane shown)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "An MPR viewer, from 'workspace:list' (default: the selected one, else the only one open)."
             }
           ]
         },
@@ -20884,6 +21049,9 @@
         "measure:export",
         "measure:paste",
         "measure:vertex",
+        "mpr:pr-apply",
+        "mpr:pr-list",
+        "mpr:pr-save",
         "print:page",
         "redact:add",
         "redact:apply",

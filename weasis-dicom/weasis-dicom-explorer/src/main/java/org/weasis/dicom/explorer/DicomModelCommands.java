@@ -110,6 +110,7 @@ import org.weasis.dicom.codec.ObjectDescriptor;
 import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.TransferSyntax;
+import org.weasis.dicom.codec.VolumetricPrSpecialElement;
 import org.weasis.dicom.codec.utils.DicomResource;
 import org.weasis.dicom.explorer.exp.CommandExport;
 import org.weasis.dicom.explorer.exp.LocalExport;
@@ -130,6 +131,7 @@ import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 import org.weasis.dicom.explorer.wado.SelectiveDownload;
+import org.weasis.dicom.explorer.wado.StreamedSeries;
 import org.weasis.dicom.op.CFind;
 import org.weasis.dicom.op.CGet;
 import org.weasis.dicom.op.CStore;
@@ -963,6 +965,10 @@ final class DicomModelCommands {
           }
           json.add("markedLossy", written.markedLossy()); // NON-NLS
         }
+        int left = selected.stream().mapToInt(StreamedSeries::instancesOnServer).sum();
+        if (left > 0) {
+          json.add("skipped", left); // NON-NLS
+        }
       }
       JsonObject body = json.build();
       print(
@@ -996,6 +1002,11 @@ final class DicomModelCommands {
               long.class,
               "the files marked lossy (0028,2110) in a syntax that is not lossy: their pixels"
                   + " changed while converted to RGB") // NON-NLS
+          .field(
+              "skipped",
+              int.class,
+              "the instances not written because their pixels are on their server only: the levels"
+                  + " of a slide read as it is shown; absent when there is none") // NON-NLS
           .build();
     }
   }
@@ -2302,6 +2313,14 @@ final class DicomModelCommands {
             "No referenced series of the object is loaded: " + objectUid); // NON-NLS
       }
       seriesUid = SeriesUid.parse(seriesUid(shown));
+      if (item.element() instanceof VolumetricPrSpecialElement) {
+        // the series may be open in a 2D viewer too
+        Optional<String> volume =
+            ItemActions.volumeViewOf(shown).map(WorkspaceView::viewId).filter(before::contains);
+        if (volume.isPresent()) {
+          return volume.get();
+        }
+      }
       return viewShowing(shown, before);
     }
 

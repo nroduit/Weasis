@@ -18,6 +18,7 @@ import java.awt.Rectangle;
 import java.awt.geom.Rectangle2D;
 import java.util.Optional;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.image.OpManager;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.setting.Settings;
@@ -104,6 +105,15 @@ final class WsiInfoLayer extends InfoLayer {
       return drawY;
     }
     Slide slide = tiles.get().slide();
+    if (slideView.isRendered()) {
+      paintText(
+          g2,
+          Messages.getString("WsiView.rendered"),
+          border,
+          drawY,
+          IconColor.ACTIONS_RED.getColor());
+      drawY -= fontHeight;
+    }
     if (hideMin && Settings.get(WsiSettings.RENDERING_INFO) && view2DPane == slideView) {
       paintText(g2, renderingInfo(tiles.get()), border, drawY, Color.WHITE);
       drawY -= fontHeight;

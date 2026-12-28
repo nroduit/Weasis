@@ -69,6 +69,7 @@ import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.explorer.DicomModel;
+import org.weasis.dicom.explorer.VolumeDrawings;
 
 /**
  * The checkpoints of this instance: a bounded stack of {@link Checkpoint}s taken at the boundaries
@@ -305,14 +306,40 @@ public final class CheckpointService implements StateBoundary {
         }
       }
     }
+    volumeDrawings(manager)
+        .forEach((key, viewer) -> viewer.getDrawings().ifPresent(xml -> graphics.put(key, xml)));
     return graphics;
   }
 
-  /** The images the panes of the 2D viewers show, by key. */
+  /** The viewers of computed images, by the key of their volume: two of the same one differ. */
+  static Map<String, VolumeDrawings> volumeDrawings(WorkspaceManager manager) {
+    Map<String, VolumeDrawings> viewers = new LinkedHashMap<>();
+    for (WorkspaceView view : manager.getViews()) {
+      if (view instanceof VolumeDrawings viewer) {
+        viewer
+            .getDrawingsKey()
+            .ifPresent(
+                key -> {
+                  int n = 1;
+                  String unique = key;
+                  while (viewers.putIfAbsent(unique, viewer) != null) {
+                    unique = key + "#" + ++n;
+                  }
+                });
+      }
+    }
+    return viewers;
+  }
+
+  private static boolean hasVolumeDrawings(WorkspaceView view) {
+    return view instanceof VolumeDrawings viewer && viewer.getDrawingsKey().isPresent();
+  }
+
+  /** The images the panes of the 2D viewers show, by key; not the ones computed from a volume. */
   static Map<String, ImageElement> displayedImages(WorkspaceManager manager) {
     Map<String, ImageElement> images = new LinkedHashMap<>();
     for (WorkspaceView view : manager.getViews()) {
-      if (view instanceof ImageViewerPlugin<?> plugin) {
+      if (view instanceof ImageViewerPlugin<?> plugin && !hasVolumeDrawings(view)) {
         for (ViewCanvas<?> pane : plugin.getImagePanels()) {
           if (pane instanceof DefaultView2d<?> view2d
               && view2d.getImage() instanceof ImageElement image) {
@@ -660,6 +687,13 @@ public final class CheckpointService implements StateBoundary {
       WorkspaceManager manager,
       boolean exact) {
     List<String> problems = new ArrayList<>();
+    Map<String, VolumeDrawings> volumes = volumeDrawings(manager);
+    volumes.forEach(
+        (key, viewer) -> {
+          if (exact || graphics.containsKey(key)) {
+            viewer.restoreDrawings(graphics.get(key));
+          }
+        });
     if (graphics.isEmpty() && (!exact || displayedImages(manager).isEmpty())) {
       return problems;
     }
@@ -669,6 +703,7 @@ public final class CheckpointService implements StateBoundary {
       // the images shown now that had no graphics at the checkpoint lose the ones drawn since
       keys.addAll(images.keySet());
     }
+    keys.removeAll(volumes.keySet());
     for (String key : keys) {
       ImageElement image = images.get(key);
       if (image == null) {

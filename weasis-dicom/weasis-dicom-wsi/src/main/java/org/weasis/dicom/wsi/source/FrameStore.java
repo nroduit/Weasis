@@ -10,18 +10,63 @@
 package org.weasis.dicom.wsi.source;
 
 import java.io.IOException;
+import java.util.List;
 import org.dcm4che3.img.stream.BytesWithImageDescriptor;
+import org.weasis.dicom.wsi.model.Slide;
 
 /**
- * The encoded frames of the instances of a series, by SOP Instance UID: local files, or later
- * frames retrieved from a DICOMweb server. Implementations are thread-safe.
+ * The encoded frames of the instances of a slide series, by SOP Instance UID. Reads block and are
+ * safe from several threads.
  */
 public interface FrameStore extends AutoCloseable {
 
+  /** Receives the frames of a read one by one, as they arrive, on the thread of the read. */
+  @FunctionalInterface
+  interface FrameReceiver {
+    /**
+     * @param frameNumber the number asked for, from 1
+     * @param frame what decodes it, at the index {@code frameNumber - 1}
+     */
+    void frameRead(int frameNumber, BytesWithImageDescriptor frame);
+  }
+
+  /** The slides of the series, the largest first. */
+  List<Slide> slides();
+
   /**
-   * @throws IOException when the instance is unknown or cannot be read
+   * One frame of an instance, to decode at the index {@code frameNumber - 1}.
+   *
+   * @param frameNumber the frame, from 1
+   * @throws IOException when the instance or the frame cannot be read
    */
-  BytesWithImageDescriptor frames(String sopInstanceUID) throws IOException;
+  BytesWithImageDescriptor frame(String sopInstanceUID, int frameNumber) throws IOException;
+
+  /**
+   * Reads several frames of an instance.
+   *
+   * @param ticket stops the read when it is cancelled: the frames left are not received
+   * @throws IOException when a frame cannot be read; the ones before it were received
+   */
+  default void frames(
+      String sopInstanceUID, List<Integer> frameNumbers, FrameReceiver receiver, ReadTicket ticket)
+      throws IOException {
+    for (int number : frameNumbers) {
+      if (ticket.isCancelled()) {
+        return;
+      }
+      receiver.frameRead(number, frame(sopInstanceUID, number));
+    }
+  }
+
+  /** Whether the frames come from a server: reading several at once and giving up is worth it. */
+  default boolean isRemote() {
+    return false;
+  }
+
+  /** Whether a frame was read as a lossy rendering of the server, not as it is stored. */
+  default boolean isRendered() {
+    return false;
+  }
 
   @Override
   void close();

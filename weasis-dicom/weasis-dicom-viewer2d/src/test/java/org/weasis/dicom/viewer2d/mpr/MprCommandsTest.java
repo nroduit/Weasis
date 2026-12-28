@@ -32,7 +32,13 @@ class MprCommandsTest {
           "mpr:volumes",
           "mpr:prefetch",
           "mpr:prefetch --series 1.2.3 --json",
-          "mpr:delete --series 1.2.3.4");
+          "mpr:delete --series 1.2.3.4",
+          "mpr:pr-save --name \"Left hip\"",
+          "mpr:pr-save --name Hip --plane coronal --view v1 --json",
+          "mpr:pr-list",
+          "mpr:pr-list --view v1",
+          "mpr:pr-apply --object 1.2.3",
+          "mpr:pr-apply --off");
 
   private static final List<String> INVALID =
       List.of(
@@ -40,7 +46,9 @@ class MprCommandsTest {
           "mpr:reformat --series 1.2.3",
           "mpr:delete",
           "mpr:list --series x",
-          "mpr:volumes --series x");
+          "mpr:volumes --series x",
+          "mpr:pr-save",
+          "mpr:pr-list --object 1.2.3");
 
   @Test
   void documentedCommandLinesParse() {

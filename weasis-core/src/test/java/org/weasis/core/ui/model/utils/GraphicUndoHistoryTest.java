@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.imp.line.LineGraphic;
 import org.weasis.core.ui.model.imp.XmlGraphicModel;
+import org.weasis.core.ui.model.layer.LayerType;
+import org.weasis.core.ui.model.layer.imp.DefaultLayer;
 import org.weasis.core.ui.serialize.XmlSerializer;
 
 class GraphicUndoHistoryTest {
@@ -114,6 +116,45 @@ class GraphicUndoHistoryTest {
         () -> assertFalse(off.isEnabled()),
         () -> assertFalse(off.commit()),
         () -> assertFalse(off.canUndo()));
+  }
+
+  @Test
+  void aLayerWithoutWrittenGraphicsAndTheOrderOfTheLayersAreNoEntries() throws Exception {
+    GraphicUndoHistory history = new GraphicUndoHistory((image, xml) -> {}, 50);
+    XmlGraphicModel model = new XmlGraphicModel();
+    history.track(null, model);
+
+    // what an MPR view does when it opens: lines of its own, on a layer that is not written
+    LineGraphic crossLine = line(5, 5);
+    crossLine.setLayer(new DefaultLayer(LayerType.CROSSLINES));
+    model.addGraphic(crossLine);
+    assertFalse(history.commit(), "a graphic that is not written is not an edit");
+
+    LineGraphic measure = line(30, 40);
+    measure.setLayer(new DefaultLayer(LayerType.MEASURE));
+    model.addGraphic(measure);
+    assertTrue(history.commit(), "the measurement is one entry");
+
+    // the view rebuilds its own lines: the same layers come back in another order
+    model.removeGraphic(crossLine);
+    LineGraphic again = line(5, 5);
+    again.setLayer(new DefaultLayer(LayerType.CROSSLINES));
+    model.addGraphic(again);
+    assertAll(
+        () -> assertFalse(history.commit(), "rebuilt lines are not an edit"),
+        () ->
+            assertTrue(
+                GraphicUndoHistory.sameGraphics(
+                    "<p><layers><layer level=\"20\"/><layer level=\"50\"/></layers><g/></p>",
+                    "<p><layers><layer level=\"50\"/><layer level=\"20\"/></layers><g/></p>")),
+        () ->
+            assertTrue(
+                GraphicUndoHistory.sameGraphics(
+                    "<p><layers/><g/></p>", "<p><layers><layer/></layers><g/></p>")),
+        () ->
+            assertFalse(
+                GraphicUndoHistory.sameGraphics(
+                    "<p><layers/><g/></p>", "<p><layers/><g/><g/></p>")));
   }
 
   @Test

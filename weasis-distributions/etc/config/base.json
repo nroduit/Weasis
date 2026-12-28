@@ -581,6 +581,14 @@
       "category": "DICOM"
     },
     {
+      "code": "weasis.mpr.presentation.save.enable",
+      "value": "false",
+      "description": "Enables the experimental saving of the views of an MPR as DICOM presentation states (Planar MPR Volumetric Presentation States). When false (default), the existing states are only opened.",
+      "type": "F",
+      "javaType": "BOOLEAN",
+      "category": "VIEWER"
+    },
+    {
       "code": "weasis.color.wl.apply",
       "value": "true",
       "description": "Allow applying Window/Level on color images",

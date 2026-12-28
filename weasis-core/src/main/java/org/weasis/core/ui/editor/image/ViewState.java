@@ -396,6 +396,62 @@ public record ViewState(ViewData data, ViewPresentation view, Blend blend) {
       }
     }
 
+    /** The same presentation framed by an explicit scale and offset, on what it was captured on. */
+    public ViewPresentation withFraming(
+        Context on, double scale, double x, double y, int degrees, boolean mirrored) {
+      return new ViewPresentation(
+          position,
+          on,
+          ZoomType.CURRENT,
+          scale,
+          x,
+          y,
+          degrees,
+          mirrored,
+          window,
+          level,
+          preset,
+          lutShape,
+          colorMap,
+          invert,
+          sort,
+          inverseStack,
+          null,
+          null,
+          projection,
+          linkGroup);
+    }
+
+    /**
+     * The same presentation with other gray levels and colors, under no named preset.
+     *
+     * @param map id of the color map, as in {@link #colorMap()}
+     */
+    public ViewPresentation withGrayLevels(
+        Double width, Double center, String shape, String map, boolean inverse) {
+      return new ViewPresentation(
+          position,
+          context,
+          zoomType,
+          zoom,
+          panX,
+          panY,
+          rotation,
+          flip,
+          width,
+          center,
+          null,
+          shape,
+          map,
+          inverse,
+          sort,
+          inverseStack,
+          justify,
+          scaleGroup,
+          projection,
+          linkGroup);
+    }
+
     /** A presentation centered in its pane and outside any scale group. */
     public ViewPresentation(
         Position position,

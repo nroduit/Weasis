@@ -514,7 +514,7 @@ public class ProfilePrefView extends AbstractItemDialogPage implements Scrollabl
         Messages.common("tools"),
         profile.tools() == null
             ? Messages.getString("ProfilePrefView.all_tools")
-            : profile.tools().stream()
+            : MeasurementProfiles.toolKeys(profile, graphics).stream()
                 .map(key -> graphics.prototype(key).map(Graphic::getUIName).orElse(key))
                 .collect(Collectors.joining(", ")));
     lines.put(

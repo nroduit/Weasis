@@ -174,7 +174,11 @@ public record ObjectDescriptor(
       label = StringUtil.hasText(text) ? text : (StringUtil.hasText(title) ? title : label);
     } else if (dicom != null) {
       images = addReferencedSeries(dicom, referenced);
-      if (element instanceof PRSpecialElement) {
+      if (element instanceof VolumetricPrSpecialElement view) {
+        if (StringUtil.hasText(view.getName())) {
+          label = view.getName();
+        }
+      } else if (element instanceof PRSpecialElement) {
         String content = dicom.getString(Tag.ContentLabel);
         if (!StringUtil.hasText(content)) {
           content = dicom.getString(Tag.ContentDescription);
@@ -327,7 +331,7 @@ public record ObjectDescriptor(
     if (element instanceof AbstractKOSpecialElement) {
       return ObjectKind.KEY_OBJECT;
     }
-    if (element instanceof PRSpecialElement) {
+    if (element instanceof PRSpecialElement || element instanceof VolumetricPrSpecialElement) {
       return ObjectKind.PRESENTATION_STATE;
     }
     return ObjectKind.fromModality(modality);
@@ -443,8 +447,12 @@ public record ObjectDescriptor(
       return null;
     }
     StringBuilder buf = new StringBuilder();
-    append(buf, attributes.getString(Tag.Manufacturer), " ");
-    append(buf, attributes.getString(Tag.ManufacturerModelName), " ");
+    String manufacturer = attributes.getString(Tag.Manufacturer);
+    String model = attributes.getString(Tag.ManufacturerModelName);
+    append(buf, manufacturer, " ");
+    if (manufacturer == null || !manufacturer.equals(model)) {
+      append(buf, model, " ");
+    }
     String[] versions = attributes.getStrings(Tag.SoftwareVersions);
     if (versions != null && versions.length > 0 && StringUtil.hasText(versions[0])) {
       if (!buf.isEmpty()) {

@@ -405,7 +405,9 @@ public class StudyContentTool extends PluginTool {
         references.add(missing, "wmin 0"); // NON-NLS
       }
     }
-    boolean openable = !ItemActions.referencedLoadedSeries(object, model).isEmpty();
+    boolean openable =
+        ItemActions.isShowable(object)
+            && !ItemActions.referencedLoadedSeries(object, model).isEmpty();
     JButton open = new JButton(openLabel(d.kind()));
     open.setEnabled(openable);
     open.addActionListener(_ -> ItemActions.open(object, model));

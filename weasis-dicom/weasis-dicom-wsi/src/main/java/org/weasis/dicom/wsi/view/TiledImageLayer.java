@@ -182,6 +182,22 @@ public final class TiledImageLayer implements AutoCloseable {
     return Optional.ofNullable(image);
   }
 
+  /**
+   * Reads a tile that is already loaded.
+   *
+   * @return what the reader makes of its image, empty when the tile is not in memory
+   */
+  public <T> Optional<T> readLoaded(TileId tile, Function<PlanarImage, T> reader) {
+    Optional<PlanarImage> image = scheduler.borrow(tile);
+    try {
+      return image.map(reader);
+    } finally {
+      if (image.isPresent()) {
+        scheduler.giveBack(tile);
+      }
+    }
+  }
+
   /** How many painted tiles of the plan are loaded. */
   public long readyTiles() {
     return scheduler.plan().painted().stream().filter(t -> scheduler.tile(t).isPresent()).count();

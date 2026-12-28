@@ -61,6 +61,7 @@ import org.weasis.core.ui.editor.image.SynchEvent;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.core.ui.editor.image.ViewProgress;
 import org.weasis.core.ui.model.AbstractGraphicModel;
+import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.graphic.Graphic;
 import org.weasis.core.ui.model.graphic.imp.line.PolylineGraphic;
 import org.weasis.core.ui.model.graphic.imp.seg.SegContour;
@@ -196,6 +197,14 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
 
   public MprController getMprController() {
     return mprController;
+  }
+
+  @Override
+  protected void graphicsRestored(GraphicModel replaced, GraphicModel restored) {
+    MprAxis axis = getMprAxis();
+    if (axis != null) {
+      axis.graphicsRestored(replaced, restored);
+    }
   }
 
   public MprAxis getMprAxis() {
@@ -855,11 +864,24 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     JMenuItem item = new JMenuItem(Messages.getString("build.series.from.current.view"));
     item.addActionListener(_ -> rebuildView(false));
     popupMenu.add(item);
+    MprContainer container = getMprContainer();
+    boolean saving =
+        container != null && MprPresentations.isSavingEnabled(MprPresentations.systemPreferences());
+    if (saving) {
+      popupMenu.add(
+          MprPresentationMenu.saveItem(
+              container, List.of(plane), Messages.getString("mpr.pr.save_view")));
+    }
 
     menu.addSeparator();
     item = new JMenuItem(Messages.getString("build.series.from.all.views"));
     item.addActionListener(_ -> rebuildView(true));
     menu.add(item);
+    if (saving) {
+      menu.add(
+          MprPresentationMenu.saveItem(
+              container, MprPresentationMenu.allPlanes(), Messages.getString("mpr.pr.save_views")));
+    }
 
     menu.addSeparator();
     item = new JMenuItem(Messages.getString("change.mpr.pref"));
@@ -881,6 +903,12 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     popupMenu.addSeparator();
     popupMenu.add(menu);
     return popupMenu;
+  }
+
+  private MprContainer getMprContainer() {
+    return SwingUtilities.getAncestorOfClass(MprContainer.class, this) instanceof MprContainer c
+        ? c
+        : null;
   }
 
   public boolean getAllViewsProperty(String key) {

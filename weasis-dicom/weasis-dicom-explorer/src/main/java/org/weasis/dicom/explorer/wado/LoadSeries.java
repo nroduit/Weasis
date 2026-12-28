@@ -617,7 +617,8 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
       if (thumbnail != null) {
         thumbnail.setProgressBar(null);
         if (thumbnail.getThumbnailPath() == null
-            || dicomSeries.getTagValue(TagW.DirectDownloadThumbnail) != null) {
+            || dicomSeries.getTagValue(TagW.DirectDownloadThumbnail) != null
+            || StreamedSeries.hasOwnPicture(dicomSeries)) {
           thumbnail.reBuildThumbnail(MediaSeries.MEDIA_POSITION.MIDDLE);
         } else {
           thumbnail.repaint();

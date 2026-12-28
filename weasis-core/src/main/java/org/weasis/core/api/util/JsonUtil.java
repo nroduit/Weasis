@@ -23,6 +23,7 @@ import jakarta.json.JsonWriterFactory;
 import jakarta.json.spi.JsonProvider;
 import jakarta.json.stream.JsonGenerator;
 import jakarta.json.stream.JsonParser;
+import jakarta.json.stream.JsonParserFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,6 +62,11 @@ public final class JsonUtil {
 
   private static final JsonWriterFactory PRETTY_WRITER =
       createWriterFactory(Map.of(JsonGenerator.PRETTY_PRINTING, Boolean.TRUE));
+
+  /** The parser gives up after 15 million values, a protection for the documents read whole. */
+  private static final JsonParserFactory STREAM_PARSER =
+      PROVIDER.createParserFactory(
+          Map.of("org.eclipse.parsson.maxParsingLimit", Integer.MAX_VALUE)); // NON-NLS
 
   private JsonUtil() {}
 
@@ -114,6 +120,14 @@ public final class JsonUtil {
 
   public static JsonParser createParser(InputStream in) {
     return PROVIDER.createParser(in);
+  }
+
+  /**
+   * A parser for a document of any length, to use only when what is read is not kept in memory: the
+   * metadata of a large DICOM series has tens of millions of values.
+   */
+  public static JsonParser createStreamParser(Reader reader) {
+    return STREAM_PARSER.createParser(reader);
   }
 
   public static JsonString createValue(String value) {

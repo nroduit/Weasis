@@ -15,6 +15,7 @@ import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
 import jakarta.json.JsonWriter;
 import jakarta.json.stream.JsonParser;
+import java.io.Reader;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.math.BigDecimal;
@@ -50,5 +51,50 @@ class JsonUtilTest {
       assertEquals(JsonParser.Event.VALUE_STRING, parser.next());
       assertEquals("a", parser.getString());
     }
+  }
+
+  /** An array of as many zeros as asked, without holding it. */
+  private static Reader zeros(int count) {
+    return new Reader() {
+      private long position;
+
+      @Override
+      public int read(char[] buffer, int offset, int length) {
+        long end = 2L * count + 1; // [0,0,...,0]
+        if (position == end) {
+          return -1;
+        }
+        int n = (int) Math.min(length, end - position);
+        for (int i = 0; i < n; i++, position++) {
+          char c = position % 2 == 1 ? '0' : ',';
+          if (position == 0) {
+            c = '[';
+          } else if (position == end - 1) {
+            c = ']';
+          }
+          buffer[offset + i] = c;
+        }
+        return n;
+      }
+
+      @Override
+      public void close() {
+        // nothing is open
+      }
+    };
+  }
+
+  @Test
+  void a_streamed_document_is_read_whatever_its_length() {
+    int count = 15_100_000;
+    int read = 0;
+    try (JsonParser parser = JsonUtil.createStreamParser(zeros(count))) {
+      while (parser.hasNext()) {
+        if (parser.next() == JsonParser.Event.VALUE_NUMBER) {
+          read++;
+        }
+      }
+    }
+    assertEquals(count, read);
   }
 }
