@@ -163,7 +163,7 @@ public class ExplorerCommands implements CommandExtension {
         names = "--state",
         paramLabel = "<download-state>",
         split = ",",
-        description = "Download states to keep: complete, pending, downloading.")
+        description = "Download states to keep: complete, pending, downloading, incomplete.")
     List<String> states = new ArrayList<>();
 
     @Option(

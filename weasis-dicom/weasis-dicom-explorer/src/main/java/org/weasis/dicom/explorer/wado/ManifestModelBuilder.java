@@ -73,6 +73,13 @@ final class ManifestModelBuilder {
           Tag.SeriesDescription,
           Tag.ReferringPhysicianName);
   private static final String THUMBNAIL_MODE = "thumbnailMode"; // NON-NLS
+
+  /**
+   * Attribute of {@code arcQuery} naming the download strategy of this load ({@code all}, {@code
+   * protocol-then-rest}, {@code protocol}, {@code none}), over the setting of the user.
+   */
+  private static final String DOWNLOAD_STRATEGY = "downloadStrategy"; // NON-NLS
+
   private static final String SOP_INSTANCE_UID_KEY =
       TagD.getKeywordFromTag(Tag.SOPInstanceUID, null);
   private static final String SOP_CLASS_UID_KEY = TagD.getKeywordFromTag(Tag.SOPClassUID, null);
@@ -100,6 +107,8 @@ final class ManifestModelBuilder {
             arcID, wadoURL, onlySopUID, additionalParameters, overrideList, webLogin, wadoRs);
     params.wadoUri = getWadoUrl(wadoURL);
     params.bulkSeriesRetrieve = isBulkSeriesRetrieve(source, wadoRs);
+    DownloadStrategy.parse(TagUtil.getTagAttribute(source, DOWNLOAD_STRATEGY, null))
+        .ifPresent(strategy -> params.strategy = strategy);
     registerThumbnailService(source, wadoURL);
     return wadoParameters;
   }
@@ -385,6 +394,7 @@ final class ManifestModelBuilder {
               true,
               true);
       loadSeries.setPriority(new DownloadPriority(patient, study, dicomSeries, true));
+      loadSeries.setLoadStrategy(params.strategy);
       params.getSeriesMap().put(seriesUID, loadSeries);
     }
   }

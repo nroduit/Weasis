@@ -10,6 +10,7 @@
 package org.weasis.dicom.explorer.pref.download;
 
 import java.awt.Component;
+import java.util.Locale;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -28,6 +29,7 @@ import org.weasis.dicom.explorer.ExplorerSettings;
 import org.weasis.dicom.explorer.ExplorerSettings.PatientOpening;
 import org.weasis.dicom.explorer.LoadDicom;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 
 public class DicomExplorerPrefView extends AbstractItemDialogPage {
 
@@ -35,7 +37,10 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
   public static final String PAGE_TITLE = Messages.getString("DicomExplorer.title");
 
   public static final int PAGE_POSITION = 607;
-  public static final String DOWNLOAD_IMMEDIATELY = "weasis.download.immediately";
+
+  /** The 4.x setting {@link DownloadStrategy} replaces, still read where the new one is not set. */
+  public static final String DOWNLOAD_IMMEDIATELY = DownloadStrategy.LEGACY_IMMEDIATELY;
+
   public static final String STUDY_DATE_SORTING = "weasis.sorting.study.date";
   public static final String EXPLORER_MODE = "weasis.dicom.explorer.mode"; // NON-NLS
 
@@ -51,14 +56,11 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
   /** Row density of the compact list: small, medium or large. */
   public static final String LIST_DENSITY = "weasis.dicom.explorer.list.density"; // NON-NLS
 
-  private final JCheckBox downloadImmediatelyCheckbox =
-      new JCheckBox(Messages.getString("SeriesDownloadPrefView.downloadImmediatelyCheckbox"));
+  private final JComboBox<DownloadStrategy> downloadStrategyComboBox =
+      new JComboBox<>(DownloadStrategy.values());
 
   private final JComboBox<SortingTime> studyDateSortingComboBox =
       new JComboBox<>(SortingTime.values());
-
-  private final JComboBox<PatientOpening> patientOpeningComboBox =
-      new JComboBox<>(PatientOpening.values());
 
   private final JComboBox<PatientOpening> patientOpeningComboBox =
       new JComboBox<>(PatientOpening.values());
@@ -74,11 +76,6 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
     JLabel labelStudyDate = new JLabel(Bundles.field(Messages.getString("study.date.sorting")));
     studyDateSortingComboBox.setSelectedItem(DicomSorter.getStudyDateSorting());
     panel.add(GuiUtils.getFlowLayoutPanel(labelStudyDate, studyDateSortingComboBox));
-
-    JLabel labelFilterMode =
-        new JLabel(Bundles.field(Messages.getString("DicomExplorer.filter_default")));
-    filterModeComboBox.setSelectedItem(getDefaultFilterMode());
-    panel.add(GuiUtils.getFlowLayoutPanel(labelFilterMode, filterModeComboBox));
 
     patientOpeningComboBox.setRenderer(
         new DefaultListCellRenderer() {
@@ -102,11 +99,23 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
 
     JPanel panel2 = GuiUtils.getVerticalBoxLayoutPanel();
-    downloadImmediatelyCheckbox.setSelected(
-        preferences.getBooleanProperty(DOWNLOAD_IMMEDIATELY, true));
-    panel2.add(
-        GuiUtils.getFlowLayoutPanel(
-            ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, downloadImmediatelyCheckbox));
+    downloadStrategyComboBox.setRenderer(
+        new DefaultListCellRenderer() {
+          @Override
+          public Component getListCellRendererComponent(
+              JList<?> list, Object value, int index, boolean selected, boolean focus) {
+            return super.getListCellRendererComponent(
+                list, downloadStrategyTitle((DownloadStrategy) value), index, selected, focus);
+          }
+        });
+    JLabel labelStrategy =
+        new JLabel(Bundles.field(Messages.getString("DicomExplorerPrefView.strategy")));
+    String strategyHint = Messages.getString("DicomExplorerPrefView.strategy.hint");
+    labelStrategy.setToolTipText(strategyHint);
+    downloadStrategyComboBox.setToolTipText(strategyHint);
+    downloadStrategyComboBox.setSelectedItem(DownloadStrategy.current());
+    downloadStrategyComboBox.setEnabled(!Settings.isLocked(DownloadStrategy.SETTING));
+    panel2.add(GuiUtils.getFlowLayoutPanel(labelStrategy, downloadStrategyComboBox));
 
     panel2.setBorder(
         GuiUtils.getTitledBorder(Messages.getString("DicomExplorerPrefView.download")));
@@ -131,21 +140,21 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
             "read-studies/open-browse/dicom-explorer/#preferences"); // NON-NLS
   }
 
+  private static String downloadStrategyTitle(DownloadStrategy strategy) {
+    return Messages.getString(
+        "DicomExplorerPrefView.strategy." + strategy.name().toLowerCase(Locale.ROOT)); // NON-NLS
+  }
+
   @Override
   public void resetToDefaultValues() {
     WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
-    GuiUtils.getUICore()
-        .getSystemPreferences()
-        .resetProperty(DOWNLOAD_IMMEDIATELY, Boolean.TRUE.toString());
-    downloadImmediatelyCheckbox.setSelected(
-        preferences.getBooleanProperty(DOWNLOAD_IMMEDIATELY, true));
+    preferences.resetProperty(DOWNLOAD_IMMEDIATELY, Boolean.TRUE.toString());
+    Settings.reset(DownloadStrategy.SETTING);
+    downloadStrategyComboBox.setSelectedItem(DownloadStrategy.current());
 
     preferences.resetProperty(
         STUDY_DATE_SORTING, String.valueOf(SortingTime.INVERSE_CHRONOLOGICAL.getId()));
     studyDateSortingComboBox.setSelectedItem(DicomSorter.getStudyDateSorting());
-
-    Settings.reset(ExplorerSettings.PATIENT_OPENING);
-    patientOpeningComboBox.setSelectedItem(Settings.get(ExplorerSettings.PATIENT_OPENING));
 
     Settings.reset(ExplorerSettings.PATIENT_OPENING);
     patientOpeningComboBox.setSelectedItem(Settings.get(ExplorerSettings.PATIENT_OPENING));
@@ -158,16 +167,14 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
   @Override
   public void closeAdditionalWindow() {
     WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
-    preferences.putBooleanProperty(DOWNLOAD_IMMEDIATELY, downloadImmediatelyCheckbox.isSelected());
+    if (downloadStrategyComboBox.getSelectedItem() instanceof DownloadStrategy strategy
+        && strategy != DownloadStrategy.current()) {
+      Settings.set(DownloadStrategy.SETTING, strategy);
+    }
 
     SortingTime sortingTime = (SortingTime) studyDateSortingComboBox.getSelectedItem();
     if (sortingTime != null) {
       preferences.putIntProperty(STUDY_DATE_SORTING, sortingTime.getId());
-    }
-
-    if (patientOpeningComboBox.getSelectedItem() instanceof PatientOpening opening
-        && opening != Settings.get(ExplorerSettings.PATIENT_OPENING)) {
-      Settings.set(ExplorerSettings.PATIENT_OPENING, opening);
     }
 
     if (patientOpeningComboBox.getSelectedItem() instanceof PatientOpening opening
@@ -187,18 +194,5 @@ public class DicomExplorerPrefView extends AbstractItemDialogPage {
       case ALL -> Messages.getString("DicomExplorerPrefView.patients.all");
       case ONE -> Messages.getString("DicomExplorerPrefView.patients.one");
     };
-  }
-
-  /** Returns the user-configured default series filter mode, falling back to {@code TEXT}. */
-  public static SeriesFilter.Mode getDefaultFilterMode() {
-    String value =
-        GuiUtils.getUICore()
-            .getSystemPreferences()
-            .getProperty(FILTER_DEFAULT_MODE, SeriesFilter.Mode.TEXT.name());
-    try {
-      return SeriesFilter.Mode.valueOf(value);
-    } catch (IllegalArgumentException e) {
-      return SeriesFilter.Mode.TEXT;
-    }
   }
 }

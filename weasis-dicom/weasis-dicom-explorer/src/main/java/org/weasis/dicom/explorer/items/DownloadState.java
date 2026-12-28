@@ -16,7 +16,14 @@ public enum DownloadState {
   /** A transfer is attached but not running: never started, or stopped by the user. */
   PENDING,
   /** The series is being downloaded. */
-  DOWNLOADING;
+  DOWNLOADING,
+  /** The download ended without some images: refused, failed or lost; it can be asked again. */
+  INCOMPLETE;
+
+  /** Whether a transfer is attached and waits to be started, again or for the first time. */
+  public boolean isWaiting() {
+    return this == PENDING || this == INCOMPLETE;
+  }
 
   public String getId() {
     return name().toLowerCase();

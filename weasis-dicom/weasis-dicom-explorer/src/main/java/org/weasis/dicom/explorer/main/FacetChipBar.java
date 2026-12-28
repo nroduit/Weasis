@@ -471,6 +471,7 @@ final class FacetChipBar extends JPanel {
       case COMPLETE -> Messages.getString("DicomExplorer.state_complete");
       case PENDING -> Messages.getString("DicomExplorer.state_pending");
       case DOWNLOADING -> Messages.getString("DicomExplorer.state_downloading");
+      case INCOMPLETE -> Messages.getString("DicomExplorer.state_incomplete");
     };
   }
 

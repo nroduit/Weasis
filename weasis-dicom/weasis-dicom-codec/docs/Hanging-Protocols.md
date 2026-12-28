@@ -109,6 +109,19 @@ any view exists: `hp:match` returns it, the applier hangs it, the *why* panel ex
 tests assert on it. `DisplayOrientation` turns a Display Set Patient Orientation into the rotation
 and flip of a cell.
 
+The priors are the other loaded studies of the patient. With the setting `weasis.hp.priors=ARCHIVE`
+(default `LOADED`), a prior image set that no loaded study fills is looked for where the study came
+from (`PriorLookup`, explorer): the DICOM node it was retrieved from is asked with a C-FIND at the
+study level, its DICOMweb service with QIDO-RS, by Patient ID. The older studies that share a
+modality with the current one are ranked together with the loaded priors (`PriorStudy.withKnown`),
+`HangingEngine.priorsToFetch` names the most recent study each empty set accepts, and at most
+`weasis.hp.priors.max` of them are loaded without opening a viewer (`dicom:retrieve --background`
+for a node, a DICOMweb load that follows the download strategy otherwise). The active hanging is
+then planned again: the step being read is hung again only when its cells change, otherwise the
+plan is replaced under the display and the comparison step shows the prior when it is reached.
+`dicom:priors --study` lists what the archive holds, with `wanted` on the studies the protocol
+takes.
+
 `ValidationReport` runs the matching over a folder of studies (`hp:validate --corpus`), the
 regression test of a library, and `ProtocolLint` checks a protocol file without any study.
 

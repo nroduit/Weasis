@@ -17,6 +17,7 @@ import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.LoadProblem;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
+import org.weasis.dicom.explorer.wado.LoadSeries;
 
 public class LoadingPanel extends JPanel {
 
@@ -25,7 +26,8 @@ public class LoadingPanel extends JPanel {
   private final WaitingBar waitingBar = new WaitingBar(DicomModel.LOADING_EXECUTOR);
   private final ProblemBar problemBar = new ProblemBar();
 
-  public LoadingPanel() {
+  LoadingPanel(DicomExplorer explorer) {
+    this.downloadBar = new DownloadBar(explorer, this::removeIdleBar);
     this.setLayout(new BoxLayout(this, BoxLayout.PAGE_AXIS));
     this.setAlignmentX(LEFT_ALIGNMENT);
     this.setAlignmentY(TOP_ALIGNMENT);
@@ -42,8 +44,9 @@ public class LoadingPanel extends JPanel {
     problemBar.addProblem(problem);
   }
 
-  public void setGlobalMessage(String msg) {
-    GuiExecutor.execute(() -> globalDownloadTask.setMessage(msg));
+  /** The downloads started, stopped or ended. */
+  void refreshDownloads() {
+    GuiExecutor.execute(downloadBar::refresh);
   }
 
   public boolean addTask(ExplorerTask<?, ?> task) {
@@ -55,7 +58,7 @@ public class LoadingPanel extends JPanel {
           this.addActivity(downloadBar);
           update = true;
         }
-        setGlobalMessage(task.getMessage());
+        downloadBar.refresh();
       } else {
         JPanel taskPanel = new LoadingTaskPanel(task);
         this.addActivity(taskPanel);
@@ -70,10 +73,11 @@ public class LoadingPanel extends JPanel {
     if (task != null) {
       tasks.remove(task);
       if (task.isSubTask()) {
-        if (getDownloadTaskNumber() == 0) {
-          this.remove(globalDownloadTask);
-          update = true;
+        if (task instanceof LoadSeries series) {
+          downloadBar.ended(series);
         }
+        update = true;
+        removeIdleBar();
       } else {
         for (Component c : getComponents()) {
           if (c instanceof LoadingTaskPanel loadingTaskPanel
@@ -86,6 +90,15 @@ public class LoadingPanel extends JPanel {
       }
     }
     return update;
+  }
+
+  /** The bar stays after the last download while images are missing. */
+  private void removeIdleBar() {
+    if (getDownloadTaskNumber() == 0 && !downloadBar.hasMissing()) {
+      remove(downloadBar);
+      revalidate();
+      repaint();
+    }
   }
 
   public int getDownloadTaskNumber() {

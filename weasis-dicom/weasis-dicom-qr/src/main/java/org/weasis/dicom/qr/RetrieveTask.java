@@ -44,7 +44,6 @@ import org.weasis.dicom.explorer.DicomWebOrigin;
 import org.weasis.dicom.explorer.LoadProblem;
 import org.weasis.dicom.explorer.PluginOpeningStrategy;
 import org.weasis.dicom.explorer.exp.ExplorerTask;
-import org.weasis.dicom.explorer.pref.download.DicomExplorerPrefView;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode.RetrieveType;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
@@ -55,6 +54,7 @@ import org.weasis.dicom.explorer.rs.RsQueryResult;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.DownloadManager.PriorityTaskComparator;
 import org.weasis.dicom.explorer.wado.DownloadPriority;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 import org.weasis.dicom.mf.WadoParameters;
 import org.weasis.dicom.op.CFind;
@@ -72,6 +72,9 @@ public class RetrieveTask extends ExplorerTask<ExplorerTask<Boolean, String>, St
   private final DicomModel explorerDcmModel;
   private final DicomQrView dicomQrView;
   protected final PluginOpeningStrategy openingStrategy;
+
+  /** Which series are downloaded without being asked for, as set when the retrieve was asked. */
+  private final DownloadStrategy strategy = DownloadStrategy.current();
 
   private final AtomicBoolean cancelRequested = new AtomicBoolean();
 
@@ -264,10 +267,7 @@ public class RetrieveTask extends ExplorerTask<ExplorerTask<Boolean, String>, St
       return List.of();
     }
 
-    boolean startDownloading =
-        GuiUtils.getUICore()
-            .getSystemPreferences()
-            .getBooleanProperty(DicomExplorerPrefView.DOWNLOAD_IMMEDIATELY, true);
+    boolean startDownloading = strategy.startsAtOnce();
     List<LoadSeries> tasks = new ArrayList<>(seriesRsp.size());
     int enumerated = 0;
     for (Attributes seriesDataset : seriesRsp) {
@@ -344,7 +344,8 @@ public class RetrieveTask extends ExplorerTask<ExplorerTask<Boolean, String>, St
       if (!DicomModel.isHiddenModality(task.getDicomSeries())) {
         task.createSeriesThumbnail();
       }
-      DownloadManager.addLoadSeries(task, explorerDcmModel, task.isStartDownloading());
+      DownloadManager.addLoadSeries(
+          task, explorerDcmModel, task.isStartDownloading() ? strategy : DownloadStrategy.NONE);
     }
 
     // Sort tasks from the download priority order (low number has a higher priority), TASKS
@@ -483,10 +484,7 @@ public class RetrieveTask extends ExplorerTask<ExplorerTask<Boolean, String>, St
     props.setProperty(RsQueryParams.P_ACCEPT_EXT, "transfer-syntax=*"); // NON-NLS
 
     Map<String, LoadSeries> loadMap = new HashMap<>();
-    boolean startDownloading =
-        GuiUtils.getUICore()
-            .getSystemPreferences()
-            .getBooleanProperty(DicomExplorerPrefView.DOWNLOAD_IMMEDIATELY, true);
+    boolean startDownloading = strategy.startsAtOnce();
 
     WadoParameters wadoParameters = new WadoParameters("", true, true);
 
@@ -538,7 +536,9 @@ public class RetrieveTask extends ExplorerTask<ExplorerTask<Boolean, String>, St
         }
         loadSeries.setPOpeningStrategy(openingStrategy);
         DownloadManager.addLoadSeries(
-            loadSeries, explorerDcmModel, loadSeries.isStartDownloading());
+            loadSeries,
+            explorerDcmModel,
+            loadSeries.isStartDownloading() ? strategy : DownloadStrategy.NONE);
       }
 
       // Sort tasks from the download priority order (low number has a higher priority), TASKS

@@ -31,7 +31,7 @@ public record DownloadSummary(int total, int complete, int pending, int download
       total++;
       switch (item.downloadState()) {
         case COMPLETE -> complete++;
-        case PENDING -> pending++;
+        case PENDING, INCOMPLETE -> pending++;
         case DOWNLOADING -> downloading++;
       }
     }

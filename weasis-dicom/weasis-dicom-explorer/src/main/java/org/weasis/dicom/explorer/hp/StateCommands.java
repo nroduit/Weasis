@@ -214,6 +214,11 @@ public class StateCommands implements CommandExtension {
     }
   }
 
+  /** The DICOM node a study was retrieved from in this run, as {@code dicom:retrieve} names it. */
+  public static Optional<String> retrievedNode(String studyUid) {
+    return studyUid == null ? Optional.empty() : Optional.ofNullable(RETRIEVED.get(studyUid));
+  }
+
   /**
    * The archive a series names itself: the archive of its manifest, else {@link Session#LOCAL}
    * (files, or a DICOMweb service given by its address, which a session never writes).

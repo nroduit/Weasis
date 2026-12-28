@@ -7,6 +7,7 @@ A developer guide to the five ways Weasis fills a series and the common download
 - [The shared substrate](#the-shared-substrate)
 - [The five transports](#the-five-transports)
 - [Entry points](#entry-points)
+- [Which series are downloaded](#which-series-are-downloaded)
 - [Local sources](#local-sources)
 - [Reference: files and symbols](#reference-files-and-symbols)
 
@@ -44,6 +45,9 @@ Nothing downstream of `DownloadManager` knows which protocol produced a task.
 Invariants shared by every transport:
 
 - **Resume is list, filter, fetch the remainder.** A resumed series lists its instances, drops the SOP Instance UIDs already held by the model (`LoadSeries.isSOPInstanceUIDExist`, `SeriesInstanceList`), then requests what is left.
+- **An instance lost on the way is asked for once more** by the per-instance transports over HTTP, at the end of the pass, when the archive answered for others of the series.
+  One the server answered with an error status is not; what is still missing leaves the series incomplete, for the user to resume.
+  A manifest also asks once more, when its last series ends, for the series whose connection broke.
 - **Identity tags from the query answer are forced onto received objects**, so every transport produces the same patient / study / series identity in the model.
 - **A QIDO query never inherits a retrieve `Accept` header.** Code that reuses retrieve-scoped headers for a query passes them through `RsQueryResult.jsonQueryParameters` first.
 - **A C-GET offers the SOP classes of the series it retrieves.** The objects come back through the retrieve association, which carries at most 128 presentation contexts: not enough for every storage SOP class, let alone for every transfer syntax of each.
@@ -64,6 +68,35 @@ The Query/Retrieve dialog expresses the series to fetch as a `RetrieveSelection`
 A load command answers with the sources it accepted, each named by its kind, and with how far the loading went.
 Because loading is asynchronous, the caller chooses where the answer is taken: straight after queueing, when one series is fully loaded — enough to start working on it while the rest arrives — or when every queued source and every download it started is done.
 The first level is the default, so a script or an agent that does not care never blocks; the others are bounded by a timeout and answer `loaded: false` when it expires, never an error, since the download keeps running.
+
+## Which series are downloaded
+
+`DownloadStrategy` says which series of a remote load are downloaded without being asked for.
+The series that are not stay in the explorer, counted as not downloaded, and showing one starts its download (`SeriesImporter.startPending`).
+
+| Strategy | What is downloaded by itself |
+| --- | --- |
+| `ALL` (default) | every series; the ones the hanging protocol shows are moved to the front of the queue |
+| `PROTOCOL_THEN_REST` | the series the hanging protocol shows, then the others behind them |
+| `PROTOCOL` | only the series the hanging protocol shows |
+| `NONE` | nothing until a series is opened |
+
+- **Where it comes from**, the first that is given: the load itself (`dicom:load --download`, `dicom:load-dicomweb --download`), the manifest (`downloadStrategy` of `arcQuery`), the setting `weasis.download.strategy` (the *Series to download* list of the DICOM explorer preferences).
+  Where the setting was never set, the 4.x key `weasis.download.immediately=false` still means `NONE`.
+- **One entry for every transport**: `DownloadManager.addLoadSeries(series, model, strategy)`.
+  A load reads `DownloadStrategy.current()` on the thread that starts it, and a task that starts later is given the value (`DownloadStrategy.with`).
+- **The two protocol strategies probe first.**
+  The hanging engine reads what a series is from its images, so a `LoadSeries` made a probe (`setProbe`) fetches one instance, the middle one, before anything else: an instance-level request on the per-instance transports and on C-GET or C-MOVE (`LoadQrSeries.probeInstance`), after the QIDO enumeration on a bulk WADO-RS series.
+  Probes of the concurrent transports run on their own threads (`DownloadManager.PROBE_EXECUTOR`), so a download that started does not delay what is still unknown.
+- **The plan decides.**
+  `HangingOpener` waits for the probes of the patient (20 s at most), plans the study, then asks for the series of every step in reading order (`SelectiveDownload.request`), the first step first.
+  When the probe of a series ends, `LoadSeries.afterProbe` queues its download if the plan asked for it or the strategy is `PROTOCOL_THEN_REST`; otherwise the series is held (`LoadSeries.HELD_FOR_PROTOCOL`).
+- **Nothing is left out by accident.**
+  A probe that brings nothing, a study no protocol hangs, an opening that is not through the protocols, a load that opens no viewer: every series is downloaded (`SelectiveDownload.requestAll`).
+  The series the viewers do not show as images (presentation states, key objects, segmentations) are never probed nor held.
+- **Limits.**
+  A series of one instance (a multi-frame object, a tomosynthesis) is whole once probed.
+  The features that need every image of a series (several views or several volumes in one series) are exact only when the series is complete; the hanging is planned again when a series the plan was waiting for arrives.
 
 ## Local sources
 
@@ -91,6 +124,8 @@ Every local entry (import page, drop, disc button, `dicom:load --path`, portable
 | `LoadSeries` | `weasis-dicom-explorer` | Base download task: progress, stop, resume, priority |
 | `SeriesDownloadManager` | `weasis-dicom-explorer` | Per-instance and bulk WADO-RS download, tag overrides |
 | `DownloadManager` | `weasis-dicom-explorer` | Priority queue and the two executors |
+| `DownloadStrategy` | `weasis-dicom-explorer` | Which series a remote load downloads by itself |
+| `SelectiveDownload` | `weasis-dicom-explorer` | Asks for the series a hanging shows, or for all of them |
 | `RsQueryParams` / `RsQueryResult` | `weasis-dicom-explorer` | Headless QIDO/WADO-RS query behind `dicom:load-dicomweb` |
 | `ManifestModelBuilder` | `weasis-dicom-explorer` | Builds the model and tasks from a manifest |
 | `PatientComparator` | `weasis-dicom-codec` | Patient pseudo UID, the cross-source identity key |

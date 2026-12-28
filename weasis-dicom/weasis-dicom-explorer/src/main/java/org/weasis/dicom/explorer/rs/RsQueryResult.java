@@ -49,8 +49,8 @@ import org.weasis.dicom.codec.utils.PatientComparator;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.DicomWebOrigin;
-import org.weasis.dicom.explorer.pref.download.DicomExplorerPrefView;
 import org.weasis.dicom.explorer.wado.DownloadPriority;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 import org.weasis.dicom.mf.AbstractQueryResult;
 import org.weasis.dicom.mf.SopInstance;
@@ -79,12 +79,7 @@ public class RsQueryResult extends AbstractQueryResult {
   private final DicomWebOrigin origin;
 
   public RsQueryResult(RsQueryParams rsQueryParams, AuthMethod authMethod) {
-    this(
-        rsQueryParams,
-        authMethod,
-        GuiUtils.getUICore()
-            .getSystemPreferences()
-            .getBooleanProperty(DicomExplorerPrefView.DOWNLOAD_IMMEDIATELY, true));
+    this(rsQueryParams, authMethod, DownloadStrategy.current().startsAtOnce());
   }
 
   RsQueryResult(

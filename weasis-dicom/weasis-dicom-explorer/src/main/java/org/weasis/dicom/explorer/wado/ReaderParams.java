@@ -20,6 +20,9 @@ class ReaderParams {
   DicomWebNode wadoUri;
   boolean bulkSeriesRetrieve;
 
+  /** The download strategy the manifest asks for, null when it names none. */
+  DownloadStrategy strategy;
+
   /**
    * What refuses a location the manifest names, for the caller that asked for the load; never
    * refuses by default, which is the case of a person and of a launch.

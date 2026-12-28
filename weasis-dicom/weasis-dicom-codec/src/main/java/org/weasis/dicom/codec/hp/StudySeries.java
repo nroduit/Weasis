@@ -118,6 +118,19 @@ public record StudySeries(
   }
 
   /**
+   * The number of objects a series will hold once its transfer is over: while a download is
+   * attached, the count its source announced (a query, a manifest) when it is larger than what is
+   * here. A series known by one instance only is then matched as the series it is.
+   */
+  static int announcedCount(MediaSeries<?> series, int present) {
+    if (series.getSeriesLoader() != null
+        && TagD.getTagValue(series, Tag.NumberOfSeriesRelatedInstances) instanceof Integer n) {
+      return Math.max(present, n);
+    }
+    return present;
+  }
+
+  /**
    * Describes the study series of a collection: the image series, and the series a viewer of its
    * own shows; the others are skipped.
    */

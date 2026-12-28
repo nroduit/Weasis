@@ -364,7 +364,7 @@ public final class SeriesFeatureExtractor {
         text(series, first, Tag.FrameOfReferenceUID),
         tokens,
         Optional.ofNullable(interest.interestOf(series)).orElse(Interest.NONE),
-        images.size(),
+        StudySeries.announcedCount(series, images.size()),
         provenance);
   }
 
@@ -407,7 +407,7 @@ public final class SeriesFeatureExtractor {
         null,
         tokens,
         Interest.NONE,
-        StudySeries.countOf(series),
+        StudySeries.announcedCount(series, StudySeries.countOf(series)),
         provenance);
   }
 

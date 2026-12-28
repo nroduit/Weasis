@@ -58,11 +58,17 @@ public record SeriesItem(
         downloadStateOf(series));
   }
 
-  /** The download state of a series, read from its loader. */
+  /**
+   * The download state of a series, read from its loader; a download that ended without some images
+   * is told apart from one that waits to be started.
+   */
   public static DownloadState downloadStateOf(DicomSeries series) {
     SeriesImporter loader = series.getSeriesLoader();
     if (loader == null) {
       return DownloadState.COMPLETE;
+    }
+    if (loader.isIncomplete()) {
+      return DownloadState.INCOMPLETE;
     }
     return loader.isStopped() ? DownloadState.PENDING : DownloadState.DOWNLOADING;
   }

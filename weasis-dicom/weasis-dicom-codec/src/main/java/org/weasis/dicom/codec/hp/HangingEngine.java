@@ -19,6 +19,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -457,6 +458,48 @@ public final class HangingEngine {
               + (prior.date() == null ? prior.uid() : prior.date().toLocalDate());
     }
     return new Resolution(imageSet, List.of(), unresolved);
+  }
+
+  /**
+   * Whether a protocol has a prior image set that none of the loaded studies fills: the reason to
+   * ask the archive of the study for the older studies of the patient.
+   */
+  public static boolean lacksPriors(
+      Document document, List<StudySeries> study, List<PriorStudy> loaded) {
+    return resolveImageSets(document, study, loaded).values().stream()
+        .anyMatch(r -> !r.isResolved() && !isCurrent(r.imageSet()));
+  }
+
+  /**
+   * The studies to fetch for the prior image sets no loaded study fills: for each of these sets,
+   * the most recent study its time-based items accept among the ones that are not loaded. What a
+   * study holds is not known before it is here, so a set may stay empty after the fetch.
+   *
+   * @param loaded the loaded priors, as the plan got them
+   * @param known every prior the patient has, loaded or not, most recent first and ranked as one
+   *     list ({@link PriorStudy#withKnown}); a study that is not loaded has no series
+   * @return the Study Instance UIDs, in the order of the image sets
+   */
+  public static List<String> priorsToFetch(
+      Document document, List<StudySeries> study, List<PriorStudy> loaded, List<PriorStudy> known) {
+    Set<String> here = new HashSet<>();
+    loaded.forEach(p -> here.add(p.uid()));
+    LocalDateTime now = PriorStudy.dateOf(study);
+    Set<String> fetch = new LinkedHashSet<>();
+    for (Resolution resolution : resolveImageSets(document, study, loaded).values()) {
+      if (resolution.isResolved() || isCurrent(resolution.imageSet())) {
+        continue;
+      }
+      List<Attributes> items = timeBasedItems(resolution.imageSet());
+      for (PriorStudy prior : known) {
+        if (!here.contains(prior.uid())
+            && items.stream().anyMatch(i -> accepts(i, prior, known.size(), now))) {
+          fetch.add(prior.uid());
+          break;
+        }
+      }
+    }
+    return List.copyOf(fetch);
   }
 
   /**

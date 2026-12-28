@@ -33,7 +33,6 @@ import org.weasis.dicom.codec.ObjectKind;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.hp.SeriesFeatureExtractor;
 import org.weasis.dicom.explorer.Messages;
-import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.DownloadSummary;
 import org.weasis.dicom.explorer.items.ExplorerActions;
 import org.weasis.dicom.explorer.items.Interest;
@@ -170,8 +169,24 @@ public final class ItemTexts {
         : String.valueOf(item.seriesNumber());
   }
 
-  /** Images of interest, download state, rejected images, objects and plugin badges. */
+  /** The state of the transfer of a series, empty without transfer. */
+  static String transferState(SeriesItem item) {
+    Transfer transfer = Transfer.of(item.series());
+    return transfer == null ? "" : TransferButton.label(transfer.state());
+  }
+
+  /** The state of the transfer, then the marks of the series. */
   static List<String> flags(DicomExplorer explorer, SeriesItem item) {
+    List<String> flags = marks(explorer, item);
+    String state = transferState(item);
+    if (!state.isEmpty()) {
+      flags.addFirst(state);
+    }
+    return flags;
+  }
+
+  /** Images of interest, rejected images, objects and plugin badges. */
+  static List<String> marks(DicomExplorer explorer, SeriesItem item) {
     List<String> flags = new ArrayList<>();
     if (item.series().getTagValue(TagW.Derivation) instanceof String derivation
         && StringUtil.hasText(derivation)) {
@@ -180,9 +195,6 @@ public final class ItemTexts {
     int interest = Interest.of(item.series()).count();
     if (interest > 0) {
       flags.add("★" + interest);
-    }
-    if (item.downloadState() != DownloadState.COMPLETE) {
-      flags.add(item.downloadState().getId());
     }
     if (explorer.rejectedVisibility() != RejectedVisibility.HIDDEN) {
       int rejected = item.rejectedImageCount();

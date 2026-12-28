@@ -410,11 +410,13 @@ public class ThumbnailMouseAndKeyAdapter extends MouseAdapter implements KeyList
 
   private void addLoadSeriesMenuItems(JPopupMenu popupMenu, SeriesSelectionModel selList) {
     if (selList.size() == 1 && loadSeries != null) {
-      if (loadSeries.isStopped()) {
+      if (loadSeries.isStopped() || loadSeries.isIncomplete()) {
         popupMenu.add(new JSeparator());
         JMenuItem resumeItem =
             new JMenuItem(
-                Messages.getString("LoadSeries.resume"), ResourceUtil.getIcon(ActionIcon.EXECUTE));
+                TransferButton.action(
+                    loadSeries.isIncomplete() ? Transfer.State.MISSING : Transfer.State.PAUSED),
+                ResourceUtil.getIcon(ActionIcon.EXECUTE));
         resumeItem.addActionListener(e -> loadSeries.resume());
         popupMenu.add(resumeItem);
       } else if (!loadSeries.isDone()) {

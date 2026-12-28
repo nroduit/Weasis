@@ -438,6 +438,11 @@ public abstract class Series<E extends MediaElement> extends MediaSeriesGroupNod
     fileSize = size;
   }
 
+  /** Adds to the size in one step: the images of a series are received by several threads. */
+  public synchronized void addFileSize(long size) {
+    fileSize += size;
+  }
+
   @Override
   public synchronized long getFileSize() {
     return fileSize;

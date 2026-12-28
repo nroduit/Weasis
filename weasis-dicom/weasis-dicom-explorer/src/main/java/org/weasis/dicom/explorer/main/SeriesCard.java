@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.main;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -29,13 +30,11 @@ import java.util.stream.Collectors;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
-import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.ToolTipManager;
 import javax.swing.TransferHandler;
 import org.weasis.core.api.gui.util.GuiUtils;
-import org.weasis.core.api.media.data.SeriesImporter;
 import org.weasis.core.api.media.data.SeriesState;
 import org.weasis.core.api.media.data.SeriesThumbnail;
 import org.weasis.core.api.media.data.TagW;
@@ -44,8 +43,6 @@ import org.weasis.core.api.util.FontItem;
 import org.weasis.core.api.util.FontTools;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
-import org.weasis.core.ui.editor.image.PlayViewButton;
-import org.weasis.core.ui.editor.image.ViewButton;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.codec.AbstractKOSpecialElement;
 import org.weasis.dicom.codec.DicomSeries;
@@ -116,8 +113,10 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   private BufferedImage lastFrame;
   private int lastRevision;
 
-  /** Pauses and resumes the download, shown over the picture while there is one. */
-  private PlayViewButton transferButton;
+  /** Where the button of the transfer is painted over the picture, null while there is none. */
+  private Rectangle transferButton;
+
+  private boolean transferHover;
 
   private SeriesCard(Context context, SeriesItem series, ObjectItem object) {
     this.context = Objects.requireNonNull(context);
@@ -138,7 +137,8 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
           public void mouseExited(MouseEvent e) {
             hover = false;
             transferHover = false;
-            stopBrowsing();
+            scrub = -1;
+            lastFrame = null;
             repaint();
           }
         });
@@ -210,13 +210,21 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
           @Override
           public void mouseMoved(MouseEvent e) {
             hoverTransfer(isOnTransferButton(e.getPoint()));
-            pointAt(e.getPoint());
+            scrubAt(e.getPoint());
           }
         });
   }
 
   private boolean isOnTransferButton(Point p) {
-    return transferButton != null && transferButton.isVisible() && transferButton.contains(p);
+    return transferButton != null && transferButton.contains(p);
+  }
+
+  private void hoverTransfer(boolean over) {
+    if (over != transferHover) {
+      transferHover = over;
+      setCursor(over ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : null);
+      repaint();
+    }
   }
 
   /** Pauses or resumes the download when the point is on the button; false elsewhere. */
@@ -224,32 +232,16 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
     if (!isOnTransferButton(p)) {
       return false;
     }
-    toggleTransfer(series.series());
+    Transfer.toggle(series.series());
+    repaint();
     return true;
   }
 
-  /** The center of the pause / resume button, null while the card has none. */
+  /** The center of the button of the transfer, null while the card has none. */
   Point transferButtonCenter() {
-    if (transferButton == null || !transferButton.isVisible()) {
-      return null;
-    }
-    Icon icon = transferButton.getIcon();
-    return new Point(
-        (int) transferButton.x + icon.getIconWidth() / 2,
-        (int) transferButton.y + icon.getIconHeight() / 2);
-  }
-
-  /** Pauses the download of a series, or resumes it. */
-  static void toggleTransfer(DicomSeries series) {
-    SeriesImporter loader = series.getSeriesLoader();
-    if (loader == null) {
-      return;
-    }
-    if (loader.isStopped()) {
-      loader.resume();
-    } else {
-      loader.stop();
-    }
+    return transferButton == null
+        ? null
+        : new Point((int) transferButton.getCenterX(), (int) transferButton.getCenterY());
   }
 
   /** Browses the images of the series with the pointer across the picture, after a short stay. */
@@ -347,23 +339,8 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
   /** The picture browses its images; the button and the icons over it and the texts explain. */
   @Override
   public String getToolTipText(MouseEvent event) {
-    if (series == null) {
-      return objectTooltip();
-    }
-    Point p = event.getPoint();
-    Transfer transfer = isOnTransferButton(p) ? Transfer.of(series.series()) : null;
-    if (transfer != null) {
-      return TransferButton.tooltip(transfer);
-    }
-    Mark mark = markAt(p);
-    if (mark != null) {
-      return mark.tooltip();
-    }
-    if (isBrowsable(p)) {
-      return null;
-    }
-    String text = marksLine != null && marksLine.contains(p) ? marksTooltip() : "";
-    return html(text.isEmpty() ? seriesTooltip() : text);
+    Transfer transfer = isOnTransferButton(event.getPoint()) ? Transfer.of(series.series()) : null;
+    return transfer == null ? tooltip() : TransferButton.tooltip(transfer);
   }
 
   /** Under the card, out of the way of its picture; at the pointer for what is over the picture. */
@@ -477,7 +454,8 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
       if (!number.isEmpty() && !number.equals(title())) {
         parts.add("#" + number);
       }
-      if (series.imageCount() > 0) {
+      // While the images arrive, their number is over the picture
+      if (series.imageCount() > 0 && Transfer.of(series.series()) == null) {
         parts.add(Messages.format("DicomExplorer.card_images", series.imageCount()));
       }
       String time = ItemTexts.time(series.date());
@@ -693,43 +671,21 @@ final class SeriesCard extends JComponent implements CardGridPanel.Cell {
     }
   }
 
-  /** The progress and the pause / resume button of a running or stopped transfer. */
+  /** The button of a running, waiting or stopped transfer. */
   private boolean paintTransfer(Graphics2D g, Rectangle r, int inset) {
-    JProgressBar bar = placeTransfer(r, inset);
-    if (bar == null) {
+    Transfer transfer = placeTransfer(r, inset);
+    if (transfer == null) {
       return false;
     }
-    int bx = r.x + r.width - bar.getWidth();
-    int by = r.y + r.height - bar.getHeight();
-    g.translate(bx, by);
-    bar.paint(g);
-    g.translate(-bx, -by);
-    ViewButton.drawButtonBackground(g, this, transferButton, transferButton.getIcon());
+    TransferButton.paint(g, transferButton, transfer, transferHover);
     return true;
   }
 
-  /** Places the button beside the progress bar and returns the bar, null without transfer. */
-  JProgressBar placeTransfer(Rectangle r, int inset) {
-    SeriesThumbnail thumbnail = thumbnail();
-    JProgressBar bar = thumbnail == null ? null : thumbnail.getProgressBar();
-    SeriesImporter loader = series.series().getSeriesLoader();
-    boolean shown = bar != null && bar.isVisible() && loader != null;
-    if (transferButton != null) {
-      transferButton.setVisible(shown);
-    }
-    if (!shown) {
-      return null;
-    }
-    if (transferButton == null) {
-      transferButton = new PlayViewButton((_, _, _) -> toggleTransfer(series.series()));
-      transferButton.setVisible(true);
-    }
-    transferButton.setState(
-        loader.isStopped() ? PlayViewButton.eState.PLAY : PlayViewButton.eState.PAUSE);
-    Icon icon = transferButton.getIcon();
-    transferButton.x = r.x + r.width - bar.getWidth() - (double) icon.getIconWidth() - inset;
-    transferButton.y = r.y + r.height - (double) icon.getIconHeight() - 2.0 * inset;
-    return bar;
+  /** Places the button in the picture and returns the transfer, null without one. */
+  Transfer placeTransfer(Rectangle r, int inset) {
+    Transfer transfer = Transfer.of(series.series());
+    transferButton = transfer == null ? null : TransferButton.inPicture(r, inset);
+    return transfer;
   }
 
   /** The icons of the objects that reference the series and of the plugins, from the bottom. */

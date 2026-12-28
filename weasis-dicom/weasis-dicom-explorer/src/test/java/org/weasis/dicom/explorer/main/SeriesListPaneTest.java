@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.awt.ComponentOrientation;
@@ -22,6 +24,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import javax.swing.JProgressBar;
 import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
+import org.weasis.core.api.media.data.SeriesImporter;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
@@ -197,6 +201,49 @@ class SeriesListPaneTest {
           layout(230);
           assertFalse(pane.isTwoLines(), "the small density keeps one line");
         });
+  }
+
+  @Test
+  void the_button_at_the_end_of_a_row_stops_its_download_only() throws Exception {
+    SeriesImporter loader = mock(SeriesImporter.class);
+    when(loader.getProgressBar()).thenReturn(new JProgressBar());
+    SwingUtilities.invokeAndWait(
+        () -> {
+          first.setSeriesLoader(loader);
+          pane.refresh();
+          assertTrue(pane.hasTransfers());
+          int row = 0;
+          while (!(pane.getRows().get(row) instanceof SeriesListPane.SeriesRow s)
+              || s.item().series() != first) {
+            row++;
+          }
+          press(row, 40);
+          verify(loader, never()).stop();
+          press(row, table.getWidth() - 10);
+          verify(loader).stop();
+          press(row == 1 ? 2 : 1, table.getWidth() - 10); // no transfer there
+
+          table.setComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT);
+          when(loader.isStopped()).thenReturn(true);
+          press(row, 10);
+          verify(loader).resume();
+        });
+  }
+
+  private void press(int row, int x) {
+    var r = table.getCellRect(row, 0, true);
+    MouseEvent e =
+        new MouseEvent(
+            table,
+            MouseEvent.MOUSE_PRESSED,
+            0,
+            MouseEvent.BUTTON1_DOWN_MASK,
+            x,
+            r.y + 5,
+            1,
+            false,
+            MouseEvent.BUTTON1);
+    table.dispatchEvent(e);
   }
 
   @Test

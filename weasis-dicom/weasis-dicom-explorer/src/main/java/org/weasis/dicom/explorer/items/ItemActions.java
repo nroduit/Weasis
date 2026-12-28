@@ -87,7 +87,7 @@ public final class ItemActions {
   public static int download(Collection<SeriesItem> items) {
     int started = 0;
     for (SeriesItem item : items) {
-      if (item.downloadState() == DownloadState.PENDING
+      if (item.downloadState().isWaiting()
           && item.series().getSeriesLoader() instanceof SeriesImporter loader) {
         loader.resume();
         started++;

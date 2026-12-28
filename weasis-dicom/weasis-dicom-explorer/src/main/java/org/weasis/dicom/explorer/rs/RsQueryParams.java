@@ -42,6 +42,7 @@ import org.weasis.dicom.explorer.exp.ExplorerTask;
 import org.weasis.dicom.explorer.pref.node.AuthenticationPersistence;
 import org.weasis.dicom.explorer.wado.DownloadManager;
 import org.weasis.dicom.explorer.wado.DownloadManager.PriorityTaskComparator;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadSeries;
 import org.weasis.dicom.explorer.wado.LocationGate;
 import org.weasis.dicom.mf.WadoParameters;
@@ -71,6 +72,7 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
   private final Map<String, String> retrieveHeaders;
   protected final Map<String, List<String>> requestMap;
   protected final RsQueryResult arcConfig;
+  private final DownloadStrategy strategy;
 
   protected final PluginOpeningStrategy openingStrategy;
 
@@ -80,6 +82,19 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
       Map<String, List<String>> requestMap,
       Map<String, String> queryHeaders,
       Map<String, String> retrieveHeaders) {
+    this(dicomModel, properties, requestMap, queryHeaders, retrieveHeaders, null);
+  }
+
+  /**
+   * @param opening how the studies open, null for the opening of the preferences
+   */
+  public RsQueryParams(
+      DicomModel dicomModel,
+      Properties properties,
+      Map<String, List<String>> requestMap,
+      Map<String, String> queryHeaders,
+      Map<String, String> retrieveHeaders,
+      PluginOpeningStrategy opening) {
     super(Messages.getString("DicomExplorer.loading"), true);
     this.dicomModel = Objects.requireNonNull(dicomModel);
     this.properties = Objects.requireNonNull(properties);
@@ -122,8 +137,10 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
         method = new DefaultAuthMethod(UUID.randomUUID().toString(), p, r);
       }
     }
-    this.arcConfig = new RsQueryResult(this, method);
-    this.openingStrategy = new PluginOpeningStrategy(DownloadManager.getOpeningViewer());
+    this.strategy = DownloadStrategy.current();
+    this.arcConfig = new RsQueryResult(this, method, strategy.startsAtOnce());
+    this.openingStrategy =
+        opening == null ? new PluginOpeningStrategy(DownloadManager.getOpeningViewer()) : opening;
   }
 
   public static Map<String, String> getHeaders(List<String> urlHeaders) {
@@ -201,7 +218,10 @@ public class RsQueryParams extends ExplorerTask<Boolean, String> {
           loadSeries.startDownloadImageReference(wp);
         }
         loadSeries.setPOpeningStrategy(openingStrategy);
-        DownloadManager.addLoadSeries(loadSeries, dicomModel, loadSeries.isStartDownloading());
+        DownloadManager.addLoadSeries(
+            loadSeries,
+            dicomModel,
+            loadSeries.isStartDownloading() ? strategy : DownloadStrategy.NONE);
       }
 
       // Sort tasks from the download priority order (low number has a higher priority), TASKS

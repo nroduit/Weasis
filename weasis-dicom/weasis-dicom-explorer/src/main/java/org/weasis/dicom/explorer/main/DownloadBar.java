@@ -24,6 +24,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JProgressBar;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import net.miginfocom.swing.MigLayout;
@@ -31,6 +32,7 @@ import org.dcm4che3.data.Tag;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.FontItem;
+import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.main.DownloadBatch.Progress;
 import org.weasis.dicom.explorer.wado.DownloadManager;
@@ -53,10 +55,12 @@ final class DownloadBar extends JPanel {
   private final JButton menuButton = new JButton("⋯");
   private final JLabel title = new JLabel();
   private final JLabel detail = new JLabel();
+  private final JTextArea reason = new JTextArea();
   private final JProgressBar bar = new JProgressBar(0, BAR_MAX);
   private final Timer timer = new Timer(REFRESH_DELAY, _ -> refresh());
   private final Runnable whenEmpty;
   private Progress shown;
+  private List<String> shownReasons = List.of();
 
   /**
    * @param whenEmpty called when nothing is left to tell
@@ -93,6 +97,15 @@ final class DownloadBar extends JPanel {
     add(title, "wmin 0"); // NON-NLS
     add(menuButton, "spany 2, wrap"); // NON-NLS
     add(detail, "wmin 0, wrap"); // NON-NLS
+    reason.setEditable(false);
+    reason.setFocusable(false);
+    reason.setLineWrap(true);
+    reason.setWrapStyleWord(true);
+    reason.setOpaque(false);
+    reason.setBorder(null);
+    reason.setFont(detail.getFont());
+    reason.setVisible(false);
+    add(reason, "newline, spanx, growx, wmin 0, hidemode 3"); // NON-NLS
     add(bar, "newline, spanx, growx, h 4lp!, gaptop 3lp"); // NON-NLS
     refresh();
   }
@@ -128,10 +141,12 @@ final class DownloadBar extends JPanel {
 
   void refresh() {
     Progress progress = batch.update(DownloadManager.getTasks());
-    if (progress.equals(shown)) {
+    List<String> reasons = reasons(batch.missing());
+    if (progress.equals(shown) && reasons.equals(shownReasons)) {
       return;
     }
     shown = progress;
+    shownReasons = reasons;
     if (progress.isEmpty() && getParent() != null) {
       whenEmpty.run();
     }
@@ -153,6 +168,10 @@ final class DownloadBar extends JPanel {
     title.setText(title(progress));
     detail.setText(detail(progress));
     detail.setVisible(!detail.getText().isEmpty());
+    // Why images are missing, when the transfer told it: the line wraps, the cause must be read
+    boolean explained = state(progress) == Transfer.State.MISSING && !reasons.isEmpty();
+    reason.setText(explained ? String.join("\n", reasons) : "");
+    reason.setVisible(explained);
     // The series of objects are not in the list of the explorer: there is nothing to filter
     boolean listed = progress.unfinished() > 0;
     for (JLabel label : List.of(title, detail)) {
@@ -171,6 +190,15 @@ final class DownloadBar extends JPanel {
     menuButton.setVisible(listed || !progress.objects().isEmpty());
     bar.setValue(done);
     bar.setVisible(progress.series() > 0 || progress.isEmpty());
+  }
+
+  /** The distinct reasons the transfers gave for what they miss, in their order. */
+  static List<String> reasons(List<LoadSeries> missing) {
+    return missing.stream()
+        .map(LoadSeries::getFailureReason)
+        .filter(StringUtil::hasText)
+        .distinct()
+        .toList();
   }
 
   static Transfer.State state(Progress progress) {

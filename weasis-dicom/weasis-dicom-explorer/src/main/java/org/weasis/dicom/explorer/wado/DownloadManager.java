@@ -23,9 +23,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.PriorityBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.zip.GZIPInputStream;
 import javax.swing.JOptionPane;
 import javax.swing.SwingWorker.StateValue;
@@ -67,7 +69,9 @@ public class DownloadManager {
   }
 
   public static final String CONCURRENT_SERIES = "download.concurrent.series";
-  private static final List<LoadSeries> TASKS = new ArrayList<>();
+
+  /** Read from the event thread, without the lock of the methods that change it. */
+  private static final List<LoadSeries> TASKS = new CopyOnWriteArrayList<>();
 
   // Executor without concurrency (only one task is executed at the same time)
   private static final BlockingQueue<Runnable> UNIQUE_QUEUE =
@@ -86,6 +90,30 @@ public class DownloadManager {
           TimeUnit.MILLISECONDS,
           PRIORITY_QUEUE,
           ThreadUtil.namedThreadFactory("SeriesDownloader"));
+
+  /**
+   * The probes of a load, one instance for each series, run beside the downloads: what a study
+   * holds must be known soon, whatever is being downloaded.
+   */
+  private static final ThreadPoolExecutor PROBE_EXECUTOR = newProbeExecutor();
+
+  private static ThreadPoolExecutor newProbeExecutor() {
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(
+            4,
+            4,
+            30L,
+            TimeUnit.SECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(),
+            ThreadUtil.namedThreadFactory("SeriesProbe")); // NON-NLS
+    executor.allowCoreThreadTimeOut(true);
+    return executor;
+  }
+
+  /** A probe of a transport that runs several retrieves at once has its own threads. */
+  private static boolean hasOwnThreads(LoadSeries series) {
+    return series.isProbe() && series.getPriority().hasConcurrentDownload();
+  }
 
   public static class PriorityTaskComparator implements Comparator<Runnable> {
 
@@ -128,13 +156,18 @@ public class DownloadManager {
   }
 
   public static boolean removeSeriesInQueue(final LoadSeries series) {
+    if (hasOwnThreads(series)) {
+      return PROBE_EXECUTOR.remove(series);
+    }
     return series.getPriority().hasConcurrentDownload()
         ? DownloadManager.PRIORITY_QUEUE.remove(series)
         : DownloadManager.UNIQUE_QUEUE.remove(series);
   }
 
   public static void offerSeriesInQueue(final LoadSeries series) {
-    if (series.getPriority().hasConcurrentDownload()) {
+    if (hasOwnThreads(series)) {
+      PROBE_EXECUTOR.execute(series);
+    } else if (series.getPriority().hasConcurrentDownload()) {
       if (!DownloadManager.PRIORITY_QUEUE.offer(series)) {
         LOGGER.warn("Cannot add series {} to download queue", series.getDicomSeries());
       }
@@ -143,6 +176,27 @@ public class DownloadManager {
         LOGGER.warn("Cannot add series {} to download queue", series.getDicomSeries());
       }
     }
+  }
+
+  /**
+   * Adds the series of a load under a download strategy: every series starts, none does, or one
+   * instance of each is fetched first and the hanging protocol of the study says which series are
+   * downloaded. The last needs a load that opens its studies through the hanging protocols; where
+   * nothing would decide, every series is downloaded.
+   */
+  public static void addLoadSeries(
+      final LoadSeries series, DicomModel dicomModel, DownloadStrategy strategy) {
+    if (series == null) {
+      return;
+    }
+    DownloadStrategy applied = strategy == null ? DownloadStrategy.ALL : strategy;
+    if (applied.followsProtocol()
+        && !DicomModel.isHiddenModality(series.getDicomSeries())
+        && series.getOpeningStrategy() != null
+        && series.getOpeningStrategy().hangsThroughProtocols()) {
+      series.setProbe(applied);
+    }
+    addLoadSeries(series, dicomModel, applied.startsAtOnce());
   }
 
   public static synchronized void addLoadSeries(
@@ -155,7 +209,7 @@ public class DownloadManager {
         GuiExecutor.execute(
             () -> {
               series.getProgressBar().setValue(0);
-              series.stop();
+              series.defer();
             });
       }
       if (dicomModel != null) {
@@ -217,19 +271,51 @@ public class DownloadManager {
           }
         }
       }
+      // An ended transfer is not in the list anymore, but stays attached when images are missing
+      if (series.getSeriesLoader() != null && series.getSeriesLoader().isIncomplete()) {
+        series.setSeriesLoader(null);
+      }
     }
   }
 
   public static void resume() {
-    handleAllSeries(LoadSeries::resume);
+    resume(_ -> true);
+  }
+
+  /**
+   * Resumes the transfers in the order they had: the executor starts the first ones it is given.
+   */
+  public static void resume(Predicate<LoadSeries> filter) {
+    handleAllSeries(filter, LoadSeries::resumeInOrder);
   }
 
   public static void stop() {
-    handleAllSeries(LoadSeries::stop);
+    stop(_ -> true);
   }
 
-  private static void handleAllSeries(LoadSeriesHandler handler) {
-    for (LoadSeries loadSeries : new ArrayList<>(DownloadManager.getTasks())) {
+  public static void stop(Predicate<LoadSeries> filter) {
+    handleAllSeries(filter, LoadSeries::stop);
+  }
+
+  /**
+   * Stops every transfer and takes them out of the list. Each one stays attached to its series,
+   * which says what it has and can be downloaded later.
+   */
+  public static void cancelAll() {
+    stop();
+    List<LoadSeries> stopped = TASKS.stream().filter(LoadSeries::isStopped).toList();
+    // The manifest they come from must not download them again
+    stopped.forEach(s -> s.setHasError(false));
+    stopped.forEach(s -> removeLoadSeries(s, s.getDicomModel()));
+  }
+
+  private static void handleAllSeries(Predicate<LoadSeries> filter, LoadSeriesHandler handler) {
+    List<LoadSeries> tasks = new ArrayList<>(DownloadManager.getTasks());
+    tasks.sort(new PriorityTaskComparator());
+    for (LoadSeries loadSeries : tasks) {
+      if (!filter.test(loadSeries)) {
+        continue;
+      }
       handler.handle(loadSeries);
       Thumbnail thumbnail = (Thumbnail) loadSeries.getDicomSeries().getTagValue(TagW.Thumbnail);
       if (thumbnail != null) {

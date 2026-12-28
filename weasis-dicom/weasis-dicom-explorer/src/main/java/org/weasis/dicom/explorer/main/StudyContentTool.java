@@ -360,7 +360,7 @@ public class StudyContentTool extends PluginTool {
       openInterest.addActionListener(_ -> InterestOpener.open(dicom, model));
       actions.add(openInterest);
     }
-    if (series.downloadState() == DownloadState.PENDING) {
+    if (series.downloadState().isWaiting()) {
       JButton download = new JButton(Messages.getString("StudyContentTool.download"));
       download.addActionListener(_ -> ItemActions.download(List.of(series)));
       actions.add(download);

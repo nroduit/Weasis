@@ -106,6 +106,7 @@ import org.weasis.dicom.explorer.main.SeriesThumbnails;
 import org.weasis.dicom.explorer.rs.RsQueryParams;
 import org.weasis.dicom.explorer.wado.DicomManager;
 import org.weasis.dicom.explorer.wado.DownloadManager;
+import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomManifest;
 import org.weasis.dicom.explorer.wado.LoadRemoteDicomURL;
 import org.weasis.dicom.explorer.wado.LocationGate;
@@ -627,7 +628,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
 
   public void removeSeries(MediaSeriesGroup seriesGroup) {
     if (seriesGroup != null) {
-      if (!DownloadManager.getTasks().isEmpty() && seriesGroup instanceof DicomSeries dicomSeries) {
+      if (seriesGroup instanceof DicomSeries dicomSeries) {
         DownloadManager.stopDownloading(dicomSeries, this);
       }
       // remove first series in UI (Dicom Explorer, Viewer using this series)
@@ -645,11 +646,9 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
 
   public void removeStudy(MediaSeriesGroup studyGroup) {
     if (studyGroup != null) {
-      if (!DownloadManager.getTasks().isEmpty()) {
-        for (MediaSeriesGroup group : getChildren(studyGroup)) {
-          if (group instanceof DicomSeries dicomSeries) {
-            DownloadManager.stopDownloading(dicomSeries, this);
-          }
+      for (MediaSeriesGroup group : getChildren(studyGroup)) {
+        if (group instanceof DicomSeries dicomSeries) {
+          DownloadManager.stopDownloading(dicomSeries, this);
         }
       }
       firePropertyChange(
@@ -666,12 +665,10 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
 
   public void removePatient(MediaSeriesGroup patientGroup) {
     if (patientGroup != null) {
-      if (!DownloadManager.getTasks().isEmpty()) {
-        for (MediaSeriesGroup studyGroup : getChildren(patientGroup)) {
-          for (MediaSeriesGroup group : getChildren(studyGroup)) {
-            if (group instanceof DicomSeries dicomSeries) {
-              DownloadManager.stopDownloading(dicomSeries, this);
-            }
+      for (MediaSeriesGroup studyGroup : getChildren(patientGroup)) {
+        for (MediaSeriesGroup group : getChildren(studyGroup)) {
+          if (group instanceof DicomSeries dicomSeries) {
+            DownloadManager.stopDownloading(dicomSeries, this);
           }
         }
       }
@@ -1580,6 +1577,20 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     return new QueuedLoad(kind, source, task, LOADING_EXECUTOR.executeTracked(task));
   }
 
+  /**
+   * Reads files without opening a viewer nor changing the display: the priors of a study being
+   * read, which its hanging shows once it is planned again.
+   */
+  List<QueuedLoad> loadQuietly(Path folder) {
+    LoadLocalDicom task =
+        new LoadLocalDicom(
+            new File[] {folder.toFile()},
+            true,
+            this,
+            new PluginOpeningStrategy(OpeningViewer.NONE, false, false));
+    return List.of(queue("path", folder.toString(), task)); // NON-NLS
+  }
+
   /** Queries a DICOMweb service; headers already include the ones common to both requests. */
   List<QueuedLoad> rsCommand(
       Properties props,
@@ -1587,6 +1598,8 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       List<String> queryHeaders,
       List<String> retrieveHeaders) {
     LocationGate gate = loadGate();
+    // the strategy the caller gave for this load is known on its thread only
+    DownloadStrategy forced = DownloadStrategy.forced();
     return GuiExecutor.invokeAndRethrow(
         () -> {
           firePropertyChange(
@@ -1595,12 +1608,15 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
           List<QueuedLoad> queued = new ArrayList<>();
           for (String query : requests) {
             RsQueryParams rsquery =
-                new RsQueryParams(
-                    DicomModel.this,
-                    props,
-                    RsQueryParams.getQueryMap(query),
-                    RsQueryParams.getHeaders(queryHeaders),
-                    RsQueryParams.getHeaders(retrieveHeaders));
+                DownloadStrategy.with(
+                    forced,
+                    () ->
+                        new RsQueryParams(
+                            DicomModel.this,
+                            props,
+                            RsQueryParams.getQueryMap(query),
+                            RsQueryParams.getHeaders(queryHeaders),
+                            RsQueryParams.getHeaders(retrieveHeaders)));
             rsquery.setGate(gate);
             queued.add(queue("dicomweb", query, rsquery)); // NON-NLS
           }

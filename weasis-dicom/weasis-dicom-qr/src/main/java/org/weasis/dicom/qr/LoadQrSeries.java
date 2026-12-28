@@ -45,6 +45,7 @@ import org.weasis.dicom.explorer.wado.SeriesDownloadManager;
 import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.op.CGet;
 import org.weasis.dicom.op.CMove;
+import org.weasis.dicom.param.DicomNode;
 import org.weasis.dicom.param.DicomParam;
 import org.weasis.dicom.param.DicomProgress;
 import org.weasis.dicom.param.DicomState;
@@ -120,6 +121,9 @@ public class LoadQrSeries extends LoadSeries {
   @Override
   protected Boolean doInBackground() {
     awaitPrevious();
+    if (isProbe()) {
+      return probeInstance();
+    }
     if (RetrieveType.CGET == context.getType()) {
       // The association must offer the SOP classes of the series: enumerate it before the progress
       // bar is set up, which then gets its exact total
@@ -158,6 +162,39 @@ public class LoadQrSeries extends LoadSeries {
       retrieving.set(false);
     }
     setHasError(!done);
+    awaitPendingImports();
+    return done;
+  }
+
+  /**
+   * Retrieves one instance of the series, the middle one, so that what the series is can be told
+   * before it is retrieved. An archive that does not list the instances gives nothing: the series
+   * is then retrieved whole.
+   */
+  private boolean probeInstance() {
+    DicomSeries series = getDicomSeries();
+    if (series.size(null) > 0) {
+      return true;
+    }
+    if (RetrieveType.CGET == context.getType()) {
+      context.getSopClasses(series);
+    }
+    context.fillInstances(series);
+    List<String> uids = instanceUids(getSeriesInstanceList().getSortedList());
+    if (uids.isEmpty() || isCancelled()) {
+      return false;
+    }
+    progress.addProgressListener(this::handleProgress);
+    if (RetrieveType.CGET == context.getType()) {
+      progress.addProgressListener(this::importStoredFile);
+    }
+    retrieving.set(true);
+    boolean done;
+    try {
+      done = execute(buildKeys(LEVEL_IMAGE, List.of(uids.get(uids.size() / 2))));
+    } finally {
+      retrieving.set(false);
+    }
     awaitPendingImports();
     return done;
   }
@@ -282,7 +319,36 @@ public class LoadQrSeries extends LoadSeries {
       return true;
     }
     LOGGER.error("Retrieve of series {}: {}", getDicomSeries(), state.getMessage());
+    DicomNode destination =
+        RetrieveType.CMOVE == context.getType() ? context.getCallingNodeForMove() : null;
+    setFailureReason(
+        failureReason(
+            destination == null ? null : context.getDestinationAet(),
+            destination == null ? null : destination.getPort(),
+            received.get() - completedBefore.get(),
+            state.getMessage()));
     return false;
+  }
+
+  /**
+   * Why a retrieve failed, for the user. A C-MOVE that brought nothing most often means that the
+   * archive does not know the destination or cannot reach it: the objects travel on an association
+   * the archive opens towards the listener, so the message names what the archive must know.
+   *
+   * @param destinationAet the AE title the archive sends to, null for a C-GET
+   * @param port the port of the listener, null for a C-GET
+   * @param arrived the objects this request brought
+   * @param archiveMessage what the archive answered, may be null
+   */
+  static String failureReason(
+      String destinationAet, Integer port, int arrived, String archiveMessage) {
+    if (destinationAet != null && arrived <= 0) {
+      // as text: a number would be grouped by the locale (11,113)
+      return Messages.format("LoadQrSeries.move_destination", destinationAet, String.valueOf(port));
+    }
+    return StringUtil.hasText(archiveMessage)
+        ? Messages.format("LoadQrSeries.archive_answer", archiveMessage.trim())
+        : null;
   }
 
   private DicomState executeGet(DicomParam[] keys) {
@@ -302,6 +368,7 @@ public class LoadQrSeries extends LoadSeries {
     String error = context.ensureListenerStarted();
     if (error != null) {
       LOGGER.error("Retrieve of series {}: {}", getDicomSeries(), error);
+      setFailureReason(error);
       return null;
     }
     return CMove.process(
@@ -410,10 +477,8 @@ public class LoadQrSeries extends LoadSeries {
       if (completed < 0) {
         return;
       }
-      int handled =
-          completed
-              + Math.max(p.getNumberOfFailedSuboperations(), 0)
-              + Math.max(p.getNumberOfWarningSuboperations(), 0);
+      // A failed sub-operation brought nothing: counted, the bar would show a series as received
+      int handled = completed + Math.max(p.getNumberOfWarningSuboperations(), 0);
       int batchTotal = completedBefore.get() + handled;
       value = received.updateAndGet(current -> Math.max(current, batchTotal));
       int remaining = p.getNumberOfRemainingSuboperations();

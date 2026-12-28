@@ -138,6 +138,7 @@ public record FacetCounts(
    */
   public boolean hasTransfers() {
     return downloadStates.containsKey(DownloadState.PENDING)
+        || downloadStates.containsKey(DownloadState.INCOMPLETE)
         || downloadStates.containsKey(DownloadState.DOWNLOADING);
   }
 

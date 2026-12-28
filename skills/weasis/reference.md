@@ -1,6 +1,6 @@
 # Weasis commands
 
-Command API 2.63, protocol 2, application development.
+Command API 2.66, protocol 2, application development.
 
 ## acquire
 
@@ -463,7 +463,8 @@ Produces: `patient-handle`, `study-uid`, `series-uid`
 | patients[].studies[].series[].modality | string | Modality |
 | patients[].studies[].series[].seriesDescription | string | Series Description |
 | patients[].studies[].series[].imageCount | integer | images loaded |
-| patients[].studies[].series[].downloadState | string | complete, partial or none, under a selective download |
+| patients[].studies[].series[].downloadState | string | complete, pending (not started or stopped), downloading or incomplete (ended without some images) |
+| patients[].studies[].series[].downloadReason | string | why the download ended without some images, when the transfer told it |
 | patients[].studies[].series[].provenance | object | where the series comes from, when it was derived |
 | total | integer | patients before the window |
 | truncated | boolean | true when the window cut the list |
@@ -473,12 +474,13 @@ Produces: `patient-handle`, `study-uid`, `series-uid`
 
 Loads DICOM files from local paths, URLs, manifests, ZIP archives or the portable directories, and returns what was queued and how far the loading went.
 
-Usage: `dicom:load [-h] [--json] [--portable] [--wait[=<wait-level>]] [--fields=<names>] [--timeout=<seconds>] [--manifest=<remote-url>]... [--manifest-gzip=<data>]... [--path=<input-path>]... [--url=<remote-url>]... [--zip=<remote-url>]...`
+Usage: `dicom:load [-h] [--json] [--portable] [--wait[=<wait-level>]] [--download=<download-strategy>] [--fields=<names>] [--timeout=<seconds>] [--manifest=<remote-url>]... [--manifest-gzip=<data>]... [--path=<input-path>]... [--url=<remote-url>]... [--zip=<remote-url>]...`
 
 Needs: file read, network read
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| --download | enum |  | Series downloaded without being asked for: all, protocol-then-rest (the series the hanging protocol shows, then the others), protocol (only those; the others when they are opened or by 'dicom:download') or none (default: the setting of the user, else what the manifest names). (since 5.0) |
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --manifest | remote-url | [] | An XML manifest (WADO). (since 5.0) |
@@ -494,7 +496,7 @@ Needs: file read, network read
 
 Loads DICOM studies through a DICOMweb service (QIDO/WADO-RS) and returns what was queued and how far the loading went.
 
-Usage: `dicom:load-dicomweb [-h] [--json] [--show-whole-study] [--wait[=<wait-level>]] [--accept-ext=<ext>] [--auth-uid=<auth-uid>] [--fields=<names>] [--oidc-issuer=<issuer>] [--oidc-user=<login>] [--query-ext=<ext>] [--retrieve-ext=<ext>] [--timeout=<seconds>] [--url=<remote-url>] [-H=<header>]... [--query-header=<header>]... [--request=<query>]... [--retrieve-header=<header>]...`
+Usage: `dicom:load-dicomweb [-h] [--json] [--show-whole-study] [--wait[=<wait-level>]] [--accept-ext=<ext>] [--auth-uid=<auth-uid>] [--download=<download-strategy>] [--fields=<names>] [--oidc-issuer=<issuer>] [--oidc-user=<login>] [--query-ext=<ext>] [--retrieve-ext=<ext>] [--timeout=<seconds>] [--url=<remote-url>] [-H=<header>]... [--query-header=<header>]... [--request=<query>]... [--retrieve-header=<header>]...`
 
 Needs: network read
 
@@ -502,6 +504,7 @@ Needs: network read
 |---|---|---|---|
 | --accept-ext | string | transfer-syntax=* | Parameters of the multipart/related Accept header (default: transfer-syntax=*). |
 | --auth-uid | string |  | UID of the Weasis authentication method. |
+| --download | enum |  | Series downloaded without being asked for: all, protocol-then-rest (the series the hanging protocol shows, then the others), protocol (only those; the others when they are opened or by 'dicom:download') or none (default: the setting of the user, else what the manifest names). (since 5.0) |
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | -H, --header | string | [] | Custom header for every request. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
@@ -564,17 +567,40 @@ Produces: `view-id`
 | warnings | array | what the view decided while opening, with -y |
 | external | string | for a document handed to an application of the system: 'opened', or 'refused' when weasis.external.open keeps it inside |
 
+### dicom:priors (since 5.0)
+
+Lists the older studies of the patient of a loaded study, as the archive the study came from tells them: the DICOM node it was retrieved from (C-FIND at the study level, by Patient ID) or its DICOMweb service (QIDO-RS). Only the studies that share a modality with the loaded one, unless --all. 'wanted' marks the ones a prior image set of the hanging protocol of the study takes when no loaded study fills it; they are loaded by themselves under the setting weasis.hp.priors=ARCHIVE, else with 'dicom:retrieve --background' or 'dicom:load-dicomweb'. A remote caller needs the network.read policy of the instance. The identity of the patient is not returned and the descriptions follow the masking policy.
+
+Usage: `dicom:priors [-h] [--all] [--json] [--fields=<names>] [--node=<node>] --study=<study-uid>`
+
+Needs: network read
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --all | boolean |  | Also the studies that share no modality. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --node | string |  | The DICOM node to ask: its id, its description or its AE title (default: the archive the study was loaded from). |
+| --study | study-uid |  | Study Instance UID of the loaded study. |
+
+| Result | Type | Description |
+|---|---|---|
+| source | object | the archive asked: kind (node, dicomweb), name |
+| protocol | string | the hanging protocol the study opens with, absent when none applies |
+| priors | array | the older studies, most recent first: studyInstanceUID, rank, studyDate, studyTime, studyDescription, modalities, series, instances (what the archive returns of them), loaded, wanted |
+
 ### dicom:retrieve (since 5.0)
 
 Retrieves a study, or one of its series, from a configured DICOM node with a C-GET and loads it in the explorer. The node is named as for 'dicom:echo'; a remote caller needs the network.read policy of the instance. Returns how many files came and whether the archive sent them all ('complete'; what came is loaded even so, with the message of the archive), then what the load reports, as 'dicom:load' does.
 
-Usage: `dicom:retrieve [-h] [--json] [--wait[=<wait-level>]] [--aet=<aet>] [--connect-timeout=<seconds>] [--fields=<names>] --node=<node> [--series=<series-uid>] --study=<study-uid> [--timeout=<seconds>]`
+Usage: `dicom:retrieve [-h] [--background] [--json] [--wait[=<wait-level>]] [--aet=<aet>] [--connect-timeout=<seconds>] [--fields=<names>] --node=<node> [--series=<series-uid>] --study=<study-uid> [--timeout=<seconds>]`
 
 Needs: network read
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --aet | string |  | Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE). |
+| --background | boolean |  | Load the study without opening a viewer nor changing the display: a prior of the study being read. (since 5.0) |
 | --connect-timeout | integer | 10 | Connect and accept time-out of the association (default: 10). |
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
@@ -758,7 +784,7 @@ Usage: `explorer:filter [-h] [--clear] [--json] [--fields=<names>] [--text=<text
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --modality | string | [] | Modalities to keep (repeatable, or comma-separated). |
 | --objects | string | [] | Keep the series referenced by an object of one of these kinds: ko, pr, seg, rtstruct, rtplan, rtdose, rejection, other (repeatable, or comma-separated). |
-| --state | string | [] | Download states to keep: complete, pending, downloading. |
+| --state | string | [] | Download states to keep: complete, pending, downloading, incomplete. |
 | --study | study-uid | [] | Study Instance UID from 'dicom:list': only its series; repeatable, as a selection on the timeline strip. |
 | --text | string |  | Words to find, in any order, in the series and study attributes, the study date (as 2024-03-15 or as shown), the anatomy and its region group. |
 
@@ -4501,12 +4527,12 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:check-patient, dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
-| remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | acquire:patient, dicom:load, dicom:load-dicomweb, image:load |
+| remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
 | screen-rect | a rectangle in screen pixels: x,y,width,height |  | workspace:detach |
 | screen-role | the role a screen plays in the window model |  | hp:apply, workspace:detach, workspace:move, workspace:screens |
 | series-uid | the Series Instance UID, or the series id, of a loaded series, from dicom:list (handle) | dicom:list | dicom:compare, dicom:download, dicom:export, dicom:info, dicom:interest, dicom:objects, dicom:open, dicom:retrieve, dicom:send, dicom:tag, dicom:unload, dicom:variation, explorer:reveal, explorer:select, ko:create, mpr:delete, mpr:prefetch, mpr:reformat, subtraction:create, subtraction:delete, subtraction:info, subtraction:phases, subtraction:preview, view2d:fusion |
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
-| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
+| study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:priors, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
 | view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:clear-ai, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |

@@ -271,7 +271,9 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
             @Override
             public void mousePressed(MouseEvent e) {
               pressPoint =
-                  SwingUtilities.isLeftMouseButton(e) && picture().contains(e.getPoint())
+                  SwingUtilities.isLeftMouseButton(e)
+                          && picture().contains(e.getPoint())
+                          && !pressTransfer(e.getPoint())
                       ? e.getPoint()
                       : null;
             }
@@ -295,6 +297,7 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
             public void mouseClicked(MouseEvent e) {
               if (SwingUtilities.isLeftMouseButton(e)
                   && e.getClickCount() == 2
+                  && !isOnTransfer(e.getPoint())
                   && picture().contains(e.getPoint())) {
                 openShown();
               }
@@ -451,6 +454,23 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       }
     }
 
+    private Rectangle transferButton() {
+      return TransferButton.inPicture(picture(), GuiUtils.getScaleLength(6));
+    }
+
+    private boolean isOnTransfer(Point p) {
+      return Transfer.of(shown) != null && transferButton().contains(p);
+    }
+
+    private boolean pressTransfer(Point p) {
+      if (!isOnTransfer(p)) {
+        return false;
+      }
+      Transfer.toggle(shown);
+      repaint();
+      return true;
+    }
+
     private void paintStage(Graphics2D g) {
       int pad = GuiUtils.getScaleLength(PAD);
       Rectangle r = picture();
@@ -467,6 +487,10 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
       BufferedImage image = lastFrame != null ? lastFrame : images.get(shown, size);
       CardThumbnails.draw(g, image, r.x, r.y, r.width, r.height);
       SeriesCard.drawScrubPosition(g, index, count, r);
+      Transfer transfer = Transfer.of(shown);
+      if (transfer != null) {
+        TransferButton.paint(g, transferButton(), transfer, false);
+      }
 
       Color fg = CardThumbnails.color("Label.foreground", Color.LIGHT_GRAY);
       Color back = CardThumbnails.color("Panel.background", Color.DARK_GRAY);

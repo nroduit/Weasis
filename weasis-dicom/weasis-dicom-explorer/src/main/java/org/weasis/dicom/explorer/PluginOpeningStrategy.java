@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.media.data.AutomaticOpening;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.setting.Settings;
@@ -30,6 +31,7 @@ import org.weasis.dicom.explorer.HangingProtocols.OpeningViewer;
 import org.weasis.dicom.explorer.hp.HangingOpener;
 import org.weasis.dicom.explorer.hp.HpSettings;
 import org.weasis.dicom.explorer.main.DicomExplorer;
+import org.weasis.dicom.explorer.wado.SelectiveDownload;
 
 public class PluginOpeningStrategy {
 
@@ -45,6 +47,9 @@ public class PluginOpeningStrategy {
   }
 
   private final Admission admission;
+
+  /** A load that opens nothing but whose downloads are still decided by a hanging. */
+  private boolean plannedElsewhere;
 
   private final Set<MediaSeriesGroup> openPatients = Collections.synchronizedSet(new HashSet<>());
   private final HangingOpener hanging;
@@ -98,6 +103,25 @@ public class PluginOpeningStrategy {
    */
   public PluginOpeningStrategy forPart() {
     return new PluginOpeningStrategy(openingMode, false, hanging != null, admission, loadStartedAt);
+  }
+
+  /**
+   * Whether this load hangs its studies with the hanging protocols: the download strategies that
+   * follow the protocol need it, as nothing else says which series a study shows.
+   */
+  public boolean hangsThroughProtocols() {
+    return hanging != null || plannedElsewhere;
+  }
+
+  /**
+   * The strategy of a load that brings the priors of a study being read: no viewer opens and the
+   * display is left alone. The hanging of that study says which of their series are downloaded,
+   * once it is planned again with them.
+   */
+  public static PluginOpeningStrategy forPriors() {
+    PluginOpeningStrategy strategy = new PluginOpeningStrategy(OpeningViewer.NONE, false, false);
+    strategy.plannedElsewhere = true;
+    return strategy;
   }
 
   public boolean containsPatient(MediaSeriesGroup patient) {
@@ -234,7 +258,11 @@ public class PluginOpeningStrategy {
             hasExistingViewers ? focusPolicy() : TabFocusPolicy.foreground();
         ViewerOpenOptions opts = ViewerOpenOptions.defaults().withTabFocusPolicy(focusPolicy);
         addPatient(patient);
-        new ViewerPluginBuilder(plugin, List.of(dicomSeries), dicomModel, opts).open();
+        // No protocol hangs this patient: nothing says which series matter, all are downloaded
+        SelectiveDownload.requestAll(dicomModel, patient);
+        ViewerPluginBuilder builder =
+            new ViewerPluginBuilder(plugin, List.of(dicomSeries), dicomModel, opts);
+        GuiExecutor.execute(() -> AutomaticOpening.run(builder::open));
       }
     }
   }

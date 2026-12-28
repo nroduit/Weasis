@@ -253,13 +253,13 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
       }
       if (medias.length > 0) {
         // Handle multi-frame DICOM
-        series.setFileSize(series.getFileSize() + medias[0].getLength());
+        series.addFileSize(medias[0].getLength());
       }
     }
     if (result.getSpecialElement() != null) {
       DicomSpecialElement media = result.getSpecialElement();
       dicomModel.applySplittingRules(series, media);
-      series.setFileSize(series.getFileSize() + media.getLength());
+      series.addFileSize(media.getLength());
       dicomModel.firePropertyChange(
           new ObservableEvent(ObservableEvent.BasicAction.UPDATE, dicomModel, null, media));
     }

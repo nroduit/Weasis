@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.main;
 
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -74,7 +75,14 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
 
   private final DicomExplorer explorer;
   private final ListModel tableModel = new ListModel();
-  private final JTable table = new JTable(tableModel);
+  private final JTable table =
+      new JTable(tableModel) {
+        @Override
+        public String getToolTipText(MouseEvent e) {
+          Transfer transfer = transferAt(e.getPoint());
+          return transfer == null ? super.getToolTipText(e) : TransferButton.tooltip(transfer);
+        }
+      };
   private final SeriesSelectionModel.SelectionChangeListener selectionListener =
       _ -> syncFromSelection();
   private final Set<String> collapsed = new HashSet<>();
@@ -87,6 +95,8 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
   private int pressedRow = -1;
   private int hoverRow = -1;
   private boolean twoLines = true;
+  private boolean transfers;
+  private int transferHoverRow = -1;
 
   public SeriesListPane(DicomExplorer explorer) {
     super(new MigLayout("fill, ins 0, gap 0", "[grow,fill]", "[grow,fill]")); // NON-NLS
@@ -137,6 +147,12 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
               return;
             }
             Row row = rows.get(viewRow);
+            if (SwingUtilities.isLeftMouseButton(e) && transferAt(e.getPoint()) != null) {
+              pressedRow = -1; // the button is not a handle to drag the series
+              Transfer.toggle(((SeriesRow) row).item().series());
+              table.repaint();
+              return;
+            }
             if (SwingUtilities.isRightMouseButton(e) && row instanceof StudyRow) {
               showStudyMenu(e);
             } else if (SwingUtilities.isRightMouseButton(e) && row instanceof SeriesRow s) {
@@ -150,6 +166,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
           @Override
           public void mouseExited(MouseEvent e) {
             hover(-1);
+            transferHoverRow = -1;
           }
 
           @Override
@@ -162,7 +179,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
             if (row instanceof StudyRow st) {
               // A click on a group row folds or unfolds it
               toggleCollapsed(st.contents().studyUID());
-            } else if (e.getClickCount() == 2) {
+            } else if (e.getClickCount() == 2 && transferAt(e.getPoint()) == null) {
               open(row);
             }
           }
@@ -172,6 +189,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
           @Override
           public void mouseMoved(MouseEvent e) {
             hover(table.rowAtPoint(e.getPoint()));
+            hoverTransfer(e.getPoint());
           }
         });
     table.addKeyListener(
@@ -248,6 +266,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
             .filter(SeriesRow.class::isInstance)
             .map(r -> ((SeriesRow) r).item().series())
             .toList();
+    transfers = shown.stream().anyMatch(s -> Transfer.of(s) != null);
     images.retain(shown);
     follower.follow(shown);
     syncing = true;
@@ -328,6 +347,38 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
 
   Row rowAt(int index) {
     return index >= 0 && index < rows.size() ? rows.get(index) : null;
+  }
+
+  /** Whether a row has a transfer: all of them keep the room of its button at their end. */
+  boolean hasTransfers() {
+    return transfers;
+  }
+
+  boolean isTransferHovered(int index) {
+    return index == transferHoverRow;
+  }
+
+  /** The transfer whose button is under the point, null elsewhere. */
+  private Transfer transferAt(Point p) {
+    if (!transfers || !(rowAt(table.rowAtPoint(p)) instanceof SeriesRow s)) {
+      return null;
+    }
+    int width = SeriesListRenderer.transferWidth();
+    boolean ltr = table.getComponentOrientation().isLeftToRight();
+    boolean over = ltr ? p.x >= table.getWidth() - width : p.x < width;
+    return over ? Transfer.of(s.item().series()) : null;
+  }
+
+  private void hoverTransfer(Point p) {
+    int row = transferAt(p) == null ? -1 : table.rowAtPoint(p);
+    if (row != transferHoverRow) {
+      transferHoverRow = row;
+      table.repaint();
+      table.setCursor(
+          row >= 0 || rowAt(hoverRow) instanceof StudyRow
+              ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+              : null);
+    }
   }
 
   boolean isHovered(int index) {

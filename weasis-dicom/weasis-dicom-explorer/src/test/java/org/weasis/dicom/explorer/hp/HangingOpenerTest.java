@@ -25,6 +25,8 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
@@ -317,6 +319,139 @@ class HangingOpenerTest {
         () -> assertEquals(1, plan.steps().get(1).cells().get(2).prior()),
         () -> assertTrue(opener.handles(older) && opener.handles(recent)),
         () -> assertTrue(legacy.isEmpty()));
+  }
+
+  /** Downloads that follow the hanging: what was asked for, and whether series are probed. */
+  private static final class Asked implements HangingOpener.Downloads {
+    final AtomicBoolean probing = new AtomicBoolean();
+    final List<List<String>> requests = new CopyOnWriteArrayList<>();
+    final AtomicInteger all = new AtomicInteger();
+
+    @Override
+    public boolean isProbing(DicomModel model, MediaSeriesGroup patient) {
+      return probing.get();
+    }
+
+    @Override
+    public void request(DicomModel model, MediaSeriesGroup patient, List<String> seriesUids) {
+      requests.add(seriesUids);
+    }
+
+    @Override
+    public void requestAll(DicomModel model, MediaSeriesGroup patient) {
+      all.incrementAndGet();
+    }
+  }
+
+  private HangingOpener opener(List<Candidate> candidates, HangingOpener.Downloads downloads) {
+    return new HangingOpener(
+        scheduler,
+        () -> candidates,
+        (plan, context, placement) -> {
+          hung.add(plan);
+          return HangingOpener.firstStepSeries(plan);
+        },
+        (patient, model, series) -> legacy.add(series),
+        open::contains,
+        open::add,
+        30,
+        300,
+        (model, study) -> false,
+        downloads);
+  }
+
+  @Test
+  void theHangingWaitsForOneInstanceOfEverySeriesThenAsksForWhatItShows()
+      throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("7.1", "B30f"); // NON-NLS
+    DicomSeries lung = ctSeries("7.2", "B70f"); // NON-NLS
+    DicomModel model = model(patient, study, soft, lung);
+    Asked asked = new Asked();
+    asked.probing.set(true);
+    HangingOpener opener = opener(library(), asked);
+
+    opener.offer(patient, model, soft);
+    Thread.sleep(600); // twice the longest wait of a load that is not probed
+    boolean hungWhileProbing = !hung.isEmpty();
+    opener.offer(patient, model, lung);
+    asked.probing.set(false);
+    await(() -> !hung.isEmpty());
+
+    assertAll(
+        () -> assertFalse(hungWhileProbing, "a series still unknown may be the one a cell shows"),
+        () -> assertEquals(1, hung.size()),
+        () -> assertEquals(1, asked.requests.size(), "asked once, before the cells are filled"),
+        () ->
+            assertEquals(
+                HangingOpener.seriesInReadingOrder(hung.getFirst()), asked.requests.getFirst()),
+        () ->
+            assertEquals(Set.of("7.1", "7.2"), new HashSet<>(asked.requests.getFirst())), // NON-NLS
+        () -> assertEquals(0, asked.all.get(), "the protocol says which series matter"));
+  }
+
+  @Test
+  void withoutAProtocolEverySeriesIsDownloaded() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("8.1", "B30f"); // NON-NLS
+    DicomModel model = model(patient, study, soft);
+    Asked asked = new Asked();
+    HangingOpener opener = opener(List.of(), asked);
+
+    opener.offer(patient, model, soft);
+    await(() -> !legacy.isEmpty());
+
+    assertAll(
+        () -> assertEquals(1, legacy.size()),
+        () -> assertEquals(1, asked.all.get(), "nothing says which series the study shows"),
+        () -> assertTrue(asked.requests.isEmpty()));
+  }
+
+  @Test
+  void theSeriesOfAPlanAreReadStepAfterStepWithoutRepeat() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("6.1", "B30f"); // NON-NLS
+    DicomSeries lung = ctSeries("6.2", "B70f"); // NON-NLS
+    DicomModel model = model(patient, study, soft, lung);
+    HangingOpener opener = opener(library());
+
+    opener.offer(patient, model, soft);
+    opener.offer(patient, model, lung);
+    await(() -> !hung.isEmpty());
+    HangingPlan plan = hung.getFirst();
+    List<String> order = HangingOpener.seriesInReadingOrder(plan);
+
+    List<String> firstStep =
+        plan.steps().getFirst().cells().stream()
+            .map(HangingPlan.CellPlan::series)
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .toList();
+    assertAll(
+        () -> assertEquals(order.size(), new HashSet<>(order).size(), "each series once"),
+        () -> assertEquals(firstStep, order.subList(0, firstStep.size()), "the first step first"));
+  }
+
+  @Test
+  void aHungStudyTellsItsProtocolToTheSearchForPriors() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("5.1", "B30f"); // NON-NLS
+    DicomModel model = model(patient, study, soft);
+    List<String> looked = new CopyOnWriteArrayList<>();
+    HangingOpener opener =
+        opener(library())
+            .withPriors((m, p, s, document) -> looked.add(s == study ? document.id() : "?"));
+
+    opener.offer(patient, model, soft);
+    await(() -> !looked.isEmpty());
+    opener.offer(patient, model, soft); // a later arrival hangs nothing new
+    Thread.sleep(150);
+
+    assertEquals(List.of("weasis.ct"), looked, "once, with the protocol that hung"); // NON-NLS
   }
 
   @Test

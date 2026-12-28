@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,6 +49,7 @@ import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.Thumbnail;
+import org.weasis.core.api.net.HttpStatusException;
 import org.weasis.core.api.net.HttpStream;
 import org.weasis.core.api.net.HttpUtils;
 import org.weasis.core.api.net.URIUtils;
@@ -94,6 +97,13 @@ public class SeriesDownloadManager {
   private final AuthMethod authMethod;
   private final boolean writeInCache;
   private final AtomicInteger errors;
+
+  /** The instances this pass could not get, whereas {@link #errors} adds up all the passes. */
+  private final AtomicInteger failures = new AtomicInteger();
+
+  /** The addresses the server answered with an error status: asking again changes nothing. */
+  private final Set<String> refused = ConcurrentHashMap.newKeySet();
+
   private final AtomicBoolean seriesInitialized;
   private final Semaphore downloadSemaphore;
 
@@ -120,6 +130,11 @@ public class SeriesDownloadManager {
     this.downloadSemaphore = new Semaphore(concurrentDownloads);
   }
 
+  /** The number of instances this pass failed to get, at least 1 when it is unknown. */
+  int getFailures() {
+    return failures.get();
+  }
+
   /**
    * Starts the download process for the series.
    *
@@ -138,27 +153,85 @@ public class SeriesDownloadManager {
       // First pass on an empty series uses the single bulk stream. On resume, or when that stream
       // is truncated (some DICOMweb servers cap a retrieve), complete the missing instances one by
       // one rather than re-fetching the whole series.
-      if (dicomSeries.size(null) == 0 && startBulkSeriesDownload(wado)) {
+      // The instance a probe fetched does not count: the stream skips what is stored
+      boolean probedOnly = dicomSeries.getTagValue(LoadSeries.PROBED) != null;
+      dicomSeries.setTag(LoadSeries.PROBED, null);
+      if ((dicomSeries.size(null) == 0 || probedOnly) && startBulkSeriesDownload(wado)) {
         return true;
       }
+      // What the stream missed is asked again
+      failures.set(0);
+      loadSeries.setHasError(false);
       if (!completeMissingInstances(wado)) {
         return startBulkSeriesDownload(wado);
       }
     }
 
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    int asked = downloadInstances(wado);
+    int lost = failures.get() - refused.size();
+    // When every image is lost the archive is not reachable: the manifest asks once more for the
+    // whole series, then the user does
+    if (lost > 0 && lost < asked && !loadSeries.isCancelled()) {
+      LOGGER.info("Asking again for {} images of the series {}", lost, dicomSeries);
+      failures.set(refused.size());
+      loadSeries.setHasError(false);
+      downloadInstances(wado);
+    }
+    return true;
+  }
+
+  /** Asks for the instances the series does not hold yet and returns how many they were. */
+  private int downloadInstances(WadoParameters wado) {
     SeriesInstanceList seriesInstanceList = loadSeries.getSeriesInstanceList();
     List<SopInstance> sopList = seriesInstanceList.getSortedList();
 
     try (ExecutorService imageDownloader =
         ThreadUtil.newVirtualThreadPerTaskExecutor("Image Downloader")) {
       List<Callable<Boolean>> tasks = createDownloadTasks(sopList, seriesInstanceList, wado);
-
-      dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
       imageDownloader.invokeAll(tasks);
+      return tasks.size();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      return 0;
     }
-    return true;
+  }
+
+  /**
+   * Fetches one instance of the series, the middle one, so that what the series is can be told
+   * before it is downloaded: its headers give the features the hanging protocols match on.
+   *
+   * @return true when the series holds an object afterwards
+   */
+  public Boolean probe() {
+    WadoParameters wado = (WadoParameters) dicomSeries.getTagValue(TagW.WadoParameters);
+    if (wado == null) {
+      return false;
+    }
+    if (!isEmptySeries()) {
+      return true;
+    }
+    if (Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE))
+        && !completeMissingInstances(wado)) {
+      return false;
+    }
+    List<SopInstance> sopList = loadSeries.getSeriesInstanceList().getSortedList();
+    if (sopList.isEmpty() || loadSeries.isCancelled()) {
+      return false;
+    }
+    MediaSeriesGroup study = dicomModel.getParent(dicomSeries, DicomModel.study);
+    SopInstance middle = sopList.get(sopList.size() / 2);
+    initializeProgressBar(sopList.size());
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_START_TIME, System.currentTimeMillis());
+    String url = buildDownloadUrl(wado, middle, study);
+    LOGGER.debug("Probe of the series {} with the instance {}", dicomSeries, url);
+    new Download(url).call();
+    return !isEmptySeries();
+  }
+
+  private boolean isEmptySeries() {
+    return dicomSeries.size(null) == 0
+        && dicomSeries.getTagValue(TagW.DicomSpecialElementList) == null;
   }
 
   private List<Callable<Boolean>> createDownloadTasks(
@@ -180,6 +253,9 @@ public class SeriesDownloadManager {
       }
 
       String url = buildDownloadUrl(wado, instance, study);
+      if (refused.contains(url)) {
+        continue;
+      }
       LOGGER.debug("Download DICOM instance {} index {}.", url, k);
       tasks.add(new Download(url));
     }
@@ -208,11 +284,50 @@ public class SeriesDownloadManager {
 
     if (instance.getDirectDownloadFile() != null) {
       url.append(instance.getDirectDownloadFile());
+    } else if (wado.isWadoRS()) {
+      // a DICOMweb manifest that lists its instances without an address for each
+      return wadoRsInstanceUrl(
+          wado.getBaseURL(),
+          TagD.getTagValue(study, Tag.StudyInstanceUID, String.class),
+          TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class),
+          instance.getSopInstanceUID(),
+          wado.getAdditionalParameters());
     } else {
       appendWadoQueryParameters(url, wado, instance, study);
     }
 
     url.append(wado.getAdditionalParameters());
+    return url.toString();
+  }
+
+  /**
+   * The WADO-RS address of one instance, {@code {base}/studies/{study}/series/{series}/instances/
+   * {instance}}: what a {@code DICOM_WEB} archive answers, where the {@code requestType=WADO} query
+   * of WADO-URI is refused. The transfer syntax goes in the Accept header. The additional
+   * parameters of the manifest are written for a WADO-URI query ({@code &name=value}) and become
+   * the query of this address.
+   */
+  static String wadoRsInstanceUrl(
+      String baseUrl, String studyUID, String seriesUID, String sopUID, String additional) {
+    StringBuilder url = new StringBuilder(baseUrl == null ? "" : baseUrl);
+    while (!url.isEmpty() && url.charAt(url.length() - 1) == '/') {
+      url.setLength(url.length() - 1);
+    }
+    url.append("/studies/") // NON-NLS
+        .append(studyUID)
+        .append("/series/") // NON-NLS
+        .append(seriesUID)
+        .append("/instances/") // NON-NLS
+        .append(sopUID);
+    if (StringUtil.hasText(additional)) {
+      String query = additional.strip();
+      while (query.startsWith("&") || query.startsWith("?")) {
+        query = query.substring(1);
+      }
+      if (!query.isEmpty()) {
+        url.append('?').append(query);
+      }
+    }
     return url.toString();
   }
 
@@ -448,13 +563,13 @@ public class SeriesDownloadManager {
     } catch (StreamIOException e) {
       if (!loadSeries.isCancelled()) {
         loadSeries.setHasError(true);
-        dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+        markAsError();
         LOGGER.error("Bulk series download failed: {}", url, e);
       }
     } catch (IOException e) {
       // A cancel closes the stream, which surfaces here as an IOException: not a real error.
       if (!loadSeries.isCancelled()) {
-        dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+        markAsError();
         LOGGER.error("Bulk series download failed: {}", url, e);
       }
     } finally {
@@ -468,6 +583,7 @@ public class SeriesDownloadManager {
     // servers cap a retrieve); the caller then completes the remaining instances individually.
     boolean complete = loadSeries.isCancelled() || count == null || parts >= count;
     if (!complete) {
+      failures.updateAndGet(n -> Math.max(n, 1));
       LOGGER.info(
           "Bulk retrieve returned {}/{} instances for series {}; completing per-instance",
           parts,
@@ -507,6 +623,12 @@ public class SeriesDownloadManager {
     return n > 0 ? n : null;
   }
 
+  /** The buffer is as large as the copy to the file, which would else read by 4 KB. */
+  private static MultipartReader newMultipartReader(HttpStream response, byte[] boundary)
+      throws IOException {
+    return new MultipartReader(response.getInputStream(), boundary, StreamUtil.DEFAULT_BUFFER_SIZE);
+  }
+
   private int downloadSeriesMultipart(HttpStream httpStream) throws IOException {
     String contentType = httpStream.getHeaderField("Content-Type"); // NON-NLS
     byte[] boundary =
@@ -521,7 +643,7 @@ public class SeriesDownloadManager {
             .orElse(null);
 
     int parts = 0;
-    try (MultipartReader reader = new MultipartReader(httpStream.getInputStream(), boundary)) {
+    try (MultipartReader reader = newMultipartReader(httpStream, boundary)) {
       reader.skipFirstBoundary();
       do {
         if (loadSeries.isCancelled()) {
@@ -543,6 +665,7 @@ public class SeriesDownloadManager {
         if (!written) {
           // Interrupted or failed part: drop the temp file (the override path already deleted it).
           FileUtil.delete(tempFile);
+          failures.incrementAndGet();
           continue;
         }
         parts++;
@@ -550,7 +673,7 @@ public class SeriesDownloadManager {
           // Resume re-streams the whole series: skip instances already stored.
           ingest(tempFile, isFirstImage, true);
         } catch (IOException e) {
-          dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+          markAsError();
           LOGGER.error("Failed to ingest a series part", e);
         }
       } while (reader.readBoundary());
@@ -648,8 +771,9 @@ public class SeriesDownloadManager {
     if (dicomReader.isReadableDicom() && isFirstImage) {
       updateSeriesMetadata(dicomReader);
     }
-    handleReadableFile(dicomReader, file, isFirstImage);
-    incrementProgressBarValue();
+    if (handleReadableFile(dicomReader, file, isFirstImage)) {
+      incrementProgressBarValue();
+    }
   }
 
   private boolean isAlreadyStored(DicomMediaIO reader) {
@@ -680,7 +804,13 @@ public class SeriesDownloadManager {
         });
   }
 
-  private void handleReadableFile(DicomMediaIO reader, Path file, boolean isFirstImage) {
+  private void markAsError() {
+    failures.incrementAndGet();
+    dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
+  }
+
+  /** Adds the content of the file to the model, false when it cannot be read. */
+  private boolean handleReadableFile(DicomMediaIO reader, Path file, boolean isFirstImage) {
     Reading reading = reader.getReadingStatus();
     if (reading == Reading.READABLE) {
       if (file.startsWith(AppProperties.APP_TEMP_DIR)) {
@@ -688,10 +818,12 @@ public class SeriesDownloadManager {
       }
       updateUI(reader, isFirstImage);
     } else if (reading == Reading.ERROR) {
-      errors.incrementAndGet();
+      markAsError();
+      return false;
     } else if (reading == Reading.UNSUPPORTED) {
       LOGGER.info("Skipping unsupported DICOM SOP Class for file: {}", file);
     }
+    return true;
   }
 
   private void updateUI(DicomMediaIO reader, boolean firstImageToDisplay) {
@@ -813,19 +945,19 @@ public class SeriesDownloadManager {
         loadSeries.setHasError(true);
         markAsError();
         LOGGER.error("Download failed: {}", url, e);
+      } catch (HttpStatusException e) {
+        refused.add(url);
+        markAsError();
+        LOGGER.error("Download failed: {}", url, e);
       } catch (IOException | URISyntaxException e) {
         markAsError();
         LOGGER.error("Download failed: {}", url, e);
-      } catch (RuntimeException e) {
+      } catch (RuntimeException | Error e) { // NOSONAR an image can be too large for the memory
         // The result of invokeAll() is not read, so an uncaught exception would be lost (#941)
         markAsError();
         LOGGER.error("Unexpected error while downloading: {}", url, e);
       }
       return Boolean.TRUE;
-    }
-
-    private void markAsError() {
-      dicomSeries.setTag(LoadSeries.DOWNLOAD_ERRORS, errors.incrementAndGet());
     }
 
     private void process() throws IOException, URISyntaxException {
@@ -849,6 +981,8 @@ public class SeriesDownloadManager {
           LOGGER.debug("Downloading DICOM instance {} to {}", url, tempFile.getFileName());
           int bytesTransferred = downloadToCache(httpStream, tempFile);
           if (bytesTransferred >= 0) {
+            // Stopped, or not written: nothing else tells it
+            failures.incrementAndGet();
             return;
           }
           tempFile = moveToExportDir(tempFile);
@@ -901,8 +1035,9 @@ public class SeriesDownloadManager {
         if (authMethod != null && code == HttpURLConnection.HTTP_UNAUTHORIZED) {
           authMethod.resetToken();
           authMethod.getToken();
+          throw new IOException("Server response code: " + code); // worth asking with the new token
         }
-        throw new IOException("Server response code: " + code);
+        throw new HttpStatusException(code);
       }
     }
 
@@ -950,7 +1085,7 @@ public class SeriesDownloadManager {
         throw new IOException("No boundary in Content-Type: " + contentType);
       }
 
-      try (MultipartReader reader = new MultipartReader(response.getInputStream(), boundary)) {
+      try (MultipartReader reader = newMultipartReader(response, boundary)) {
         reader.skipFirstBoundary();
         int totalBytes;
         do {

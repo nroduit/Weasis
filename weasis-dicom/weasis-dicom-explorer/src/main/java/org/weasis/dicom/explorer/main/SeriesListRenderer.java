@@ -15,6 +15,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
   private transient Row row;
   private boolean selected;
   private boolean hover;
+  private boolean transferHover;
   private boolean ltr = true;
 
   SeriesListRenderer(DicomExplorer explorer, SeriesListPane pane) {
@@ -84,6 +86,30 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
     return Math.max(height, text + GuiUtils.getScaleLength(twoLines ? 8 : 4));
   }
 
+  /** Width in pixels, at the end of the rows, of the button of a transfer with its margins. */
+  static int transferWidth() {
+    return GuiUtils.getScaleLength(TransferButton.ROW_SIZE + 2 * PAD);
+  }
+
+  /** The end of the texts of a series or an object. */
+  private int textEnd() {
+    return getWidth() - (pane.hasTransfers() ? transferWidth() : GuiUtils.getScaleLength(PAD));
+  }
+
+  private void paintTransfer(Graphics2D g) {
+    Transfer transfer =
+        pane.hasTransfers() && row instanceof SeriesRow s ? Transfer.of(s.item().series()) : null;
+    if (transfer != null) {
+      int side = Math.min(GuiUtils.getScaleLength(TransferButton.ROW_SIZE), getHeight() - 2);
+      int x = getWidth() - (transferWidth() + side) / 2;
+      TransferButton.paint(
+          g,
+          new Rectangle(lead(x, side), (getHeight() - side) / 2, side, side),
+          transfer,
+          transferHover);
+    }
+  }
+
   /** Height in pixels of a study row. */
   int studyHeight(ListDensity density) {
     int text = getFontMetrics(FontItem.SMALL_SEMIBOLD.getFont()).getHeight();
@@ -102,6 +128,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
             ? explorer.getSelectionList().isSelected(s.item().series())
             : isSelected;
     hover = pane.isHovered(index);
+    transferHover = pane.isTransferHovered(index);
     ltr = table.getComponentOrientation().isLeftToRight();
     setComponentOrientation(table.getComponentOrientation());
     setToolTipText(StringUtil.hasText(tooltip()) ? tooltip() : null);
@@ -119,7 +146,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
       case SeriesRow s -> {
         List<String> parts = new ArrayList<>(List.of(title(s.item())));
         parts.addAll(seriesFacts(s.item()));
-        parts.addAll(ItemTexts.flags(explorer, s.item()));
+        parts.addAll(ItemTexts.marks(explorer, s.item()));
         yield join(parts);
       }
       case ObjectRow o -> objectTip(o.item());
@@ -215,6 +242,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
     }
     Color muted = CardThumbnails.blend(text, back, selected ? 0.25 : 0.38);
     Color accent = selected ? text : CardThumbnails.relatedColor();
+    paintTransfer(g);
     int x = GuiUtils.getScaleLength(PAD + GUTTER);
     x += paintPicture(g, x);
     if (pane.isTwoLines()) {
@@ -249,7 +277,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
     int first = g.getFontMetrics(font).getHeight();
     int second = g.getFontMetrics(mini).getHeight();
     int top = (getHeight() - first - second) / 2;
-    int right = getWidth() - GuiUtils.getScaleLength(PAD);
+    int right = textEnd();
     text(g, font, text, title(), x, right - x, top, first);
 
     int gap = GuiUtils.getScaleLength(GAP);
@@ -276,7 +304,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
     FontMetrics fm = g.getFontMetrics(mini);
 
     // The columns at the end, by importance, while the description keeps most of the width
-    int right = w - GuiUtils.getScaleLength(PAD);
+    int right = textEnd();
     if (w >= GuiUtils.getScaleLength(340)) {
       int column = fm.stringWidth("00:00"); // NON-NLS
       trailing(g, mini, muted, time(), right, column, h);
@@ -386,7 +414,8 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
     if (!number.isEmpty()) {
       facts.add("#" + number);
     }
-    facts.add(images(item.imageCount()));
+    facts.add(images(item));
+    facts.add(ItemTexts.transferState(item));
     facts.add(ItemTexts.time(item.date()));
     return facts;
   }
@@ -438,10 +467,17 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
 
   private String images() {
     return switch (row) {
-      case SeriesRow s -> images(s.item().imageCount());
+      case SeriesRow s -> images(s.item());
       case ObjectRow o -> images(o.item().descriptor().referencedImages());
       default -> "";
     };
+  }
+
+  /** The images of a series, over the announced ones while they arrive. */
+  private static String images(SeriesItem item) {
+    String arriving =
+        Transfer.of(item.series()) == null ? null : SeriesState.of(item.series()).countLabel();
+    return arriving == null ? images(item.imageCount()) : arriving;
   }
 
   private static String images(int count) {
@@ -459,7 +495,7 @@ final class SeriesListRenderer extends JComponent implements TableCellRenderer {
   /** What draws attention to a series, or who made an object. */
   private String marks() {
     return switch (row) {
-      case SeriesRow s -> String.join(" · ", ItemTexts.flags(explorer, s.item()));
+      case SeriesRow s -> String.join(" · ", ItemTexts.marks(explorer, s.item()));
       case ObjectRow o -> StringUtil.getEmptyStringIfNull(o.item().descriptor().creator());
       default -> "";
     };

@@ -1,5 +1,5 @@
 {
-  "apiVersion": "2.63",
+  "apiVersion": "2.66",
   "protocolVersion": 2,
   "applicationVersion": "development",
   "exitCodes": {
@@ -1874,7 +1874,12 @@
               {
                 "name": "patients[].studies[].series[].downloadState",
                 "type": "string",
-                "description": "complete, partial or none, under a selective download"
+                "description": "complete, pending (not started or stopped), downloading or incomplete (ended without some images)"
+              },
+              {
+                "name": "patients[].studies[].series[].downloadReason",
+                "type": "string",
+                "description": "why the download ended without some images, when the transfer told it"
               },
               {
                 "name": "patients[].studies[].series[].provenance",
@@ -1902,13 +1907,30 @@
         {
           "name": "load",
           "description": "Loads DICOM files from local paths, URLs, manifests, ZIP archives or the portable directories, and returns what was queued and how far the loading went.",
-          "usage": "dicom:load [-h] [--json] [--portable] [--wait[=<wait-level>]] [--fields=<names>] [--timeout=<seconds>] [--manifest=<remote-url>]... [--manifest-gzip=<data>]... [--path=<input-path>]... [--url=<remote-url>]... [--zip=<remote-url>]...",
+          "usage": "dicom:load [-h] [--json] [--portable] [--wait[=<wait-level>]] [--download=<download-strategy>] [--fields=<names>] [--timeout=<seconds>] [--manifest=<remote-url>]... [--manifest-gzip=<data>]... [--path=<input-path>]... [--url=<remote-url>]... [--zip=<remote-url>]...",
           "needs": [
             "file-read",
             "network-read"
           ],
           "parameters": [],
           "options": [
+            {
+              "names": [
+                "--download"
+              ],
+              "label": "<download-strategy>",
+              "type": "enum",
+              "values": [
+                "ALL",
+                "PROTOCOL_THEN_REST",
+                "PROTOCOL",
+                "NONE"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "Series downloaded without being asked for: all, protocol-then-rest (the series the hanging protocol shows, then the others), protocol (only those; the others when they are opened or by 'dicom:download') or none (default: the setting of the user, else what the manifest names).",
+              "since": "5.0"
+            },
             {
               "names": [
                 "--fields"
@@ -2051,7 +2073,7 @@
         {
           "name": "load-dicomweb",
           "description": "Loads DICOM studies through a DICOMweb service (QIDO/WADO-RS) and returns what was queued and how far the loading went.",
-          "usage": "dicom:load-dicomweb [-h] [--json] [--show-whole-study] [--wait[=<wait-level>]] [--accept-ext=<ext>] [--auth-uid=<auth-uid>] [--fields=<names>] [--oidc-issuer=<issuer>] [--oidc-user=<login>] [--query-ext=<ext>] [--retrieve-ext=<ext>] [--timeout=<seconds>] [--url=<remote-url>] [-H=<header>]... [--query-header=<header>]... [--request=<query>]... [--retrieve-header=<header>]...",
+          "usage": "dicom:load-dicomweb [-h] [--json] [--show-whole-study] [--wait[=<wait-level>]] [--accept-ext=<ext>] [--auth-uid=<auth-uid>] [--download=<download-strategy>] [--fields=<names>] [--oidc-issuer=<issuer>] [--oidc-user=<login>] [--query-ext=<ext>] [--retrieve-ext=<ext>] [--timeout=<seconds>] [--url=<remote-url>] [-H=<header>]... [--query-header=<header>]... [--request=<query>]... [--retrieve-header=<header>]...",
           "needs": [
             "network-read"
           ],
@@ -2077,6 +2099,23 @@
               "arity": "1",
               "required": false,
               "description": "UID of the Weasis authentication method."
+            },
+            {
+              "names": [
+                "--download"
+              ],
+              "label": "<download-strategy>",
+              "type": "enum",
+              "values": [
+                "ALL",
+                "PROTOCOL_THEN_REST",
+                "PROTOCOL",
+                "NONE"
+              ],
+              "arity": "1",
+              "required": false,
+              "description": "Series downloaded without being asked for: all, protocol-then-rest (the series the hanging protocol shows, then the others), protocol (only those; the others when they are opened or by 'dicom:download') or none (default: the setting of the user, else what the manifest names).",
+              "since": "5.0"
             },
             {
               "names": [
@@ -2476,10 +2515,92 @@
           }
         },
         {
+          "name": "priors",
+          "description": "Lists the older studies of the patient of a loaded study, as the archive the study came from tells them: the DICOM node it was retrieved from (C-FIND at the study level, by Patient ID) or its DICOMweb service (QIDO-RS). Only the studies that share a modality with the loaded one, unless --all. 'wanted' marks the ones a prior image set of the hanging protocol of the study takes when no loaded study fills it; they are loaded by themselves under the setting weasis.hp.priors=ARCHIVE, else with 'dicom:retrieve --background' or 'dicom:load-dicomweb'. A remote caller needs the network.read policy of the instance. The identity of the patient is not returned and the descriptions follow the masking policy.",
+          "since": "5.0",
+          "usage": "dicom:priors [-h] [--all] [--json] [--fields=<names>] [--node=<node>] --study=<study-uid>",
+          "needs": [
+            "network-read"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--all"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Also the studies that share no modality."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--node"
+              ],
+              "label": "<node>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "The DICOM node to ask: its id, its description or its AE title (default: the archive the study was loaded from)."
+            },
+            {
+              "names": [
+                "--study"
+              ],
+              "label": "<study-uid>",
+              "type": "study-uid",
+              "arity": "1",
+              "required": true,
+              "description": "Study Instance UID of the loaded study."
+            }
+          ],
+          "result": {
+            "fields": [
+              {
+                "name": "source",
+                "type": "object",
+                "description": "the archive asked: kind (node, dicomweb), name"
+              },
+              {
+                "name": "protocol",
+                "type": "string",
+                "description": "the hanging protocol the study opens with, absent when none applies"
+              },
+              {
+                "name": "priors",
+                "type": "array",
+                "description": "the older studies, most recent first: studyInstanceUID, rank, studyDate, studyTime, studyDescription, modalities, series, instances (what the archive returns of them), loaded, wanted"
+              }
+            ]
+          }
+        },
+        {
           "name": "retrieve",
           "description": "Retrieves a study, or one of its series, from a configured DICOM node with a C-GET and loads it in the explorer. The node is named as for 'dicom:echo'; a remote caller needs the network.read policy of the instance. Returns how many files came and whether the archive sent them all ('complete'; what came is loaded even so, with the message of the archive), then what the load reports, as 'dicom:load' does.",
           "since": "5.0",
-          "usage": "dicom:retrieve [-h] [--json] [--wait[=<wait-level>]] [--aet=<aet>] [--connect-timeout=<seconds>] [--fields=<names>] --node=<node> [--series=<series-uid>] --study=<study-uid> [--timeout=<seconds>]",
+          "usage": "dicom:retrieve [-h] [--background] [--json] [--wait[=<wait-level>]] [--aet=<aet>] [--connect-timeout=<seconds>] [--fields=<names>] --node=<node> [--series=<series-uid>] --study=<study-uid> [--timeout=<seconds>]",
           "needs": [
             "network-read"
           ],
@@ -2494,6 +2615,17 @@
               "arity": "1",
               "required": false,
               "description": "Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE)."
+            },
+            {
+              "names": [
+                "--background"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Load the study without opening a viewer nor changing the display: a prior of the study being read.",
+              "since": "5.0"
             },
             {
               "names": [
@@ -3523,7 +3655,7 @@
               "arity": "1",
               "required": false,
               "default": "[]",
-              "description": "Download states to keep: complete, pending, downloading."
+              "description": "Download states to keep: complete, pending, downloading, incomplete."
             },
             {
               "names": [
@@ -20608,7 +20740,6 @@
       "handle": false,
       "producedBy": [],
       "consumedBy": [
-        "acquire:patient",
         "dicom:load",
         "dicom:load-dicomweb",
         "image:load"
@@ -20697,6 +20828,7 @@
         "dicom:export",
         "dicom:interest",
         "dicom:objects",
+        "dicom:priors",
         "dicom:retrieve",
         "dicom:send",
         "dicom:unload",

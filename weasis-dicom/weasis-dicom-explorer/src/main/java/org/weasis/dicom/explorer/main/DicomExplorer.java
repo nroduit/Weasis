@@ -80,6 +80,7 @@ import org.weasis.dicom.explorer.exp.SendTool;
 import org.weasis.dicom.explorer.imp.DicomDirImport;
 import org.weasis.dicom.explorer.imp.ImportTool;
 import org.weasis.dicom.explorer.imp.RetrieveTool;
+import org.weasis.dicom.explorer.items.DownloadState;
 import org.weasis.dicom.explorer.items.ExplorerItem;
 import org.weasis.dicom.explorer.items.FacetCounts;
 import org.weasis.dicom.explorer.items.ObjectItem;
@@ -197,7 +198,7 @@ public class DicomExplorer extends PluginTool
 
     // Initialize UI components
     this.bodyView = new JScrollPane();
-    this.loadingPanel = new LoadingPanel();
+    this.loadingPanel = new LoadingPanel(this);
     this.remoteNotice = new RemoteChangeNotice();
     this.selectionList = new SeriesSelectionModel(this);
     this.selectionList.addSelectionChangeListener(_ -> relateToSelection());
@@ -263,7 +264,7 @@ public class DicomExplorer extends PluginTool
     add(getMainPanel(), "");
     add(bodyView, "newline, top");
     add(loadingPanel, "newline, growx, wmin 0"); // NON-NLS
-    add(remoteNotice, "newline, growx, wmin 0, hidemode 3"); // NON-NLS
+    add(remoteNotice, "newline, hidemode 3"); // NON-NLS
   }
 
   /** Gets the patient selection manager. */
@@ -651,6 +652,15 @@ public class DicomExplorer extends PluginTool
       getSeriesFilter().setObjectKinds(List.of(kind));
       refreshFilter();
     }
+  }
+
+  /** Shows only the series that are not downloaded, or all of them again. */
+  void toggleUnfinishedFilter() {
+    Set<DownloadState> unfinished =
+        EnumSet.of(DownloadState.PENDING, DownloadState.INCOMPLETE, DownloadState.DOWNLOADING);
+    SeriesFilter filter = getSeriesFilter();
+    filter.setDownloadStates(filter.getDownloadStates().equals(unfinished) ? Set.of() : unfinished);
+    refreshFilter();
   }
 
   // ========== Reverse highlighting ==========
@@ -1111,7 +1121,7 @@ public class DicomExplorer extends PluginTool
       case REPLACE -> handleReplaceEvent(event);
       case LOADING_START -> showLoadingPanel(event);
       case LOADING_STOP, LOADING_CANCEL -> hideLoadingPanel(event);
-      case LOADING_GLOBAL_MSG -> loadingPanelMessage(event);
+      case LOADING_GLOBAL_MSG -> downloadsChanged();
       default -> LOGGER.trace("Unhandled observable event: {}", action);
     }
   }
@@ -1617,20 +1627,6 @@ public class DicomExplorer extends PluginTool
   }
 
   // ========== UI State Management ==========
-
-  /**
-   * Shows what a load could not do at the bottom of the explorer.
-   *
-   * @return false when the explorer is not on the screen: the user would not see it
-   */
-  public boolean showProblem(LoadProblem problem) {
-    if (!loadingPanel.isShowing()) {
-      return false;
-    }
-    loadingPanel.addProblem(problem);
-    revalidate();
-    return true;
-  }
 
   private void downloadsChanged() {
     loadingPanel.refreshDownloads();

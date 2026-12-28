@@ -53,13 +53,13 @@ class SeriesCardTest {
     SeriesImporter loader = mock(SeriesImporter.class);
     DicomSeries series = series();
     series.setSeriesLoader(loader);
-    SeriesCard.toggleTransfer(series);
+    Transfer.toggle(series);
     verify(loader).stop();
     verify(loader, never()).resume();
     when(loader.isStopped()).thenReturn(true);
-    SeriesCard.toggleTransfer(series);
+    Transfer.toggle(series);
     verify(loader).resume();
-    SeriesCard.toggleTransfer(series()); // no transfer: nothing to do
+    Transfer.toggle(series()); // no transfer: nothing to do
   }
 
   @Test
@@ -70,7 +70,7 @@ class SeriesCardTest {
     SeriesThumbnail thumbnail = new SeriesThumbnail(series, 64, _ -> null);
     JProgressBar bar = new JProgressBar();
     bar.setSize(30, 30);
-    thumbnail.setProgressBar(bar);
+    when(loader.getProgressBar()).thenReturn(bar);
     series.setTag(TagW.Thumbnail, thumbnail);
 
     DicomExplorer explorer = mock(DicomExplorer.class);
@@ -93,7 +93,7 @@ class SeriesCardTest {
     verify(loader).stop();
     assertFalse(card.pressTransferButton(new Point(1, 1)));
 
-    thumbnail.setProgressBar(null);
+    series.setSeriesLoader(null);
     card.placeTransfer(picture, 3);
     assertNull(card.transferButtonCenter(), "no button once the transfer is over");
   }

@@ -15,6 +15,27 @@ public interface SeriesImporter {
 
   boolean isStopped();
 
+  /**
+   * Whether the user stopped the transfer, unlike one that was never started: only the user starts
+   * it again.
+   */
+  default boolean isStoppedByUser() {
+    return false;
+  }
+
+  /** Whether the transfer was asked for and waits behind other ones. */
+  default boolean isQueued() {
+    return false;
+  }
+
+  /**
+   * Whether the transfer ended without some of the images: it stays attached to its series, and
+   * {@link #resume()} asks for the missing ones again.
+   */
+  default boolean isIncomplete() {
+    return false;
+  }
+
   JProgressBar getProgressBar();
 
   boolean stop();
@@ -35,14 +56,16 @@ public interface SeriesImporter {
   /**
    * Starts the transfer of a series whose download is attached but not running, as opening the
    * series demands: the resumed transfer goes to the front of the queue. A series with no transfer
-   * (local files, finished download) or one already downloading is left alone.
+   * (local files, finished download) or one already downloading is left alone, as is one the user
+   * stopped during an {@link AutomaticOpening}.
    *
    * @return true when a download was started
    */
   static boolean startPending(MediaSeries<?> series) {
     if (series != null
         && series.getSeriesLoader() instanceof SeriesImporter loader
-        && loader.isStopped()) {
+        && loader.isStopped()
+        && !(loader.isStoppedByUser() && AutomaticOpening.isRunning())) {
       loader.resumeForDisplay();
       return true;
     }

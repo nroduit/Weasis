@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.SeriesImporter;
@@ -23,8 +24,13 @@ import org.weasis.core.api.media.data.Thumbnail;
 public class SeriesProgressMonitor extends FilterInputStream {
   private static final String INTERRUPTION_LABEL = "progress"; // NON-NLS
   protected final Series<?> series;
+
+  /** The pause between two repaints: a read is a few kilobytes, far more often than one can see. */
+  private static final long REPAINT_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
+
   protected int nread = 0;
   protected int size;
+  private long lastRepaint = System.nanoTime();
 
   public SeriesProgressMonitor(final Series<?> series, InputStream in) {
     super(in);
@@ -42,7 +48,12 @@ public class SeriesProgressMonitor extends FilterInputStream {
   }
 
   protected void updateSeriesProgression(long addSize) {
-    series.setFileSize(series.getFileSize() + addSize);
+    series.addFileSize(addSize);
+    long now = System.nanoTime();
+    if (now - lastRepaint < REPAINT_INTERVAL_NANOS) {
+      return;
+    }
+    lastRepaint = now;
     GuiExecutor.execute(
         () -> {
           Thumbnail thumb = (Thumbnail) series.getTagValue(TagW.Thumbnail);
@@ -57,7 +68,7 @@ public class SeriesProgressMonitor extends FilterInputStream {
     if (isLoadingSeriesCanceled()) {
       InterruptedIOException exc = new InterruptedIOException(INTERRUPTION_LABEL);
       exc.bytesTransferred = nread;
-      series.setFileSize(series.getFileSize() - nread);
+      series.addFileSize(-nread);
       nread = 0;
       throw exc;
     }
@@ -75,7 +86,7 @@ public class SeriesProgressMonitor extends FilterInputStream {
     if (isLoadingSeriesCanceled()) {
       InterruptedIOException exc = new InterruptedIOException(INTERRUPTION_LABEL);
       exc.bytesTransferred = nread;
-      series.setFileSize(series.getFileSize() - nread);
+      series.addFileSize(-nread);
       nread = 0;
       throw exc;
     }
@@ -92,7 +103,7 @@ public class SeriesProgressMonitor extends FilterInputStream {
     if (isLoadingSeriesCanceled()) {
       InterruptedIOException exc = new InterruptedIOException(INTERRUPTION_LABEL);
       exc.bytesTransferred = nread;
-      series.setFileSize(series.getFileSize() - nread);
+      series.addFileSize(-nread);
       nread = 0;
       throw exc;
     }
