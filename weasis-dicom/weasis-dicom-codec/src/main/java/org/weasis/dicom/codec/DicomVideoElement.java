@@ -132,7 +132,7 @@ public class DicomVideoElement extends DicomImageElement implements FileExtracto
   @Override
   public File getExtractFile() {
     synchronized (this) {
-      if ((videoFile == null || !videoFile.exists()) && getMediaReader() != null) {
+      if ((videoFile == null || !videoFile.exists()) && getMediaReader() != null && !isOnServer()) {
         Attributes dcm = getMediaReader().getDicomObject();
         if (dcm != null) {
           VR.Holder holder = new VR.Holder();

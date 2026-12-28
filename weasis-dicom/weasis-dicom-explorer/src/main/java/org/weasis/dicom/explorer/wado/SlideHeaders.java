@@ -47,7 +47,7 @@ import org.weasis.dicom.web.MultipartStreamException;
 
 /**
  * Reads the headers of a whole slide series from its DICOMweb server (WADO-RS {@code /metadata})
- * into DICOM files without pixel data.
+ * into DICOM files without pixel data. The headers of a series of videos are read the same way.
  *
  * <p>The headers go to files as they arrive: the positions of the frames of a sparse slide weigh
  * hundreds of megabytes of JSON, and the reader keeps a header in memory only while it is used.
@@ -78,6 +78,9 @@ final class SlideHeaders {
   private final BooleanSupplier cancelled;
   private final List<Header> headers = new ArrayList<>();
 
+  /** For a video: the transfer syntax of its stream, which the header file tells. */
+  private final String videoSyntax;
+
   /** The levels of a pyramid repeat the profile of each optical path: it is asked for once. */
   private final Map<String, byte[]> profiles = new HashMap<>();
 
@@ -92,6 +95,22 @@ final class SlideHeaders {
       Predicate<String> wanted,
       Consumer<Attributes> editor,
       BooleanSupplier cancelled) {
+    this(series, directory, wanted, editor, cancelled, null);
+  }
+
+  /**
+   * Reads the headers of a series of videos, which are all read by their stream.
+   *
+   * @param videoSyntax the transfer syntax the videos are stored with
+   */
+  SlideHeaders(
+      StreamedSeries series,
+      Path directory,
+      Predicate<String> wanted,
+      Consumer<Attributes> editor,
+      BooleanSupplier cancelled,
+      String videoSyntax) {
+    this.videoSyntax = videoSyntax;
     this.series = Objects.requireNonNull(series);
     this.directory = Objects.requireNonNull(directory);
     this.wanted = Objects.requireNonNull(wanted);
@@ -188,7 +207,8 @@ final class SlideHeaders {
         || headers.stream().anyMatch(h -> uid.equals(h.sopInstanceUID()))) {
       return;
     }
-    if (!UID.VLWholeSlideMicroscopyImageStorage.equals(dataset.getString(Tag.SOPClassUID))) {
+    if (videoSyntax == null
+        && !UID.VLWholeSlideMicroscopyImageStorage.equals(dataset.getString(Tag.SOPClassUID))) {
       headers.add(new Header(uid, null, false));
       return;
     }
@@ -201,10 +221,16 @@ final class SlideHeaders {
     dataset.remove(Tag.ExtendedOffsetTableLengths);
     editor.accept(dataset);
 
-    Path file = Files.createTempFile(directory, "slide_", ".dcm"); // NON-NLS
+    Path file =
+        Files.createTempFile(
+            directory, videoSyntax == null ? "slide_" : "video_", ".dcm"); // NON-NLS
     headers.add(new Header(uid, file, thumbnail));
     try (DicomOutputStream out = new DicomOutputStream(file.toFile())) {
-      out.writeDataset(dataset.createFileMetaInformation(UID.ExplicitVRLittleEndian), dataset);
+      // The header of a video tells the syntax of its stream; a header holds no pixel data
+      out.writeDataset(
+          dataset.createFileMetaInformation(
+              videoSyntax == null ? UID.ExplicitVRLittleEndian : videoSyntax),
+          dataset);
     }
   }
 

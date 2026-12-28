@@ -62,6 +62,19 @@ public final class ExplorerSettings {
                   + " of downloading the slide")
           .declare();
 
+  /** Whether a video of a DICOMweb server is read while it plays, not downloaded. */
+  public static final Setting<Boolean> STREAM_VIDEOS =
+      Setting.builder(
+              SettingType.BOOLEAN,
+              "weasis-dicom-explorer", // NON-NLS
+              "weasis.dicom.video.stream", // NON-NLS
+              true)
+          .since("5.0") // NON-NLS
+          .description(
+              "Read a video from its DICOMweb server by pieces while it plays, instead of"
+                  + " downloading it, when the server answers range requests")
+          .declare();
+
   /** The storage node a send goes to when the user names none. */
   public static final Setting<String> SEND_DEFAULT_NODE =
       Setting.builder(

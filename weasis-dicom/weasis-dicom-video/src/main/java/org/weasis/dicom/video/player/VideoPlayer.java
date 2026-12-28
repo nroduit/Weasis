@@ -93,7 +93,7 @@ public final class VideoPlayer implements AutoCloseable {
     RESTART
   }
 
-  private final Path file;
+  private final VideoLocation location;
   private final Listener listener;
   private final double nominalFrameRate;
   private final long nominalDuration;
@@ -138,13 +138,18 @@ public final class VideoPlayer implements AutoCloseable {
     this(file, listener, 0, -1);
   }
 
+  public VideoPlayer(Path file, Listener listener, double nominalFrameRate, long nominalDuration) {
+    this(VideoLocation.of(file), listener, nominalFrameRate, nominalDuration);
+  }
+
   /**
    * @param nominalFrameRate the frame rate the DICOM object tells, used when the stream has none
    * @param nominalDuration the duration the DICOM object tells in nanoseconds, used when the stream
    *     has none; -1 when unknown
    */
-  public VideoPlayer(Path file, Listener listener, double nominalFrameRate, long nominalDuration) {
-    this.file = file;
+  public VideoPlayer(
+      VideoLocation location, Listener listener, double nominalFrameRate, long nominalDuration) {
+    this.location = location;
     this.listener = listener;
     this.nominalFrameRate = nominalFrameRate;
     this.nominalDuration = nominalDuration;
@@ -410,7 +415,8 @@ public final class VideoPlayer implements AutoCloseable {
         pixels[i] = MemorySegment.ofAddress(images[i].dataAddr()).reinterpret(bytes);
       }
       listener.opened(this);
-      if (access != Access.INDEXED) {
+      // The index of a stream without one is made by reading it all: not for a video on its server
+      if (access != Access.INDEXED && location.file() != null) {
         startScan();
       }
       while (!closed) {
@@ -442,7 +448,7 @@ public final class VideoPlayer implements AutoCloseable {
         }
         String error = stream.pollError();
         if (error != null) {
-          LOGGER.warn("Video error on {}: {}", file, error);
+          LOGGER.warn("Video error on {}: {}", location, error);
           listener.failed(error);
           break;
         }
@@ -450,7 +456,7 @@ public final class VideoPlayer implements AutoCloseable {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     } catch (RuntimeException e) {
-      LOGGER.error("Playing {}", file, e);
+      LOGGER.error("Playing {}", location, e);
       listener.failed(e.toString());
     } finally {
       closed = true;
@@ -460,10 +466,10 @@ public final class VideoPlayer implements AutoCloseable {
 
   private boolean open() {
     try {
-      stream = VideoBackends.open(file);
+      stream = VideoBackends.open(location);
     } catch (VideoUnavailableException e) {
-      LOGGER.warn("Cannot play {}: {}", file, e.getMessage());
-      listener.failed(e.getMessage());
+      LOGGER.warn("Cannot play {}: {}", location, e.getMessage());
+      listener.failed(e.getLocalizedMessage());
       return false;
     }
     frameRate = stream.frameRate() > 0 ? stream.frameRate() : Math.max(0, nominalFrameRate);
@@ -477,7 +483,7 @@ public final class VideoPlayer implements AutoCloseable {
     }
     if (!seekable) {
       access = Access.RESTART;
-    } else if (frameRate > 0 && VideoFiles.isIsoMedia(file)) {
+    } else if (frameRate > 0 && location.isoMedia()) {
       access = Access.INDEXED;
     } else {
       access = Access.APPROXIMATE;
@@ -534,12 +540,12 @@ public final class VideoPlayer implements AutoCloseable {
         new Thread(
             () -> {
               long start = System.nanoTime();
-              long[] times = VideoBackends.scanFrameTimes(file, () -> closed);
+              long[] times = VideoBackends.scanFrameTimes(location.file(), () -> closed);
               FrameIndex frames = FrameIndex.of(times, rateOfFrames);
               if (frames != null && !closed) {
                 LOGGER.debug(
                     "Index of {}: {} frames in {} ms",
-                    file.getFileName(),
+                    location.file().getFileName(),
                     frames.size(),
                     (System.nanoTime() - start) / MILLI);
                 requests.add(

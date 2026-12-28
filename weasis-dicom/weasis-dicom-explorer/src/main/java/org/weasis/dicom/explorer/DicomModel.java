@@ -957,6 +957,65 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
     }
   }
 
+  /**
+   * The series that holds this object in place of the series it was announced in: a video or an
+   * encapsulated document is never added to the series a server or a manifest listed, which then
+   * stays empty.
+   *
+   * @return null when the object is in {@code original}, or nowhere
+   */
+  public DicomSeries replacementOf(DicomSeries original, MediaElement media) {
+    MediaSeriesGroup study = getParent(original, DicomModel.study);
+    if (study == null || media == null) {
+      return null;
+    }
+    Object seriesUID = original.getTagValue(TagD.get(Tag.SeriesInstanceUID));
+    TagW sopTag = TagD.getUID(Level.INSTANCE);
+    Object sopUID = media.getTagValue(sopTag);
+    for (MediaSeriesGroup node : getChildren(study)) {
+      if (node instanceof DicomSeries s
+          && s != original
+          && Objects.equals(seriesUID, s.getTagValue(TagD.get(Tag.SeriesInstanceUID)))
+          && s.hasMediaContains(sopTag, sopUID)) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Takes out a series that was only announced, once its objects are all in the series that
+   * replaced it: an empty series is no series of the study. The series that hold the objects are
+   * told to the views first, so that the study never looks empty.
+   *
+   * @return false when the series holds something or was not replaced: it stays
+   */
+  public boolean removeReplacedSeries(DicomSeries original) {
+    Integer split = (Integer) original.getTagValue(TagW.SplitSeriesNumber);
+    MediaSeriesGroup study = getParent(original, DicomModel.study);
+    if (split == null
+        || study == null
+        || original.size(null) > 0
+        || original.getTagValue(TagW.DicomSpecialElementList) != null) {
+      return false;
+    }
+    Object seriesUID = original.getTagValue(TagD.get(Tag.SeriesInstanceUID));
+    boolean replaced = false;
+    for (MediaSeriesGroup node : getChildren(study)) {
+      if (node instanceof DicomSeries s
+          && s != original
+          && s.size(null) > 0
+          && Objects.equals(seriesUID, s.getTagValue(TagD.get(Tag.SeriesInstanceUID)))) {
+        replaced = true;
+        firePropertyChange(new ObservableEvent(BasicAction.ADD, DicomModel.this, null, s));
+      }
+    }
+    if (replaced) {
+      removeSeriesWithoutDisposingMedias(original);
+    }
+    return replaced;
+  }
+
   private int nextIndex(MediaSeriesGroup study, String uid) {
     int i = 1;
     while (getHierarchyNode(study, "#" + i + "." + uid) != null) {

@@ -152,27 +152,25 @@ public final class VideoBackends {
    */
   public record Clip(long first, long last, int frames) {}
 
-  /**
-   * The H.264 encoder of this computer, or null when it has none: a video file is then not among
-   * the formats of an export. Only the Linux backend encodes for now.
-   */
-  public static String encoder() {
-    return SystemInfo.isLinux ? GstVideoEncoder.encoderName() : null;
+  public static VideoStream open(Path file) throws VideoUnavailableException {
+    return open(VideoLocation.of(file));
   }
 
   /**
-   * Opens a video file to write pictures into.
-   *
-   * @param width of the pictures, even
-   * @param height of the pictures, even
-   * @param rateNum pictures in {@code rateDen} seconds
-   * @throws IOException when there is no encoder, or when it refuses these pictures
+   * Whether the player of this system reads a video at an address, by pieces: what playing a video
+   * left on its server needs. Only the Linux backend was run that way.
    */
-  public static VideoEncoder openEncoder(
-      Path file, int width, int height, int rateNum, int rateDen, VideoEncoder.Quality quality)
-      throws IOException {
-    if (encoder() == null) {
-      throw new IOException("no H.264 encoder"); // NON-NLS
+  public static boolean opensAddresses() {
+    return SystemInfo.isLinux && !disabled && Gst.isAvailable();
+  }
+
+  public static VideoStream open(VideoLocation location) throws VideoUnavailableException {
+    Path file = location.file();
+    if (file == null && !opensAddresses()) {
+      throw new VideoUnavailableException(Messages.getString("VideoView.no_backend"));
+    }
+    if (!hasBackendForSystem() || disabled) {
+      throw new VideoUnavailableException(Messages.getString("VideoView.no_backend"));
     }
     return new GstVideoEncoder(file, width, height, rateNum, rateDen, quality);
   }
@@ -234,6 +232,6 @@ public final class VideoBackends {
       LOGGER.info("No video framework found: {}", Gst.unavailableReason());
       throw new VideoUnavailableException(Messages.getString("VideoView.no_backend"));
     }
-    return new GstVideoStream(location.uri(), !location.isoMedia() && !seeksProgramStreams());
+    return new GstVideoStream(location.uri());
   }
 }

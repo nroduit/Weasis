@@ -131,6 +131,30 @@ LoadSeries ──> SlideHeaders (/metadata) ──> header files + StreamedSerie
   The export tools ask before going on without it, and `dicom:export` counts the instances left out.
 - **Limit**: Orthanc needs seconds per frame for an instance of more than a gigabyte, whatever the client; turn the setting off for such an archive.
 
+## Videos read while they play
+
+A video is the largest object of a study, and its stream is made to be read by pieces.
+`SeriesDownloadManager.streamVideo` fills a series of videos from its headers, and the player asks the server for the bytes it plays.
+
+```
+LoadSeries ──> SlideHeaders (/metadata) ──> header files + StreamedSeries tag on each video
+                                              └─> StreamedVideo ─> RangeSource (/rendered, Range) ─> LocalStreamServer ─> video framework
+```
+
+- **Which series**: WADO-RS, setting `weasis.dicom.video.stream` on (the default), a player that reads an address (Linux for now), and a server that lists only video transfer syntaxes for the series (Available Transfer Syntax UID in the answer of the series query).
+  The SOP class does not tell a video.
+- **The server must answer ranges**: one request for the first byte of each video is made on its rendered address.
+  Without `206` and a total length, the series is downloaded as any other.
+- **The header file** of a video carries the transfer syntax of its stream, which the metadata does not tell.
+- **`RangeSource`** (video plugin) reads the stream by blocks of 1 MB into a cache file, a few blocks ahead, with the credentials of the series.
+  A changed `ETag` or total length starts the cache again; a `200` to a range request is never taken for the range.
+- **The video framework never sees the server.**
+  It reads an address of this computer (`LocalStreamServer`: loopback only, a random path for each video), so the credentials and the TLS settings stay in Weasis.
+- **The container is read from the first bytes**, not from the media type.
+- **What a header cannot do**: a video left on its server is not exported, sent nor burned, has no stream to write and no clip, and does not open in an external player.
+  An MPEG-2 video has no frame index, which would need the whole stream: it does not step back.
+- **`206` is a success** for `HttpUtils`, as the answer to a request for a range.
+
 ## Local sources
 
 Every local entry (import page, drop, disc button, `dicom:load --path`, portable viewer, ZIP archive) goes through the same two tasks, both run on `DicomModel.LOADING_EXECUTOR`:
@@ -160,7 +184,8 @@ Every local entry (import page, drop, disc button, `dicom:load --path`, portable
 | `DownloadStrategy` | `weasis-dicom-explorer` | Which series a remote load downloads by itself |
 | `SelectiveDownload` | `weasis-dicom-explorer` | Asks for the series a hanging shows, or for all of them |
 | `StreamedSeries` | `weasis-dicom-explorer` | Where the frames of a slide are, with the credentials to ask for them |
-| `SlideHeaders` | `weasis-dicom-explorer` | Headers of a slide read into files |
+| `SlideHeaders` | `weasis-dicom-explorer` | Headers of a slide, or of a series of videos, read into files |
+| `RangeSource`, `LocalStreamServer`, `StreamedVideo` | `weasis-dicom-video` | The stream of a video read by range requests, and its address for the video framework |
 | `DicomWebFrameStore` | `weasis-dicom-wsi` | Frames of a slide asked for on demand |
 | `RsQueryParams` / `RsQueryResult` | `weasis-dicom-explorer` | Headless QIDO/WADO-RS query behind `dicom:load-dicomweb` |
 | `ManifestModelBuilder` | `weasis-dicom-explorer` | Builds the model and tasks from a manifest |

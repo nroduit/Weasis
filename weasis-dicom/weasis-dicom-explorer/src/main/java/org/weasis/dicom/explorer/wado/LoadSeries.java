@@ -749,7 +749,9 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
       }
 
       Integer splitNb = (Integer) dicomSeries.getTagValue(TagW.SplitSeriesNumber);
-      if (splitNb != null) {
+      if (splitNb != null && !missing && !hasDownloadFailed() && replacedByOthers()) {
+        LOGGER.debug("The series was replaced by the series of its objects");
+      } else if (splitNb != null) {
         dicomModel.firePropertyChange(
             new ObservableEvent(ObservableEvent.BasicAction.UPDATE, dicomModel, null, dicomSeries));
       } else if (dicomSeries.size(null) == 0
@@ -761,6 +763,14 @@ public class LoadSeries extends ExplorerTask<Boolean, String> implements SeriesI
             new ObservableEvent(ObservableEvent.BasicAction.REMOVE, dicomModel, null, dicomSeries));
       }
     }
+  }
+
+  /**
+   * A video or an encapsulated document is put in a series of its own: the series the server
+   * announced, left empty, goes away.
+   */
+  private boolean replacedByOthers() {
+    return dicomModel.removeReplacedSeries(dicomSeries);
   }
 
   /** Whether this pass failed on some images; what an earlier pass missed was asked again. */

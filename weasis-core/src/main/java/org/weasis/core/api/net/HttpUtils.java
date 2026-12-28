@@ -332,7 +332,8 @@ public final class HttpUtils {
   }
 
   private static void validateResponseStatus(int statusCode) throws IOException {
-    if (statusCode != HttpURLConnection.HTTP_OK) {
+    // 206 is the answer to a request for a range of bytes
+    if (statusCode != HttpURLConnection.HTTP_OK && statusCode != HttpURLConnection.HTTP_PARTIAL) {
       throw new HttpStatusException(statusCode);
     }
   }

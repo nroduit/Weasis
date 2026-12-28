@@ -52,6 +52,7 @@ import org.weasis.dicom.explorer.DicomWebOrigin;
 import org.weasis.dicom.explorer.wado.DownloadPriority;
 import org.weasis.dicom.explorer.wado.DownloadStrategy;
 import org.weasis.dicom.explorer.wado.LoadSeries;
+import org.weasis.dicom.explorer.wado.StreamedSeries;
 import org.weasis.dicom.mf.AbstractQueryResult;
 import org.weasis.dicom.mf.SopInstance;
 import org.weasis.dicom.mf.WadoParameters;
@@ -68,7 +69,7 @@ public class RsQueryResult extends AbstractQueryResult {
       multiParams(
           "&includefield=00080020,00080030,00080050,00080061,00080090,00081030,00100010,00100020,00100021,00100030,00100040,0020000D,00200010");
   public static final String SERIES_QUERY =
-      multiParams("0008103E,00080060,0020000E,00200011,00081190,00201209");
+      multiParams("0008103E,00080060,0020000E,00200011,00081190,00201209,00083002");
   public static final String INSTANCE_QUERY = multiParams("00080018,00200013,00081190");
   public static final String QIDO_REQUEST = "QIDO-RS request: {}"; // NON-NLS
 
@@ -678,6 +679,9 @@ public class RsQueryResult extends AbstractQueryResult {
       for (TagW tag : tags) {
         tag.readValue(seriesDataset, dicomSeries);
       }
+      // Not asked of every server: the syntaxes its instances are stored with tell a video
+      dicomSeries.setTagNoNull(
+          StreamedSeries.STORED_SYNTAXES, seriesDataset.getStrings(Tag.AvailableTransferSyntaxUID));
       if (!StringUtil.hasText(TagD.getTagValue(dicomSeries, Tag.RetrieveURL, String.class))) {
         StringBuilder buf = new StringBuilder(rsQueryParams.getBaseUrl());
         buf.append("/studies/"); // NON-NLS

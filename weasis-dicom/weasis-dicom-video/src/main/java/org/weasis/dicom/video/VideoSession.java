@@ -10,6 +10,7 @@
 package org.weasis.dicom.video;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,9 +20,12 @@ import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
 import org.opencv.core.CvType;
 import org.opencv.core.Scalar;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.video.player.VideoPlayer;
+import org.weasis.dicom.video.stream.StreamedVideo;
 import org.weasis.opencv.data.ImageCV;
 import org.weasis.opencv.data.PlanarImage;
 
@@ -48,6 +52,8 @@ public final class VideoSession implements VideoPlayer.Listener {
     void state();
   }
 
+  private static final Logger LOGGER = LoggerFactory.getLogger(VideoSession.class);
+
   private static final Map<DicomVideoElement, VideoSession> SESSIONS = new ConcurrentHashMap<>();
   private static final Map<Long, PlanarImage> BLANKS = new ConcurrentHashMap<>();
 
@@ -58,6 +64,10 @@ public final class VideoSession implements VideoPlayer.Listener {
   private final List<Client> clients = new CopyOnWriteArrayList<>();
   private final AtomicBoolean showing = new AtomicBoolean();
   private VideoPlayer player;
+
+  /** The stream of a video left on its server, null for a video that is a file. */
+  private StreamedVideo streamed;
+
   private int users;
   private volatile boolean opened;
   private volatile String failure;
@@ -82,19 +92,38 @@ public final class VideoSession implements VideoPlayer.Listener {
   /** The view has finished with the video; the player stops with the last view. */
   public void release(Client client) {
     VideoPlayer toClose = null;
+    StreamedVideo toEnd = null;
     synchronized (SESSIONS) {
       if (clients.remove(client) && --users <= 0) {
         SESSIONS.remove(video, this);
         toClose = player;
         player = null;
+        toEnd = streamed;
+        streamed = null;
       }
     }
     if (toClose != null) {
       toClose.close();
     }
+    if (toEnd != null) {
+      toEnd.close();
+    }
   }
 
   private void start() {
+    double[] timing = nominalTiming(video);
+    if (video.isOnServer()) {
+      try {
+        streamed = StreamedVideo.open(video);
+      } catch (IOException | RuntimeException e) {
+        LOGGER.warn("Cannot read the video from its server", e);
+        failure = Messages.getString("VideoView.no_stream");
+        return;
+      }
+      player = new VideoPlayer(streamed.location(), this, timing[0], (long) timing[1]);
+      player.start();
+      return;
+    }
     File file = video.getExtractFile();
     if (file == null || !file.canRead()) {
       failure = Messages.getString("VideoView.no_file");

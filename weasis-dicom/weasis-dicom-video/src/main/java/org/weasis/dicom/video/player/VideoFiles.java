@@ -39,7 +39,7 @@ public final class VideoFiles {
     return isIsoMedia(head);
   }
 
-  static boolean isIsoMedia(byte[] head) {
+  public static boolean isIsoMedia(byte[] head) {
     return head.length >= 8
         && ISO_BOXES.contains(new String(head, 4, 4, StandardCharsets.ISO_8859_1));
   }

@@ -350,6 +350,18 @@ public class DicomMediaIO implements DcmMediaReader {
     return reader;
   }
 
+  /**
+   * A video known by its header, its stream being read from a server while it plays. The transfer
+   * syntax of the file is the one of the video on the server: it tells the coding of the stream.
+   *
+   * @param header a DICOM file without pixel data
+   */
+  public static DicomMediaIO ofVideoHeader(Path header) {
+    DicomMediaIO reader = new DicomMediaIO(header);
+    reader.headerOnly = true;
+    return reader;
+  }
+
   /** Whether only the header of the instance is here, see {@link #ofSlideHeader(Path)}. */
   public boolean isHeaderOnly() {
     return headerOnly;
@@ -429,12 +441,15 @@ public class DicomMediaIO implements DcmMediaReader {
         return Reading.ERROR;
       }
       if (headerOnly) {
-        if (!UID.VLWholeSlideMicroscopyImageStorage.equals(header.getString(Tag.SOPClassUID))) {
+        if (UID.VLWholeSlideMicroscopyImageStorage.equals(header.getString(Tag.SOPClassUID))) {
+          mimeType = SERIES_WSI_MIMETYPE;
+        } else if (md.isVideoTransferSyntaxUID()) {
+          mimeType = SERIES_VIDEO_MIMETYPE;
+        } else {
           mimeType = UNREADABLE;
           close();
           return Reading.UNSUPPORTED;
         }
-        mimeType = SERIES_WSI_MIMETYPE;
       } else if (hasPixel) {
         if (md.isVideoTransferSyntaxUID()) {
           mimeType = SERIES_VIDEO_MIMETYPE;
@@ -552,8 +567,9 @@ public class DicomMediaIO implements DcmMediaReader {
     setTag(TagD.get(Tag.InstanceNumber), instNb);
     setTag(
         TagD.get(Tag.SOPInstanceUID), header.getString(Tag.SOPInstanceUID, String.valueOf(instNb)));
-    // The syntax of a header file says nothing of the frames on the server
-    if (fmi != null && !headerOnly) {
+    // The syntax of the header file of a slide says nothing of the frames on the server; the one
+    // of a video is the syntax of its stream
+    if (fmi != null && (!headerOnly || SERIES_VIDEO_MIMETYPE.equals(mimeType))) {
       setTagNoNull(TagD.get(Tag.TransferSyntaxUID), fmi.getString(Tag.TransferSyntaxUID));
     }
 

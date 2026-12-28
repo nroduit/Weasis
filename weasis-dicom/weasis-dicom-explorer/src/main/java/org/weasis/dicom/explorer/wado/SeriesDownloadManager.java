@@ -67,6 +67,7 @@ import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomMediaIO.Reading;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.DicomSpecialElement;
+import org.weasis.dicom.codec.DicomVideoElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.utils.DicomMediaUtils;
 import org.weasis.dicom.codec.utils.SeriesInstanceList;
@@ -154,7 +155,7 @@ public class SeriesDownloadManager {
     if (wado == null) {
       return false;
     }
-    if (streamSlide(wado)) {
+    if (streamSlide(wado) || streamVideo(wado)) {
       return true;
     }
 
@@ -220,8 +221,8 @@ public class SeriesDownloadManager {
     if (!isEmptySeries()) {
       return true;
     }
-    if (streamSlide(wado)) {
-      return true; // one level of a slide can weigh gigabytes
+    if (streamSlide(wado) || streamVideo(wado)) {
+      return true; // one level of a slide, or a video, can weigh gigabytes
     }
     if (Boolean.TRUE.equals(dicomSeries.getTagValue(LoadSeries.SERIES_BULK_RETRIEVE))
         && !completeMissingInstances(wado)) {
@@ -393,6 +394,11 @@ public class SeriesDownloadManager {
         || !Settings.get(ExplorerSettings.STREAM_SLIDES)) {
       return null;
     }
+    return streamedLocation(wado);
+  }
+
+  /** Where the series is on its DICOMweb server, null when its address is not known. */
+  private StreamedSeries streamedLocation(WadoParameters wado) {
     MediaSeriesGroup study = dicomModel.getParent(dicomSeries, DicomModel.study);
     String studyUID = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
     String seriesUID = TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class);
@@ -1078,7 +1084,7 @@ public class SeriesDownloadManager {
       dicomModel.applySplittingRules(dicomSeries, specialElement);
     }
 
-    openViewerIfNeeded();
+    openViewerIfNeeded(seriesOf(medias));
     refreshThumbnail();
   }
 
@@ -1102,6 +1108,10 @@ public class SeriesDownloadManager {
   }
 
   private void openViewerIfNeeded() {
+    openViewerIfNeeded(dicomSeries);
+  }
+
+  private void openViewerIfNeeded(DicomSeries target) {
     if (openingHeld) {
       return;
     }
@@ -1109,9 +1119,22 @@ public class SeriesDownloadManager {
     if (patient != null) {
       var openingStrategy = loadSeries.getOpeningStrategy();
       if (openingStrategy != null) {
-        openingStrategy.openViewerPlugin(patient, dicomModel, dicomSeries);
+        openingStrategy.openViewerPlugin(patient, dicomModel, target);
       }
     }
+  }
+
+  /**
+   * The series that received the images. A video or an encapsulated document replaces the series it
+   * was announced in, which stays empty: the viewer opens on the series that holds the object, as
+   * for a local file.
+   */
+  private DicomSeries seriesOf(DicomImageElement[] medias) {
+    if (medias == null || medias.length == 0 || dicomSeries.size(null) > 0) {
+      return dicomSeries;
+    }
+    DicomSeries holder = dicomModel.replacementOf(dicomSeries, medias[0]);
+    return holder == null ? dicomSeries : holder;
   }
 
   private void refreshThumbnail() {

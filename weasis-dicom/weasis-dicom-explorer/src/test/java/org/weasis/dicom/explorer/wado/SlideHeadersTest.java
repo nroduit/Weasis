@@ -53,6 +53,7 @@ class SlideHeadersTest {
 
   private final List<String> requests = new CopyOnWriteArrayList<>();
   private final List<String> accepts = new CopyOnWriteArrayList<>();
+  private final List<String> ranged = new CopyOnWriteArrayList<>();
   private HttpServer server;
 
   @TempDir Path dir;
@@ -68,7 +69,16 @@ class SlideHeadersTest {
           accepts.add(exchange.getRequestHeaders().getFirst("Accept"));
           String body = bodies.get(path);
           try (exchange) {
-            if (path.contains("/bulk/")) {
+            if (path.endsWith("/rendered")) {
+              // A server that answers ranges on the first video only
+              boolean ranges = path.contains("/1.1/");
+              ranged.add(exchange.getRequestHeaders().getFirst("Range"));
+              if (ranges) {
+                exchange.getResponseHeaders().set("Content-Range", "bytes 0-0/5000");
+              }
+              exchange.sendResponseHeaders(ranges ? 206 : 200, 1);
+              exchange.getResponseBody().write(0);
+            } else if (path.contains("/bulk/")) {
               exchange.getResponseHeaders().set("Content-Type", "multipart/related; boundary=XX");
               byte[] head = "--XX\r\nContent-Type: a/b\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
               byte[] tail = "\r\n--XX--\r\n".getBytes(StandardCharsets.US_ASCII);
@@ -172,6 +182,50 @@ class SlideHeadersTest {
         () -> assertTrue(headers.get(2).thumbnail()),
         () -> assertNull(headers.get(3).file(), "not a slide: downloaded as before"),
         () -> assertEquals(3, files()));
+  }
+
+  @Test
+  void the_header_of_a_video_tells_the_syntax_of_its_stream() throws IOException {
+    bodies.put(
+        SERIES + "/metadata",
+        "["
+            + instance(
+                "1.1",
+                UID.VideoPhotographicImageStorage,
+                "X",
+                ",\"7FE00010\":{\"vr\":\"OB\",\"BulkDataURI\":\"file:///etc/hostname\"}")
+            + "]");
+    StreamedSeries series = new StreamedSeries(url(), new URLParameters(Map.of()), null);
+    List<SlideHeaders.Header> headers =
+        new SlideHeaders(series, dir, _ -> true, _ -> {}, () -> false, UID.MPEG4HP41).read();
+    Path file = headers.getFirst().file();
+    String syntax;
+    try (DicomInputStream in = new DicomInputStream(file.toFile())) {
+      syntax = in.readFileMetaInformation().getString(Tag.TransferSyntaxUID);
+    }
+    assertAll(
+        () -> assertEquals(1, headers.size(), "any SOP class: the syntax tells a video"),
+        () -> assertEquals(UID.MPEG4HP41, syntax),
+        () -> assertFalse(header(file).contains(Tag.PixelData)));
+  }
+
+  @Test
+  void a_video_is_left_on_a_server_that_answers_a_range_with_the_total_length() {
+    StreamedSeries series = new StreamedSeries(url(), new URLParameters(Map.of()), null);
+    assertAll(
+        () -> assertTrue(series.answersRanges(series.videoUrl("1.1"), "video/mp4")),
+        () -> assertFalse(series.answersRanges(series.videoUrl("1.2"), "video/mp4"), "200"),
+        () -> assertFalse(series.answersRanges(url() + "/nothing", "video/mp4"), "501"),
+        () -> assertEquals("bytes=0-0", ranged.getFirst()),
+        () -> assertEquals("video/mp4", StreamedSeries.videoType(UID.MPEG4HP41)),
+        () -> assertEquals("video/mp4", StreamedSeries.videoType(UID.HEVCMP51)),
+        () -> assertEquals("video/mpeg", StreamedSeries.videoType(UID.MPEG2MPML)),
+        () -> assertTrue(StreamedSeries.isVideoSyntax(UID.MPEG2MPHL)),
+        () -> assertTrue(StreamedSeries.isVideoSyntax(UID.MPEG4HP41BD)),
+        () -> assertTrue(StreamedSeries.isVideoSyntax(UID.HEVCM10P51)),
+        () -> assertFalse(StreamedSeries.isVideoSyntax(UID.JPEG2000)),
+        () -> assertFalse(StreamedSeries.isVideoSyntax(UID.JPEGLSLossless)),
+        () -> assertFalse(StreamedSeries.isVideoSyntax(null)));
   }
 
   @Test
