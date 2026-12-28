@@ -109,7 +109,11 @@ class LinkCommandsTest {
     assertTrue(LinkCommands.quoteArgument("").isEmpty());
     for (String value :
         new String[] {
-          "/tmp/a\nb.dcm", "/tmp/a\tb.dcm", "/tmp/a\rb.dcm", "/tmp/a\u2028b.dcm", "/tmp/a\u0000b.dcm"
+          "/tmp/a\nb.dcm",
+          "/tmp/a\tb.dcm",
+          "/tmp/a\rb.dcm",
+          "/tmp/a\u2028b.dcm",
+          "/tmp/a\u0000b.dcm"
         }) {
       assertTrue(LinkCommands.quoteArgument(value).isEmpty(), value);
     }

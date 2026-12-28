@@ -34,7 +34,6 @@ import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagReadable;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.ThreadUtil;
-import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.tp.raven.spinner.SpinnerProgress;
 import org.weasis.core.util.FileUtil;
 import org.weasis.core.util.LangUtil;
@@ -192,8 +191,7 @@ public class ExportDicomView extends AbstractItemDialogPage implements ExportDic
           String path = LocalExport.buildPath((MediaElement) dcm, false, false, node, null);
           saveFile(writeDir, dcm, iuid, path);
         } else if (node.getUserObject() instanceof MediaSeries<?> s) {
-          String prFile = saveOtherMediaSeries(writeDir, s, node);
-          if (prFile != null) {
+          for (String prFile : saveOtherMediaSeries(writeDir, s, node)) {
             File pr = new File(prFile);
             try {
               Files.copy(
@@ -209,23 +207,24 @@ public class ExportDicomView extends AbstractItemDialogPage implements ExportDic
     }
   }
 
-  private static String saveOtherMediaSeries(
+  /**
+   * Writes the graphics of the images of the source series as one presentation state, or as several
+   * when the images cannot share one.
+   */
+  private static List<String> saveOtherMediaSeries(
       File writeDir, MediaSeries<?> s, DefaultMutableTreeNode node) {
-    if (LangUtil.nullToFalse((Boolean) s.getTagValue(TagW.ObjectToSave))) {
-      Series<?> series = (Series<?>) s.getTagValue(CheckTreeModel.SourceSeriesForPR);
-      if (series != null) {
-        String seriesInstanceUID = UIDUtils.createUID();
-        for (MediaElement dcm : series.getMedias(null, null)) {
-          GraphicModel grModel = (GraphicModel) dcm.getTagValue(TagW.PresentationModel);
-          if (grModel != null && grModel.hasSerializableGraphics()) {
-            String path = LocalExport.buildPath(dcm, false, false, node, null);
-            return LocalExport.buildAndWritePR(
-                dcm, false, new File(writeDir, path), null, node, seriesInstanceUID);
-          }
-        }
+    List<String> files = new ArrayList<>();
+    if (LangUtil.nullToFalse((Boolean) s.getTagValue(TagW.ObjectToSave))
+        && s.getTagValue(CheckTreeModel.SourceSeriesForPR) instanceof Series<?> series) {
+      List<MediaElement> images = LocalExport.imagesWithGraphics(series);
+      if (!images.isEmpty()) {
+        String path = LocalExport.buildPath(images.getFirst(), false, false, node, null);
+        LocalExport.buildAndWritePR(
+                images, false, new File(writeDir, path), null, node, UIDUtils.createUID())
+            .forEach(state -> files.add(state.file().getPath()));
       }
     }
-    return null;
+    return files;
   }
 
   private void saveFile(File writeDir, DicomElement dcm, String iuid, String path) {

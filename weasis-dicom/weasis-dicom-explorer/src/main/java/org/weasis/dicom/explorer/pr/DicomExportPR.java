@@ -54,6 +54,7 @@ public class DicomExportPR extends DicomExport {
     Hashtable<String, Object> properties = new Hashtable<>();
     properties.put(getDicomModel().getClass().getName(), getDicomModel());
     properties.put(getTreeModel().getClass().getName(), getTreeModel());
+    properties.put(DicomExportFactory.ANNOTATIONS_EXPORT, Boolean.TRUE);
 
     initTreeCheckingModel();
 

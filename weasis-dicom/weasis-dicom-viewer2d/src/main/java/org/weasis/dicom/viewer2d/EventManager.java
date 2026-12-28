@@ -436,7 +436,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
             pr = null;
           }
           DefaultWlPresentation wlp =
-              new DefaultWlPresentation(pr == null ? null : pr.getPrDicomObject(), pixelPadding);
+              new DefaultWlPresentation(PRManager.getWindowState(pr, viewImage), pixelPadding);
 
           List<PresetWindowLevel> newPresetList = viewImage.getPresetList(wlp);
 
@@ -641,7 +641,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
                           WindowOp.OP_NAME, ActionW.IMAGE_PIX_PADDING.cmd(), Boolean.class)
                       .orElse(true);
               PrDicomObject pr =
-                  PRManager.getPrDicomObject(v.getActionValue(ActionW.PR_STATE.cmd()));
+                  PRManager.getWindowState(v.getActionValue(ActionW.PR_STATE.cmd()), image);
               image.getPresetList(new DefaultWlPresentation(pr, pixelPadding), true);
             }
           }
@@ -1573,7 +1573,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
       boolean pixelPadding =
           LangUtil.nullToTrue((Boolean) n.getParam(ActionW.IMAGE_PIX_PADDING.cmd()));
       PrDicomObject prDicomObject =
-          PRManager.getPrDicomObject(view2d.getActionValue(ActionW.PR_STATE.cmd()));
+          PRManager.getWindowState(view2d.getActionValue(ActionW.PR_STATE.cmd()), image);
       DefaultWlPresentation wlp = new DefaultWlPresentation(prDicomObject, pixelPadding);
 
       getAction(ActionW.DEFAULT_PRESET)

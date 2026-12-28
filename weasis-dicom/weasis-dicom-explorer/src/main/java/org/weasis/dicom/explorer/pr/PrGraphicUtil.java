@@ -17,10 +17,17 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -47,6 +54,7 @@ import org.weasis.core.ui.serialize.XmlSerializer;
 import org.weasis.core.util.MathUtil;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.PresentationStateReader;
+import org.weasis.dicom.codec.TagD;
 
 /**
  * Utility class for handling DICOM Presentation State (PR) and Structured Report (SR) graphics
@@ -839,6 +847,83 @@ public class PrGraphicUtil {
       }
     }
     return null;
+  }
+
+  /**
+   * The model of Weasis a presentation state holds for an image: the one model of a state written
+   * for one image, or the model of that image and frame in a state written for several. Null when
+   * the state has none for it: its standard sequences are then read.
+   */
+  public static GraphicModel getPresentationModel(Attributes attributes, DicomImageElement img) {
+    if (attributes == null) {
+      return null;
+    }
+    String id = attributes.getString(PresentationStateReader.PRIVATE_CREATOR_TAG);
+    if (!PresentationStateReader.PR_GROUP_MODEL_ID.equals(id)) {
+      return getPresentationModel(attributes);
+    }
+    if (img == null) {
+      return null;
+    }
+    try {
+      Map<String, byte[]> models =
+          unpackModels(attributes.getBytes(PresentationStateReader.PR_MODEL_PRIVATE_TAG));
+      String sopUid = TagD.getTagValue(img, Tag.SOPInstanceUID, String.class);
+      int frame = img.getKey() instanceof Integer key ? key + 1 : 1;
+      byte[] data = models.get(modelKey(sopUid, frame));
+      if (data == null) {
+        data = models.get(modelKey(sopUid, 0));
+      }
+      return data == null ? null : XmlSerializer.buildPresentationModel(data);
+    } catch (Exception e) {
+      LOGGER.error("Cannot extract the presentation model of the image", e);
+      return null;
+    }
+  }
+
+  /** The key of a model in a grouped state: the instance and its frame from 1, 0 for all. */
+  static String modelKey(String sopInstanceUid, int frame) {
+    return sopInstanceUid + "#" + frame;
+  }
+
+  private static final int MODELS_MAGIC = 0x57504D31; // "WPM1"
+
+  /** The models by {@link #modelKey}, each already compressed, as one value. */
+  static byte[] packModels(Map<String, byte[]> models) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (DataOutputStream out = new DataOutputStream(bytes)) {
+      out.writeInt(MODELS_MAGIC);
+      out.writeInt(models.size());
+      for (Map.Entry<String, byte[]> entry : models.entrySet()) {
+        out.writeUTF(entry.getKey());
+        out.writeInt(entry.getValue().length);
+        out.write(entry.getValue());
+      }
+    }
+    return bytes.toByteArray();
+  }
+
+  static Map<String, byte[]> unpackModels(byte[] value) throws IOException {
+    Map<String, byte[]> models = new LinkedHashMap<>();
+    if (value == null) {
+      return models;
+    }
+    try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(value))) {
+      if (in.readInt() != MODELS_MAGIC) {
+        throw new IOException("Not a group of presentation models");
+      }
+      int count = in.readInt();
+      for (int i = 0; i < count; i++) {
+        String key = in.readUTF();
+        int length = in.readInt();
+        // a padded or cut value must not ask for more than it holds
+        if (length < 0 || length > in.available()) {
+          throw new IOException("Truncated group of presentation models");
+        }
+        models.put(key, in.readNBytes(length));
+      }
+    }
+    return models;
   }
 
   public static void applyPresentationModel(ImageElement img) {

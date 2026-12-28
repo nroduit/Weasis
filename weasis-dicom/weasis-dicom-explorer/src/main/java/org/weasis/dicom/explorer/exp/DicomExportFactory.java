@@ -13,5 +13,11 @@ import java.util.Hashtable;
 
 public interface DicomExportFactory {
 
+  /**
+   * Key of the properties given to {@link #createDicomExportPage}: set to {@code Boolean.TRUE} by
+   * the dialog that exports the annotations, which the site enables on its own.
+   */
+  String ANNOTATIONS_EXPORT = "annotations.export"; // NON-NLS
+
   ExportDicom createDicomExportPage(Hashtable<String, Object> properties);
 }

@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.service.BundlePreferences;
+import org.weasis.core.api.service.WProperties;
 import org.weasis.core.util.PropertiesUtil;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.exp.CheckTreeModel;
@@ -33,10 +34,7 @@ public class SendDicomFactory implements DicomExportFactory {
 
   @Override
   public ExportDicom createDicomExportPage(Hashtable<String, Object> properties) {
-    if (properties != null
-        && GuiUtils.getUICore()
-            .getSystemPreferences()
-            .getBooleanProperty("weasis.export.dicom.send", true)) {
+    if (properties != null && isPageWanted(properties)) {
       DicomModel dicomModel = (DicomModel) properties.get(DicomModel.class.getName());
       CheckTreeModel treeModel = (CheckTreeModel) properties.get(CheckTreeModel.class.getName());
       if (dicomModel != null && treeModel != null) {
@@ -44,6 +42,22 @@ public class SendDicomFactory implements DicomExportFactory {
       }
     }
     return null;
+  }
+
+  private static boolean isPageWanted(Hashtable<String, Object> properties) {
+    WProperties preferences = GuiUtils.getUICore().getSystemPreferences();
+    return isPageWanted(
+        preferences.getBooleanProperty("weasis.export.dicom.send", true),
+        preferences.getBooleanProperty("weasis.export.annotations", false),
+        Boolean.TRUE.equals(properties.get(ANNOTATIONS_EXPORT)));
+  }
+
+  /**
+   * The send page belongs to the export dialog when the send is enabled, and to the export of the
+   * annotations when the site enables that one, with or without the send.
+   */
+  static boolean isPageWanted(boolean sendOn, boolean annotationsOn, boolean forAnnotations) {
+    return forAnnotations ? sendOn || annotationsOn : sendOn;
   }
 
   // ================================================================================

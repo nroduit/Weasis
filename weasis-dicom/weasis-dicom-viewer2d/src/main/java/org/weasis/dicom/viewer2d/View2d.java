@@ -31,6 +31,7 @@ import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.img.data.PrDicomObject;
 import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.joml.Vector3d;
 import org.slf4j.Logger;
@@ -548,6 +550,15 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     // Reset display parameter
     ((DefaultViewModel) getViewModel()).setEnableViewModelChangeListeners(false);
     imageLayer.setEnableDispOperations(false);
+    // A state that says nothing about the gray levels keeps the window and the level of the view
+    PrDicomObject windowState =
+        pr != null
+            ? pr.getPrDicomObject()
+            : old instanceof PRSpecialElement previous ? previous.getPrDicomObject() : null;
+    Map<String, Object> keptWindow =
+        windowState != null && !PresentationStateReader.definesWindowLevel(windowState, m)
+            ? currentWindow()
+            : null;
     imageLayer.fireOpEvent(new ImageOpEvent(ImageOpEvent.OpEvent.RESET_DISPLAY, series, m, null));
 
     boolean changePixConfig =
@@ -606,6 +617,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
       disOp.setParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd(), preset);
       resetZoom();
       resetPan();
+      restoreWindow(keptWindow);
     } else {
       PRManager.applyPresentationState(this, pr, m);
     }
@@ -630,6 +642,7 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     if (pr != null) {
       imageLayer.fireOpEvent(
           new ImageOpEvent(ImageOpEvent.OpEvent.APPLY_PR, series, m, actionsInView));
+      restoreWindow(keptWindow);
       actionsInView.put(
           ActionW.ROTATION.cmd(), actionsInView.get(PresentationStateReader.TAG_PR_ROTATION));
       actionsInView.put(ActionW.FLIP.cmd(), actionsInView.get(PresentationStateReader.TAG_PR_FLIP));
@@ -652,6 +665,34 @@ public class View2d extends DefaultView2d<DicomImageElement> {
     ((DefaultViewModel) getViewModel()).setEnableViewModelChangeListeners(true);
     imageLayer.setEnableDispOperations(true);
     eventManager.updateComponentsListener(this);
+  }
+
+  private static final List<String> WINDOW_PARAMS =
+      List.of(
+          ActionW.WINDOW.cmd(),
+          ActionW.LEVEL.cmd(),
+          ActionW.LUT_SHAPE.cmd(),
+          ActionW.PRESET.cmd(),
+          ActionW.DEFAULT_PRESET.cmd());
+
+  /** The window, the level, the shape and the preset the view shows, null before any window. */
+  private Map<String, Object> currentWindow() {
+    ImageOpNode node = getDisplayOpManager().getNode(WindowOp.OP_NAME).orElse(null);
+    if (node == null || node.getParam(ActionW.WINDOW.cmd()) == null) {
+      return null;
+    }
+    Map<String, Object> values = new HashMap<>();
+    WINDOW_PARAMS.forEach(key -> values.put(key, node.getParam(key)));
+    return values;
+  }
+
+  private void restoreWindow(Map<String, Object> values) {
+    if (values != null) {
+      getDisplayOpManager()
+          .getNode(WindowOp.OP_NAME)
+          .ifPresent(node -> WINDOW_PARAMS.forEach(key -> node.setParam(key, values.get(key))));
+      WINDOW_PARAMS.forEach(key -> actionsInView.put(key, values.get(key)));
+    }
   }
 
   @Override

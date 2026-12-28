@@ -343,7 +343,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   private boolean isWindowLevelOutside(
       DicomImageElement image, OpManager disOp, Number window, Number level) {
     PrDicomObject prDicomObject =
-        PRManager.getPrDicomObject(view2DPane.getActionValue(ActionW.PR_STATE.cmd()));
+        PRManager.getWindowState(view2DPane.getActionValue(ActionW.PR_STATE.cmd()), image);
     boolean pixelPadding =
         disOp
             .getParamValue(WindowOp.OP_NAME, ActionW.IMAGE_PIX_PADDING.cmd(), Boolean.class)

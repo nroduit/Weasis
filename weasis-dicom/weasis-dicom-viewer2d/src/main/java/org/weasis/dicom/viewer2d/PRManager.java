@@ -191,6 +191,17 @@ public class PRManager {
     return prElement instanceof PRSpecialElement pr ? pr.getPrDicomObject() : null;
   }
 
+  /**
+   * The presentation state to compute the window, the level and the presets of an image with: null
+   * when the state says nothing about the gray levels, the values are then the ones of the image.
+   *
+   * @see PresentationStateReader#definesWindowLevel(PrDicomObject, DicomImageElement)
+   */
+  public static PrDicomObject getWindowState(Object prElement, DicomImageElement img) {
+    PrDicomObject pr = getPrDicomObject(prElement);
+    return PresentationStateReader.definesWindowLevel(pr, img) ? pr : null;
+  }
+
   // ========== Private Helper Methods ==========
 
   private static boolean isValidInput(Object... objects) {
@@ -202,8 +213,12 @@ public class PRManager {
     context.reader().applySpatialTransformationModule(actionsInView);
 
     boolean pixelPadding = getPixelPaddingValue(context.view());
+    // Without anything on the gray levels in the state, the presets are the ones of the image
+    PrDicomObject prObject = context.reader().getPrDicomObject();
     DefaultWlPresentation wlp =
-        new DefaultWlPresentation(context.reader().getPrDicomObject(), pixelPadding);
+        new DefaultWlPresentation(
+            PresentationStateReader.definesWindowLevel(prObject, context.img()) ? prObject : null,
+            pixelPadding);
 
     List<PresetWindowLevel> presetList = context.img().getPresetList(wlp, true);
     if (!presetList.isEmpty()) {
@@ -363,7 +378,7 @@ public class PRManager {
 
   private static void applyGraphics(PresentationContext context) {
     GraphicModel graphicModel =
-        PrGraphicUtil.getPresentationModel(context.reader().getDicomObject());
+        PrGraphicUtil.getPresentationModel(context.reader().getDicomObject(), context.img());
 
     List<GraphicLayer> layers =
         (graphicModel != null)
@@ -453,6 +468,9 @@ public class PRManager {
         if (MathUtil.isEqual(prPixSize[0], prPixSize[1])) {
           changePixelSize(context.img(), actionsInView, prPixSize);
           context.img().setPixelSpacingUnit(Unit.MILLIMETER);
+          // The view first: the action below only reaches the selected view, and not at all when
+          // it already holds this unit, as it does for a state applied while the series opens
+          actionsInView.put(ActionW.SPATIAL_UNIT.cmd(), Unit.MILLIMETER);
           EventManager.getInstance()
               .getAction(ActionW.SPATIAL_UNIT)
               .ifPresent(c -> c.setSelectedItem(Unit.MILLIMETER));
