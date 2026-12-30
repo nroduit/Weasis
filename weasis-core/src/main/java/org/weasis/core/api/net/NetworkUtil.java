@@ -20,6 +20,7 @@ import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -33,7 +34,12 @@ import org.weasis.core.util.StringUtil;
 public final class NetworkUtil {
   private static final Logger LOGGER = LoggerFactory.getLogger(NetworkUtil.class);
 
-  private static final int MAX_REDIRECTS = 3;
+  private static final int MAX_REDIRECTS = 20;
+
+  /** The headers that tell nothing about the user, sent to any server a redirect leads to. */
+  private static final Set<String> NEUTRAL_HEADERS =
+      Set.of("accept", "accept-encoding", "accept-language", "range", "user-agent"); // NON-NLS
+
   private static final String HTTP_SCHEME_PREFIX = "http";
   private static final String HEADER_LOCATION = "Location";
   private static final String HEADER_COOKIE = "Cookie";
@@ -43,7 +49,9 @@ public final class NetworkUtil {
       Set.of(
           HttpURLConnection.HTTP_MOVED_TEMP,
           HttpURLConnection.HTTP_MOVED_PERM,
-          HttpURLConnection.HTTP_SEE_OTHER);
+          HttpURLConnection.HTTP_SEE_OTHER,
+          307,
+          308);
 
   private NetworkUtil() {}
 
@@ -165,6 +173,8 @@ public final class NetworkUtil {
         httpConn.setRequestMethod("POST");
         return new ClosableURLConnection(httpConn);
       }
+      // Followed by readResponse, which keeps the headers of the request for their server
+      httpConn.setInstanceFollowRedirects(false);
       return new ClosableURLConnection(readResponse(httpConn, parameters.headers()));
     } catch (IOException e) {
       throw e instanceof StreamIOException s ? s : new StreamIOException(e);
@@ -179,11 +189,18 @@ public final class NetworkUtil {
       return httpConnection;
     }
     if (REDIRECT_CODES.contains(responseCode)) {
-      return applyRedirectionStream(httpConnection, headers);
+      URLConnection target = applyRedirectionStream(httpConnection, headers);
+      if (target instanceof HttpURLConnection http && !isSuccessResponse(http.getResponseCode())) {
+        throw errorResponse(http);
+      }
+      return target;
     }
+    throw errorResponse(httpConnection);
+  }
 
-    logErrorResponse(httpConnection, responseCode);
-    throw new StreamIOException(httpConnection.getResponseMessage());
+  private static StreamIOException errorResponse(HttpURLConnection connection) throws IOException {
+    logErrorResponse(connection, connection.getResponseCode());
+    return new StreamIOException(connection.getResponseMessage());
   }
 
   private static boolean isSuccessResponse(int code) {
@@ -197,35 +214,67 @@ public final class NetworkUtil {
     }
   }
 
+  /**
+   * Follows the redirects of a response. The headers of the request, which can hold credentials,
+   * and the cookies are sent only to the server of the request; another server gets the neutral
+   * headers.
+   */
   public static URLConnection applyRedirectionStream(
       URLConnection urlConnection, Map<String, String> headers) throws IOException {
     var connection = urlConnection;
+    boolean sameServer = true;
     var redirectUrl = connection.getHeaderField(HEADER_LOCATION);
 
     for (int i = 0; i < MAX_REDIRECTS && redirectUrl != null; i++) {
-      connection = followRedirect(connection, redirectUrl, headers);
+      var target = resolveRedirect(connection.getURL(), redirectUrl);
+      sameServer = sameServer && isSameServer(connection.getURL(), target);
+      connection = followRedirect(connection, target, headers, sameServer);
       redirectUrl = connection.getHeaderField(HEADER_LOCATION);
     }
     return connection;
   }
 
   private static URLConnection followRedirect(
-      URLConnection current, String redirectUrl, Map<String, String> headers) throws IOException {
-    var target = resolveRedirect(current.getURL(), redirectUrl);
-    var cookies = current.getHeaderField(HEADER_SET_COOKIE);
+      URLConnection current, URL target, Map<String, String> headers, boolean sameServer)
+      throws IOException {
+    var cookies = sameServer ? current.getHeaderField(HEADER_SET_COOKIE) : null;
 
     if (current instanceof HttpURLConnection httpConn) {
       httpConn.disconnect();
     }
 
     var newConnection = target.openConnection();
-    if (cookies != null) {
-      newConnection.setRequestProperty(HEADER_COOKIE, cookies);
+    newConnection.setConnectTimeout(current.getConnectTimeout());
+    newConnection.setReadTimeout(current.getReadTimeout());
+    newConnection.setUseCaches(current.getUseCaches());
+    if (newConnection instanceof HttpURLConnection next) {
+      next.setInstanceFollowRedirects(false);
     }
-    if (headers != null && !headers.isEmpty()) {
-      headers.forEach(newConnection::addRequestProperty);
+    if (cookies != null) {
+      // Without its attributes (path, expiration), which are for the client
+      newConnection.setRequestProperty(HEADER_COOKIE, cookies.split(";", 2)[0].strip());
+    }
+    if (headers != null) {
+      headers.forEach(
+          (name, value) -> {
+            if (sameServer || NEUTRAL_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
+              newConnection.addRequestProperty(name, value);
+            }
+          });
     }
     return newConnection;
+  }
+
+  /** The same scheme, host and port, or the move of a host from http to https on default ports. */
+  static boolean isSameServer(URL a, URL b) {
+    if (!a.getHost().equalsIgnoreCase(b.getHost())) {
+      return false;
+    }
+    int portA = a.getPort() == -1 ? a.getDefaultPort() : a.getPort();
+    int portB = b.getPort() == -1 ? b.getDefaultPort() : b.getPort();
+    return a.getProtocol().equalsIgnoreCase(b.getProtocol())
+        ? portA == portB
+        : "https".equalsIgnoreCase(b.getProtocol()) && portA == 80 && portB == 443; // NON-NLS
   }
 
   /**

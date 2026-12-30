@@ -181,7 +181,7 @@ public class AcquirePublishPanel extends JPanel {
             LOGGER.error("Dicom send error: {}", dicomState.getMessage());
             JOptionPane.showMessageDialog(
                 WinUtil.getParentWindow(AcquirePublishPanel.this),
-                dicomState.getMessage(),
+                GuiUtils.plainMessage(dicomState.getMessage()),
                 null,
                 JOptionPane.ERROR_MESSAGE);
           }

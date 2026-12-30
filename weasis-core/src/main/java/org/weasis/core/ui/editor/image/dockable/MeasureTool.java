@@ -596,6 +596,7 @@ public class MeasureTool extends PluginTool
 
   public static JTable createMultipleRenderingTable(TableModel model) {
     JTable table = new JTable(model);
+    GuiUtils.disableCellHtml(table);
     table.getTableHeader().setReorderingAllowed(false);
     table.setShowHorizontalLines(true);
     table.setShowVerticalLines(true);
@@ -688,7 +689,9 @@ public class MeasureTool extends PluginTool
     List<String> lines = new ArrayList<>(2);
     String calibration = image.getPixelSizeCalibrationDescription();
     if (StringUtil.hasText(calibration)) {
-      lines.add(Bundles.labeled(Messages.getString("MeasureTool.calibration"), calibration));
+      lines.add(
+          Bundles.labeled(
+              Messages.getString("MeasureTool.calibration"), GuiUtils.escapeHtml(calibration)));
     }
     TagW thicknessTag = TagW.get("SliceThickness"); // NON-NLS
     if (thicknessTag != null && image.getTagValue(thicknessTag) instanceof Number thickness) {

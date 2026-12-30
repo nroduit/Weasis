@@ -35,6 +35,7 @@ import javax.swing.table.AbstractTableModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.explorer.Messages;
 import org.weasis.dicom.explorer.pref.node.DefaultDicomNode;
@@ -63,6 +64,7 @@ public final class SessionsDialog extends JDialog {
     super(owner, Messages.getString("Sessions.title"), ModalityType.APPLICATION_MODAL);
     table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     table.setFillsViewportHeight(true);
+    GuiUtils.disableCellHtml(table);
     int[] widths = {170, 190, 290, 100, 70};
     for (int i = 0; i < widths.length; i++) {
       table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);

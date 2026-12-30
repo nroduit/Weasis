@@ -176,7 +176,8 @@ public class SendDicomView extends ExportDicomView {
         () ->
             JOptionPane.showMessageDialog(
                 WinUtil.getValidComponent(exportTree),
-                StringUtil.getTruncatedString(state.getMessage(), 150, Suffix.THREE_PTS),
+                GuiUtils.plainMessage(
+                    StringUtil.getTruncatedString(state.getMessage(), 150, Suffix.THREE_PTS)),
                 getTitle(),
                 JOptionPane.ERROR_MESSAGE));
   }

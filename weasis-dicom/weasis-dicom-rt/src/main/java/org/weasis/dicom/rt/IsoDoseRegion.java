@@ -57,7 +57,7 @@ public class IsoDoseRegion extends SegRegion<DicomImageElement> {
   public String getToolTipHtml() {
     return GuiUtils.HTML_START
         + "<b>"
-        + getLabel()
+        + GuiUtils.escapeHtml(getLabel())
         + "</b>"
         + GuiUtils.HTML_BR
         + Bundles.labeled(Messages.getString("level"), "%d%%".formatted(level))

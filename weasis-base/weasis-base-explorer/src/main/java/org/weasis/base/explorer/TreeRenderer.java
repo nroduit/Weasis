@@ -19,6 +19,7 @@ import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.util.ThreadUtil;
 
 /**
@@ -31,6 +32,10 @@ public class TreeRenderer extends DefaultTreeCellRenderer {
 
   private static final ExecutorService ICON_LOADER =
       ThreadUtil.newSingleThreadDaemonExecutor("Explorer icons"); // NON-NLS
+
+  public TreeRenderer() {
+    GuiUtils.disableHtml(this); // the name of a folder is not HTML
+  }
 
   @Override
   public Component getTreeCellRendererComponent(

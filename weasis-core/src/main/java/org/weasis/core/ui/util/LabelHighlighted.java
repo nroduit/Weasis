@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import javax.swing.JLabel;
+import org.weasis.core.api.gui.util.GuiUtils;
 
 public class LabelHighlighted extends JLabel {
   private final List<Rectangle2D> rectangles = new ArrayList<>();
@@ -25,6 +26,7 @@ public class LabelHighlighted extends JLabel {
 
   public LabelHighlighted(Color highlightColor) {
     this.highlightColor = Objects.requireNonNull(highlightColor);
+    GuiUtils.disableHtml(this);
   }
 
   public void reset() {

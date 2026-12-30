@@ -53,8 +53,8 @@ final class DownloadBar extends JPanel {
   private final DownloadBatch batch = new DownloadBatch();
   private final JButton button = new JButton();
   private final JButton menuButton = new JButton("⋯");
-  private final JLabel title = new JLabel();
-  private final JLabel detail = new JLabel();
+  private final JLabel title = GuiUtils.disableHtml(new JLabel());
+  private final JLabel detail = GuiUtils.disableHtml(new JLabel());
   private final JTextArea reason = new JTextArea();
   private final JProgressBar bar = new JProgressBar(0, BAR_MAX);
   private final Timer timer = new Timer(REFRESH_DELAY, _ -> refresh());

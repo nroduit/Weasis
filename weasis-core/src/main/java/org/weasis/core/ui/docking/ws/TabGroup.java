@@ -27,6 +27,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import org.weasis.core.Messages;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.ui.docking.RoundedTopBorder;
 import org.weasis.core.ui.docking.ws.drag.TabDragController;
 
@@ -173,7 +174,12 @@ public final class TabGroup extends JTabbedPane {
     views.add(i, view);
     view.component()
         .putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSABLE, view.isClosable());
-    insertTab(view.tabTitle(), view.tabIcon(), view.component(), view.tabTooltip(), i);
+    insertTab(
+        GuiUtils.plainText(view.tabTitle()),
+        view.tabIcon(),
+        view.component(),
+        GuiUtils.plainText(view.tabTooltip()),
+        i);
     dimTab(view, i);
     refreshTitles();
   }
@@ -203,9 +209,13 @@ public final class TabGroup extends JTabbedPane {
       WorkspaceView view = views.get(i);
       String addition = additions.get(i);
       setTitleAt(
-          i, addition.isEmpty() ? view.tabTitle() : cutFor(view.tabTitle(), addition) + addition);
+          i,
+          GuiUtils.plainText(
+              addition.isEmpty() ? view.tabTitle() : cutFor(view.tabTitle(), addition) + addition));
       setToolTipTextAt(
-          i, TabTitles.tooltip(view.tabTooltip(), view.tabTitle(), view.tabKind(), addition));
+          i,
+          GuiUtils.plainText(
+              TabTitles.tooltip(view.tabTooltip(), view.tabTitle(), view.tabKind(), addition)));
     }
   }
 
@@ -224,7 +234,12 @@ public final class TabGroup extends JTabbedPane {
     views.remove(from);
     removeTabAt(from);
     views.add(to, view);
-    insertTab(view.tabTitle(), view.tabIcon(), view.component(), view.tabTooltip(), to);
+    insertTab(
+        GuiUtils.plainText(view.tabTitle()),
+        view.tabIcon(),
+        view.component(),
+        GuiUtils.plainText(view.tabTooltip()),
+        to);
     refreshTitles();
     setSelectedIndex(to);
   }

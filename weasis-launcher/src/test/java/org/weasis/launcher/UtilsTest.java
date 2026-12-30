@@ -178,4 +178,14 @@ class UtilsTest {
     m.setAccessible(true);
     return (String[]) m.invoke(null, commandString);
   }
+
+  @Test
+  void aWebLinkOfTheConfigurationCannotLeaveItsAttribute() {
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "https://weasis.org/a?b=1&amp;c=&quot;&gt;&lt;object&gt;", // NON-NLS
+        Utils.webLinkAttribute(" https://weasis.org/a?b=1&c=\"><object>")); // NON-NLS
+    org.junit.jupiter.api.Assertions.assertNull(Utils.webLinkAttribute("javascript:alert(1)"));
+    org.junit.jupiter.api.Assertions.assertNull(Utils.webLinkAttribute("\"><object>"));
+    org.junit.jupiter.api.Assertions.assertNull(Utils.webLinkAttribute(null));
+  }
 }

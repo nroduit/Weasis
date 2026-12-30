@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javax.swing.JLabel;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.dicom.explorer.compare.ValueDifference.Part;
 
 /**
@@ -29,6 +30,10 @@ final class DifferenceLabel extends JLabel {
   private transient List<Part> found = List.of();
   private Color partColor;
   private Color searchColor;
+
+  DifferenceLabel() {
+    GuiUtils.disableHtml(this);
+  }
 
   void setParts(List<Part> parts, Color color) {
     this.parts = parts;

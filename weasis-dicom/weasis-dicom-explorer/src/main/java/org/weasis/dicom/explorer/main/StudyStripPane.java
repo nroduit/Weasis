@@ -198,7 +198,7 @@ public class StudyStripPane extends JPanel {
     StringBuilder text = new StringBuilder("<html><b>"); // NON-NLS
     text.append(date == null ? Messages.common("study") : SHORT_DATE.format(date));
     text.append("</b><br>"); // NON-NLS
-    text.append(String.join(" ", modalities));
+    text.append(GuiUtils.escapeHtml(String.join(" ", modalities)));
     if (!visible.isEmpty()) {
       text.append(modalities.isEmpty() ? "" : " · ").append(countText(visible.size(), total));
     }

@@ -273,4 +273,25 @@ public class Utils {
       Thread.currentThread().interrupt();
     }
   }
+
+  /**
+   * A web address of the configuration as the value of an HTML attribute.
+   *
+   * @return null when it is not an http or https address
+   */
+  public static String webLinkAttribute(String url) {
+    if (url == null) {
+      return null;
+    }
+    String link = url.strip();
+    String lower = link.toLowerCase(java.util.Locale.ROOT);
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) { // NON-NLS
+      return null;
+    }
+    return link.replace("&", "&amp;") // NON-NLS
+        .replace("<", "&lt;") // NON-NLS
+        .replace(">", "&gt;") // NON-NLS
+        .replace("\"", "&quot;") // NON-NLS
+        .replace("'", "&#39;"); // NON-NLS
+  }
 }

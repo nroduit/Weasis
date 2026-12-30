@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -78,9 +80,19 @@ class AsyncCallbackServerHandlerTest {
     assertFalse(server.getSocketChannel().isOpen());
   }
 
+  /** Security: only the browser of this computer reaches the callback. */
+  @Test
+  void theCallbackIsReachableFromThisComputerOnly() throws IOException {
+    try (var server = new AsyncCallbackServerHandler(0, stubHandler())) {
+      server.start();
+      var address = (InetSocketAddress) server.getSocketChannel().getLocalAddress();
+      assertTrue(address.getAddress().isLoopbackAddress(), address.toString());
+    }
+  }
+
   @Test
   void startOnUsedPortThrowsIoException() throws IOException {
-    try (ServerSocket blocker = new ServerSocket(0)) {
+    try (ServerSocket blocker = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
       int busyPort = blocker.getLocalPort();
       try (var server = new AsyncCallbackServerHandler(busyPort, stubHandler())) {
         assertThrows(IOException.class, server::start);

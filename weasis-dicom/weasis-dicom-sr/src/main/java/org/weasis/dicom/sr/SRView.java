@@ -32,6 +32,7 @@ import org.weasis.core.api.explorer.DataExplorerView;
 import org.weasis.core.api.explorer.ObservableEvent;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
+import org.weasis.core.api.gui.util.SafeHtmlKit;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaSeries;
@@ -108,7 +109,8 @@ public class SRView extends JScrollPane implements SeriesViewerListener {
     panel.setLayout(new BorderLayout());
     panel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
     htmlPanel.setBorder(GuiUtils.getEmptyBorder(5, 5, 5, 5));
-    htmlPanel.setContentType("text/html");
+    // The page shows values of the DICOM file: no Java object, form or remote image in it
+    htmlPanel.setEditorKit(new SafeHtmlKit());
     htmlPanel.setEditable(false);
     htmlPanel.addHyperlinkListener(
         e -> {

@@ -257,11 +257,15 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
 
   /** A cell whose full text is its tooltip, for the texts the column shortens. */
   private static class TooltipRenderer extends DefaultTableCellRenderer {
+    TooltipRenderer() {
+      GuiUtils.disableHtml(this);
+    }
+
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
       super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-      setToolTipText(value == null ? null : value.toString());
+      setToolTipText(value == null ? null : GuiUtils.plainText(value.toString()));
       return this;
     }
   }
@@ -273,6 +277,7 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
 
   public static JTable createMultipleRenderingTable(TableModel model) {
     JTable table = new JTable(model);
+    GuiUtils.disableCellHtml(table);
     table.getTableHeader().setReorderingAllowed(false);
     table.setShowHorizontalLines(true);
     table.setShowVerticalLines(true);

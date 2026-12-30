@@ -52,7 +52,7 @@ public abstract class StructToolTipTreeNode extends DefaultMutableTreeNode {
     buf.append(c.getBlue());
     // Other square: u2B1B (unicode)
     buf.append(")'> █ </font>"); // NON-NLS
-    buf.append(label);
+    buf.append(GuiUtils.escapeHtml(label));
     buf.append(GuiUtils.HTML_END);
     return buf.toString();
   }

@@ -90,7 +90,7 @@ public class RemotePrefService {
     prefSv.setConnectTimeout(7000);
     prefSv.setReadTimeout(10000);
     // Do not write if not content (HTTP_NO_CONTENT)
-    if (prefSv instanceof HttpURLConnection httpURLConnection
+    if (FileUtil.followRedirects(prefSv) instanceof HttpURLConnection httpURLConnection
         && httpURLConnection.getResponseCode() == HttpURLConnection.HTTP_OK) {
       try (InputStream is = httpURLConnection.getInputStream()) {
         props.load(is);

@@ -35,6 +35,7 @@ import javax.swing.text.Position;
 import javax.swing.text.View;
 import javax.swing.text.html.HTMLEditorKit;
 import javax.swing.text.html.StyleSheet;
+import org.weasis.core.api.gui.util.SafeHtmlKit;
 import org.weasis.core.ui.print.PrintFonts;
 
 public class EditorPanePrinter extends JPanel implements Pageable, Printable {
@@ -75,7 +76,7 @@ public class EditorPanePrinter extends JPanel implements Pageable, Printable {
             + "';font-size:12pt;background-color:white;color:black;margin:3;font-weight:normal;}"); // NON-NLS
     ss.addRule("a {color:#0645AD;}");
     HTMLEditorKit kit =
-        new HTMLEditorKit() {
+        new SafeHtmlKit() {
           @Override
           public StyleSheet getStyleSheet() {
             return ss;

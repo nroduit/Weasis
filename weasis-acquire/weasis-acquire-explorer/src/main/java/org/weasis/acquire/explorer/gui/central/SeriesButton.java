@@ -14,6 +14,7 @@ import java.awt.event.ActionListener;
 import java.util.Objects;
 import javax.swing.JToggleButton;
 import org.weasis.acquire.explorer.core.bean.SeriesGroup;
+import org.weasis.core.api.gui.util.GuiUtils;
 
 public class SeriesButton extends JToggleButton
     implements ActionListener, SeriesDataListener, Comparable<SeriesButton> {
@@ -42,8 +43,8 @@ public class SeriesButton extends JToggleButton
 
   @Override
   public void setText(String text) {
-    super.setText(text);
-    setToolTipText(text);
+    super.setText(GuiUtils.plainText(text));
+    setToolTipText(GuiUtils.plainText(text));
   }
 
   @Override

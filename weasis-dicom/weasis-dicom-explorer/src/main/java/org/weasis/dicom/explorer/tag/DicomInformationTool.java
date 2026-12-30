@@ -62,8 +62,8 @@ public final class DicomInformationTool extends PluginTool implements SeriesView
   private static DicomInformationTool instance;
 
   private final transient ShownObject shown = new ShownObject();
-  private final JLabel title = new JLabel();
-  private final JLabel note = new JLabel();
+  private final JLabel title = GuiUtils.disableHtml(new JLabel());
+  private final JLabel note = GuiUtils.disableHtml(new JLabel());
   private final JToggleButton pin = new JToggleButton(ResourceUtil.getIcon(ActionIcon.PIN));
   private final DicomFieldsView fields;
   private final transient Consumer<ViewContext> contextListener =
@@ -280,10 +280,10 @@ public final class DicomInformationTool extends PluginTool implements SeriesView
     String text =
         content.isEmpty() ? Messages.getString("DicomInformationTool.nothing") : labelOf(content);
     title.setText(text);
-    title.setToolTipText(text);
+    title.setToolTipText(GuiUtils.plainText(text));
     String origin = content.isEmpty() ? null : noteOf(content);
     note.setText(origin);
-    note.setToolTipText(origin);
+    note.setToolTipText(GuiUtils.plainText(origin));
     note.setVisible(origin != null);
   }
 

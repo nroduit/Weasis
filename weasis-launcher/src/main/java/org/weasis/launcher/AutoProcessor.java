@@ -285,15 +285,14 @@ public class AutoProcessor {
       if (isCompressed) {
         // Download compressed version
         URL url = OriginPolicy.toUrl(location);
-        try (InputStream input =
-            new XZInputStream(FileUtil.getAdaptedConnection(url, httpCache).getInputStream()); ) {
+        try (InputStream input = new XZInputStream(FileUtil.openStream(url, httpCache)); ) {
           Files.copy(input, tmpPath, StandardCopyOption.REPLACE_EXISTING);
           LOGGER.info("Downloaded compressed plugin to tmp: {}", fileName);
         }
       } else {
         // Download regular JAR
         URL url = new URI(actualLocation).toURL();
-        try (InputStream input = FileUtil.getAdaptedConnection(url, httpCache).getInputStream()) {
+        try (InputStream input = FileUtil.openStream(url, httpCache)) {
           Files.copy(input, tmpPath, StandardCopyOption.REPLACE_EXISTING);
           LOGGER.info("Downloaded plugin to tmp: {}", fileName);
         }

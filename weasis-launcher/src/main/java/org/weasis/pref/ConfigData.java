@@ -115,6 +115,7 @@ public class ConfigData {
           P_WEASIS_CACHE_DIR,
           P_WEASIS_LOG_DIR,
           LinkCommands.P_SCOPES,
+          ConfigData.P_LINK_PROPERTIES,
           OriginPolicy.P_TRUSTED_ORIGINS,
           FileServerPolicy.P_TRUSTED_SERVERS,
           // The log file and its line pattern: they would let a launch write any file
@@ -178,16 +179,68 @@ public class ConfigData {
           "newt."); // NON-NLS
 
   /**
-   * Keys of the protected namespaces a link can still set. The configuration files go through the
-   * {@link OriginPolicy} like the plugins they list (a file of the installed package, such as
-   * {@code file:conf/dicomizer.json}, or a trusted server).
+   * Properties a site lets its links set, besides the known ones: keys separated by commas, where
+   * {@code my.plugin.*} is a namespace. Only the installation and the site settings give it, and it
+   * never opens a protected key.
+   */
+  static final String P_LINK_PROPERTIES = "weasis.link.properties"; // NON-NLS
+
+  /**
+   * The properties a link can set: who the user is and how the application looks. The addresses
+   * (configuration, preferences, translations) go through the {@link OriginPolicy} like the plugins
+   * (a file of the installed package, such as {@code file:conf/dicomizer.json}, or a trusted
+   * server). Any other key is refused, so that a new property is closed to the links until it is
+   * added here.
    */
   private static final Set<String> LINK_ALLOWED_PROPERTIES =
-      Set.of(ConfigData.CONFIG_PROPERTIES_PROP, ConfigData.EXTENDED_PROPERTIES_PROP);
+      Set.of(
+          ConfigData.CONFIG_PROPERTIES_PROP,
+          ConfigData.EXTENDED_PROPERTIES_PROP,
+          // The same as the parameters cdb, wcfg and auth
+          P_WEASIS_CODEBASE_URL,
+          P_WEASIS_CONFIG_URL,
+          P_HTTP_AUTHORIZATION,
+          P_WEASIS_PREFS_URL,
+          P_WEASIS_I18N,
+          P_WEASIS_PROFILE,
+          P_WEASIS_USER,
+          "weasis.pref.store.local.session", // NON-NLS
+          "weasis.aet", // NON-NLS
+          "weasis.theme", // NON-NLS
+          "weasis.ui.orientation", // NON-NLS
+          "weasis.confirm.closing", // NON-NLS
+          "weasis.measure.profile.default", // NON-NLS
+          "weasis.download.immediately", // NON-NLS
+          "weasis.color.wl.apply", // NON-NLS
+          "weasis.level.inverse", // NON-NLS
+          "weasis.apply.latest.pr", // NON-NLS
+          "weasis.force.3d", // NON-NLS
+          "weasis.rt.dvh.recalculate.enable"); // NON-NLS
+
+  /** Namespaces a link can set: display, exchange and Dicomizer options. */
+  private static final List<String> LINK_ALLOWED_PREFIXES =
+      List.of(
+          "locale.", // NON-NLS
+          "dicom.qido.", // NON-NLS
+          "download.concurrent.", // NON-NLS
+          "weasis.acquire.", // NON-NLS
+          "weasis.contextmenu.", // NON-NLS
+          "weasis.dicom.explorer.", // NON-NLS
+          "weasis.dicom.seg.", // NON-NLS
+          "weasis.export.", // NON-NLS
+          "weasis.import.", // NON-NLS
+          "weasis.toolbar."); // NON-NLS
+
+  /** Shows or hides a component of the interface, or a packaged one by the name of its factory. */
+  private static final Pattern LINK_COMPONENT =
+      Pattern.compile(
+          "(weasis-[a-z0-9-]+|weasis)\\.all\\.[a-z0-9]+\\.(visible|enable)" // NON-NLS
+              + "|org\\.weasis\\.[A-Za-z0-9.]+Factory"); // NON-NLS
 
   /**
    * Namespaces owned by the JVM. Weasis derives paths from them (user.home, java.io.tmpdir) or
-   * selects native code with them (os.name, java.library.path).
+   * selects native code with them (os.name, java.library.path). Swing reads its own switches from
+   * {@code swing.*}: {@code swing.html.object} lets the HTML text of a label create Java objects.
    */
   private static final List<String> PROTECTED_PREFIXES =
       List.of(
@@ -197,6 +250,8 @@ public class ConfigData {
           "sun.", // NON-NLS
           "os.", // NON-NLS
           "user.", // NON-NLS
+          "swing.", // NON-NLS
+          "awt.", // NON-NLS
           // Set by the bootstrap for this launch, including the origins it allowed
           "weasis.bootstrap."); // NON-NLS
 
@@ -691,7 +746,22 @@ public class ConfigData {
       return false;
     }
     return LINK_PROTECTED_PROPERTIES.contains(key)
-        || LINK_PROTECTED_PREFIXES.stream().anyMatch(key::startsWith);
+        || LINK_PROTECTED_PREFIXES.stream().anyMatch(key::startsWith)
+        || !(LINK_ALLOWED_PREFIXES.stream().anyMatch(key::startsWith)
+            || LINK_COMPONENT.matcher(key).matches()
+            || isAllowedBySite(key));
+  }
+
+  private static boolean isAllowedBySite(String key) {
+    for (String entry : System.getProperty(P_LINK_PROPERTIES, "").split(",")) {
+      String allowed = entry.strip();
+      if (allowed.endsWith(".*") // NON-NLS
+          ? allowed.length() > 2 && key.startsWith(allowed.substring(0, allowed.length() - 1))
+          : key.equals(allowed)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1049,14 +1119,15 @@ public class ConfigData {
         urlConnection.setReadTimeout(
             Integer.parseInt((System.getProperty("UrlReadTimeout", "7000")))); // NON-NLS
 
-        if (urlConnection instanceof HttpURLConnection httpURLConnection) {
+        URLConnection response = FileUtil.followRedirects(urlConnection);
+        if (response instanceof HttpURLConnection httpURLConnection) {
           if (httpURLConnection.getResponseCode() != HttpURLConnection.HTTP_OK) {
             throw new IOException(httpURLConnection.getResponseMessage());
             // TODO ## redirection stream is not handled
             // @see weasis.core.api.util.NetworkUtil.applyRedirectionStream()
           }
         }
-        stream = urlConnection.getInputStream();
+        stream = response.getInputStream();
       }
 
       XMLStreamReader xmler = null;

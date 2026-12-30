@@ -81,6 +81,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
@@ -98,6 +99,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.event.HyperlinkListener;
+import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.plaf.basic.BasicSplitPaneUI;
 import javax.swing.text.DefaultFormatterFactory;
 import javax.swing.text.JTextComponent;
@@ -400,7 +402,58 @@ public class GuiUtils {
    * Swing component (EscapeChars.forHTML also converts quotes and accented characters).
    */
   public static String escapeHtml(String text) {
+    if (text == null) {
+      return "";
+    }
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); // NON-NLS
+  }
+
+  /**
+   * A text from outside (a server, a file) as the message of an option pane: one label per line,
+   * never read as HTML. Swing shows a string that starts with {@code <html>} as HTML, which lets
+   * its author load images from any address.
+   */
+  public static Object[] plainMessage(String message) {
+    if (message == null) {
+      return new Object[0];
+    }
+    return message
+        .lines()
+        .map(
+            line -> {
+              JLabel label = disableHtml(new JLabel());
+              label.setText(line.isEmpty() ? " " : line);
+              return label;
+            })
+        .toArray();
+  }
+
+  /**
+   * The component shows its text as it is written, never as HTML. Swing reads as HTML the text of a
+   * label, a button or a cell that starts with {@code <html>}: a text from outside (a DICOM value,
+   * a server) could load images from any address. To call before the text is set.
+   */
+  public static <T extends JComponent> T disableHtml(T component) {
+    component.putClientProperty("html.disable", Boolean.TRUE); // NON-NLS
+    return component;
+  }
+
+  /** The cells of the table without a renderer of their own never show HTML. */
+  public static void disableCellHtml(JTable table) {
+    for (Class<?> type : List.of(Object.class, Number.class)) {
+      if (table.getDefaultRenderer(type) instanceof JComponent renderer) {
+        disableHtml(renderer);
+      }
+    }
+  }
+
+  /**
+   * A text from outside for a place that has no component to configure (a tooltip, a tab, a menu
+   * item, the title of a border): a text Swing would read as HTML is escaped, so that it shows as
+   * it is written.
+   */
+  public static String plainText(String text) {
+    return BasicHTML.isHTMLString(text) ? HTML_START + escapeHtml(text) + HTML_END : text;
   }
 
   public static JPanel getFlowLayoutPanel(JComponent... items) {

@@ -248,9 +248,10 @@ final class SeriesCardsPane extends CardGridPanel implements ExplorerBody, Serie
 
           @Override
           public String getToolTipText() {
-            return getText();
+            return GuiUtils.plainText(getText());
           }
         };
+    GuiUtils.disableHtml(label);
     ToolTipManager.sharedInstance().registerComponent(label);
     return label;
   }

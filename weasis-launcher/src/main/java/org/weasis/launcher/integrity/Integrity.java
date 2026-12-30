@@ -388,7 +388,7 @@ public final class Integrity {
   }
 
   private static byte[] read(URI uri) {
-    try (InputStream in = FileUtil.getAdaptedConnection(uri.toURL(), false).getInputStream()) {
+    try (InputStream in = FileUtil.openStream(uri.toURL(), false)) {
       return in.readAllBytes();
     } catch (IOException | RuntimeException e) {
       return null;

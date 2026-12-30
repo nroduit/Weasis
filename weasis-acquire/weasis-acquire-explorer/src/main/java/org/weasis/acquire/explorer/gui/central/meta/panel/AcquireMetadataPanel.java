@@ -133,6 +133,10 @@ public abstract class AcquireMetadataPanel extends JPanel implements TableModelL
 
   public static class TagRenderer extends DefaultTableCellRenderer {
 
+    public TagRenderer() {
+      GuiUtils.disableHtml(this);
+    }
+
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {

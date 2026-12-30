@@ -16,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -168,6 +171,40 @@ class LinkOriginsTest {
     } finally {
       System.clearProperty(Origins.P_TRUSTED);
       System.clearProperty("https.proxyHost");
+    }
+  }
+
+  /** A trusted server cannot send the download to a server that is not. */
+  @Test
+  void aRedirectIsCheckedLikeTheFirstAddress() throws IOException {
+    List<String> requested = new CopyOnWriteArrayList<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    int port = server.getAddress().getPort();
+    server.createContext(
+        "/",
+        ex -> {
+          String path = ex.getRequestURI().getPath();
+          requested.add(path);
+          if ("/ok".equals(path)) {
+            ex.sendResponseHeaders(200, 2);
+            ex.getResponseBody().write(new byte[] {'o', 'k'});
+          } else {
+            String host = "/away".equals(path) ? "http://localhost:" + port : "";
+            ex.getResponseHeaders().add("Location", host + "/ok");
+            ex.sendResponseHeaders(302, -1);
+          }
+          ex.close();
+        });
+    server.start();
+    try {
+      String trusted = "http://127.0.0.1:" + port;
+      Origins.set(new Origins(tmp, trusted, null, o -> Decision.REFUSE));
+      Http http = new Http(Map.of());
+      assertThrows(IOException.class, () -> http.fetch(URI.create(trusted + "/away")));
+      assertFalse(requested.contains("/ok"));
+      assertEquals("ok", new String(http.fetch(URI.create(trusted + "/near"))));
+    } finally {
+      server.stop(0);
     }
   }
 }

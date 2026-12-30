@@ -494,12 +494,12 @@ public class StudyContentTool extends PluginTool {
   }
 
   private static JComponent link(String text, javax.swing.Icon icon, Runnable action) {
-    JButton button = new JButton(text, icon);
+    JButton button = new JButton(GuiUtils.plainText(text), icon);
     button.putClientProperty(
         FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
     button.setHorizontalAlignment(SwingConstants.LEADING);
     button.setFocusable(false);
-    button.setToolTipText(text); // the width may cut it
+    button.setToolTipText(GuiUtils.plainText(text)); // the width may cut it
     button.setMinimumSize(new Dimension(0, button.getPreferredSize().height));
     button.addActionListener(_ -> action.run());
     return button;

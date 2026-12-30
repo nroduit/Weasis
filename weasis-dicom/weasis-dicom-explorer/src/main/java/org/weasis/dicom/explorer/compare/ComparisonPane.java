@@ -91,10 +91,10 @@ final class ComparisonPane extends JPanel {
    */
   record Line(Row row, String title, boolean section, int count) {}
 
-  private final JLabel referenceLabel = new JLabel();
-  private final JLabel comparedLabel = new JLabel();
+  private final JLabel referenceLabel = GuiUtils.disableHtml(new JLabel());
+  private final JLabel comparedLabel = GuiUtils.disableHtml(new JLabel());
   private final JButton swapButton = new JButton("⇄");
-  private final JLabel noticeLabel = new JLabel();
+  private final JLabel noticeLabel = GuiUtils.disableHtml(new JLabel());
   private final JCheckBox onlyDifferences =
       new JCheckBox(Messages.getString("DicomCompare.only_differences"), true);
   private final JPanel classBar = new JPanel(new WrapLayout(FlowLayout.LEADING, 4, 2));
@@ -394,11 +394,11 @@ final class ComparisonPane extends JPanel {
     columns.getColumn(REFERENCE).setHeaderValue(columnTitle(true));
     columns.getColumn(COMPARED).setHeaderValue(columnTitle(false));
     referenceLabel.setText(swapAction == null ? null : report.reference());
-    referenceLabel.setToolTipText(referenceLabel.getText());
+    referenceLabel.setToolTipText(GuiUtils.plainText(referenceLabel.getText()));
     comparedLabel.setText(swapAction == null ? null : report.compared());
-    comparedLabel.setToolTipText(comparedLabel.getText());
+    comparedLabel.setToolTipText(GuiUtils.plainText(comparedLabel.getText()));
     noticeLabel.setText(String.join("  •  ", notices(report, folded, shown)));
-    noticeLabel.setToolTipText(noticeLabel.getText());
+    noticeLabel.setToolTipText(GuiUtils.plainText(noticeLabel.getText()));
     noticeLabel.setVisible(StringUtil.hasText(noticeLabel.getText()));
     fillClassBar(counts);
     refreshLayout();
@@ -528,7 +528,7 @@ final class ComparisonPane extends JPanel {
       label.setComponentOrientation(t.getComponentOrientation());
       label.setForeground(selected ? t.getSelectionForeground() : t.getForeground());
       label.setFont(line.row() == null ? t.getFont().deriveFont(Font.BOLD) : t.getFont());
-      label.setToolTipText(tooltip(line, value, column));
+      label.setToolTipText(GuiUtils.plainText(tooltip(line, value, column)));
       Row row = line.row();
       if (row == null) {
         label.setText(String.valueOf(value));

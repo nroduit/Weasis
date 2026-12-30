@@ -28,6 +28,7 @@ import javax.swing.RowSorter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
+import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.GuiUtils.IconColor;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.util.ResourceUtil;
@@ -168,6 +169,7 @@ public class TagSearchTablePanel extends AbstractTagSearchPanel {
     public RendererHighlighted(JTextField searchField, Set<Integer> searchPositions) {
       this.searchField = Objects.requireNonNull(searchField);
       this.searchPositions = Objects.requireNonNull(searchPositions);
+      GuiUtils.disableHtml(this);
     }
 
     @Override

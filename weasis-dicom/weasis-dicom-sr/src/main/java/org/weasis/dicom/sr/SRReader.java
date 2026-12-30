@@ -707,7 +707,9 @@ public class SRReader {
       }
       String uid = sop.getReferencedSOPInstanceUID();
       if (StringUtil.hasText(uid)) {
-        html.append(" <font size=\"-2\">").append(uid).append("</font>"); // NON-NLS
+        html.append(" <font size=\"-2\">")
+            .append(EscapeChars.forHTML(uid))
+            .append("</font>"); // NON-NLS
       }
       n++;
     }

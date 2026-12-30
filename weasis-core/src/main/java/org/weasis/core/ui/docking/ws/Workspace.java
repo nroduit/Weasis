@@ -25,6 +25,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.weasis.core.Messages;
+import org.weasis.core.api.gui.util.GuiUtils;
 
 /**
  * Root panel of the docking area of one window. Holds the split tree (internal nodes are {@code
@@ -49,7 +50,7 @@ public final class Workspace extends JPanel {
    */
   private final JPanel maximizedHeader = new JPanel(new BorderLayout());
 
-  private final JLabel maximizedTitle = new JLabel();
+  private final JLabel maximizedTitle = GuiUtils.disableHtml(new JLabel());
   private boolean immersive;
 
   Workspace(Window window) {

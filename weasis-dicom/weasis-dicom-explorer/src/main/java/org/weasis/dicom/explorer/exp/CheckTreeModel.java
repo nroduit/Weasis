@@ -216,11 +216,13 @@ public class CheckTreeModel {
                   DicomSpecialElement d = (DicomSpecialElement) getUserObject();
                   StringBuilder buf = new StringBuilder();
                   boolean newElement = initToolTipText(d, buf);
-                  buf.append(d.getShortLabel());
+                  buf.append(
+                      newElement ? GuiUtils.escapeHtml(d.getShortLabel()) : d.getShortLabel());
                   if (newElement) {
                     buf.append(GuiUtils.HTML_END);
+                    return buf.toString();
                   }
-                  return buf.toString();
+                  return GuiUtils.plainText(buf.toString());
                 }
               });
         }
@@ -379,7 +381,7 @@ public class CheckTreeModel {
         buf.append("] ");
       }
       if (sopUid != null) {
-        buf.append(sopUid);
+        buf.append(isNew ? GuiUtils.escapeHtml(sopUid) : sopUid);
       }
       if (isNew) {
         buf.append(GuiUtils.HTML_END);
@@ -504,7 +506,8 @@ public class CheckTreeModel {
               toolTips.append(
                   Bundles.labeled(
                       "<b>" + tag.getDisplayedName() + "</b>",
-                      tag.getFormattedTagValue(IdentityMask.maskValue(tag, i.getValue()), f)));
+                      GuiUtils.escapeHtml(
+                          tag.getFormattedTagValue(IdentityMask.maskValue(tag, i.getValue()), f))));
               toolTips.append(GuiUtils.HTML_BR);
             });
     toolTips.append(GuiUtils.HTML_END);

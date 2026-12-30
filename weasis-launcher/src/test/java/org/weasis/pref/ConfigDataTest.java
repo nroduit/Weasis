@@ -110,7 +110,8 @@ class ConfigDataTest {
         () ->
             assertEquals(
                 "José Müller", configData.getProperty(ConfigData.P_WEASIS_USER)), // NON-NLS
-        () -> assertEquals("17181", configData.getProperty("gosh.port")), // NON-NLS
+        // Not a known property of a link
+        () -> assertNull(configData.getProperty("gosh.port")), // NON-NLS
         // A link cannot route the downloads through its own proxy
         () -> assertNull(configData.getProperty("https.proxyHost"))); // NON-NLS
   }
@@ -136,6 +137,7 @@ class ConfigDataTest {
             "http.proxyHost", // NON-NLS
             "socksProxyHost", // NON-NLS
             "http.proxyAuth", // NON-NLS
+            "swing.html.object", // NON-NLS
             "flatlaf.nativeLibraryPath", // NON-NLS
             "jogamp.primary.library.path", // NON-NLS
             "jnlp.jogamp.tmp.cache.root", // NON-NLS
@@ -277,6 +279,47 @@ class ConfigDataTest {
     assertAll(
         () -> assertNotEquals(other, System.getProperty(MAVEN_REPO)),
         () -> assertFalse(OriginPolicy.get().allows("file:" + other + "/a/1.0/a-1.0.jar", "")));
+  }
+
+  /** Security: a link sets the known properties, and the ones the site adds. */
+  @Test
+  void aLinkSetsOnlyTheKnownProperties() {
+    List<String> allowed =
+        List.of(
+            "locale.lang.code", // NON-NLS
+            "weasis.theme", // NON-NLS
+            "weasis.acquire.wkl.host", // NON-NLS
+            "dicom.qido.query.multi.params", // NON-NLS
+            "weasis.export.dicom", // NON-NLS
+            "weasis-dicom-viewer2d.all.rotationtoolbar.visible", // NON-NLS
+            "org.weasis.dicom.explorer.DicomExplorerFactory", // NON-NLS
+            "site.plugin.url"); // NON-NLS
+    List<String> refused =
+        List.of(
+            "gosh.port", // NON-NLS
+            "weasis.name", // NON-NLS
+            "weasis.show.disclaimer", // NON-NLS
+            "weasis.help.online", // NON-NLS
+            "weasis.plugins.dir", // NON-NLS
+            "site.pluginother", // NON-NLS
+            ConfigData.P_LINK_PROPERTIES,
+            "some.unknown.key"); // NON-NLS
+    StringBuilder query = new StringBuilder("$weasis:config"); // NON-NLS
+    for (List<String> keys : List.of(allowed, refused)) {
+      keys.forEach(k -> query.append(" pro=\"").append(k).append(" value\""));
+      keys.forEach(System::clearProperty);
+    }
+    // The site cannot open a protected key by mistake
+    System.setProperty(ConfigData.P_LINK_PROPERTIES, "site.plugin.*, weasis.plugins.*");
+    ConfigData configData;
+    try {
+      configData = new ConfigData(new String[] {linkTo(query.toString())});
+    } finally {
+      System.clearProperty(ConfigData.P_LINK_PROPERTIES);
+    }
+    assertAll(
+        () -> allowed.forEach(k -> assertEquals("value", configData.getProperty(k), k)),
+        () -> refused.forEach(k -> assertNotEquals("value", configData.getProperty(k), k)));
   }
 
   private static String linkTo(String query) {

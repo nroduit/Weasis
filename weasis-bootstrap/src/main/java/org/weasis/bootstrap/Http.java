@@ -14,11 +14,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongConsumer;
 
 /**
@@ -31,6 +33,8 @@ class Http {
   static final int CONNECT_MS = 5_000;
   static final int READ_MS = 10_000;
   static final int DOWNLOAD_READ_MS = 30_000;
+  private static final int MAX_REDIRECTS = 5;
+  private static final Set<Integer> REDIRECT_CODES = Set.of(301, 302, 303, 307, 308);
 
   private final Map<String, String> headers;
 
@@ -92,7 +96,42 @@ class Http {
     }
   }
 
+  /** Follows the redirects itself: the origin of each address is checked, like the first one. */
   private URLConnection open(URI uri, int readTimeout) throws IOException {
+    URI address = uri;
+    for (int i = 0; i <= MAX_REDIRECTS; i++) {
+      URLConnection connection = connect(address, readTimeout);
+      if (!(connection instanceof HttpURLConnection http)) {
+        return connection;
+      }
+      int status = http.getResponseCode();
+      if (status == HttpURLConnection.HTTP_OK) {
+        return connection;
+      }
+      String location = http.getHeaderField("Location"); // NON-NLS
+      http.disconnect();
+      if (!REDIRECT_CODES.contains(status) || location == null) {
+        throw new IOException("HTTP " + status + " for " + address); // NON-NLS
+      }
+      address = redirect(address, location);
+    }
+    throw new IOException("Too many redirects from " + uri); // NON-NLS
+  }
+
+  /** Never another scheme, as a connection that follows its redirects. */
+  private static URI redirect(URI from, String location) throws IOException {
+    try {
+      URI target = from.resolve(new URI(location));
+      if (from.getScheme().equalsIgnoreCase(target.getScheme()) && target.getHost() != null) {
+        return target;
+      }
+    } catch (URISyntaxException | IllegalArgumentException e) {
+      throw new IOException("Invalid redirect from " + from + ": " + location, e); // NON-NLS
+    }
+    throw new IOException("Redirect refused from " + from + " to " + location); // NON-NLS
+  }
+
+  private URLConnection connect(URI uri, int readTimeout) throws IOException {
     if (!Origins.allows(uri, "download")) { // NON-NLS
       throw new IOException("Refused: " + uri + " is not a trusted origin for a link"); // NON-NLS
     }
@@ -105,11 +144,7 @@ class Http {
     connection.setReadTimeout(readTimeout);
     headers.forEach(connection::setRequestProperty);
     if (connection instanceof HttpURLConnection http) {
-      http.setInstanceFollowRedirects(true);
-      int status = http.getResponseCode();
-      if (status != HttpURLConnection.HTTP_OK) {
-        throw new IOException("HTTP " + status + " for " + uri); // NON-NLS
-      }
+      http.setInstanceFollowRedirects(false);
     }
     return connection;
   }

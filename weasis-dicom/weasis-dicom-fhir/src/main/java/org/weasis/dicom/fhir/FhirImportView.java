@@ -88,6 +88,8 @@ public class FhirImportView extends AbstractItemDialogPage implements ImportDico
   public FhirImportView() {
     // after the DICOM query page, which is the first page of the tool
     super(Messages.getString("FhirImportView.title"), 1100);
+    GuiUtils.disableCellHtml(patientTable);
+    GuiUtils.disableCellHtml(studyTable);
     initGUI();
     loadServers();
   }

@@ -88,9 +88,10 @@ public class WeasisAboutBox extends JDialog {
                 AppProperties.WEASIS_NAME,
                 AppProperties.WEASIS_VERSION,
                 previewLine(),
-                preferences.getProperty("weasis.releasenotes", ""),
+                GuiUtils.escapeHtml(preferences.getProperty("weasis.releasenotes", ""))
+                    .replace("\"", "&quot;"), // NON-NLS
                 Messages.getString("WeasisWin.release"),
-                preferences.getProperty("weasis.copyrights", ""),
+                GuiUtils.escapeHtml(preferences.getProperty("weasis.copyrights", "")),
                 AppProperties.WEASIS_NAME,
                 "https://github.com/nroduit/Weasis/blob/master/3rd-party-licenses.md",
                 Messages.getString("WeasisWin.otherSoft"),

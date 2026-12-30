@@ -46,7 +46,7 @@ public class SegRegionCellRenderer extends DefaultCheckboxTreeCellRenderer {
       swatch.color = new Color(node.getRegion().getColor().getRGB());
       swatch.hovered = tree instanceof SegRegionTree segTree && segTree.isSwatchHovered(row);
       this.label.setIcon(swatch);
-      this.label.setText(node.getDisplayLabel());
+      this.label.setText(GuiUtils.plainText(node.getDisplayLabel()));
     }
     return this;
   }

@@ -29,10 +29,13 @@ import javax.swing.ComboBoxModel;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
 import org.weasis.core.Messages;
+import org.weasis.core.api.gui.util.GuiUtils;
 
 public class SearchableComboBox<E> extends JComboBox<E> {
   /** The keys that move in the list or close it: they do not search again. */
@@ -53,6 +56,15 @@ public class SearchableComboBox<E> extends JComboBox<E> {
 
   public SearchableComboBox() {
     this(new DefaultComboBoxModel<>());
+  }
+
+  /** The items are data (a patient, a description): the list never shows them as HTML. */
+  @Override
+  public void setRenderer(ListCellRenderer<? super E> renderer) {
+    if (renderer instanceof JComponent component) {
+      GuiUtils.disableHtml(component);
+    }
+    super.setRenderer(renderer);
   }
 
   public SearchableComboBox(E[] items) {

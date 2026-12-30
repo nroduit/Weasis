@@ -96,7 +96,7 @@ final class ComparisonMenus {
     if (!others.isEmpty()) {
       JMenu studies = new JMenu(Messages.getString("DicomCompare.with_study"));
       for (MediaSeriesGroup other : others) {
-        JMenuItem item = new JMenuItem(ItemTexts.studyTitle(other));
+        JMenuItem item = new JMenuItem(GuiUtils.plainText(ItemTexts.studyTitle(other)));
         // the study of the menu is the one that is read, the other one its reference
         item.addActionListener(
             _ ->

@@ -109,4 +109,18 @@ class ManifestModelBuilderTest {
     assertDoesNotThrow(
         () -> ManifestModelBuilder.requireAllowed("https://elsewhere.example.com/wado", person));
   }
+
+  /** Security: the message of a server is never shown as HTML (GHSA-8c27-qgqg-fjp3). */
+  @Test
+  void theMessageOfAServerIsPlainText() {
+    Object[] lines =
+        ManifestModelBuilder.plainMessage(
+            "<html>Test<object classid=\"javax.swing.JButton\"></object>\n\nsecond"); // NON-NLS
+    org.junit.jupiter.api.Assertions.assertEquals(3, lines.length);
+    for (Object line : lines) {
+      javax.swing.JLabel label = (javax.swing.JLabel) line;
+      org.junit.jupiter.api.Assertions.assertNull(
+          label.getClientProperty(javax.swing.plaf.basic.BasicHTML.propertyKey), label.getText());
+    }
+  }
 }
