@@ -360,7 +360,7 @@ public abstract class Series<E extends MediaElement> extends MediaSeriesGroupNod
         tag == null
             ? StringUtil.EMPTY_STRING
             : tag.getFormattedTagValue(IdentityMask.maskValue(tag, getTagValue(tag)), null);
-    toolTips.append(Bundles.labeled(title, value));
+    toolTips.append(Bundles.labeled(title, GuiUtils.escapeHtml(value)));
     toolTips.append(GuiUtils.HTML_BR);
   }
 

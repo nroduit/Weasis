@@ -17,6 +17,9 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -24,8 +27,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -38,6 +44,8 @@ import org.weasis.pref.OriginPolicy;
 
 public class FileUtil {
   private static final Logger LOGGER = LoggerFactory.getLogger(FileUtil.class);
+  private static final int MAX_REDIRECTS = 5;
+  private static final Set<Integer> REDIRECT_CODES = Set.of(301, 302, 303, 307, 308);
 
   private FileUtil() {}
 
@@ -215,7 +223,8 @@ public class FileUtil {
       throws IOException {
     String fileDate = null;
 
-    URLConnection urlConnection = FileUtil.getAdaptedConnection(OriginPolicy.toUrl(srcPath), false);
+    URLConnection urlConnection =
+        FileUtil.followRedirects(FileUtil.getAdaptedConnection(OriginPolicy.toUrl(srcPath), false));
     long last = urlConnection.getLastModified();
     if (last != 0) {
       fileDate = Long.toString(last);
@@ -241,7 +250,73 @@ public class FileUtil {
     return false;
   }
 
+  /** Opens a download. With a link, each redirect is checked, see {@link #followRedirects}. */
+  public static InputStream openStream(URL url, boolean useCaches) throws IOException {
+    return followRedirects(getAdaptedConnection(url, useCaches)).getInputStream();
+  }
+
+  /**
+   * Follows the redirects of a launch that comes from a link: the origin of each address goes
+   * through the {@link OriginPolicy}, like the first one, and another server never gets the
+   * credentials. Without a link, the connection follows them itself.
+   *
+   * @param connection a connection of {@link #getAdaptedConnection} that is not connected yet
+   */
+  public static URLConnection followRedirects(URLConnection connection) throws IOException {
+    if (!OriginPolicy.get().isEnabled()) {
+      return connection;
+    }
+    URLConnection current = connection;
+    boolean sameServer = true;
+    for (int i = 0; i <= MAX_REDIRECTS; i++) {
+      if (!(current instanceof HttpURLConnection http)) {
+        return current;
+      }
+      // Without the authorization, which this map leaves out
+      Map<String, List<String>> headers = http.getRequestProperties();
+      String location = http.getHeaderField("Location"); // NON-NLS
+      if (!REDIRECT_CODES.contains(http.getResponseCode()) || location == null) {
+        return current;
+      }
+      URL from = http.getURL();
+      URL target = redirectTarget(from, location);
+      if (!OriginPolicy.get().allows(target.toString(), "redirect")) { // NON-NLS
+        throw new IOException("Redirect refused, not a trusted origin for a link: " + target);
+      }
+      sameServer = sameServer && from.getAuthority().equalsIgnoreCase(target.getAuthority());
+      http.disconnect();
+      URLConnection next = openConnection(target, http.getUseCaches(), sameServer);
+      headers.forEach((k, values) -> values.forEach(v -> next.setRequestProperty(k, v)));
+      next.setConnectTimeout(http.getConnectTimeout());
+      next.setReadTimeout(http.getReadTimeout());
+      current = next;
+    }
+    throw new IOException("Too many redirects from " + connection.getURL());
+  }
+
+  /** Never another scheme, as when the connection follows the redirects itself. */
+  private static URL redirectTarget(URL from, String location) throws IOException {
+    try {
+      URI target = from.toURI().resolve(new URI(location));
+      if (!from.getProtocol().equalsIgnoreCase(target.getScheme())) {
+        throw new IOException("Redirect refused, not the scheme of " + from + ": " + target);
+      }
+      return OriginPolicy.toUrl(target.toString());
+    } catch (URISyntaxException | IllegalArgumentException e) {
+      throw new IOException("Invalid redirect location: " + location, e);
+    }
+  }
+
+  /**
+   * A connection with the credentials of the launch. When a link starts the application it does not
+   * follow the redirects: read it through {@link #followRedirects} or {@link #openStream}.
+   */
   public static URLConnection getAdaptedConnection(URL url, boolean useCaches) throws IOException {
+    return openConnection(url, useCaches, true);
+  }
+
+  private static URLConnection openConnection(URL url, boolean useCaches, boolean credentials)
+      throws IOException {
     // Only an HTTPS connection needs the merged system trust store; file:/http: reads must not
     // block on it, otherwise an early local config/prefs read would wait out the whole async setup.
     if ("https".equalsIgnoreCase(url.getProtocol())) { // NON-NLS
@@ -249,9 +324,12 @@ public class FileUtil {
     }
     URLConnection connection = url.openConnection();
     connection.setUseCaches(useCaches);
+    if (connection instanceof HttpURLConnection http && OriginPolicy.get().isEnabled()) {
+      http.setInstanceFollowRedirects(false);
+    }
     // Support for http proxy authentication. To remove in version 5
     String protocol = url.getProtocol();
-    if (!OriginPolicy.get().isTrusted(url.toString())) {
+    if (!credentials || !OriginPolicy.get().isTrusted(url.toString())) {
       // A link launch sends no credentials to a server it does not trust
       return connection;
     }

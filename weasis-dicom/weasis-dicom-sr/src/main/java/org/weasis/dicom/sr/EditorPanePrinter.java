@@ -35,6 +35,7 @@ import javax.swing.text.Position;
 import javax.swing.text.View;
 import javax.swing.text.html.HTMLEditorKit;
 import javax.swing.text.html.StyleSheet;
+import org.weasis.core.api.gui.util.SafeHtmlKit;
 
 public class EditorPanePrinter extends JPanel implements Pageable, Printable {
   public static final int PAGE_SHIFT = 20;
@@ -53,7 +54,7 @@ public class EditorPanePrinter extends JPanel implements Pageable, Printable {
     JEditorPane tmpPane = new JEditorPane();
     tmpPane.setUI(new BasicEditorPaneUI());
     tmpPane.setContentType(pane.getContentType());
-    HTMLEditorKit kit = new HTMLEditorKit();
+    HTMLEditorKit kit = new SafeHtmlKit();
     StyleSheet ss = kit.getStyleSheet();
     ss.addRule(
         "body {font-family:sans-serif;font-size:12pt;background-color:white;color:black;margin:3;font-weight:normal;}");

@@ -251,7 +251,7 @@ public class StudyPane extends JPanel {
   /** Updates the title text of this study pane. */
   public void updateText() {
     if (titleBorder != null) {
-      titleBorder.setTitle(dicomStudy.toString());
+      titleBorder.setTitle(GuiUtils.plainText(dicomStudy.toString()));
       repaint();
     }
   }

@@ -13,9 +13,11 @@ import com.formdev.flatlaf.extras.components.FlatTriStateCheckBox;
 import com.formdev.flatlaf.extras.components.FlatTriStateCheckBox.State;
 import java.awt.Component;
 import java.awt.FlowLayout;
+import java.util.Objects;
 import javax.swing.Icon;
 import javax.swing.JPanel;
 import javax.swing.JTree;
+import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreePath;
 import org.weasis.core.ui.util.tree.TreeCheckingModel.CheckState;
@@ -63,6 +65,8 @@ public class DefaultCheckboxTreeCellRenderer extends JPanel implements CheckboxT
       boolean leaf,
       int row,
       boolean hasFocus) {
+    // Only a node that builds its own text can give HTML, never the data it holds
+    label.putClientProperty("html.disable", isTextOfData(value)); // NON-NLS
     label.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
     if (tree instanceof CheckboxTree checkboxTree
         && checkboxTree.getCheckingModel() instanceof TreeCheckingModel checkingModel) {
@@ -71,6 +75,11 @@ public class DefaultCheckboxTreeCellRenderer extends JPanel implements CheckboxT
       applyState(path == null ? CheckState.UNCHECKED : checkingModel.getPathState(path));
     }
     return this;
+  }
+
+  private static boolean isTextOfData(Object value) {
+    return !(value instanceof DefaultMutableTreeNode node)
+        || Objects.equals(String.valueOf(node), String.valueOf(node.getUserObject()));
   }
 
   private void applyState(CheckState state) {

@@ -262,15 +262,12 @@ public class AutoProcessor {
               }
               if (b2 != null && !value.equals(b2.getVersion().getQualifier())) {
                 if (b2.getLocation().startsWith(baseURL)) {
-                  b2.update();
+                  b2.update(FileUtil.openStream(new URI(b2.getLocation()).toURL(), false));
                 } else {
                   // Handle same bundle version with different location
                   try {
                     b2.uninstall();
-                    context.installBundle(
-                        uri,
-                        FileUtil.getAdaptedConnection(new URI(uri).toURL(), false)
-                            .getInputStream());
+                    context.installBundle(uri, FileUtil.openStream(new URI(uri).toURL(), false));
                     installedBundleMap.put(bundleName, b);
                   } catch (Exception exc) {
                     LOGGER.error("Cannot install a translation bundle {}", uri, exc);
@@ -348,16 +345,14 @@ public class AutoProcessor {
 
     if (pack) {
       final URL url = OriginPolicy.toUrl(location + XZ_COMPRESSION);
-      try (XZInputStream xzStream =
-          new XZInputStream(FileUtil.getAdaptedConnection(url, httpCache).getInputStream())) {
+      try (XZInputStream xzStream = new XZInputStream(FileUtil.openStream(url, httpCache))) {
         return context.installBundle(location, xzStream);
       } catch (Exception e) {
         LOGGER.error("Cannot install xz compressed bundle {}", url, e);
       }
     }
     return context.installBundle(
-        location,
-        FileUtil.getAdaptedConnection(new URI(location).toURL(), httpCache).getInputStream());
+        location, FileUtil.openStream(new URI(location).toURL(), httpCache));
   }
 
   static class BundleElement {

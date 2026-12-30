@@ -82,9 +82,10 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
     this.tooltips = tooltips;
     this.dockableUID = uid == null ? UUID.randomUUID().toString() : uid;
     Icon titleIcon = icon instanceof FlatSVGIcon flatSVGIcon ? flatSVGIcon.derive(20, 20) : icon;
-    this.dockable = new DefaultSingleCDockable(dockableUID, titleIcon, pluginName);
-    this.dockable.setTitleText(pluginName);
-    this.dockable.setTitleToolTip(tooltips);
+    this.dockable =
+        new DefaultSingleCDockable(dockableUID, titleIcon, GuiUtils.plainText(pluginName));
+    this.dockable.setTitleText(GuiUtils.plainText(pluginName));
+    this.dockable.setTitleToolTip(GuiUtils.plainText(tooltips));
     this.dockable.setTitleIcon(titleIcon);
     this.dockable.setFocusComponent(this);
     IdentityMask.addChangeListener(maskListener);
@@ -165,7 +166,7 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
   public void setPluginName(String pluginName) {
     this.identifyingName = null;
     this.pluginName = pluginName;
-    this.dockable.setTitleText(pluginName);
+    this.dockable.setTitleText(GuiUtils.plainText(pluginName));
   }
 
   /**
@@ -200,8 +201,8 @@ public abstract class ViewerPlugin<E extends MediaElement> extends JPanel
             ? null
             : StringUtil.getTruncatedString(
                 fullName, TITLE_MAX_LENGTH, StringUtil.Suffix.THREE_PTS);
-    this.dockable.setTitleText(pluginName);
-    this.dockable.setTitleToolTip(fullName);
+    this.dockable.setTitleText(GuiUtils.plainText(pluginName));
+    this.dockable.setTitleToolTip(GuiUtils.plainText(fullName));
   }
 
   /**

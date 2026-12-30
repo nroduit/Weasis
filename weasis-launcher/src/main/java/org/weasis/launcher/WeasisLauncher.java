@@ -465,13 +465,12 @@ Starting OSGI Bundles...
 
               message.append("<BR>");
               String rn = Messages.getString("WeasisLauncher.release"); // NON-NLS
-              message.append(
-                  String.format(
-                      "<a href=\"%s", // NON-NLS
-                      releaseNotesUrl));
-              message.append("\">"); // NON-NLS
-              message.append(rn);
-              message.append("</a>"); // NON-NLS
+              String link = Utils.webLinkAttribute(releaseNotesUrl);
+              if (link != null) {
+                message.append("<a href=\"").append(link).append("\">"); // NON-NLS
+                message.append(rn);
+                message.append("</a>"); // NON-NLS
+              }
               message.append("</P>"); // NON-NLS
               jTextPane1.setText(message.toString());
               JOptionPane.showMessageDialog(
@@ -621,7 +620,7 @@ Starting OSGI Bundles...
 
   /** This following part has been copied from the Main class of the Felix project */
   public static void readProperties(URI propURI, Properties props) {
-    try (InputStream is = FileUtil.getAdaptedConnection(propURI.toURL(), false).getInputStream()) {
+    try (InputStream is = FileUtil.openStream(propURI.toURL(), false)) {
       props.load(is);
     } catch (Exception ex) {
       LOGGER.error("Cannot read properties file: {}", propURI, ex);

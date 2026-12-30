@@ -30,6 +30,11 @@ import org.slf4j.LoggerFactory;
 public final class AsyncCallbackServerHandler implements Runnable, AutoCloseable {
   private static final Logger LOGGER = LoggerFactory.getLogger(AsyncCallbackServerHandler.class);
 
+  /**
+   * The host of the redirect address given to the provider: nothing else has to reach the server.
+   */
+  private static final String LOOPBACK = "127.0.0.1"; // NOSONAR the address of the redirect
+
   private final AtomicBoolean stopped = new AtomicBoolean(true);
   private final AcceptCallbackHandler responseHandler;
   private volatile AsynchronousServerSocketChannel socketChannel; // NOSONAR visibility reference
@@ -82,7 +87,7 @@ public final class AsyncCallbackServerHandler implements Runnable, AutoCloseable
   private AsynchronousServerSocketChannel openChannel() throws IOException {
     AsynchronousServerSocketChannel channel = AsynchronousServerSocketChannel.open();
     try {
-      return channel.bind(new InetSocketAddress(port));
+      return channel.bind(new InetSocketAddress(LOOPBACK, port));
     } catch (IOException e) {
       channel.close();
       throw e;

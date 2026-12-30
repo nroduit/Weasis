@@ -140,6 +140,7 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
 
   public static JTable createMultipleRenderingTable(TableModel model) {
     JTable table = new JTable(model);
+    GuiUtils.disableCellHtml(table);
     table.getTableHeader().setReorderingAllowed(false);
     table.setShowHorizontalLines(true);
     table.setShowVerticalLines(true);
@@ -355,6 +356,7 @@ public class MeasureAnnotationTool extends PluginTool implements SeriesViewerLis
   public static class TagRenderer extends DefaultTableCellRenderer {
 
     public TagRenderer() {
+      GuiUtils.disableHtml(this);
       setFont(FontItem.SMALL.getFont());
     }
 

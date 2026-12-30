@@ -107,6 +107,8 @@ public class ConfigData {
           "socksProxyPort", // NON-NLS
           "http.nonProxyHosts", // NON-NLS
           "http.proxyAuth", // NON-NLS
+          // The name of the application in its dialogs: a link would sign its own message
+          "weasis.name", // NON-NLS
           // Folders and resources read or written by the application
           "weasis.pref.dir", // NON-NLS
           "weasis.resources.path", // NON-NLS
@@ -120,9 +122,9 @@ public class ConfigData {
   /**
    * Namespaces a link cannot set. The bundles read the framework properties through the bundle
    * context, which falls back to the Java properties (Config Admin takes its storage folder from
-   * {@code felix.cm.dir}, the shell its telnet options from {@code gosh.args}); FlatLaf and JOGL
-   * load native libraries from a folder property ({@code jogamp.primary.library.path} is searched
-   * first for the OpenGL library).
+   * {@code felix.cm.dir}, the shell its telnet options from {@code gosh.args} and {@code
+   * gosh.port}); FlatLaf and JOGL load native libraries from a folder property ({@code
+   * jogamp.primary.library.path} is searched first for the OpenGL library).
    */
   private static final List<String> LINK_PROTECTED_PREFIXES =
       List.of(
@@ -144,17 +146,15 @@ public class ConfigData {
    * {@code file:conf/dicomizer.json}, or a trusted server).
    */
   private static final Set<String> LINK_ALLOWED_PROPERTIES =
-      Set.of(
-          ConfigData.CONFIG_PROPERTIES_PROP,
-          ConfigData.EXTENDED_PROPERTIES_PROP,
-          "gosh.port"); // NON-NLS
+      Set.of(ConfigData.CONFIG_PROPERTIES_PROP, ConfigData.EXTENDED_PROPERTIES_PROP);
 
   /**
    * Namespaces owned by the JVM. Weasis derives paths from them (user.home, java.io.tmpdir) or
-   * selects native code with them (os.name, java.library.path).
+   * selects native code with them (os.name, java.library.path). Swing reads its own switches from
+   * {@code swing.*}: {@code swing.html.object} lets the HTML text of a label create Java objects.
    */
   private static final List<String> PROTECTED_PREFIXES =
-      List.of("java.", "javax.", "jdk.", "sun.", "os.", "user."); // NON-NLS
+      List.of("java.", "javax.", "jdk.", "sun.", "os.", "user.", "swing.", "awt."); // NON-NLS
 
   /**
    * Properties that name a folder. They are concatenated into the preferences location, so a launch
@@ -845,14 +845,15 @@ public class ConfigData {
         urlConnection.setReadTimeout(
             Integer.parseInt((System.getProperty("UrlReadTimeout", "7000")))); // NON-NLS
 
-        if (urlConnection instanceof HttpURLConnection httpURLConnection) {
+        URLConnection response = FileUtil.followRedirects(urlConnection);
+        if (response instanceof HttpURLConnection httpURLConnection) {
           if (httpURLConnection.getResponseCode() != HttpURLConnection.HTTP_OK) {
             throw new IOException(httpURLConnection.getResponseMessage());
             // TODO ## redirection stream is not handled
             // @see weasis.core.api.util.NetworkUtil.applyRedirectionStream()
           }
         }
-        stream = urlConnection.getInputStream();
+        stream = response.getInputStream();
       }
 
       XMLStreamReader xmler = null;

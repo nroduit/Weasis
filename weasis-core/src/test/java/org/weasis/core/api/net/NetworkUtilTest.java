@@ -81,6 +81,41 @@ class NetworkUtilTest {
           ex.close();
         });
     server.createContext(
+        "/headers",
+        ex -> {
+          var h = ex.getRequestHeaders();
+          byte[] body =
+              "%s|%s|%s|%s"
+                  .formatted(
+                      h.getFirst("Authorization"),
+                      h.getFirst("X-Api-Key"),
+                      h.getFirst("Cookie"),
+                      h.getFirst("Accept"))
+                  .getBytes();
+          ex.sendResponseHeaders(200, body.length);
+          try (var os = ex.getResponseBody()) {
+            os.write(body);
+          }
+        });
+    // Redirects to the host of the query with a cookie: "localhost" and "127.0.0.1" are two servers
+    server.createContext(
+        "/to-headers",
+        ex -> {
+          String to = ex.getRequestURI().getQuery();
+          ex.getResponseHeaders()
+              .add("Location", "http://" + to + ":" + ex.getLocalAddress().getPort() + "/headers");
+          ex.getResponseHeaders().add("Set-Cookie", "session=abc; Path=/; HttpOnly");
+          ex.sendResponseHeaders(307, -1);
+          ex.close();
+        });
+    server.createContext(
+        "/to-error",
+        ex -> {
+          ex.getResponseHeaders().add("Location", "/error");
+          ex.sendResponseHeaders(HttpURLConnection.HTTP_MOVED_TEMP, -1);
+          ex.close();
+        });
+    server.createContext(
         "/error",
         ex -> {
           ex.sendResponseHeaders(500, -1);
@@ -291,5 +326,35 @@ class NetworkUtilTest {
   void isValidUrlLikeUriHandlesMalformedInput() {
     assertFalse(NetworkUtil.isValidUrlLikeUri("http://"));
     assertFalse(NetworkUtil.isValidUrlLikeUri(""));
+  }
+
+  /** Security: a redirect to another server gets neither the credentials nor the cookies. */
+  @Test
+  void aRedirectSendsTheCredentialsToTheirServerOnly() throws IOException {
+    var headers = Map.of("Authorization", "Bearer x", "X-Api-Key", "k", "Accept", "text/plain");
+    var params = new URLParameters(headers);
+    try (var same = NetworkUtil.getUrlConnection(baseUrl + "/to-headers?localhost", params);
+        var other = NetworkUtil.getUrlConnection(baseUrl + "/to-headers?127.0.0.1", params)) {
+      assertEquals(
+          "Bearer x|k|session=abc|text/plain", new String(same.getInputStream().readAllBytes()));
+      assertEquals("null|null|null|text/plain", new String(other.getInputStream().readAllBytes()));
+    }
+  }
+
+  @Test
+  void aRedirectToAnErrorIsAnError() {
+    assertThrows(
+        StreamIOException.class,
+        () -> NetworkUtil.getUrlConnection(baseUrl + "/to-error", URLParameters.DEFAULT));
+  }
+
+  @Test
+  void theSameServerIsTheSameSchemeHostAndPort() throws IOException {
+    var http = URI.create("http://host/a").toURL();
+    assertTrue(NetworkUtil.isSameServer(http, URI.create("http://HOST:80/b").toURL()));
+    assertTrue(NetworkUtil.isSameServer(http, URI.create("https://host/b").toURL()));
+    assertFalse(NetworkUtil.isSameServer(http, URI.create("https://host:8443/b").toURL()));
+    assertFalse(NetworkUtil.isSameServer(http, URI.create("http://host:81/b").toURL()));
+    assertFalse(NetworkUtil.isSameServer(http, URI.create("http://other/b").toURL()));
   }
 }

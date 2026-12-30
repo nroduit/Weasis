@@ -76,6 +76,7 @@ public class WorklistDialog extends JDialog {
     rootPane.setLayout(new BorderLayout(0, 0));
 
     jtable = new JTable();
+    GuiUtils.disableCellHtml(jtable);
     jtable.setFont(FontItem.SMALL.getFont());
     jtable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     jtable.setRowSelectionAllowed(true);
@@ -94,7 +95,7 @@ public class WorklistDialog extends JDialog {
     flowLayout.setAlignment(FlowLayout.RIGHT);
     flowLayout.setHgap(20);
     getContentPane().add(footPanel, BorderLayout.SOUTH);
-    selection = new JLabel();
+    selection = GuiUtils.disableHtml(new JLabel());
     footPanel.add(selection);
     JButton okButton = new JButton();
     footPanel.add(okButton);
@@ -177,7 +178,7 @@ public class WorklistDialog extends JDialog {
             () ->
                 JOptionPane.showMessageDialog(
                     WinUtil.getValidComponent(this),
-                    state.getMessage(),
+                    GuiUtils.plainMessage(state.getMessage()),
                     null,
                     JOptionPane.ERROR_MESSAGE));
         dispose();

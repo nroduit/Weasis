@@ -183,7 +183,7 @@ final class ManifestModelBuilder {
                 ColorLayerUI.createTransparentLayerUI(GuiUtils.getUICore().getActiveWindow());
             JOptionPane.showMessageDialog(
                 WinUtil.getValidComponent(ColorLayerUI.getContentPane(layer)),
-                message,
+                plainMessage(message),
                 title,
                 messageType);
             if (layer != null) {
@@ -191,6 +191,11 @@ final class ManifestModelBuilder {
             }
           });
     }
+  }
+
+  /** The message of a server as plain text: it is never shown as HTML. */
+  static Object[] plainMessage(String message) {
+    return GuiUtils.plainMessage(message);
   }
 
   static MediaSeriesGroup buildPatient(

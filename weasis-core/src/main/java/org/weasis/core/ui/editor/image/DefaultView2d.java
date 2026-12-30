@@ -803,7 +803,8 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     for (ViewCanvas<E> entry : list) {
       // Label: series description + slice count
       MediaSeries<E> entrySeries = entry.getSeries();
-      JMenuItem menuItem = new JMenuItem(entrySeries.toString() + " -- " + entrySeries.size(null));
+      JMenuItem menuItem =
+          new JMenuItem(GuiUtils.plainText(entrySeries + " -- " + entrySeries.size(null)));
       menuItem.addActionListener(
           e -> {
             setupManualSync(pane, entry);

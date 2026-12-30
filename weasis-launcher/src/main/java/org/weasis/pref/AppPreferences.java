@@ -55,7 +55,7 @@ public class AppPreferences extends HashMap<String, Preference> {
    */
   public boolean readJson(URI uri) {
     Map<String, Object> json;
-    try (InputStream is = FileUtil.getAdaptedConnection(uri.toURL(), false).getInputStream();
+    try (InputStream is = FileUtil.openStream(uri.toURL(), false);
         Reader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
       json = (Map<String, Object>) Json.parse(reader);
     } catch (ParseException | IOException ex) {

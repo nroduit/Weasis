@@ -85,6 +85,7 @@ class ConfigDataTest {
                   + " pro=\"user.home /tmp/attacker\""
                   + " pro=\"java.io.tmpdir /tmp/attacker\""
                   + " pro=\"gosh.port 17181\""
+                  + " pro=\"weasis.name Other\""
                   + " pro=\"https.proxyHost 127.0.0.1\""
             });
 
@@ -102,7 +103,9 @@ class ConfigDataTest {
         () ->
             assertEquals(
                 "José Müller", configData.getProperty(ConfigData.P_WEASIS_USER)), // NON-NLS
-        () -> assertEquals("17181", configData.getProperty("gosh.port")), // NON-NLS
+        // A link cannot open the command shell on a port, nor rename the application
+        () -> assertNull(configData.getProperty("gosh.port")), // NON-NLS
+        () -> assertNotEquals("Other", configData.getProperty("weasis.name")), // NON-NLS
         // A link cannot route the downloads through its own proxy
         () -> assertNull(configData.getProperty("https.proxyHost"))); // NON-NLS
   }
@@ -143,6 +146,7 @@ class ConfigDataTest {
             + " pro=\"weasis.resources.path /tmp/attacker\""
             + " pro=\"weasis.resources.url http://attacker.lab/r.zip\""
             + " pro=\"http.proxyAuth user:pass\""
+            + " pro=\"swing.html.object true\""
             + " pro=\"felix.cm.dir /tmp/attacker\""
             + " pro=\"org.osgi.framework.command.execpermission touch /tmp/x\""
             + " pro=\"gosh.args -sc telnetd -i 0.0.0.0 start\""
@@ -192,6 +196,7 @@ class ConfigDataTest {
         () -> assertNull(configData.getProperty("weasis.resources.path")), // NON-NLS
         () -> assertNull(configData.getProperty("weasis.resources.url")), // NON-NLS
         () -> assertNull(configData.getProperty("http.proxyAuth")), // NON-NLS
+        () -> assertNull(configData.getProperty("swing.html.object")), // NON-NLS
         () -> assertNull(configData.getProperty("felix.cm.dir")), // NON-NLS
         () -> assertNull(configData.getProperty("org.osgi.framework.command.execpermission")),
         () -> assertNull(configData.getProperty("gosh.args")), // NON-NLS
@@ -221,7 +226,8 @@ class ConfigDataTest {
       String output = configData.getConfigOutput().toString();
       assertAll(
           () -> assertTrue(output.contains("dicomizer.json"), output),
-          () -> assertEquals("17181", configData.getProperty("gosh.port")), // NON-NLS
+          // Ignored since 4.8.3, without an effect on the rest of the link
+          () -> assertNull(configData.getProperty("gosh.port")), // NON-NLS
           () ->
               assertEquals(
                   List.of("acquire:patient --link -c \"<patient/>\""), configData.getArguments()));

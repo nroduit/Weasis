@@ -556,6 +556,7 @@ public class MeasureTool extends PluginTool
 
   public static JTable createMultipleRenderingTable(TableModel model) {
     JTable table = new JTable(model);
+    GuiUtils.disableCellHtml(table);
     table.getTableHeader().setReorderingAllowed(false);
     table.setShowHorizontalLines(true);
     table.setShowVerticalLines(true);

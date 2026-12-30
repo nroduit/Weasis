@@ -137,4 +137,14 @@ class UtilsTest {
         Optional.of("dicom:get -l '/tmp/$(felix:start x)'\\''.dcm'"),
         Utils.toLoadCommand("/tmp/$(felix:start x)'.dcm"));
   }
+
+  @Test
+  void aWebLinkOfTheConfigurationCannotLeaveItsAttribute() {
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "https://weasis.org/a?b=1&amp;c=&quot;&gt;&lt;object&gt;", // NON-NLS
+        Utils.webLinkAttribute(" https://weasis.org/a?b=1&c=\"><object>")); // NON-NLS
+    org.junit.jupiter.api.Assertions.assertNull(Utils.webLinkAttribute("javascript:alert(1)"));
+    org.junit.jupiter.api.Assertions.assertNull(Utils.webLinkAttribute("\"><object>"));
+    org.junit.jupiter.api.Assertions.assertNull(Utils.webLinkAttribute(null));
+  }
 }

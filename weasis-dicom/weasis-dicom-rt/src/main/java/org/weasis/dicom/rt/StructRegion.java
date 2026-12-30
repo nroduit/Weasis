@@ -160,11 +160,11 @@ public class StructRegion extends SegRegion<DicomImageElement> {
   public String getToolTipHtml() {
     StringBuilder buf = new StringBuilder();
     buf.append(GuiUtils.HTML_START);
-    buf.append("<b>").append(getLabel()).append("</b>");
+    buf.append("<b>").append(GuiUtils.escapeHtml(getLabel())).append("</b>");
     buf.append(GuiUtils.HTML_BR);
 
     if (StringUtil.hasText(roiObservationLabel)) {
-      buf.append(roiObservationLabel).append(GuiUtils.HTML_BR);
+      buf.append(GuiUtils.escapeHtml(roiObservationLabel)).append(GuiUtils.HTML_BR);
     }
 
     buf.append(

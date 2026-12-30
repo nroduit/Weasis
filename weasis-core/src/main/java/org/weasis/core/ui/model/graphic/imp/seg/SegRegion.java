@@ -129,7 +129,10 @@ public class SegRegion<E extends ImageElement> extends RegionAttributes
    */
   public String getToolTipHtml() {
     StringBuilder buf = new StringBuilder();
-    buf.append(GuiUtils.HTML_START).append("<b>").append(getLabel()).append("</b>");
+    buf.append(GuiUtils.HTML_START)
+        .append("<b>")
+        .append(GuiUtils.escapeHtml(getLabel()))
+        .append("</b>");
     buf.append(GuiUtils.HTML_BR);
     appendLine(buf, "Algorithm type", getType());
     appendLine(buf, "Algorithm name", algorithmName);
@@ -146,13 +149,14 @@ public class SegRegion<E extends ImageElement> extends RegionAttributes
 
   protected static void appendLine(StringBuilder buf, String label, String value) {
     if (StringUtil.hasText(value)) {
-      buf.append(Bundles.labeled(label, value)).append(GuiUtils.HTML_BR);
+      buf.append(Bundles.labeled(label, GuiUtils.escapeHtml(value))).append(GuiUtils.HTML_BR);
     }
   }
 
   protected static void appendList(StringBuilder buf, String label, List<String> values) {
     if (values != null && !values.isEmpty()) {
-      buf.append(Bundles.labeled(label, String.join(", ", values))).append(GuiUtils.HTML_BR);
+      buf.append(Bundles.labeled(label, GuiUtils.escapeHtml(String.join(", ", values))))
+          .append(GuiUtils.HTML_BR);
     }
   }
 

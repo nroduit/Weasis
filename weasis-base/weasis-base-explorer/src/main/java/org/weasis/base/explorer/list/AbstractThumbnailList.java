@@ -232,7 +232,7 @@ public abstract class AbstractThumbnailList<E extends MediaElement> extends JLis
       </html>
       """
         .formatted(
-            item.getName(),
+            GuiUtils.escapeHtml(item.getName()),
             Messages.getString("JIThumbnailList.size"),
             FileUtil.humanReadableByte(item.getLength(), false),
             Messages.getString("JIThumbnailList.date"),

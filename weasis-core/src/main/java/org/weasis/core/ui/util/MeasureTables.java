@@ -144,11 +144,15 @@ public final class MeasureTables {
 
   /** A name that does not fit is shortened by the table; the tooltip gives it in full. */
   private static final class NameRenderer extends DefaultTableCellRenderer {
+    NameRenderer() {
+      GuiUtils.disableHtml(this);
+    }
+
     @Override
     public Component getTableCellRendererComponent(
         JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
       super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-      setToolTipText(value == null ? null : value.toString());
+      setToolTipText(value == null ? null : GuiUtils.plainText(value.toString()));
       return this;
     }
   }
@@ -160,6 +164,7 @@ public final class MeasureTables {
     ValueRenderer(List<MeasureItem> items, MeasureFormat format) {
       this.items = items;
       this.format = format;
+      GuiUtils.disableHtml(this);
     }
 
     @Override
