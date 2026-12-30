@@ -15,8 +15,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
+import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -28,6 +30,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -57,6 +60,9 @@ public final class OriginPolicy {
    * https://hub.org:8443} or a folder {@code file:/srv/weasis/}. A link cannot set it.
    */
   public static final String P_TRUSTED_ORIGINS = "weasis.trusted.origins"; // NON-NLS
+
+  /** A scheme of two letters or more: one letter is the drive of a Windows path. */
+  private static final Pattern URL_LIKE = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]+:"); // NON-NLS
 
   static final String STORE_FILE = "trusted-origins.properties"; // NON-NLS
 
@@ -287,12 +293,21 @@ public final class OriginPolicy {
       // A Windows folder written with backslashes (file:C:\share\) is not a valid URI
       loc = loc.replace('\\', '/');
     }
+    if (loc.chars().anyMatch(Character::isISOControl)) {
+      // java.net.URL drops the leading control characters, so the string could still be a URL
+      return null;
+    }
     try {
       URI uri = new URI(loc);
       if (uri.getScheme() != null && uri.getScheme().length() > 1) {
-        return uri;
+        return hasNoHost(uri) ? null : uri;
       }
     } catch (Exception e) {
+      if (URL_LIKE.matcher(loc).lookingAt()) {
+        // Never a file name: java.net.URL accepts characters that java.net.URI refuses, so the
+        // loader would still open this string as a URL of another origin than the one checked
+        return null;
+      }
       // Not a URI, try a path
     }
     try {
@@ -302,6 +317,36 @@ public final class OriginPolicy {
       return new File(loc).toURI();
     } catch (Exception e) {
       return null;
+    }
+  }
+
+  /**
+   * A web address the origin cannot be read from, as {@code http:/path} or {@code http://a@b@c}.
+   */
+  private static boolean hasNoHost(URI uri) {
+    String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+    return ("http".equals(scheme) || "https".equals(scheme)) // NON-NLS
+        && (uri.getHost() == null || uri.getHost().isEmpty());
+  }
+
+  /**
+   * The URL to open for a location. A launch from a link opens only a valid URI, the form {@link
+   * #allows(String, String)} has checked: {@code java.net.URL} alone would also accept a string
+   * that the check has read in another way.
+   *
+   * @throws MalformedURLException when the location is not a URL, or not a valid URI for a link
+   */
+  public static URL toUrl(String location) throws MalformedURLException {
+    if (location == null) {
+      throw new MalformedURLException("No location");
+    }
+    try {
+      return new URI(location.strip()).toURL();
+    } catch (URISyntaxException | IllegalArgumentException e) {
+      if (current.enabled) {
+        throw new MalformedURLException("Not a valid URI: " + location);
+      }
+      return new URL(location);
     }
   }
 

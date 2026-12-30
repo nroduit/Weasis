@@ -12,6 +12,7 @@ package org.weasis.pref;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -170,5 +171,56 @@ class OriginPolicyTest {
     assertEquals(
         URI.create("file://nas/a%20b/x.json"), OriginPolicy.shareUri("\\\\nas\\a b\\x.json"));
     assertEquals(URI.create("file://nas/"), OriginPolicy.shareUri("//nas"));
+  }
+
+  @Test
+  void anInvalidUrlIsNeverReadAsAFileOfTheInstalledPackage() {
+    Path install = tmp.resolve("app");
+    List<String> asked = new ArrayList<>();
+    OriginPolicy policy =
+        new OriginPolicy(
+            install,
+            null,
+            null,
+            o -> {
+              asked.add(o);
+              return Decision.REFUSE;
+            });
+    // java.net.URI refuses these characters and java.net.URL accepts them: read as a relative
+    // file name, the location would normalize into the installed package (GHSA-jj22-6698-5c9f)
+    String up =
+        "/" + "../".repeat(40) + install.toString().replace('\\', '/').replaceFirst("^/", "");
+    for (String bad : List.of("^", "|", "{", "`", "[", "%zz", "a b")) {
+      String location = "http://evil.test:8080/" + bad + up + "/bundle/core.jar.xz";
+      assertFalse(policy.allows(location, ""), location);
+      assertFalse(policy.isTrusted(location), location);
+    }
+    assertAll(
+        () -> assertFalse(policy.allows("HTTPS://evil.test/^" + up + "/resources.zip", "")),
+        () -> assertFalse(policy.allows("jar:http://evil.test/^" + up + "/a.jar!/", "")),
+        () -> assertFalse(policy.allows("url:http://evil.test/^" + up + "/a.jar", "")),
+        () -> assertFalse(policy.allows("ftp://evil.test/^" + up + "/a.jar", "")),
+        // java.net.URL drops the leading control characters
+        () -> assertFalse(policy.allows("\u0001http://evil.test/^" + up + "/a.jar", "")),
+        // No host to show to the user
+        () -> assertFalse(policy.allows("http:/evil.test/a.jar", "")),
+        () -> assertFalse(policy.allows("http://a@b@evil.test/a.jar", "")),
+        () -> assertTrue(asked.isEmpty(), asked.toString()),
+        // A plain path of the installed package is still a file
+        () -> assertTrue(policy.allows(install.resolve("bundle/core.jar.xz").toString(), "")));
+  }
+
+  @Test
+  void aLinkOpensOnlyAValidUri() throws Exception {
+    assertEquals("evil.test", OriginPolicy.toUrl("http://evil.test/^/a.jar").getHost());
+    OriginPolicy.set(new OriginPolicy(tmp.resolve("app"), null, null, null));
+    try {
+      assertThrows(
+          java.net.MalformedURLException.class,
+          () -> OriginPolicy.toUrl("http://evil.test/^/a.jar"));
+      assertEquals("pacs.org", OriginPolicy.toUrl(" https://pacs.org/a.jar").getHost());
+    } finally {
+      OriginPolicy.set(null);
+    }
   }
 }

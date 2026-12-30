@@ -145,6 +145,8 @@ public class ConfigData {
           "weasis.tmp.dir", // NON-NLS
           ConfigData.P_WEASIS_PORTABLE_DIR,
           ConfigData.P_WEASIS_RESOURCES_URL,
+          // Part of the plugin locations: a space in it would add a location to the list
+          P_NATIVE_LIB_SPEC,
           // The plugins of a development build are loaded from this trusted folder
           P_MAVEN_LOCAL_REPO,
           P_MAVEN_REPOSITORY,

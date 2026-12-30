@@ -284,7 +284,7 @@ public class AutoProcessor {
     try {
       if (isCompressed) {
         // Download compressed version
-        URL url = new URL(location);
+        URL url = OriginPolicy.toUrl(location);
         try (InputStream input =
             new XZInputStream(FileUtil.getAdaptedConnection(url, httpCache).getInputStream()); ) {
           Files.copy(input, tmpPath, StandardCopyOption.REPLACE_EXISTING);

@@ -216,7 +216,7 @@ public class FileUtil {
       throws IOException {
     String fileDate = null;
 
-    URLConnection urlConnection = FileUtil.getAdaptedConnection(new URL(srcPath), false);
+    URLConnection urlConnection = FileUtil.getAdaptedConnection(OriginPolicy.toUrl(srcPath), false);
     long last = urlConnection.getLastModified();
     if (last != 0) {
       fileDate = Long.toString(last);
