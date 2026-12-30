@@ -13,7 +13,6 @@ import com.formdev.flatlaf.util.SystemInfo;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import org.slf4j.LoggerFactory;
+import org.weasis.pref.OriginPolicy;
 
 public class RemotePrefService {
   private static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger(RemotePrefService.class);
@@ -85,7 +85,7 @@ public class RemotePrefService {
 
   private void readRemoteProperties(Properties props) throws IOException {
     String remoteURL = getRemoteLauncherUrl();
-    URLConnection prefSv = FileUtil.getAdaptedConnection(new URL(remoteURL), false);
+    URLConnection prefSv = FileUtil.getAdaptedConnection(OriginPolicy.toUrl(remoteURL), false);
     prefSv.setRequestProperty("Accept", TEXT_X_JAVA_PROP);
     prefSv.setConnectTimeout(7000);
     prefSv.setReadTimeout(10000);

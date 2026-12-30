@@ -347,7 +347,7 @@ public class AutoProcessor {
     }
 
     if (pack) {
-      final URL url = new URL(location + XZ_COMPRESSION);
+      final URL url = OriginPolicy.toUrl(location + XZ_COMPRESSION);
       try (XZInputStream xzStream =
           new XZInputStream(FileUtil.getAdaptedConnection(url, httpCache).getInputStream())) {
         return context.installBundle(location, xzStream);

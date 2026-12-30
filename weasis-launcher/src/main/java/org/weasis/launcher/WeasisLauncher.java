@@ -40,7 +40,6 @@ import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URI;
-import java.net.URL;
 import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1077,7 +1076,7 @@ Starting OSGI Bundles...
     if (Utils.hasText(path) && path.endsWith(".zip")) {
       if (path.startsWith("file:")) { // NON-NLS
         try {
-          URLConnection connection = new URL(path).openConnection();
+          URLConnection connection = OriginPolicy.toUrl(path).openConnection();
           return connection.getContentLength() > 0;
         } catch (IOException e) {
           // Do nothing
