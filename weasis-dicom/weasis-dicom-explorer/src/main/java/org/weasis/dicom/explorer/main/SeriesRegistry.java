@@ -110,25 +110,68 @@ public final class SeriesRegistry {
     }
   }
 
-  /** Takes a study out, and its patient out of the model when it was the last one. */
+  /**
+   * Takes a study out, and its patient out of the model when it was the last one.
+   *
+   * <p>The patient is looked for in the lists of the registry, not in the model: a loader thread
+   * removes the node at once and its event is handled here later, when the model no longer knows
+   * where the study was. Asking the model then left the study listed for good.
+   */
   void removeStudy(MediaSeriesGroup study) {
     seriesByStudy.remove(study);
-    MediaSeriesGroup patient = patientOf(study);
+    MediaSeriesGroup patient = listedPatientOf(study);
+    if (patient == null) {
+      return;
+    }
     List<MediaSeriesGroup> studies = studiesByPatient.get(patient);
-    if (studies != null && studies.remove(study) && studies.isEmpty()) {
+    if (studies.remove(study) && studies.isEmpty()) {
       studiesByPatient.remove(patient);
-      model.removePatient(patient);
+      // a study merged into a new one leaves that one in the model before it is listed here
+      if (model.getChildren(patient).stream().allMatch(study::equals)) {
+        model.removePatient(patient);
+      }
     }
   }
 
   /** Takes a series out, and its study out of the model when it was the last one. */
   void removeSeries(MediaSeriesGroup series) {
-    MediaSeriesGroup study = studyOf(series);
+    MediaSeriesGroup study = listedStudyOf(series);
+    if (study == null) {
+      return;
+    }
     List<DicomSeries> listed = seriesByStudy.get(study);
-    if (listed != null && listed.remove(series) && listed.isEmpty()) {
+    if (listed.remove(series) && listed.isEmpty()) {
       seriesByStudy.remove(study);
       model.removeStudy(study);
     }
+  }
+
+  private MediaSeriesGroup listedPatientOf(MediaSeriesGroup study) {
+    MediaSeriesGroup patient = patientOf(study);
+    List<MediaSeriesGroup> studies = patient == null ? null : studiesByPatient.get(patient);
+    if (studies != null && studies.contains(study)) {
+      return patient;
+    }
+    for (Map.Entry<MediaSeriesGroup, List<MediaSeriesGroup>> entry : studiesByPatient.entrySet()) {
+      if (entry.getValue().contains(study)) {
+        return entry.getKey();
+      }
+    }
+    return null;
+  }
+
+  private MediaSeriesGroup listedStudyOf(MediaSeriesGroup series) {
+    MediaSeriesGroup study = studyOf(series);
+    List<DicomSeries> listed = study == null ? null : seriesByStudy.get(study);
+    if (listed != null && listed.contains(series)) {
+      return study;
+    }
+    for (Map.Entry<MediaSeriesGroup, List<DicomSeries>> entry : seriesByStudy.entrySet()) {
+      if (entry.getValue().contains(series)) {
+        return entry.getKey();
+      }
+    }
+    return null;
   }
 
   void clear() {

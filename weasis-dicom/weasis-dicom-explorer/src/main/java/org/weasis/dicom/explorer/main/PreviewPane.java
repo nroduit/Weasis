@@ -149,6 +149,11 @@ final class PreviewPane extends JPanel implements ExplorerBody, Scrollable {
   }
 
   @Override
+  public List<DicomSeries> shownSeries() {
+    return cards.shownSeries();
+  }
+
+  @Override
   public void scrollTo(DicomSeries series) {
     cards.scrollTo(series);
   }

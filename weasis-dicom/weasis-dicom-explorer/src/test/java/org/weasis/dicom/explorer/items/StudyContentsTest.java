@@ -130,6 +130,23 @@ class StudyContentsTest {
     KOSpecialElement crossKo = element(attrs);
     register(crossKo, (String) f.patient.getTagValue(TagW.PatientPseudoUID), f.ctUID);
 
+    // asked for the whole patient, each study gets the same as when it is asked alone
+    java.util.Map<MediaSeriesGroup, StudyContents> all =
+        StudyContents.ofPatient(f.model, f.patient);
+    assertAll(
+        () -> assertEquals(2, all.size()),
+        () ->
+            assertEquals(
+                StudyContents.of(f.model, f.study).objects().stream()
+                    .map(o -> o.descriptor().sopInstanceUID())
+                    .toList(),
+                all.get(f.study).objects().stream()
+                    .map(o -> o.descriptor().sopInstanceUID())
+                    .toList()),
+        () -> assertSame(other, all.get(other).objects().getFirst().study()),
+        () ->
+            assertEquals(
+                StudyContents.of(f.model, other).series(), StudyContents.seriesOf(f.model, other)));
     StudyContents first = StudyContents.of(f.model, f.study);
     StudyContents second = StudyContents.of(f.model, other);
 

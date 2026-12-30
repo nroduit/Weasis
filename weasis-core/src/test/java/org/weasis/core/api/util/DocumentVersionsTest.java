@@ -49,8 +49,12 @@ class DocumentVersionsTest {
     Path nodes = user.resolve("nodes.json");
     Path site = dir.resolve("site").resolve("presets.json");
     write(presets, "v1");
+    DocumentStore.declarePrivate("versions-test.sessions.json");
+    Path sessions = user.resolve("versions-test.sessions.json");
+    write(sessions, "s1");
 
     DocumentVersions.open("cp1");
+    write(sessions, "s2");
     write(presets, "v2");
     write(presets, "v3");
     Instant between = Instant.now();
@@ -85,6 +89,10 @@ class DocumentVersionsTest {
         () -> assertEquals(List.of("presets.json", "nodes.json"), first.documents()),
         () -> assertTrue(Files.readString(presets).contains("v1")),
         () -> assertFalse(Files.exists(nodes)),
+        () ->
+            assertTrue(
+                Files.readString(sessions).contains("s2"),
+                "what the user kept in a private document since the checkpoint stays"),
         () -> assertTrue(Files.readString(site).contains("site"), "site documents are never kept"),
         () -> assertEquals(List.of(), DocumentVersions.documents("cp1")),
         () -> assertTrue(DocumentVersions.restore("cp1").documents().isEmpty()));

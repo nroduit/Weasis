@@ -228,8 +228,10 @@ public class ThumbnailMouseAndKeyAdapter extends MouseAdapter implements KeyList
   }
 
   private void ensureSeriesSelected(SeriesSelectionModel selList) {
+    // as in the list and in a file manager: a right click on a series that is not selected
+    // selects it alone, the menu acts on what is pointed at
     if (!selList.contains(series)) {
-      selList.add(series);
+      selList.setSelectionInterval(series, series);
     }
   }
 

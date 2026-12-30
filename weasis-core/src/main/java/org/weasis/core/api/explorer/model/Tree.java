@@ -24,68 +24,102 @@ public class Tree<T> {
 
   private HashMap<T, Tree<T>> locate = new HashMap<>();
 
+  // One lock for every node of a tree: the nodes share the map, and a node changes the list of its
+  // parent. With one monitor per node, a removal under a node ran beside an addition from the root.
+  private Object lock = new Object();
+
   public Tree(T head) {
     this.head = head;
     locate.put(head, this);
   }
 
-  public synchronized void addLeaf(T root, T leaf) {
-    if (locate.containsKey(root)) {
-      locate.get(root).addLeaf(leaf);
-    } else {
-      addLeaf(root).addLeaf(leaf);
+  public void addLeaf(T root, T leaf) {
+    synchronized (lock) {
+      if (locate.containsKey(root)) {
+        locate.get(root).addLeaf(leaf);
+      } else {
+        addLeaf(root).addLeaf(leaf);
+      }
     }
   }
 
-  private synchronized Tree<T> addLeaf(T leaf) {
-    Tree<T> t = new Tree<>(leaf);
-    leafs.add(t);
-    t.parent = this;
-    t.locate = this.locate;
-    locate.put(leaf, t);
-    return t;
+  private Tree<T> addLeaf(T leaf) {
+    synchronized (lock) {
+      Tree<T> t = new Tree<>(leaf);
+      t.lock = this.lock;
+      leafs.add(t);
+      t.parent = this;
+      t.locate = this.locate;
+      locate.put(leaf, t);
+      return t;
+    }
   }
 
-  public synchronized void removeLeaf(T leaf) {
-    Tree<T> t = locate.remove(leaf);
-    if (t != null) {
+  public void removeLeaf(T leaf) {
+    synchronized (lock) {
+      Tree<T> t = locate == null ? null : locate.get(leaf);
+      if (t == null || t.parent == null) {
+        return; // unknown, or the head of the tree, which has nothing to be removed from
+      }
       t.parent.leafs.remove(t);
       t.parent = null;
-      t.locate = null;
+      t.forget(locate);
     }
   }
 
-  public synchronized Tree<T> setAsParent(T parentRoot) {
-    Tree<T> t = new Tree<>(parentRoot);
-    t.leafs.add(this);
-    this.parent = t;
-    t.locate = this.locate;
-    t.locate.put(head, this);
-    t.locate.put(parentRoot, t);
-    return t;
+  /**
+   * Takes this node and everything under it out of the map of the tree it leaves. Without it the
+   * map kept every descendant of a removed node, and with a model that lives as long as the
+   * application, every series of every patient ever closed.
+   */
+  private void forget(HashMap<T, Tree<T>> map) {
+    map.remove(head, this);
+    locate = null;
+    for (Tree<T> child : leafs) {
+      child.forget(map);
+    }
+  }
+
+  public Tree<T> setAsParent(T parentRoot) {
+    synchronized (lock) {
+      Tree<T> t = new Tree<>(parentRoot);
+      t.lock = this.lock;
+      t.leafs.add(this);
+      this.parent = t;
+      t.locate = this.locate;
+      t.locate.put(head, this);
+      t.locate.put(parentRoot, t);
+      return t;
+    }
   }
 
   public T getHead() {
     return head;
   }
 
-  public synchronized Tree<T> getTree(T element) {
-    return locate.get(element);
-  }
-
-  public synchronized Tree<T> getParent() {
-    return parent;
-  }
-
-  public synchronized Collection<T> getSuccessors(T root) {
-    Collection<T> successors = new ArrayList<>();
-    Tree<T> tree = getTree(root);
-    if (null != tree) {
-      for (Tree<T> leaf : tree.leafs) {
-        successors.add(leaf.head);
-      }
+  public Tree<T> getTree(T element) {
+    synchronized (lock) {
+      return locate == null ? null : locate.get(element);
     }
-    return successors;
+  }
+
+  public Tree<T> getParent() {
+    synchronized (lock) {
+      return parent;
+    }
+  }
+
+  public Collection<T> getSuccessors(T root) {
+    synchronized (lock) {
+      Collection<T> successors = new ArrayList<>();
+      Tree<T> tree = getTree(root);
+      if (null != tree) {
+        for (Tree<T> leaf : tree.leafs) {
+          successors.add(leaf.head);
+        }
+      }
+      return successors;
+    }
   }
 
   public Collection<Tree<T>> getSubTrees() {
@@ -106,10 +140,12 @@ public class Tree<T> {
     return printTree(0);
   }
 
-  public synchronized void clear() {
-    locate.clear();
-    leafs.clear();
-    locate.put(head, this);
+  public void clear() {
+    synchronized (lock) {
+      locate.clear();
+      leafs.clear();
+      locate.put(head, this);
+    }
   }
 
   private String printTree(int increment) {

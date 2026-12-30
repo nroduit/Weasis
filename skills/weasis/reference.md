@@ -354,6 +354,8 @@ C-ECHO to a configured DICOM node or printer, with the TLS of its document: the 
 
 Usage: `dicom:echo [-h] [--json] [--aet=<aet>] [--fields=<names>] --node=<node> [--timeout=<seconds>]`
 
+Needs: network read
+
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --aet | string |  | Calling AE title (default: weasis.aet, else the first calling node, else WEASIS_AE). |
@@ -429,7 +431,7 @@ Usage: `dicom:interest [-h] [--images] [--json] [--fields=<names>] [--series=<se
 
 ### dicom:list (since 5.0)
 
-Patients, studies and series loaded in the explorer, as JSON. Identifiers follow the identity policy; UIDs are the handles for the other verbs.
+Patients, studies and series loaded in the explorer, as JSON, in the order the explorer shows them. Identifiers follow the identity policy; UIDs are the handles for the other verbs.
 
 Usage: `dicom:list [-h] [--json] [--after=<n>] [--anatomy=<anatomy>] [--fields=<names>] [--limit=<n>]`
 
@@ -1470,16 +1472,16 @@ Needs: file read
 
 Shows another reading step (presentation group) of the active hanging, or hangs another candidate protocol, on the same viewers.
 
-Usage: `hp:group [-h] [--json] [--next] [--previous] [--fields=<names>] [--index=<step>] [--protocol=<protocol-id>] [--view=<view-id>]`
+Usage: `hp:group [-h] [--json] [--next] [--previous] [--fields=<names>] [--protocol=<protocol-id>] [--step=<step>] [--view=<view-id>]`
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
-| --index | integer |  | The step to show, from 1. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --next | boolean |  | The next step, the first one again after the last. |
 | --previous | boolean |  | The previous step. |
 | --protocol | string |  | Hangs this candidate of the study instead, from its first step. |
+| --step | integer |  | The step to show, from 1. |
 | --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
 
 ### hp:import (since 5.0)
@@ -2731,7 +2733,7 @@ Writes a session to a directory: its JSON (the sidecar as 'state:keep' stores it
 
 Usage: `state:export [-h] [--dicom] [--json] [--fields=<names>] --out=<output-path> [--session=<session-id>] [--study=<study-uid>]`
 
-Needs: file write
+Needs: file write, export dicom
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -3293,6 +3295,127 @@ Needs: network read
 | workitems | object[] | without a channel: the rows that changed |
 
 
+## video
+
+Videos (endoscopy, surgery, ultrasound recordings stored as MPEG-2, H.264 or HEVC) played in a pane of the 2D viewer: play and pause, go to a time or a frame, the rate, the loop and the sound, the capture of the frame shown into the study, the export of the video or of a clip as a file, and what this computer can decode.
+
+### video:backends (since 5.0)
+
+What plays videos on this computer, for a support request: the video framework Weasis found and its version, the decoders it has for each coding, the H.264 encoder that writes the MP4 files of an export (absent when there is none), whether clips can be cut, whether the site keeps the videos out of the views, and the external player found (VLC) and the program that opens a video outside Weasis (opensWith; absent when the system chooses by the type of the file).
+
+Usage: `video:backends [-h] [--json] [--fields=<names>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+
+### video:capture (since 5.0)
+
+Keeps the frame shown as an image of the study: a Secondary Capture in the series of the captures of the video, which references the video and the frame. A video that plays stops on the frame. A frame captured before is not captured twice (added is false).
+
+Usage: `video:capture [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### video:export (since 5.0)
+
+Writes the video of a pane as a video file, the stream as it is in the DICOM object, not decoded and not encoded again. The extension of --out is the one of the stream (file.kind in the answer of a first call tells it): mp4, mpg, ts, m2v, h264 or h265. With --from and --to, in seconds, only that clip is written: from an MP4 video alone, to an .mp4 file; it begins on the key frame at or before --from, so the answer tells the range really written. The pixels are written as they are: a name burned in the pictures leaves with the file.
+
+Usage: `video:export [-h] [--force] [--json] [--fields=<names>] [--from=<number>] --out=<output-path> [--pane=<pane-index>] [--to=<number>] [--view=<view-id>]`
+
+Needs: file write, export dicom
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --force | boolean |  | Replace the file when it exists and was not written by this session. |
+| --from | number |  | Start of the clip, in seconds from the start of the video. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --out | output-path |  | The file to write, with the extension of the stream. |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --to | number |  | End of the clip, in seconds from the start of the video. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### video:info (since 5.0)
+
+The video of a pane and its player: the coding, the number of frames, the length, the frame rate, whether it has sound; whether it plays, the time and the frame shown, the rate, the loop and the sound.
+
+Usage: `video:info [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### video:pause (since 5.0)
+
+Stops the video of a pane on the frame shown.
+
+Usage: `video:pause [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### video:play (since 5.0)
+
+Plays the video of a pane from the frame shown; a video at its end starts again.
+
+Usage: `video:play [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### video:seek (since 5.0)
+
+Shows a frame of the video of a pane: the frame of --frame, the one at --time, the one --step frames after (or before, with a negative number) the frame shown, or '--at start' and '--at end'. A video that plays goes on from there. A video that cannot go back by frames (player.canStepBack) takes the nearest place it can reach: read the frame it answers.
+
+Usage: `video:seek [-h] [--json] [--at=<start|end>] [--fields=<names>] [--frame=<n>] [--pane=<pane-index>] [--step=<n>] [--time=<number>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --at | string |  | The first or the last frame of the video. |
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --frame | integer |  | Number of the frame, from 1. |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --step | integer |  | Number of frames to go forward, negative to go back. |
+| --time | number |  | Seconds from the start of the video. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+### video:set (since 5.0)
+
+Changes how the video of a pane plays: its rate, the loop, the sound and its loudness. With no argument it reports the state unchanged. The loop, the sound and the loudness are kept for the next videos.
+
+Usage: `video:set [-h] [--json] [--fields=<names>] [--loop=<on|off>] [--loudness=<n>] [--pane=<pane-index>] [--rate=<number>] [--sound=<on|off>] [--view=<view-id>]`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| --fields | string |  | Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them. (since 5.0) |
+| --json | boolean |  | Structured JSON output (default for remote calls). |
+| --loop | string |  | Whether the video starts again when it ends. |
+| --loudness | integer |  | Level of the sound, from 0 to 100. |
+| --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
+| --rate | number |  | 0.25, 0.5, 1, 2 or 4; 1 is the pace of the video. |
+| --sound | string |  | Whether the sound track is heard. |
+| --view | view-id |  | View id from 'workspace:list' (default: the selected view). |
+
+
 ## view2d
 
 Display of a 2D DICOM view: zoom, window/level, pan, scrolling, grid, mouse action, and the agent verbs capture, stats, probe, profile and measure. Every verb works on the pane given by --view and --pane, the selected one by default, and returns its display state.
@@ -3446,7 +3569,7 @@ Needs: file write
 | --force | boolean |  | Replace the file when it exists and was not written by this session. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --last | image-index |  | Last image of the loop (default: the last of the series). |
-| --out | output-path |  | File to write; the extension selects APNG (.apng, .png), GIF or DICOM (.dcm). |
+| --out | output-path |  | File to write; the extension selects APNG (.apng, .png), GIF, DICOM (.dcm), or MP4 (.mp4) where the computer has an H.264 encoder. |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
 | --rate | number |  | Frames per second of the animation (default: the cine speed of the pane). |
 | --scale | number | 1.0 | Size of the frames against the display, 0.1 to 1 (default: 1). |
@@ -4100,7 +4223,7 @@ Needs: file write
 | --force | boolean |  | Replace the file when it exists and was not written by this session. |
 | --frames | integer | 72 | Frames of the turn, 4 to 360 (default: 72). |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
-| --out | output-path |  | File to write; the extension selects APNG (.apng, .png), GIF or DICOM (.dcm). |
+| --out | output-path |  | File to write; the extension selects APNG (.apng, .png), GIF, DICOM (.dcm), or MP4 (.mp4) where the computer has an H.264 encoder. |
 | --pane | pane-index |  | Pane index in the grid of the view, from 1 (default: the selected pane). |
 | --ping-pong | boolean |  | Come back the same way, so a partial sweep loops without a jump. |
 | --rate | number | 24.0 | Frames per second (default: 24). |
@@ -4418,7 +4541,7 @@ Needs: file write
 | --force | boolean |  | Replace the file when it exists and was not written by this session. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --max-seconds | integer | 60 | The recording stops by itself after this long, 1 to 600 (default: 60). |
-| --out | output-path |  | File to write (start); the extension selects APNG (.apng, .png) or GIF. |
+| --out | output-path |  | File to write (start); the extension selects APNG (.apng, .png), GIF, or MP4 (.mp4) where the computer has an H.264 encoder. |
 | --pointer | boolean |  | Draw the mouse pointer on the frames. |
 | --rate | number | 12.0 | Samples per second (default: 12). |
 | --scale | number | 0.5 | Size of the frames against the display, 0.1 to 1 (default: 0.5). |
@@ -4971,8 +5094,8 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | layer-name | the name of a layer of graphics in a view |  | measure:export, view2d:graphics |
 | magnification | how much an image is magnified in a pane: 1 is one image pixel per canvas pixel |  | view2d:zoom, wsi:goto |
 | masking-profile-id | the id of a masking profile of the configuration |  | redact:export |
-| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, view2d:capture, view2d:curve, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
-| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:curve, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:phase, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:time-axis, view2d:time-map, view2d:time-tiles, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| output-path | a local file the verb writes; the policy decides where a remote caller may write |  | config:catalog, config:export, config:pack, dicom:export, hp:draft, hp:export, measure:export, measure:profile, print:render, print:send, redact:export, script:run, setup:save, state:export, video:export, view2d:capture, view2d:curve, view2d:export-cine, view3d:capture, view3d:export-rotation, wave:export, weasis:record, workspace:save, wsi:export |
+| pane-index | the position of a pane in the grid of a view, counted from 1 |  | color:status, dicom:open, guide:show, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, video:capture, video:export, video:info, video:pause, video:play, video:seek, video:set, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:curve, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:match, view2d:measure, view2d:pan, view2d:phase, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:time-axis, view2d:time-map, view2d:time-tiles, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | patient-handle | the masked patient id of a loaded patient, from dicom:list, stable for the session (handle) | dicom:list | dicom:check-patient, dicom:unload |
 | preset-id | the id of a window level preset, from view2d:preset (handle) | view2d:preset | view2d:preset |
 | remote-url | an absolute URL; the policy decides whether a remote caller may use it |  | dicom:load, dicom:load-dicomweb, image:load |
@@ -4982,7 +5105,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | split-ratio | the share of the space given to the first side of a split, strictly between 0 and 1 |  | workspace:panel, workspace:split |
 | study-uid | the Study Instance UID of a loaded study, from dicom:list (handle) | dicom:list | dicom:compare-studies, dicom:download, dicom:export, dicom:interest, dicom:objects, dicom:priors, dicom:retrieve, dicom:send, dicom:unload, explorer:filter, hp:apply, hp:compare, hp:features, hp:match, hp:open, ko:create, state:export, state:restore, subtraction:list |
 | tool-id | the id of a tool of the shell, from workspace:panel (handle) | workspace:explorer, workspace:panel | workspace:explorer, workspace:panel |
-| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:curve, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:phase, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:time-axis, view2d:time-map, view2d:time-tiles, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
+| view-id | the id of a view, from workspace:list (handle) | dicom:open, workspace:list | color:status, dicom:info, dicom:open, dicom:tag, guide:show, hp:correct, hp:explain, hp:group, hp:save, hp:sets, measure:calibrate, measure:copy, measure:cut, measure:export, measure:paste, measure:vertex, mpr:pr-apply, mpr:pr-list, mpr:pr-save, print:page, redact:add, redact:apply, redact:attest, redact:clear, redact:list, redact:match, redact:save, subtraction:mask, subtraction:preview, subtraction:shift, video:capture, video:export, video:info, video:pause, video:play, video:seek, video:set, view2d:annotate, view2d:capture, view2d:cine, view2d:clear-ai, view2d:curve, view2d:export-cine, view2d:flip, view2d:fusion, view2d:graphics, view2d:grid, view2d:hang, view2d:match, view2d:measure, view2d:pan, view2d:phase, view2d:preset, view2d:probe, view2d:profile, view2d:redo, view2d:reset, view2d:rotate, view2d:scroll, view2d:slab, view2d:sort, view2d:stats, view2d:sync, view2d:time-axis, view2d:time-map, view2d:time-tiles, view2d:undo, view2d:viewport, view2d:window-level, view2d:zoom, view3d:capture, view3d:export-rotation, wave:cabrera, wave:caliper, wave:compare, wave:events, wave:export, wave:filter, wave:format, wave:goto, wave:info, wave:montage, wave:scale, wave:summary, workspace:close, workspace:detach, workspace:fullscreen, workspace:maximize, workspace:move, workspace:select, workspace:split, workspace:stack, workspace:unmaximize, wsi:annotations, wsi:export, wsi:goto, wsi:info |
 | window-center | the window center applied to the pixel values, in their own unit |  | view2d:window-level |
 | window-width | the window width applied to the pixel values, in their own unit |  | view2d:window-level |
 
@@ -5002,6 +5125,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | authenticated | an authentication method of the user is set |  |
 | authorization | the OAuth 2 authorization of the user |  |
 | axis | what a cine loop plays through: the slices of a series, or its phases over time |  |
+| backend | the video framework of the system that decodes for Weasis |  |
 | baseline | the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time |  |
 | birth | the birth date of a patient |  |
 | birthdate | a birth date: a year, a month or a day |  |
@@ -5018,8 +5142,10 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | checkpoint | a saved display state a transaction can roll back to |  |
 | checkpoint id | the handle of a checkpoint, from state:checkpoints |  |
 | client | this application, as the authorization server knows it |  |
+| clip | a part of a video between two times |  |
 | close | remove a view, a study or a patient from the workspace |  |
 | code | the value of a task code |  |
+| coding | how the pictures of a video are compressed: MPEG-2, H.264, HEVC |  |
 | color map | a named mapping of the pixel values to colors applied to a pane |  |
 | companion | a tool or action that serves an explorer and is shown with its family |  |
 | compared | the side of a comparison set against the reference |  |
@@ -5027,6 +5153,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | connect | the opening of an association with a DICOM node |  |
 | constant | an attribute with one value in all the images of a series |  |
 | current | the study being read, as opposed to a prior |  |
+| decoder | a component of the backend that decodes one coding |  |
 | destination | where a print job goes: a system printer, a DICOM printer or a file |  |
 | deviation | the standard deviation of the values of a region |  |
 | device entry | a saved set of redaction regions matched by the attributes of a device | template |
@@ -5068,6 +5195,8 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | load | bring data into the explorer model, from files, a URL or an archive |  |
 | loading | the study is being read from its archive |  |
 | located | how the archive of a study was found, or why not |  |
+| loop | playing a video again from its start when it ends |  |
+| loudness | the level of the sound, from 0 to 100 |  |
 | lowpass | a display filter that removes the frequencies above its cut-off |  |
 | mask | the series or frames subtracted from another in a subtraction; in a comparison of pictures, the picture whose pixels that are not black are compared |  |
 | masking | identity values hidden in text, lists and events; redaction is reserved for pixels |  |
@@ -5105,6 +5234,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | publish | telling the hub which study is opened or closed here |  |
 | qtc | the QT interval corrected for the heart rate by a named formula |  |
 | quality | the quality of a lossy compression, from 1 to 100 |  |
+| rate | how fast a video plays, 1 being its own pace |  |
 | ready | a workitem completed with results to open |  |
 | reason | why something was done or refused, as the why panel and the refusals say it |  |
 | received | events of the hub applied here |  |
@@ -5129,6 +5259,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | slide | a whole slide image (wsi), with its pyramid of levels |  |
 | slot | one of the two places of a side of the shell that holds a tool |  |
 | smart | the SMART App Launch configuration of a FHIR server |  |
+| sound | the sound track of a video |  |
 | speed | the time scale of the leads, in millimeters per second |  |
 | standalone | a launch that does not start in the EHR |  |
 | started | how many downloads a request started |  |
@@ -5142,6 +5273,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | threshold | the baseline value under which a pixel of a map over time has no meaning and is 0 |  |
 | tid offset | time interval differencing: the number of frames between a frame and its mask |  |
 | tile | in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode |  |
+| time | a position in a video, in seconds from its start |  |
 | title | the name a document or a section carries; of a key object, a document title of PS3.16 CID 7010 |  |
 | token | an OAuth 2 access token |  |
 | tool | a panel of the workspace (explorer, image tool, measurements…), shown in a slot or as a view and named by its tool id; a measurement or drawing tool is named by its tool key |  |

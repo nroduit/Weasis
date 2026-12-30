@@ -229,6 +229,16 @@ public class SplitSeriesManager {
     }
   }
 
+  /** Drops the split series that hold a series the model no longer has. */
+  public void forget(java.util.function.Predicate<DicomSeries> gone) {
+    cacheLock.writeLock().lock();
+    try {
+      splitSeriesCache.values().removeIf(parts -> parts.stream().anyMatch(gone));
+    } finally {
+      cacheLock.writeLock().unlock();
+    }
+  }
+
   public void invalidateSplitSeriesCache(DicomSeries series) {
     String seriesUID = getSeriesInstanceUID(series);
     invalidateSplitSeriesCache(seriesUID);

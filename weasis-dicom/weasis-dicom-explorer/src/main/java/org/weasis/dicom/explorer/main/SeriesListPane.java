@@ -23,6 +23,7 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import javax.swing.BorderFactory;
@@ -91,6 +92,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
   private final SeriesListRenderer renderer;
   private ListDensity density = ListDensity.MEDIUM;
   private List<Row> rows = List.of();
+  private List<DicomSeries> shownSeries = List.of();
   private boolean syncing;
   private int pressedRow = -1;
   private int hoverRow = -1;
@@ -243,8 +245,10 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
     String leadStudy = leadStudy();
     List<Row> list = new ArrayList<>();
     if (patient != null) {
-      for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
-        StudyContents contents = StudyContents.of(model, study);
+      for (Map.Entry<MediaSeriesGroup, StudyContents> ofStudy :
+          StudyContents.ofPatient(model, patient).entrySet()) {
+        MediaSeriesGroup study = ofStudy.getKey();
+        StudyContents contents = ofStudy.getValue();
         List<SeriesItem> visible =
             contents.series().stream().filter(s -> filter.test(s.series(), study)).toList();
         if (!filter.keepsStudy(study, !visible.isEmpty(), contents.hasObjects())) {
@@ -268,6 +272,7 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
             .filter(SeriesRow.class::isInstance)
             .map(r -> ((SeriesRow) r).item().series())
             .toList();
+    shownSeries = shown;
     transfers = shown.stream().anyMatch(s -> Transfer.of(s) != null);
     images.retain(shown);
     follower.follow(shown);
@@ -425,6 +430,11 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
         return;
       }
     }
+  }
+
+  @Override
+  public List<DicomSeries> shownSeries() {
+    return shownSeries;
   }
 
   @Override

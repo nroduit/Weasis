@@ -32,6 +32,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -130,8 +131,9 @@ public class StudyStripPane extends JPanel {
     selected.clear();
     selected.addAll(explorer.getSeriesFilter().getStudies());
     cards.clear();
-    List<MediaSeriesGroup> studies =
-        patient == null ? List.of() : chronological(StudyContents.studiesOf(model, patient));
+    // the objects of the patient are described once for all the cards
+    Map<MediaSeriesGroup, StudyContents> contents = StudyContents.ofPatient(model, patient);
+    List<MediaSeriesGroup> studies = chronological(new ArrayList<>(contents.keySet()));
     selected.retainAll(studies);
     boolean shown = studies.size() >= 2;
     setVisible(shown);
@@ -146,7 +148,7 @@ public class StudyStripPane extends JPanel {
         }
         Interval interval =
             previous == null || date == null ? null : Interval.between(previous, date);
-        JToggleButton card = card(study, StudyContents.of(model, study), date, interval);
+        JToggleButton card = card(study, contents.get(study), date, interval);
         cards.add(new Entry(card, newYear ? String.valueOf(year) : null, interval));
         if (date != null) {
           previous = date;

@@ -187,6 +187,37 @@ class ProtocolDraftTest {
   }
 
   @Test
+  void aRuleWithAModalityOfItsOwnKeepsItWhenTheModalitiesOfTheProtocolChange() {
+    JsonObject petCt =
+        BuiltInProtocols.entries().stream()
+            .filter(e -> "weasis.pt.ct".equals(e.getString("id"))) // NON-NLS
+            .findFirst()
+            .orElseThrow();
+    ProtocolDraft draft = ProtocolDraft.of(petCt);
+    List<List<String>> before = draft.rules().stream().map(Rule::dicomSelectors).toList();
+    assertTrue(
+        before.stream().anyMatch(r -> r.contains("Modality = CT")), // NON-NLS
+        String.valueOf(before));
+
+    // what the editor does while "PT, NM" is typed after PT
+    draft.setModalities(List.of("PT", "N")); // NON-NLS
+    draft.setModalities(List.of("PT", "NM")); // NON-NLS
+
+    List<List<String>> after = draft.rules().stream().map(Rule::dicomSelectors).toList();
+    assertAll(
+        () -> assertEquals(List.of("PT", "NM"), draft.modalities()), // NON-NLS
+        () ->
+            assertEquals(
+                before.stream().filter(r -> r.contains("Modality = CT")).count(), // NON-NLS
+                after.stream().filter(r -> r.contains("Modality = CT")).count(), // NON-NLS
+                "the CT rules still ask for CT"),
+        () ->
+            assertTrue(
+                after.stream().noneMatch(r -> r.contains("Modality = PT")), // NON-NLS
+                "the rules that followed the protocol follow it again: " + after));
+  }
+
+  @Test
   void aSharedRuleIsDetachedForOneCellAndWhatTheDraftDoesNotModelIsKept() {
     JsonObject entry =
         JsonUtil.createObjectBuilder(chest())

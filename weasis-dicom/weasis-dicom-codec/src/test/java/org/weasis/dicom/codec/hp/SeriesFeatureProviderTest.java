@@ -19,6 +19,11 @@ import static org.weasis.dicom.codec.hp.TestSeries.series;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.junit.jupiter.api.Test;
@@ -61,6 +66,41 @@ class SeriesFeatureProviderTest {
   private static SeriesFeatureExtractor extractor(double threshold, SeriesFeatureProvider... p) {
     return new SeriesFeatureExtractor(
         new DerivationTables(), InterestProvider.NONE, List.of(p), id -> threshold);
+  }
+
+  @Test
+  void theSeriesStaysFreeForOtherThreadsWhileItsFeaturesAreDerived() {
+    MediaSeries<DicomImageElement> ct = series(ctSlice(1, 0), ctSlice(2, 2.5));
+    AtomicBoolean free = new AtomicBoolean();
+    SeriesFeatureProvider slow =
+        new SeriesFeatureProvider() {
+          @Override
+          public String id() {
+            return "slow"; // NON-NLS
+          }
+
+          @Override
+          public Set<String> provides() {
+            return Set.of();
+          }
+
+          @Override
+          public Map<String, Sourced<?>> derive(
+              MediaSeries<DicomImageElement> series, SeriesFeatures soFar) {
+            // what the event thread and the time axis do meanwhile: they ask the series its size
+            try {
+              CompletableFuture.supplyAsync(() -> series.size(null)).get(5, TimeUnit.SECONDS);
+              free.set(true);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            } catch (ExecutionException | TimeoutException e) {
+              free.set(false);
+            }
+            return Map.of();
+          }
+        };
+    extractor(0.8, slow).of(ct);
+    assertTrue(free.get(), "another thread reads the series during the derivation");
   }
 
   @Test

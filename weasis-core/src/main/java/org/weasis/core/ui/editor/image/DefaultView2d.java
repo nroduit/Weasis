@@ -2474,10 +2474,18 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
     imageLayer.removeLayerChangeListener(this);
     Optional.ofNullable(lens).ifPresent(l -> l.showLens(false));
     resetSynchState();
+    // the listeners of the event manager are rebuilt for the selected viewer only: when the last
+    // viewer closes nothing rebuilds them, and its views would stay listed for good
+    eventManager.removePropertyChangeListener(ActionW.SYNCH.cmd(), this);
     if (series != null) {
       setSeries(null);
     }
     super.disposeView();
+    // Swing may keep a closed view for a while (the last component under the pointer): what its
+    // operations were given, a series among them, must not stay with it
+    var manager = imageLayer.getDisplayOpManager();
+    manager.clearNodeParams();
+    manager.clearNodeIOCache();
   }
 
   @Override

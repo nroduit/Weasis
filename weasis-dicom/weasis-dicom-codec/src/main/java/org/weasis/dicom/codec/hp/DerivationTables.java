@@ -95,8 +95,21 @@ public final class DerivationTables {
     weighting.setBuiltIn(builtIn(MR_WEIGHTING, RULES));
     kernels.addListener(this::reindexKernels);
     weighting.addListener(this::reindexWeighting);
+    kernels.addListener(revision::incrementAndGet);
+    weighting.addListener(revision::incrementAndGet);
     reindexKernels();
     reindexWeighting();
+  }
+
+  private final java.util.concurrent.atomic.AtomicLong revision =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * A number that changes each time a table does (a reload of the site files, an entry the user
+   * adds or removes): what was derived under another number is derived again.
+   */
+  public long revision() {
+    return revision.get();
   }
 
   public static DerivationTables getInstance() {

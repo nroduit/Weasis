@@ -72,7 +72,7 @@ final class PatientCard extends JComponent implements CardGridPanel.Cell {
     List<MediaSeriesGroup> studies = StudyContents.studiesOf(model, patient);
     MediaSeriesGroup recent = null;
     for (MediaSeriesGroup study : studies) {
-      series.addAll(StudyContents.of(model, study).series());
+      series.addAll(StudyContents.seriesOf(model, study));
       var date = StudyStripPane.maskedDate(study);
       if (date != null
           && (recent == null

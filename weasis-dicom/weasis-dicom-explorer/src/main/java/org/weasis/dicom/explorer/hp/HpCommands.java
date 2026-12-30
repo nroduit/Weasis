@@ -43,6 +43,7 @@ import org.weasis.core.api.command.CommandExtension;
 import org.weasis.core.api.command.CommandFailure;
 import org.weasis.core.api.command.InputPath;
 import org.weasis.core.api.command.OutputPath;
+import org.weasis.core.api.command.Renamed;
 import org.weasis.core.api.command.ResultSchema;
 import org.weasis.core.api.command.Returns;
 import org.weasis.core.api.command.ScreenRole;
@@ -367,8 +368,9 @@ public class HpCommands implements CommandExtension {
         if (prior.uid() != null) {
           p.add("study", prior.uid()); // NON-NLS
         }
-        if (prior.date() != null) {
-          p.add("date", prior.date().toString()); // NON-NLS
+        String date = shownDate(prior.date());
+        if (date != null) {
+          p.add("date", date); // NON-NLS
         }
         priorsJson.add(p.add("series", prior.series().size())); // NON-NLS
       }
@@ -648,15 +650,19 @@ public class HpCommands implements CommandExtension {
     // With -y a volume that asks to be rectified is, instead of waiting on a dialog
     PromptPolicy policy =
         CommandContext.current().assumeYes() ? PromptPolicy.ACCEPT : PromptPolicy.ASK;
-    return GuiExecutor.invokeAndRethrow(
-        () ->
-            IdentityMask.callForCommand(
-                () ->
-                    parent
-                        .applier
-                        .get()
-                        .withPromptPolicy(policy)
-                        .apply(prepared, index, planned.context(), placement, null)));
+    HangingPlanApplier.Applied applied =
+        GuiExecutor.invokeAndRethrow(
+            () ->
+                IdentityMask.callForCommand(
+                    () ->
+                        parent
+                            .applier
+                            .get()
+                            .withPromptPolicy(policy)
+                            .apply(prepared, index, planned.context(), placement, null)));
+    // with the priors of the archive asked for in the settings, as at an opening
+    PriorLookup.afterHanging(planned.context(), planned.plan());
+    return applied;
   }
 
   private static Planned plan(
@@ -914,8 +920,15 @@ public class HpCommands implements CommandExtension {
     @Option(names = "--previous", description = "The previous step.")
     boolean previous;
 
-    @Option(names = "--index", paramLabel = "<step>", description = "The step to show, from 1.")
+    @Option(names = "--step", paramLabel = "<step>", description = "The step to show, from 1.")
     Integer index;
+
+    /** The step is {@code --step} in every verb; this verb called it {@code --index}. */
+    @Option(names = "--index", hidden = true, paramLabel = "<step>")
+    @Renamed("--step")
+    void setLegacyIndex(Integer value) {
+      this.index = value;
+    }
 
     @Option(
         names = "--protocol",
@@ -929,13 +942,16 @@ public class HpCommands implements CommandExtension {
       asked += protocolId != null ? 1 : 0;
       if (asked != 1) {
         throw new IllegalArgumentException(
-            "Give one of --next, --previous, --index <step> or --protocol <protocol-id>");
+            "Give one of --next, --previous, --step <step> or --protocol <protocol-id>");
       }
       HangingPlanApplier.Applied current =
           GuiExecutor.invokeAndRethrow(() -> activeHanging(target.viewId));
       // The derivations compute pixels: done here, off the event thread, before the hanging
       ActiveHanging.Ready ready = ready(current);
-      HangingPlanApplier.Applied applied = GuiExecutor.invokeAndRethrow(ready::hang);
+      // With -y a volume that asks to be rectified is, instead of waiting on a dialog
+      PromptPolicy policy =
+          CommandContext.current().assumeYes() ? PromptPolicy.ACCEPT : PromptPolicy.ASK;
+      HangingPlanApplier.Applied applied = GuiExecutor.invokeAndRethrow(() -> ready.hang(policy));
       print(isJson() ? applied.toJson().toString() : applied.text());
     }
 
@@ -1055,6 +1071,27 @@ public class HpCommands implements CommandExtension {
                   + "(feature, value, provenance), the alternatives")
           .build();
     }
+  }
+
+  /**
+   * The date of a study as the caller may read it: shifted or left out as the identity policy says
+   * for Study Date and Study Time, like the dates {@code dicom:list} gives.
+   */
+  static String shownDate(java.time.LocalDateTime date) {
+    if (date == null) {
+      return null;
+    }
+    if (IdentityMask.active().isEmpty()) {
+      return date.toString();
+    }
+    if (!(IdentityMask.maskValue(TagD.get(Tag.StudyDate), date.toLocalDate())
+        instanceof java.time.LocalDate day)) {
+      return null;
+    }
+    return IdentityMask.maskValue(TagD.get(Tag.StudyTime), date.toLocalTime())
+            instanceof java.time.LocalTime time
+        ? day.atTime(time).toString()
+        : day.toString();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1248,7 +1285,9 @@ public class HpCommands implements CommandExtension {
       if (name.isBlank()) {
         throw invalid("--name must not be blank");
       }
-      String id = protocolId == null ? ProtocolDeriver.idOf(name) : protocolId;
+      // an id the caller gives replaces the protocol that has it; a derived one never replaces a
+      // protocol of another name
+      String id = protocolId == null ? ProtocolEditing.idForName(name) : protocolId;
       JsonObject result =
           GuiExecutor.invokeAndRethrow(
               () ->
@@ -1286,7 +1325,7 @@ public class HpCommands implements CommandExtension {
                         json.add("dryRun", dryRun(model, candidate).toJson()); // NON-NLS
                         if (!dryRun) {
                           try {
-                            HangingProtocolDocuments.protocols().put(entry);
+                            ProtocolEntries.store(entry);
                           } catch (IOException e) {
                             throw new IllegalStateException(
                                 "Cannot store the protocol: " + e.getMessage(), e);
@@ -1925,7 +1964,7 @@ public class HpCommands implements CommandExtension {
       JsonArrayBuilder list = JsonUtil.createArrayBuilder();
       for (Document document : documents) {
         if (!dryRun) {
-          HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(document));
+          ProtocolEntries.store(ProtocolJson.toJson(document));
         }
         JsonObjectBuilder entry =
             JsonUtil.createObjectBuilder().add("protocol", document.id()); // NON-NLS

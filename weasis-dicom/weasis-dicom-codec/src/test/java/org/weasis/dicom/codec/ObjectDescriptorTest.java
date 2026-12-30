@@ -27,6 +27,9 @@ import org.dcm4che3.util.UIDUtils;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.media.data.AnonymizationAction;
+import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.provenance.Provenance;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 
@@ -214,6 +217,36 @@ class ObjectDescriptorTest {
     assertEquals("CT01", ObjectDescriptor.creatorOf(station));
     assertNull(ObjectDescriptor.creatorOf(new Attributes()));
     assertNull(ObjectDescriptor.creatorOf(null));
+  }
+
+  @Test
+  void a_masked_caller_gets_the_device_but_not_the_station_nor_the_person() {
+    Attributes station = new Attributes();
+    station.setString(Tag.StationName, VR.SH, "RADIO-DR-SMITH");
+    Attributes device = new Attributes();
+    device.setString(Tag.Manufacturer, VR.LO, "ACME");
+    device.setString(Tag.StationName, VR.SH, "RADIO-DR-SMITH");
+    Attributes ko = new Attributes();
+    ko.setString(Tag.ContentCreatorName, VR.PN, "Smith^Anna");
+    IdentityMask remote = IdentityMask.forProfile(MaskingProfile.aiRequest());
+
+    // the request profile keeps the name of a station; a policy that hides it is followed
+    IdentityMask strict = IdentityMask.uniform(AnonymizationAction.REMOVE);
+    String stationSeen = strict.callMasked(() -> ObjectDescriptor.creatorOf(station));
+    String deviceSeen = strict.callMasked(() -> ObjectDescriptor.creatorOf(device));
+    Provenance authorSeen =
+        remote.callMasked(() -> ObjectDescriptor.provenanceOf(ObjectKind.KEY_OBJECT, ko, null));
+    Provenance author = ObjectDescriptor.provenanceOf(ObjectKind.KEY_OBJECT, ko, null);
+
+    assertAll(
+        () -> assertEquals("RADIO-DR-SMITH", ObjectDescriptor.creatorOf(station), "the user"),
+        () -> assertNull(stationSeen, "a policy that hides the station name"),
+        () -> assertEquals("ACME", deviceSeen, "a device is not an identity"),
+        () -> assertEquals("Smith^Anna", author.source()),
+        () ->
+            assertTrue(
+                authorSeen == null || !authorSeen.source().contains("Smith"),
+                String.valueOf(authorSeen)));
   }
 
   @Test

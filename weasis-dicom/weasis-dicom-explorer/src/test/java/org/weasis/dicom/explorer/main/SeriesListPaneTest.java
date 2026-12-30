@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.explorer.main;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -182,6 +183,48 @@ class SeriesListPaneTest {
           assertTrue(pane.isCollapsed("1.1"));
           pane.foldAll(false);
           assertEquals(6, pane.getRows().size());
+        });
+  }
+
+  @Test
+  void a_series_removed_from_the_model_leaves_the_selection_and_the_others_stay_selected()
+      throws Exception {
+    java.util.concurrent.atomic.AtomicInteger told =
+        new java.util.concurrent.atomic.AtomicInteger();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          selection.add(first);
+          selection.add(last);
+        });
+    // the listeners are told later on the event thread: the two additions are told first
+    SwingUtilities.invokeAndWait(() -> {});
+    SwingUtilities.invokeAndWait(
+        () -> {
+          selection.addSelectionChangeListener(_ -> told.incrementAndGet());
+          model.removeHierarchyNode(model.getParent(last, DicomModel.study), last);
+          // what the explorer does when the model tells that a series is removed
+          selection.removeIf(s -> model.getParent(s, DicomModel.study) == null);
+          // and when another study arrives: the list is built again
+          series(study(model.getParent(first, DicomModel.patient), "1.3"), "1.3.1", 1, "New");
+          pane.refresh();
+        });
+    SwingUtilities.invokeAndWait(() -> {});
+    assertAll(
+        () -> assertEquals(java.util.List.of(first), new java.util.ArrayList<>(selection)),
+        () -> assertEquals(1, told.get(), "the listeners are told once"),
+        () -> assertEquals(1, table.getSelectedRowCount(), "the row is still selected"));
+  }
+
+  @Test
+  void a_folded_study_takes_its_series_out_of_what_a_range_or_select_all_covers() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          int all = pane.shownSeries().size();
+          assertTrue(all > 0);
+          pane.foldAll(true);
+          assertTrue(pane.shownSeries().isEmpty(), "no series is shown, none can be selected");
+          pane.foldAll(false);
+          assertEquals(all, pane.shownSeries().size());
         });
   }
 

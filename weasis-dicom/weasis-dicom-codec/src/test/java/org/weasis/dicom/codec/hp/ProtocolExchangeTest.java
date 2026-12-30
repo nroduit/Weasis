@@ -12,6 +12,7 @@ package org.weasis.dicom.codec.hp;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,6 +38,7 @@ class ProtocolExchangeTest {
   /** The attributes the export adds when the protocol leaves them out. */
   private static final Set<String> ADDED =
       Set.of(
+          "SpecificCharacterSet",
           "SOPClassUID",
           "SOPInstanceUID",
           "HangingProtocolName",
@@ -84,6 +86,46 @@ class ProtocolExchangeTest {
                   original.protocol().getDisplaySets().size(),
                   imported.document().protocol().getDisplaySets().size()));
     }
+  }
+
+  /** Without Specific Character Set the file is read as ASCII and the accents are lost. */
+  @Test
+  void aNameWithAccentsSurvivesTheDicomFile(@TempDir Path dir) throws IOException {
+    ProtocolDraft draft = ProtocolDraft.of(BuiltInProtocols.entries().getFirst());
+    draft.setName("Thorax médiastin 胸部"); // NON-NLS
+    Path file = dir.resolve("accents.dcm"); // NON-NLS
+
+    ProtocolExchange.writeDicom(ProtocolJson.fromJson(draft.toJson()), file, true);
+    Document read = ProtocolExchange.readDicom(file).document();
+
+    assertEquals(
+        "Thorax médiastin 胸部", // NON-NLS
+        ProtocolExchange.toDicom(read, true).getString(Tag.HangingProtocolName));
+  }
+
+  @Test
+  void anImportedProtocolKeepsItsUidUntilItIsEdited() {
+    Document ct = ProtocolJson.fromJson(BuiltInProtocols.entries().getFirst());
+    Attributes received = ProtocolExchange.toDicom(ct, true);
+    received.remove(Tag.HangingProtocolLevel);
+    String uid = received.getString(Tag.SOPInstanceUID);
+    Document imported = ProtocolExchange.fromDicom(received).document();
+    JsonObject stored = ProtocolJson.toJson(imported.id(), imported.protocol(), imported.weasis());
+
+    ProtocolDraft draft = ProtocolDraft.of(stored);
+    draft.setName("CT, edited"); // NON-NLS
+    draft.renewInstance();
+    Attributes same = ProtocolExchange.toDicom(ProtocolJson.fromJson(stored), true);
+    Attributes edited = ProtocolExchange.toDicom(ProtocolJson.fromJson(draft.toJson()), true);
+
+    assertAll(
+        () -> assertEquals(uid, same.getString(Tag.SOPInstanceUID), "sent on as it was received"),
+        () -> assertNotEquals(uid, edited.getString(Tag.SOPInstanceUID), "another object"),
+        () ->
+            assertEquals(
+                "SINGLE_USER", // NON-NLS
+                same.getString(Tag.HangingProtocolLevel),
+                "a defined term of the standard when the protocol says no level"));
   }
 
   @Test

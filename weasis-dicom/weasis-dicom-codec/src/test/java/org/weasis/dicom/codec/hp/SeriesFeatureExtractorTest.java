@@ -97,6 +97,49 @@ class SeriesFeatureExtractorTest {
   }
 
   @Test
+  void a_table_that_changes_is_seen_by_the_series_already_derived(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws java.io.IOException {
+    java.nio.file.Path user = dir.resolve(DerivationTables.KERNELS);
+    DerivationTables tables = new DerivationTables();
+    tables.configure(null, user, null);
+    SeriesFeatureExtractor own = new SeriesFeatureExtractor(tables, InterestProvider.NONE);
+    Attributes odd = ctSlice(1, 0);
+    odd.setString(Tag.Manufacturer, VR.LO, "ACME"); // NON-NLS
+    odd.setString(Tag.ConvolutionKernel, VR.SH, "XYZ"); // NON-NLS
+    var series = series(odd);
+    var corrected = series(ctSlice(1, 0));
+    CtKernel.Family before = own.of(series).ctKernel().family();
+    SeriesFeatures derived = own.of(corrected);
+    SeriesFeatures given =
+        derived.with(
+            FeatureSelector.Key.ORIENTATION,
+            derived.parse(FeatureSelector.Key.ORIENTATION, "coronal"), // NON-NLS
+            null);
+    SeriesFeatureExtractor.override(corrected, given);
+
+    tables
+        .kernelFamilies()
+        .put(
+            org.weasis.core.api.util.JsonUtil.createReader(
+                    new java.io.StringReader(
+                        "{\"id\": \"BONE\", \"vendors\": {\"ACME\": [\"XYZ\"]}}")) // NON-NLS
+                .readObject());
+
+    assertAll(
+        () -> assertEquals(CtKernel.Family.UNKNOWN, before),
+        () ->
+            assertEquals(
+                CtKernel.Family.BONE,
+                own.of(series).ctKernel().family(),
+                "no image was added, the table changed"),
+        () ->
+            assertEquals(
+                Orientation.CORONAL,
+                own.of(corrected).orientation(),
+                "what the user corrected holds whatever the tables become"));
+  }
+
+  @Test
   void mixed_planes_and_a_missing_orientation_are_told_apart() {
     Attributes axial = ctSlice(1, 0);
     Attributes coronal = ctSlice(2, 1);
@@ -380,6 +423,6 @@ class SeriesFeatureExtractorTest {
     assertAll(
         () -> assertEquals(images.length, f.imageCount()),
         () -> assertEquals(Orientation.AXIAL, f.orientation()),
-        () -> assertTrue(f.spacing() > 1.25, "the sample skips slices"));
+        () -> assertEquals(1.25, f.spacing(), 1e-9, "between neighbors, whatever the count"));
   }
 }

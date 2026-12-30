@@ -229,8 +229,10 @@ public final class ProtocolVocabulary {
                 + "the grid has a cell for every cell the step hangs"));
     m.put("uiProfile", new Member(TEXT, "the UI profile id of the protocol, from 'ui:profiles'"));
     m.put("loading", new Member(OBJECT, "the loading strategy of the protocol"));
-    m.put("maskingProfile", new Member(TEXT, "the masking profile applied when it hangs"));
-    m.put("placement", new Member(OBJECT, "the workspace tree the viewers open in"));
+    // read and written, but nothing hangs by them yet: told as such, so that an author does not
+    // count on a masking that is not applied
+    m.put("maskingProfile", Member.reserved(TEXT, "the masking profile applied when it hangs"));
+    m.put("placement", Member.reserved(OBJECT, "the workspace tree the viewers open in"));
     m.put(
         WeasisExtensions.AUTOMATIC,
         new Member(
@@ -345,7 +347,7 @@ public final class ProtocolVocabulary {
             WeasisExtensions.Display.PHASES));
     m.put("projection", new Member(OBJECT, "a slab projection shown instead of the images"));
     m.put("fusion", new Member(OBJECT, "a second series blended over the one of the cell"));
-    m.put("measurementProfile", new Member(TEXT, "a measurement profile id"));
+    m.put("measurementProfile", Member.reserved(TEXT, "a measurement profile id"));
     m.put("mpr", new Member(OBJECT, "on an MPR cell, the slab of its three planes"));
     m.put(
         "preset3d", // NON-NLS

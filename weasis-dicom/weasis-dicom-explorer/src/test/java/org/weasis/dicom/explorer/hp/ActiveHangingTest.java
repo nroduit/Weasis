@@ -46,6 +46,7 @@ import org.weasis.dicom.codec.hp.HangingPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Match;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.StudySeries;
+import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Applied;
 import org.weasis.dicom.explorer.hp.HangingPlanApplier.Context;
@@ -122,6 +123,43 @@ class ActiveHangingTest {
                 String.valueOf(log.getFirst().proposal())),
         () -> assertFalse(corrected.userProtocol(), "a built-in protocol takes no rule"),
         () -> assertEquals(1, Corrections.of("weasis.ct").size())); // NON-NLS
+
+    // the first cell in another viewer (an MPR, a second window): the plan number of the second
+    // cell is still 2, where it is the first cell of the 2D viewer
+    ViewerPlugin<MediaElement> other = mock(ViewerPlugin.class);
+    when(other.typeId()).thenReturn("mpr"); // NON-NLS
+    List<HangingPlanApplier.Placed> moved = new ArrayList<>(applied.placed());
+    moved.set(0, new HangingPlanApplier.Placed(moved.getFirst().cell(), other));
+    Applied twoViewers =
+        new Applied(applied.plan(), 0, List.of(viewer, other), moved, List.of(), applied.context());
+    ActiveHanging.Corrected again = ActiveHanging.correct(twoViewers, 1, "1.3"); // NON-NLS
+    verify(viewer, times(3)).restoreState(state.capture(), any());
+    assertAll(
+        () ->
+            assertEquals(
+                0,
+                HangingLayout.fromJson(state.getValue()).cells().getFirst().position(),
+                "the first viewport of the 2D viewer"),
+        () -> assertEquals(2, again.correction().cell(), "the number of the plan"),
+        () ->
+            assertEquals(
+                "Cell 1 is not in a 2D viewer: it cannot be corrected",
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        IllegalArgumentException.class,
+                        () -> ActiveHanging.correct(twoViewers, 0, "1.3")) // NON-NLS
+                    .getMessage()));
+  }
+
+  @Test
+  void theRuleOfACorrectionKeepsWhatTheProtocolAsksOfItsImageSet() {
+    WeasisExtensions.ImageSet ct =
+        new WeasisExtensions.ImageSet("CT", List.of(), true, true); // NON-NLS
+    WeasisExtensions.ImageSet edited = ActiveHanging.withRule(ct, List.of());
+    assertAll(
+        () -> assertEquals("CT", edited.label()), // NON-NLS
+        () -> assertTrue(edited.required(), "the protocol still needs the set"),
+        () -> assertTrue(edited.sameAnatomy(), "its priors still follow the anatomy"),
+        () -> assertFalse(ActiveHanging.withRule(null, List.of()).required()));
   }
 
   @Test

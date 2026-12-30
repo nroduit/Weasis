@@ -9,6 +9,7 @@
  */
 package org.weasis.dicom.explorer.main;
 
+import java.util.List;
 import javax.swing.JComponent;
 import org.weasis.dicom.codec.DicomSeries;
 
@@ -32,6 +33,12 @@ interface ExplorerBody {
    * #reveal}, it changes neither the selection, nor what is folded, nor the opened study.
    */
   void scrollTo(DicomSeries series);
+
+  /**
+   * The series the body shows now, in their order: what a range, "select all" and the next or the
+   * previous series cover. A folded study and a study that is not the opened one are left out.
+   */
+  List<DicomSeries> shownSeries();
 
   /** Applies a density (row height, card size). */
   void applyDensity(ListDensity density);

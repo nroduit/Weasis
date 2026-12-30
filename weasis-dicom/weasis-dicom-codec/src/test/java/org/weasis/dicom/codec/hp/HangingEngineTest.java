@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.json.JsonObject;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +34,7 @@ import org.weasis.dicom.codec.hp.FeatureSelector.Extreme;
 import org.weasis.dicom.codec.hp.FeatureSelector.Key;
 import org.weasis.dicom.codec.hp.HangingEngine.Candidate;
 import org.weasis.dicom.codec.hp.HangingEngine.ProtocolScore;
+import org.weasis.dicom.codec.hp.HangingEngine.Resolution;
 import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.HangingPlan.Match;
 import org.weasis.dicom.codec.hp.HangingPlan.Step;
@@ -498,6 +500,76 @@ class HangingEngineTest {
         () -> assertEquals(Match.SHARED, shared.cells().get(5).match()));
   }
 
+  /**
+   * The definition decided on the first image as stored, the image sets on the features: a side
+   * read from the frames, or an anatomy the user corrected, changed the cells but never the
+   * protocol.
+   */
+  @Test
+  void aDefinitionAppliesToTheFeaturesOfASeriesNotOnlyToItsFirstImage() {
+    HPDefinition right = new HPDefinition();
+    right.setModality("CT"); // NON-NLS
+    right.setLaterality("R"); // NON-NLS
+    HPDefinition abdomen = new HPDefinition();
+    abdomen.setModality("CT"); // NON-NLS
+    org.weasis.dicom.macro.Code region = new org.weasis.dicom.macro.Code();
+    region.setCodeValue(org.weasis.dicom.ref.BodyPart.ABDOMEN.getCodeValue());
+    region.setCodingSchemeDesignator("SCT"); // NON-NLS
+    region.setCodeMeaning("Abdomen"); // NON-NLS
+    abdomen.addAnatomicRegionCodes(region);
+
+    SeriesFeatures features = SOFT_THIN.features();
+    StudySeries corrected =
+        new StudySeries(
+            SOFT_THIN.series(),
+            SOFT_THIN.uid(),
+            features
+                .with(FeatureSelector.Key.LATERALITY, "R", null) // NON-NLS
+                .with(
+                    FeatureSelector.Key.ANATOMY,
+                    features.parse(FeatureSelector.Key.ANATOMY, "ABDOMEN"), // NON-NLS
+                    null),
+            SOFT_THIN.dataset(),
+            SOFT_THIN.image(),
+            SOFT_THIN.instance());
+
+    assertAll(
+        () -> assertFalse(HangingEngine.applies(right, SOFT_THIN), "no side in the image"),
+        () ->
+            assertTrue(
+                HangingEngine.applies(right, corrected),
+                "side " + corrected.features().laterality()),
+        () -> assertFalse(HangingEngine.applies(abdomen, SOFT_THIN), "a chest as stored"),
+        () ->
+            assertTrue(
+                HangingEngine.applies(abdomen, corrected),
+                "anatomy " + corrected.features().anatomy()),
+        () -> assertFalse(HangingEngine.applies(right, MR), "another modality"));
+  }
+
+  /** Two series of the same thickness were ranked apart, by their place in the study list. */
+  @Test
+  void seriesOfTheSameValueGetTheSameShareOfANumericPreference() {
+    StudySeries thin = ct("T", "B30f", 1.0, 10, false); // NON-NLS
+    StudySeries a = ct("A5", "B30f", 5.0, 10, false); // NON-NLS
+    StudySeries b = ct("B5", "B30f", 5.0, 10, false); // NON-NLS
+    ImageSet thinnest =
+        new ImageSet(
+            "Thinnest", // NON-NLS
+            List.of(FeatureSelector.prefer(Key.SLICE_THICKNESS, 1, Extreme.MIN)));
+    HPImageSet set = new HangingProtocol().addNewImageSet(null);
+
+    for (List<StudySeries> study : List.of(List.of(thin, a, b), List.of(b, thin, a))) {
+      Resolution resolution = HangingEngine.resolve(set, thinnest, study);
+      Map<String, Double> score = new HashMap<>();
+      resolution.candidates().forEach(c -> score.put(c.series().uid(), c.score()));
+      assertAll(
+          () -> assertEquals("T", resolution.candidates().getFirst().series().uid()),
+          () -> assertEquals(score.get("A5"), score.get("B5"), 1e-12),
+          () -> assertTrue(score.get("T") > score.get("A5")));
+    }
+  }
+
   @Test
   void aProtocolWithoutDefinitionIsALastResortAndOneResolvingNothingIsSkipped() {
     HangingProtocol any = new HangingProtocol();
@@ -526,6 +598,27 @@ class HangingEngineTest {
         () -> assertEquals("ct-chest", scores.get(0).document().id()), // NON-NLS
         () -> assertEquals("any", scores.get(1).document().id()), // NON-NLS
         () -> assertTrue(scores.get(1).score() <= 1.5, "a last resort scores below any match"));
+  }
+
+  @Test
+  void aProtocolWithAnUnreadableRelativeTimeDoesNotKeepTheOthersFromHanging() {
+    HangingProtocol broken = new HangingProtocol();
+    broken.setHangingProtocolName("CT without time units"); // NON-NLS
+    HPDefinition def = new HPDefinition();
+    def.setModality("CT"); // NON-NLS
+    broken.addHangingProtocolDefinition(def);
+    HPImageSet set = broken.addNewImageSet(null);
+    HPTimeBasedImageSet noUnits = new HPTimeBasedImageSet();
+    noUnits.getAttributes().setInt(Tag.RelativeTime, VR.US, 0, 0);
+    set.addTimeBasedImageSet(noUnits);
+    List<Candidate> candidates =
+        List.of(
+            new Candidate(new Document("broken", broken, WeasisExtensions.NONE), Origin.USER, true),
+            new Candidate(chestCt("MAINTAIN_LAYOUT"), Origin.BUILT_IN, true)); // NON-NLS
+    List<ProtocolScore> scores = HangingEngine.select(candidates, STUDY);
+    assertTrue(
+        scores.stream().anyMatch(s -> "ct-chest".equals(s.document().id())), // NON-NLS
+        "the readable protocol is still ranked");
   }
 
   /** The round trip through the protocol JSON keeps the image set numbers the plan relies on. */

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -194,16 +195,19 @@ public class ExplorerCommands implements CommandExtension {
               || !interest.isEmpty();
       print(
           GuiExecutor.invokeAndRethrow(
-              () -> {
-                DicomExplorer explorer = parent.explorer();
-                if (change) {
-                  apply(explorer, kinds, downloadStates, interestAny, interestSources);
-                  explorer.refreshFilter();
-                }
-                return filterJson(explorer.getSeriesFilter(), explorer.getFilterCounts())
-                    .build()
-                    .toString();
-              }));
+              () ->
+                  // the counts follow the identity policy of the caller, as the text matches do
+                  IdentityMask.callForCommand(
+                      () -> {
+                        DicomExplorer explorer = parent.explorer();
+                        if (change) {
+                          apply(explorer, kinds, downloadStates, interestAny, interestSources);
+                          explorer.refreshFilter();
+                        }
+                        return filterJson(explorer.getSeriesFilter(), explorer.getFilterCounts())
+                            .build()
+                            .toString();
+                      })));
     }
 
     void apply(
@@ -630,12 +634,20 @@ public class ExplorerCommands implements CommandExtension {
     JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
     JsonArrayBuilder selected = JsonUtil.createArrayBuilder();
     if (patient != null) {
-      for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
-        StudyContents contents = StudyContents.of(model, study);
+      for (Map.Entry<MediaSeriesGroup, StudyContents> ofStudy :
+          StudyContents.ofPatient(model, patient).entrySet()) {
+        MediaSeriesGroup study = ofStudy.getKey();
+        StudyContents contents = ofStudy.getValue();
         JsonObjectBuilder st = JsonUtil.createObjectBuilder();
         put(st, "studyInstanceUID", contents.studyUID()); // NON-NLS
         put(st, "studyDescription", masked(study, Tag.StudyDescription)); // NON-NLS
         put(st, "studyDate", masked(study, Tag.StudyDate)); // NON-NLS
+        // the rules of the panes, not rules of this verb: a rejection note the site does not list
+        // is not told, and a study is shown as far as the filter keeps it
+        List<ObjectItem> listed = contents.visibleObjects(explorer.isRejectionListed());
+        boolean anySeries =
+            contents.series().stream().anyMatch(item -> filter.test(item.series(), study));
+        st.add("visible", filter.keepsStudy(study, anySeries, contents.hasObjects())); // NON-NLS
         JsonArrayBuilder series = JsonUtil.createArrayBuilder();
         for (SeriesItem item : contents.series()) {
           JsonObjectBuilder se = JsonUtil.createObjectBuilder();
@@ -660,15 +672,17 @@ public class ExplorerCommands implements CommandExtension {
             selected.add(id);
           }
           JsonArrayBuilder refs = JsonUtil.createArrayBuilder();
-          for (ObjectItem o : contents.objectsReferencing(item.seriesUID())) {
-            refs.add(o.kind().getId());
+          for (ObjectItem o : listed) {
+            if (o.references(item.seriesUID())) {
+              refs.add(o.kind().getId());
+            }
           }
           se.add("objects", refs); // NON-NLS
           series.add(se);
         }
         st.add("series", series); // NON-NLS
         JsonArrayBuilder objects = JsonUtil.createArrayBuilder();
-        for (ObjectItem o : contents.objects()) {
+        for (ObjectItem o : listed) {
           JsonObjectBuilder ob = JsonUtil.createObjectBuilder();
           put(ob, "kind", o.kind().getId()); // NON-NLS
           put(ob, "label", o.label()); // NON-NLS

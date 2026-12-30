@@ -16,6 +16,7 @@ import java.awt.EventQueue;
 import java.awt.Window;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,6 +108,7 @@ public final class HangingPlanApplier {
   static final String TYPE_SR = "sr"; // NON-NLS
   static final String TYPE_AUDIO = "audio"; // NON-NLS
 
+  // An entry leaves with forget(): its value names its key, so the weak key alone never frees it
   private static final Map<ViewerPlugin<?>, Applied> ACTIVE =
       Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -426,6 +428,21 @@ public final class HangingPlanApplier {
   /** The hanging a viewer is part of, when a plan produced it. */
   public static Optional<Applied> activeOn(ViewerPlugin<?> viewer) {
     return Optional.ofNullable(ACTIVE.get(viewer));
+  }
+
+  /** Drops the hanging of a viewer that was closed, with what it keeps of the patient. */
+  public static void forget(ViewerPlugin<?> viewer) {
+    ACTIVE.remove(viewer);
+    ROLE_SCREEN.remove(viewer);
+  }
+
+  /** Drops the hangings of the viewers that are not among the open ones any more. */
+  public static void forgetClosed(Collection<? extends ViewerPlugin<?>> open) {
+    List<ViewerPlugin<?>> known;
+    synchronized (ACTIVE) {
+      known = new ArrayList<>(ACTIVE.keySet());
+    }
+    known.stream().filter(viewer -> !open.contains(viewer)).forEach(HangingPlanApplier::forget);
   }
 
   /** Attaches a hanging to its viewers in place of the one they had, and tells the listeners. */

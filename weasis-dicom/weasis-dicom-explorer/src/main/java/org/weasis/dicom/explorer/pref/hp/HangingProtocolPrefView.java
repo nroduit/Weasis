@@ -36,7 +36,6 @@ import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.gui.util.WinUtil;
 import org.weasis.core.api.gui.util.WrapFlowLayout;
-import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.api.util.Bundles;
 import org.weasis.core.api.util.LayeredEntries.Origin;
@@ -251,7 +250,7 @@ public class HangingProtocolPrefView extends AbstractItemDialogPage {
     Path file = chooser.getSelectedFile().toPath();
     try {
       for (ProtocolExchange.Imported imported : ProtocolExchange.read(file)) {
-        HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(imported.document()));
+        ProtocolEntries.store(ProtocolJson.toJson(imported.document()));
         if (!imported.warnings().isEmpty()) {
           LOGGER.info(
               "Imported {} with warnings {}", imported.document().id(), imported.warnings());

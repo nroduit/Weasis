@@ -684,6 +684,15 @@ public final class ProtocolEditor extends JDialog {
   }
 
   /** Runs an edit of the draft made in the dialog and shows what it changes. */
+  /** Runs the preview and the check once the typing in a text field pauses. */
+  private final javax.swing.Timer typed = pauseTimer();
+
+  private javax.swing.Timer pauseTimer() {
+    javax.swing.Timer timer = new javax.swing.Timer(200, _ -> refresh());
+    timer.setRepeats(false);
+    return timer;
+  }
+
   private void apply(Runnable edit, boolean structure) {
     if (building) {
       return;
@@ -698,6 +707,7 @@ public final class ProtocolEditor extends JDialog {
 
   /** The preview and the check, after any change. */
   private void refresh() {
+    typed.stop();
     preview = sample == null ? Map.of() : ProtocolEditing.preview(draft, sample);
     tiles.forEach(Tile::refresh);
     Problems problems = ProtocolEditing.check(draft);
@@ -1817,7 +1827,12 @@ public final class ProtocolEditor extends JDialog {
         .addDocumentListener(
             new DocumentListener() {
               private void changed() {
-                apply(() -> setter.accept(field.getText()), false);
+                if (!building) {
+                  // the draft has the text at once; the preview and the check, which each write
+                  // and read the whole protocol, wait for a pause in the typing
+                  setter.accept(field.getText());
+                  typed.restart();
+                }
               }
 
               @Override

@@ -24,6 +24,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.weasis.dicom.codec.hp.BuiltInProtocols;
+import org.weasis.dicom.codec.hp.ProtocolDraft;
 import org.weasis.dicom.codec.hp.ProtocolJson;
 
 class ProtocolLintTest {
@@ -44,6 +45,11 @@ class ProtocolLintTest {
   }
 
   private static List<String> fusionErrors(String fusion) {
+    return ProtocolLint.check(twoImageSets("{\"display\": {\"fusion\": %s}}".formatted(fusion)));
+  }
+
+  /** A CT and a PT image set, one display set on the CT with the given extension. */
+  private static ProtocolJson.Document twoImageSets(String displaySet) {
     String entry =
         """
         {"id": "fused", "schema": 1,
@@ -59,12 +65,51 @@ class ProtocolLintTest {
            "imageSets": {
              "1": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["CT"]}]},
              "2": {"selectors": [{"feature": "modality", "usage": "MATCH", "values": ["PT"]}]}},
-           "displaySets": {"1": {"display": {"fusion": %s}}}}}
+           "displaySets": {"1": %s}}}
         """
-            .formatted(fusion);
+            .formatted(displaySet);
     try (var reader = Json.createReader(new StringReader(entry))) {
-      return ProtocolLint.check(ProtocolJson.fromJson(reader.readObject()));
+      return ProtocolJson.fromJson(reader.readObject());
     }
+  }
+
+  /** The editor keeps the rule a derivation reads when its last cell is removed. */
+  @Test
+  void anImageSetADerivationIsBuiltFromIsUsed() {
+    assertAll(
+        () ->
+            assertEquals(
+                List.of(),
+                ProtocolLint.check(
+                    twoImageSets(
+                        "{\"derive\": {\"kind\": \"subtraction\", \"maskImageSet\": 2}}"))),
+        () ->
+            assertTrue(
+                ProtocolLint.check(twoImageSets("{}")).stream()
+                    .anyMatch(e -> e.contains("image set 2 is shown by no"))));
+  }
+
+  /** A cell given another rule kept the base of the rule it left, which the lint refuses. */
+  @Test
+  void aCellGivenAnotherRuleWritesItsOwnImageSetAsTheFusionBase() {
+    ProtocolDraft draft =
+        ProtocolDraft.of(
+            ProtocolJson.toJson(
+                twoImageSets("{\"display\": {\"fusion\": {\"base\": 1, \"overlay\": 2}}}")));
+    ProtocolDraft.Cell cell = draft.steps().get(0).cells().get(0);
+
+    // another cell keeps the rule the first one leaves
+    draft.addCell(draft.steps().get(0), "CT", cell.rule()); // NON-NLS
+    draft.assignRule(cell, draft.rules().get(1));
+
+    ProtocolJson.Document written = draft.document();
+    assertAll(
+        () -> assertEquals(2, written.protocol().getImageSets().size()),
+        () -> assertEquals(2, written.weasis().displaySets().get(1).display().fusion().base()),
+        () ->
+            assertTrue(
+                ProtocolLint.check(written).stream().noneMatch(e -> e.contains("fusion base")),
+                String.valueOf(ProtocolLint.check(written))));
   }
 
   @Test
@@ -174,6 +219,34 @@ class ProtocolLintTest {
 
   private static JsonObject lint(String weasis) {
     return ProtocolLint.check("test", List.of(entry(weasis))); // NON-NLS
+  }
+
+  @Test
+  void aMemberNothingActsOnIsToldAsAWarning() {
+    JsonObject report =
+        lint(
+            """
+            {"maskingProfile": "anonymous", "placement": {},
+             "loading": {"strategy": "protocol", "skip": true},
+             "displaySets": {"1": {"display": {"measurementProfile": "radiography"},
+               "loading": {"strategy": "all", "skip": true}}}}
+            """);
+    List<String> warnings = list(report, "warnings"); // NON-NLS
+    assertAll(
+        // the one error is the image set of the fixture, which has no selector
+        () -> assertEquals(1, report.getInt("errors"), ProtocolLint.text(report)), // NON-NLS
+        () -> assertEquals(5, warnings.size(), String.valueOf(warnings)),
+        () ->
+            assertTrue(
+                warnings.stream().anyMatch(w -> w.contains("'maskingProfile' is kept")),
+                "an author must not count on a masking that is not applied"),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.contains("'placement' is kept"))),
+        () ->
+            assertTrue(warnings.stream().anyMatch(w -> w.contains("'measurementProfile' is kept"))),
+        () -> assertTrue(warnings.stream().anyMatch(w -> w.startsWith("loading: 'skip'"))),
+        () ->
+            assertTrue(
+                warnings.stream().anyMatch(w -> w.contains("loading: 'strategy' has an effect"))));
   }
 
   @Test

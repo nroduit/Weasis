@@ -87,6 +87,14 @@ public class Activator extends WeasisPlugin {
                         .filter(applied.viewers()::contains)
                         .ifPresent(ViewContexts::publish)));
 
+    // a hanging keeps its viewers and its patient: it goes with the viewer that is closed
+    EventBus.global()
+        .subscribe(
+            EventFilter.parse(EventBus.VIEW_CLOSED),
+            Subscription.Delivery.EDT,
+            "explorer.hanging.closed", // NON-NLS
+            _ -> HangingPlanApplier.forgetClosed(GuiUtils.getUICore().getViewerPlugins()));
+
     // Surface canonical segmentation volume builds in the explorer's bottom loading panel,
     // so the user can monitor and cancel long-running SEG volume builds.
     SegSpecialElement.setVolumeBuildExecutor(new UISegmentationVolumeBuildExecutor());

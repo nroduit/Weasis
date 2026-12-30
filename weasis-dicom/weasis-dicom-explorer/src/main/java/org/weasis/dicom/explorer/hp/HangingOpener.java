@@ -35,6 +35,7 @@ import org.weasis.core.api.media.data.AutomaticOpening;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.ui.docking.ws.WorkspaceManager;
+import org.weasis.core.ui.editor.PromptPolicy;
 import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomSeries;
@@ -81,6 +82,8 @@ public final class HangingOpener {
   /** What a patient shows when its kept session was restored instead of a protocol. */
   static final String RESTORED_SESSION = "session"; // NON-NLS
 
+  private static final int MAX_FAILURES = 3;
+
   private static final ScheduledExecutorService SCHEDULER =
       Executors.newSingleThreadScheduledExecutor(
           r -> {
@@ -97,6 +100,37 @@ public final class HangingOpener {
   /** Hangs the first step of a plan; returns the series shown, empty when nothing was hung. */
   public interface Hanger {
     Set<String> hang(HangingPlan plan, Context context, ViewerPlacement placement);
+
+    /**
+     * Whether the study still shows what {@link #hang} produced with this protocol: its first step,
+     * no cell corrected, the viewer open. A hanging the user changed is not hung again when a late
+     * series arrives.
+     */
+    default boolean untouched(MediaSeriesGroup study, String protocolId) {
+      return true;
+    }
+  }
+
+  /** The hanger of the application: the viewers of the main window. */
+  private static final Hanger APPLICATION =
+      new Hanger() {
+        @Override
+        public Set<String> hang(HangingPlan plan, Context context, ViewerPlacement placement) {
+          return hangInApplication(plan, context, placement);
+        }
+
+        @Override
+        public boolean untouched(MediaSeriesGroup study, String protocolId) {
+          return isUntouched(PriorLookup.activeOf(study), protocolId);
+        }
+      };
+
+  static boolean isUntouched(HangingPlanApplier.Applied current, String protocolId) {
+    return current != null
+        && current.step() == 0
+        && Objects.equals(protocolId, current.plan().protocolId())
+        && current.placed().stream()
+            .noneMatch(p -> p.cell().match() == HangingPlan.Match.CORRECTED);
   }
 
   /**
@@ -201,12 +235,18 @@ public final class HangingOpener {
     Series<?> first;
     final Set<MediaSeriesGroup> studies = new LinkedHashSet<>();
     final long firstAt = System.currentTimeMillis();
+
+    /** When the oldest arrival not evaluated yet came, 0 when every arrival was evaluated. */
+    long waitingSince;
+
     ScheduledFuture<?> scheduled;
     boolean evaluating;
     boolean arrivedWhileEvaluating;
     boolean legacy;
     boolean probing;
     Set<String> shown;
+    String protocolId;
+    int failures;
 
     Pending(MediaSeriesGroup patient, DicomModel model, Series<?> first) {
       this.patient = patient;
@@ -248,7 +288,7 @@ public final class HangingOpener {
     this(
         SCHEDULER,
         HangingEngine::candidates,
-        HangingOpener::hangInApplication,
+        APPLICATION,
         legacy,
         patientOpen,
         markOpen,
@@ -378,6 +418,15 @@ public final class HangingOpener {
     boolean probing = downloads.isProbing(model, patient);
     synchronized (this) {
       Pending p = pending.get(patient);
+      if (p != null && p.patient != patient) {
+        // an equal patient that is not the same node: the one hung here was closed and its study
+        // is loaded again (a strategy that lives as long as a listener sees both)
+        if (p.scheduled != null) {
+          p.scheduled.cancel(false);
+        }
+        pending.remove(patient);
+        p = null;
+      }
       if (p == null) {
         if (patientOpen.test(patient) || finished) {
           return false;
@@ -439,10 +488,18 @@ public final class HangingOpener {
       p.scheduled.cancel(false);
     }
     long delay = now ? 0 : quietMillis;
+    long time = System.currentTimeMillis();
     if (p.shown == null) {
       long longest = p.probing ? Math.max(maxWaitMillis, STAGE_MAX_WAIT_MILLIS) : maxWaitMillis;
-      long remaining = longest - (System.currentTimeMillis() - p.firstAt);
+      long remaining = longest - (time - p.firstAt);
       delay = Math.max(0, Math.min(delay, remaining));
+    } else {
+      // a download tells at every image: without a longest wait the quiet period only comes at
+      // its end, and the series a cell waits for is hung when everything is there
+      if (p.waitingSince == 0) {
+        p.waitingSince = time;
+      }
+      delay = Math.max(0, Math.min(delay, maxWaitMillis - (time - p.waitingSince)));
     }
     p.scheduled = scheduler.schedule(() -> evaluate(patient), delay, TimeUnit.MILLISECONDS);
   }
@@ -504,6 +561,7 @@ public final class HangingOpener {
       }
       p.evaluating = true;
       p.arrivedWhileEvaluating = false;
+      p.waitingSince = 0;
       p.scheduled = null;
       arrived = new LinkedHashSet<>(p.studies);
     }
@@ -541,6 +599,7 @@ public final class HangingOpener {
           legacy.open(p.patient, p.model, p.first);
         } else {
           p.shown = shown;
+          p.protocolId = plan.orElseThrow().protocolId();
           LOGGER.info(
               "Study {} hung by {} with {} cells",
               study,
@@ -548,24 +607,53 @@ public final class HangingOpener {
               shown.size());
           this.priors.lookFor(p.model, patient, study, best.orElseThrow().candidate().document());
         }
-      } else if (!p.shown.containsAll(wanted) && wanted.containsAll(p.shown)) {
-        // a series the hanging was waiting for arrived: hang again, in the same viewer
+      } else if (!p.shown.containsAll(wanted)
+          && wanted.containsAll(p.shown)
+          && hanger.untouched(study, p.protocolId)) {
+        // a series the hanging was waiting for arrived: hang again, in the same viewer, unless the
+        // user moved on meanwhile (another step or protocol, a corrected cell, a closed viewer)
         Set<String> shown = hanger.hang(plan.orElseThrow(), context, ViewerPlacement.reuseViewer());
         if (!shown.isEmpty()) {
           p.shown = shown;
+          p.protocolId = plan.orElseThrow().protocolId();
         }
       }
     } catch (RuntimeException e) {
       LOGGER.error("Cannot hang study {}", study, e);
-      again = true;
+      // tried again a few times, each later than the one before, then the study opens the old way:
+      // a protocol or a series that always fails must not keep the patient closed
+      again = ++p.failures < MAX_FAILURES && !finished;
+      if (!again && p.shown == null && !p.legacy) {
+        openTheOldWay(p, patient);
+      }
     } finally {
       synchronized (this) {
         p.evaluating = false;
-        if (!p.legacy && (p.arrivedWhileEvaluating || again) && !finished) {
+        if (!p.legacy && again) {
+          retryLater(patient, p);
+        } else if (!p.legacy && p.arrivedWhileEvaluating && !finished) {
           schedule(patient, p, false);
         }
       }
     }
+  }
+
+  private void openTheOldWay(Pending p, MediaSeriesGroup patient) {
+    p.legacy = true;
+    try {
+      downloads.requestAll(p.model, patient);
+      legacy.open(p.patient, p.model, p.first);
+    } catch (RuntimeException e) {
+      LOGGER.error("Cannot open the first series of {}", patient, e);
+    }
+  }
+
+  private void retryLater(MediaSeriesGroup patient, Pending p) {
+    if (p.scheduled != null) {
+      p.scheduled.cancel(false);
+    }
+    long delay = Math.max(1, quietMillis) * p.failures;
+    p.scheduled = scheduler.schedule(() -> evaluate(patient), delay, TimeUnit.MILLISECONDS);
   }
 
   /**
@@ -671,7 +759,11 @@ public final class HangingOpener {
         GuiExecutor.invokeAndRethrow(
             () ->
                 AutomaticOpening.get(
-                    () -> new HangingPlanApplier().apply(prepared, 0, context, placement, null)));
+                    // nobody is asked at an opening: a dialog would hold every other patient
+                    () ->
+                        new HangingPlanApplier()
+                            .withPromptPolicy(PromptPolicy.ACCEPT)
+                            .apply(prepared, 0, context, placement, null)));
     if (applied.viewers().isEmpty()) {
       return Set.of();
     }

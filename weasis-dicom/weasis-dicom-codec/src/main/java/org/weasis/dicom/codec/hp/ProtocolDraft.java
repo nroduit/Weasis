@@ -18,12 +18,15 @@ import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.weasis.core.api.command.ScreenRole;
 import org.weasis.core.api.gui.layout.CustomLayouts;
 import org.weasis.core.api.gui.layout.CustomLayouts.Span;
@@ -193,6 +196,22 @@ public final class ProtocolDraft {
       } else {
         setSameAnatomy(false);
       }
+    }
+
+    /** The modalities the rule asks for by itself, empty when it names none. */
+    private Set<String> ownModalities() {
+      Set<String> own = new LinkedHashSet<>();
+      for (JsonObject selector : objects(dicom.get(SELECTORS))) {
+        if (MODALITY_TAG.equalsIgnoreCase(text(selector.get("SelectorAttribute")))) { // NON-NLS
+          own.addAll(selectorValues(selector));
+        }
+      }
+      for (FeatureSelector selector : selectors()) {
+        if (selector.feature() == Key.MODALITY && selector.usage() == FeatureSelector.Usage.MATCH) {
+          own.addAll(selector.values());
+        }
+      }
+      return own;
     }
 
     /** Replaces the Modality selector of the rule when the modalities of the protocol change. */
@@ -941,6 +960,15 @@ public final class ProtocolDraft {
     this.id = Objects.requireNonNull(id);
   }
 
+  /**
+   * Forgets the SOP Instance UID a protocol read from a DICOM object came with: the protocol as it
+   * is edited is another object, and an export gives it a UID of its own. Two objects of different
+   * content must never share one.
+   */
+  public void renewInstance() {
+    dicom.remove("SOPInstanceUID"); // NON-NLS
+  }
+
   public String name() {
     return text(dicom.get("HangingProtocolName")); // NON-NLS
   }
@@ -1016,8 +1044,16 @@ public final class ProtocolDraft {
     for (String modality : upper) {
       definitions.add(JsonUtil.createObjectBuilder(model).add(MODALITY, modality));
     }
+    // a rule with a modality of its own (the CT of a PET/CT protocol) keeps it: only the rules
+    // that followed the modalities of the protocol follow them again
+    Set<String> before = Set.copyOf(modalities());
     dicom.put(DEFINITIONS, definitions.build());
-    rules.forEach(rule -> rule.modalities(upper));
+    for (Rule rule : rules) {
+      Set<String> own = rule.ownModalities();
+      if (own.isEmpty() || own.equals(before)) {
+        rule.modalities(upper);
+      }
+    }
   }
 
   /**
@@ -1475,8 +1511,28 @@ public final class ProtocolDraft {
     return true;
   }
 
-  /** A rule stays while a cell shows it or a member of a cell names its image set. */
+  /**
+   * A rule stays while a cell shows it, or while a cell needs its series to build what it shows (a
+   * derivation, a fusion). A condition is no such need: a cell shown only beside the series of a
+   * rule ({@code onlyWith}) loses that condition with the last cell of the rule, or removing the
+   * prior of a comparison would leave a cell that still waits for it and an image set nothing
+   * shows.
+   */
   private void dropUnusedRules() {
+    Set<Integer> shown = new HashSet<>();
+    for (Rule rule : rules) {
+      if (rule.origin > 0 && !cellsOf(rule).isEmpty()) {
+        shown.add(rule.origin);
+      }
+    }
+    for (Step step : steps) {
+      for (Cell cell : step.cells) {
+        if (cell.extension.get("onlyWith") instanceof JsonNumber n // NON-NLS
+            && !shown.contains(n.intValue())) {
+          cell.extension.remove("onlyWith"); // NON-NLS
+        }
+      }
+    }
     List<Integer> referred = new ArrayList<>();
     for (Step step : steps) {
       for (Cell cell : step.cells) {
@@ -1495,7 +1551,7 @@ public final class ProtocolDraft {
     }
     if (extension.get(W_DISPLAY) instanceof JsonObject display
         && display.get("fusion") instanceof JsonObject fusion) { // NON-NLS
-      number(fusion.get("base"), numbers); // NON-NLS
+      // the base is the image set of the cell itself, written from its rule: no reference
       number(fusion.get("overlay"), numbers); // NON-NLS
     }
   }
@@ -1586,7 +1642,9 @@ public final class ProtocolDraft {
         }
         displaySets.add(item);
         JsonObject extension =
-            renumbered(JsonUtil.createObjectBuilder(cell.extension).build(), setRenumbered);
+            ownFusionBase(
+                renumbered(JsonUtil.createObjectBuilder(cell.extension).build(), setRenumbered),
+                ruleNumber.get(cell.rule));
         if (!extension.isEmpty()) {
           cellExtensions.add(String.valueOf(number), extension);
           extended = true;
@@ -1708,6 +1766,26 @@ public final class ProtocolDraft {
           TIME_BASED, ProtocolScaffold.imageSet(number, false, List.of()).build().get(TIME_BASED));
     }
     return json.build();
+  }
+
+  /**
+   * The base of a fusion is the image set of its display set. A cell given another rule, or a rule
+   * of its own, kept the number of the rule it left, which the lint refuses.
+   */
+  private static JsonObject ownFusionBase(JsonObject extension, Integer imageSet) {
+    if (imageSet != null
+        && extension.get(W_DISPLAY) instanceof JsonObject display
+        && display.get("fusion") instanceof JsonObject fusion // NON-NLS
+        && fusion.get("base") instanceof JsonNumber base // NON-NLS
+        && base.intValue() != imageSet) {
+      return JsonUtil.createObjectBuilder(extension)
+          .add(
+              W_DISPLAY,
+              JsonUtil.createObjectBuilder(display)
+                  .add("fusion", JsonUtil.createObjectBuilder(fusion).add("base", imageSet)))
+          .build();
+    }
+    return extension;
   }
 
   /** The members of a display set extension that name an image set, on the new numbers. */

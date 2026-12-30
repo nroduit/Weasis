@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import javax.swing.Timer;
 import javax.swing.UIManager;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -36,12 +37,33 @@ final class CardThumbnails {
   /** A copy of the pixels of a thumbnail, valid for one of its revisions. */
   private record Picture(BufferedImage image, int revision) {}
 
+  /**
+   * How long a thumbnail without a picture is asked again: the time to read an image. A series that
+   * has none (not downloaded, a report) would else have its pane drawn again without end.
+   */
+  private static final long WAIT_MILLIS = 10_000;
+
+  /** Since when a revision of a thumbnail is waited for. */
+  private record Waiting(int revision, long since) {}
+
   private final Map<DicomSeries, Picture> cache = new HashMap<>();
+  private final Map<DicomSeries, Waiting> waiting = new HashMap<>();
   private final Timer poll;
+  private final LongSupplier clock;
 
   CardThumbnails(Runnable repaint) {
+    this(repaint, System::currentTimeMillis);
+  }
+
+  CardThumbnails(Runnable repaint, LongSupplier clock) {
+    this.clock = clock;
     poll = new Timer(400, _ -> repaint.run());
     poll.setRepeats(false);
+  }
+
+  /** Whether a picture is still waited for: the pane is drawn again shortly. */
+  boolean isPolling() {
+    return poll.isRunning();
   }
 
   /** The picture of a series at least {@code size} device pixels wide, null while not built. */
@@ -63,20 +85,31 @@ final class CardThumbnails {
       BufferedImage image = thumbnail.getScaledImage(bucket);
       if (image != null) {
         cache.put(series, new Picture(image, revision));
+        waiting.remove(series);
         return image;
       }
-      poll.restart();
+      long now = clock.getAsLong();
+      Waiting since = waiting.get(series);
+      if (since == null || since.revision() != revision) {
+        since = new Waiting(revision, now); // a thumbnail built again is waited for again
+        waiting.put(series, since);
+      }
+      if (now - since.since() < WAIT_MILLIS) {
+        poll.restart();
+      }
     }
     return cached;
   }
 
   void retain(Collection<DicomSeries> series) {
     cache.keySet().retainAll(series);
+    waiting.keySet().retainAll(series);
   }
 
   void dispose() {
     poll.stop();
     cache.clear();
+    waiting.clear();
   }
 
   /** Draws a picture centered in a dark box, or the box alone while there is no picture. */

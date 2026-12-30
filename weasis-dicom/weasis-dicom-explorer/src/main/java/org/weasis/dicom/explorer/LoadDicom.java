@@ -139,6 +139,20 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
 
     MediaSeriesGroup study = dicomModel.getHierarchyNode(patient, studyUID);
     if (study == null) {
+      // The patient is known but not with this study: when another patient has it, the object
+      // joins the study there, as for a patient seen for the first time. A study is never split
+      // between two patients, where each part would be hung and compared as a whole study.
+      MediaSeriesGroup elsewhere = dicomModel.getStudyNode(studyUID);
+      MediaSeriesGroup owner =
+          elsewhere == null ? null : dicomModel.getParent(elsewhere, DicomModel.patient);
+      if (owner != null) {
+        LOGGER.warn(
+            "DICOM patient attributes are inconsistent! Name or ID is different within an exam.");
+        patient = owner;
+        study = elsewhere;
+      }
+    }
+    if (study == null) {
       study =
           new MediaSeriesGroupNode(TagD.getUID(Level.STUDY), studyUID, DicomModel.study.tagView());
       dicomReader.writeMetaData(study);
@@ -201,6 +215,8 @@ public abstract class LoadDicom extends ExplorerTask<Boolean, String> {
         openViewer(patient, study, dicomSeries, medias);
       }
     } catch (Exception e) {
+      // counted with the files that cannot be read: the import must not end as a success
+      errors.incrementAndGet();
       LOGGER.error("Build DICOM hierarchy", e);
     }
     return dicomSeries;

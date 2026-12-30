@@ -44,7 +44,7 @@ import org.weasis.dicom.hp.HangingProtocol;
 
 /**
  * Exchange of protocols with the outside: a protocol as a DICOM Hanging Protocol Storage object
- * (PS3.3 A.37) or as its Weasis JSON entry, in both directions. The DICOM object carries the Weasis
+ * (PS3.3 A.44) or as its Weasis JSON entry, in both directions. The DICOM object carries the Weasis
  * extensions (feature selectors, viewer types, display by reference, UI profile) in one private
  * element, {@value #PRIVATE_CREATOR}, as the JSON another Weasis reads back; a reader that is not
  * Weasis sees a conformant object and ignores the block, and an object without the block imports
@@ -78,6 +78,10 @@ public final class ProtocolExchange {
   public static Attributes toDicom(Document document, boolean withExtensions) {
     Attributes dcm = ProtocolJson.dataset(document.protocol());
     dcm.setString(Tag.SOPClassUID, VR.UI, UID.HangingProtocolStorage);
+    if (!dcm.containsValue(Tag.SpecificCharacterSet)) {
+      // names and descriptions are free text: without it the file is ASCII and accents are lost
+      dcm.setString(Tag.SpecificCharacterSet, VR.CS, "ISO_IR 192"); // NON-NLS
+    }
     if (!dcm.containsValue(Tag.SOPInstanceUID)) {
       dcm.setString(Tag.SOPInstanceUID, VR.UI, UIDUtils.createUID());
     }
@@ -85,8 +89,9 @@ public final class ProtocolExchange {
       dcm.setString(Tag.HangingProtocolName, VR.SH, document.id());
     }
     if (!dcm.containsValue(Tag.HangingProtocolLevel)) {
-      // type 1 (PS3.3 C.23.1); a Weasis protocol without one is a user's protocol
-      dcm.setString(Tag.HangingProtocolLevel, VR.CS, "USER"); // NON-NLS
+      // type 1 (PS3.3 C.23.1), one of MANUFACTURER, SITE, USER_GROUP and SINGLE_USER; a Weasis
+      // protocol without one is a user's protocol
+      dcm.setString(Tag.HangingProtocolLevel, VR.CS, "SINGLE_USER"); // NON-NLS
     }
     if (!dcm.containsValue(Tag.HangingProtocolCreator)) {
       dcm.setString(Tag.HangingProtocolCreator, VR.LO, "Weasis"); // NON-NLS

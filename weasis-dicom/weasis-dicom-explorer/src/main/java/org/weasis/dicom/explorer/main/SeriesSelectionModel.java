@@ -13,6 +13,7 @@ import java.awt.Toolkit;
 import java.awt.event.InputEvent;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.swing.*;
@@ -158,6 +159,22 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
       notifySelectionChanged();
     }
     return removed;
+  }
+
+  /**
+   * Takes out of the selection the series the test names, as the ones removed from the model: the
+   * anchors follow and the listeners are told once. Returns whether the selection changed.
+   */
+  @Override
+  public boolean removeIf(Predicate<? super DicomSeries> gone) {
+    List<DicomSeries> removed = stream().filter(gone).toList();
+    if (removed.isEmpty()) {
+      return false;
+    }
+    super.removeAll(removed);
+    removed.forEach(this::updateSelectionAnchors);
+    notifySelectionChanged();
+    return true;
   }
 
   @Override

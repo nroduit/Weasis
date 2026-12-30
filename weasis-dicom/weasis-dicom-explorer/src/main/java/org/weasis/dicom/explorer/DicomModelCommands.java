@@ -2049,8 +2049,9 @@ final class DicomModelCommands {
   @Command(
       name = "list",
       description =
-          "Patients, studies and series loaded in the explorer, as JSON. Identifiers follow the "
-              + "identity policy; UIDs are the handles for the other verbs.")
+          "Patients, studies and series loaded in the explorer, as JSON, in the order the explorer "
+              + "shows them. Identifiers follow the identity policy; UIDs are the handles for the "
+              + "other verbs.")
   @Since("5.0")
   @Produces({PatientHandle.class, StudyUid.class, SeriesUid.class})
   static class ListStudies extends Verb implements Returns {
@@ -2138,9 +2139,20 @@ final class DicomModelCommands {
               () -> IdentityMask.callForCommand(() -> listJson(parent.model, bounds, selector))));
     }
 
+    /**
+     * The order of the explorer, not the order of arrival: the same data gives the same list
+     * whatever the path it was loaded by, so an index in the answer means something.
+     */
+    private static List<MediaSeriesGroup> inOrder(
+        Collection<MediaSeriesGroup> nodes, Comparator<Object> order) {
+      return nodes.stream().sorted(order).toList();
+    }
+
     private static String listJson(DicomModel model, ListOptions bounds, AnatomySelector anatomy) {
       List<JsonObject> patients = new ArrayList<>();
-      for (MediaSeriesGroup pt : model.getChildren(MediaSeriesGroupNode.rootNode)) {
+      for (MediaSeriesGroup pt :
+          inOrder(
+              model.getChildren(MediaSeriesGroupNode.rootNode), DicomSorter.PATIENT_COMPARATOR)) {
         JsonObjectBuilder patient = JsonUtil.createObjectBuilder();
         put(patient, "patientID", text(pt, Tag.PatientID)); // NON-NLS
         put(patient, "patientName", text(pt, Tag.PatientName)); // NON-NLS
@@ -2148,7 +2160,7 @@ final class DicomModelCommands {
         put(patient, "patientSex", text(pt, Tag.PatientSex)); // NON-NLS
         JsonArrayBuilder studies = JsonUtil.createArrayBuilder();
         int studyCount = 0;
-        for (MediaSeriesGroup st : model.getChildren(pt)) {
+        for (MediaSeriesGroup st : inOrder(model.getChildren(pt), DicomSorter.STUDY_COMPARATOR)) {
           JsonObjectBuilder study = JsonUtil.createObjectBuilder();
           put(
               study,
@@ -2161,7 +2173,8 @@ final class DicomModelCommands {
           put(study, "studyID", text(st, Tag.StudyID)); // NON-NLS
           JsonArrayBuilder series = JsonUtil.createArrayBuilder();
           int kept = 0;
-          for (MediaSeriesGroup se : model.getChildren(st)) {
+          for (MediaSeriesGroup se :
+              inOrder(model.getChildren(st), DicomSorter.SERIES_COMPARATOR)) {
             if (anatomy != null) {
               AnatomicRegion region = regionOf(se);
               if (region == null || !anatomy.matches(region)) {
@@ -2607,6 +2620,7 @@ final class DicomModelCommands {
               + "certificate, no protocol in common, a closed port) instead of a generic "
               + "connection error.")
   @Since("5.0")
+  @Needs(Capability.NETWORK_READ)
   static class EchoNode extends Verb {
     @Option(
         names = "--node",
@@ -2632,6 +2646,7 @@ final class DicomModelCommands {
     @Override
     protected void run() {
       DefaultDicomNode target = node(node);
+      allowed(target, false);
       DicomEcho.Result result;
       try {
         result = DicomEcho.echo(target, aet, timeout);

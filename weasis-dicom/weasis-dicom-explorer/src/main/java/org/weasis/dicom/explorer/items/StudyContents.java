@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,31 +59,77 @@ public final class StudyContents {
   public static StudyContents of(DicomModel model, MediaSeriesGroup study) {
     Objects.requireNonNull(model);
     Objects.requireNonNull(study);
-    String studyUID = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
+    return of(study, seriesOf(model, study), described(model, study));
+  }
 
+  /**
+   * The contents of every study of a patient, in the order the explorer shows them. The objects of
+   * the patient are described once for all the studies, where asking each study describes them
+   * again: what a pane that lists the patient wants.
+   */
+  public static Map<MediaSeriesGroup, StudyContents> ofPatient(
+      DicomModel model, MediaSeriesGroup patient) {
+    Objects.requireNonNull(model);
+    Map<MediaSeriesGroup, StudyContents> contents = new LinkedHashMap<>();
+    if (patient == null) {
+      return contents;
+    }
+    List<Described> objects = null;
+    for (MediaSeriesGroup study : studiesOf(model, patient)) {
+      if (objects == null) {
+        objects = described(patient);
+      }
+      contents.put(study, of(study, seriesOf(model, study), objects));
+    }
+    return contents;
+  }
+
+  /**
+   * The image series of a study in the order of the explorer, without its objects: enough for a
+   * count or a picture, and nothing of the patient is described.
+   */
+  public static List<SeriesItem> seriesOf(DicomModel model, MediaSeriesGroup study) {
     List<SeriesItem> series = new ArrayList<>();
-    Set<String> seriesUIDs = new LinkedHashSet<>();
     for (MediaSeriesGroup child : model.getChildren(study)) {
       if (child instanceof DicomSeries dicomSeries && !DicomModel.isHiddenModality(dicomSeries)) {
         series.add(SeriesItem.of(dicomSeries, study));
-        String uid = TagD.getTagValue(dicomSeries, Tag.SeriesInstanceUID, String.class);
-        if (StringUtil.hasText(uid)) {
-          seriesUIDs.add(uid);
-        }
       }
     }
-
     // The order of the explorer: series number, then the sorting rules of DicomSorter
-
     series.sort((a, b) -> DicomSorter.SERIES_COMPARATOR.compare(a.series(), b.series()));
+    return series;
+  }
 
-    List<ObjectItem> objects = new ArrayList<>();
-    MediaSeriesGroup patient = model.getParent(study, DicomModel.patient);
+  /** An object of a patient with its description. */
+  private record Described(HiddenSpecialElement element, ObjectDescriptor descriptor) {}
+
+  private static List<Described> described(DicomModel model, MediaSeriesGroup study) {
+    return described(model.getParent(study, DicomModel.patient));
+  }
+
+  private static List<Described> described(MediaSeriesGroup patient) {
+    List<Described> objects = new ArrayList<>();
     for (HiddenSpecialElement element :
         HiddenSeriesManager.getHiddenElementsFromPatient(HiddenSpecialElement.class, patient)) {
-      ObjectDescriptor descriptor = ObjectDescriptor.describe(element);
-      if (belongsTo(descriptor, studyUID, seriesUIDs)) {
-        objects.add(new ObjectItem(element, descriptor, study));
+      objects.add(new Described(element, ObjectDescriptor.describe(element)));
+    }
+    return objects;
+  }
+
+  private static StudyContents of(
+      MediaSeriesGroup study, List<SeriesItem> series, List<Described> described) {
+    String studyUID = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
+    Set<String> seriesUIDs = new LinkedHashSet<>();
+    for (SeriesItem item : series) {
+      String uid = TagD.getTagValue(item.series(), Tag.SeriesInstanceUID, String.class);
+      if (StringUtil.hasText(uid)) {
+        seriesUIDs.add(uid);
+      }
+    }
+    List<ObjectItem> objects = new ArrayList<>();
+    for (Described d : described) {
+      if (belongsTo(d.descriptor(), studyUID, seriesUIDs)) {
+        objects.add(new ObjectItem(d.element(), d.descriptor(), study));
       }
     }
     objects.sort(StudyContents::byDateThenLabel);

@@ -927,6 +927,12 @@ public final class WorkspaceManager {
     if (group == null) {
       return;
     }
+    if (selectedView == view) {
+      selectedView = null; // a closed view is not kept alive as the last one selected
+    }
+    if (group.getWorkspace().getLastSelected() == view) {
+      group.getWorkspace().setLastSelected(null);
+    }
     EventBus.global()
         .publish(viewEvent(EventBus.VIEW_CLOSED, view, group.getWorkspace().getWindow()));
     Workspace workspace = group.getWorkspace();

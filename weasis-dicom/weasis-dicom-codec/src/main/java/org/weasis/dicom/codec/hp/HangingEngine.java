@@ -70,6 +70,9 @@ import org.weasis.dicom.hp.HangingProtocol;
 import org.weasis.dicom.hp.RelativeTime;
 import org.weasis.dicom.hp.enums.ImageBoxLayoutType;
 import org.weasis.dicom.macro.Code;
+import org.weasis.dicom.ref.AnatomicBuilder;
+import org.weasis.dicom.ref.AnatomicItem;
+import org.weasis.dicom.ref.AnatomicRegion;
 
 /**
  * Matches hanging protocols against the series of a study, in the three steps of the specification,
@@ -207,7 +210,12 @@ public final class HangingEngine {
       if (!candidate.enabled()) {
         continue;
       }
-      score(candidate, study, priors).ifPresent(scores::add);
+      try {
+        score(candidate, study, priors).ifPresent(scores::add);
+      } catch (RuntimeException e) {
+        // a protocol written by hand or by another application: the others still hang
+        LOGGER.warn("Protocol {} cannot be evaluated, skipped", candidate.document().id(), e);
+      }
     }
     scores.sort(Comparator.comparingDouble(ProtocolScore::score).reversed());
     return scores;
@@ -219,6 +227,41 @@ public final class HangingEngine {
    */
   public static Optional<ProtocolScore> automatic(List<ProtocolScore> ranking) {
     return ranking.stream().filter(s -> s.candidate().automatic()).findFirst();
+  }
+
+  /**
+   * Whether a definition applies to a series, on the same values the image sets select on: the
+   * features, which also read the series level and the frames, and which a provider or the user may
+   * have corrected. The image as stored answers for what the features do not tell.
+   */
+  static boolean applies(HPDefinition definition, StudySeries series) {
+    Attributes image = series.dataset();
+    SeriesFeatures features = series.features();
+    if (features == null) {
+      return definition.appliesTo(image);
+    }
+    AnatomicRegion region = regionOf(features.anatomy());
+    return definition.appliesTo(
+        features.modality() == null ? image.getString(Tag.Modality) : features.modality(),
+        region == null ? AnatomicRegion.read(image) : region,
+        features.laterality() == null
+            ? image.getString(Tag.ImageLaterality, image.getString(Tag.Laterality))
+            : features.laterality());
+  }
+
+  private static AnatomicRegion regionOf(SeriesFeatures.Anatomy anatomy) {
+    if (anatomy == null) {
+      return null;
+    }
+    AnatomicItem part = AnatomicBuilder.getBodyPartFromCode(anatomy.code());
+    String notation = anatomy.notation();
+    if (part == null && notation != null) {
+      part = AnatomicBuilder.getBodyPartFromLegacyCode(notation);
+      if (part == null && notation.contains(":")) {
+        part = AnatomicBuilder.getBodyPartFromCode(notation.substring(notation.indexOf(':') + 1));
+      }
+    }
+    return part == null ? null : new AnatomicRegion(part);
   }
 
   static Optional<ProtocolScore> score(
@@ -233,7 +276,7 @@ public final class HangingEngine {
       reasons.add("no definition: applies to every study, as a last resort"); // NON-NLS
     } else {
       for (HPDefinition definition : definitions) {
-        if (study.stream().anyMatch(s -> definition.appliesTo(s.dataset()))) {
+        if (study.stream().anyMatch(s -> applies(definition, s))) {
           double value = specificity(definition);
           if (value > specificity) {
             specificity = value;
@@ -581,11 +624,9 @@ public final class HangingEngine {
       if (now == null || prior.date() == null) {
         return false;
       }
-      RelativeTime window;
-      try {
-        window = timeBased.getRelativeTime();
-      } catch (RuntimeException e) {
-        return false; // no or unknown Relative Time Units
+      RelativeTime window = relativeTime(timeBased).orElse(null);
+      if (window == null) {
+        return false;
       }
       ChronoUnit unit =
           window.getUnits() == null ? ChronoUnit.DAYS : window.getUnits().getChronoUnit();
@@ -656,7 +697,11 @@ public final class HangingEngine {
     return new Resolution(imageSet, scored, null);
   }
 
-  /** A numeric preference gives its weight to the best candidate and a share to the others. */
+  /**
+   * A numeric preference gives its weight to the best candidates and a share to the others. Equal
+   * values get the same share, whatever the order the series came in: the share goes down with the
+   * rank of the value among the different values.
+   */
   private static void rankNumeric(
       FeatureSelector preference,
       List<StudySeries> passing,
@@ -675,10 +720,11 @@ public final class HangingEngine {
     }
     List<StudySeries> ranked = measured.stream().sorted(order).toList();
     double best = preference.number(ranked.getFirst().features()).orElse(0.0);
-    for (int rank = 0; rank < ranked.size(); rank++) {
-      StudySeries series = ranked.get(rank);
+    List<Double> values =
+        ranked.stream().map(s -> preference.number(s.features()).orElse(0.0)).distinct().toList();
+    for (StudySeries series : ranked) {
       double value = preference.number(series.features()).orElse(0.0);
-      double share = value == best ? 1 : 1 - (double) rank / ranked.size();
+      double share = 1 - (double) values.indexOf(value) / values.size();
       scores.merge(series, preference.weight() * share, Double::sum);
       if (value == best) {
         satisfied.merge(series, 1, Integer::sum);
@@ -745,11 +791,21 @@ public final class HangingEngine {
       if (timeBased.hasAbstractPriorValue() || timeBased.hasAbstractPriorCode()) {
         continue;
       }
-      if (!timeBased.hasRelativeTime() || timeBased.getRelativeTime().isCurrentTime()) {
+      if (!timeBased.hasRelativeTime()
+          || relativeTime(timeBased).map(RelativeTime::isCurrentTime).orElse(false)) {
         return true;
       }
     }
     return false;
+  }
+
+  /** The window of a time-based item, empty without or with unknown Relative Time Units. */
+  private static Optional<RelativeTime> relativeTime(HPTimeBasedImageSet timeBased) {
+    try {
+      return Optional.ofNullable(timeBased.getRelativeTime());
+    } catch (RuntimeException e) {
+      return Optional.empty();
+    }
   }
 
   private static String describe(HPSelector selector) {

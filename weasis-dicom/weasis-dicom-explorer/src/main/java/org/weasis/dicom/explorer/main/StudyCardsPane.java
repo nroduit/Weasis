@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -68,6 +69,7 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
   private final JPanel backBar = new JPanel(new MigLayout("ins 2 4 2 4, fillx", "[]")); // NON-NLS
   private String openStudyUID;
   private boolean wideLayout;
+  private int shownStudies;
 
   StudyCardsPane(DicomExplorer explorer) {
     super(new BorderLayout());
@@ -98,7 +100,8 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
         new ComponentAdapter() {
           @Override
           public void componentResized(ComponentEvent e) {
-            if (openStudyUID != null && isWide() != wideLayout) {
+            // one study is never shown beside a list of studies: its width changes nothing
+            if (openStudyUID != null && wantsWide() != wideLayout) {
               rebuild();
             }
           }
@@ -121,6 +124,11 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
 
   private boolean isWide() {
     return getWidth() >= GuiUtils.getScaleLength(WIDE);
+  }
+
+  /** The studies beside the opened one: when the pane is wide enough and there are several. */
+  private boolean wantsWide() {
+    return isWide() && shownStudies > 1;
   }
 
   /** The opened study, null for the grid of all the studies. */
@@ -153,8 +161,10 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
     SeriesFilter filter = explorer.getSeriesFilter();
     List<Shown> list = new ArrayList<>();
     if (patient != null) {
-      for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
-        StudyContents contents = StudyContents.of(model, study);
+      for (Map.Entry<MediaSeriesGroup, StudyContents> ofStudy :
+          StudyContents.ofPatient(model, patient).entrySet()) {
+        MediaSeriesGroup study = ofStudy.getKey();
+        StudyContents contents = ofStudy.getValue();
         List<SeriesItem> visible =
             contents.series().stream().filter(s -> filter.test(s.series(), study)).toList();
         if (filter.keepsStudy(study, !visible.isEmpty(), contents.hasObjects())) {
@@ -189,7 +199,8 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
       seriesPane.setStudyScope(
           st -> uid.equals(TagD.getTagValue(st, Tag.StudyInstanceUID, String.class)), false);
       seriesPane.refresh();
-      wideLayout = isWide() && studies.size() > 1;
+      shownStudies = studies.size();
+      wideLayout = wantsWide();
       if (wideLayout) {
         master.removeAll();
         for (Shown s : studies) {
@@ -287,6 +298,11 @@ final class StudyCardsPane extends JPanel implements ExplorerBody, Scrollable {
       openStudy(uid);
     }
     SwingUtilities.invokeLater(() -> seriesPane.reveal(series));
+  }
+
+  @Override
+  public List<DicomSeries> shownSeries() {
+    return openStudyUID == null ? List.of() : seriesPane.shownSeries();
   }
 
   @Override

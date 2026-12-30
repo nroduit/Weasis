@@ -90,6 +90,9 @@ final class DicomEventBridge implements PropertyChangeListener {
    */
   private final Set<MediaSeriesGroup> announced = ConcurrentHashMap.newKeySet();
 
+  /** The patient each announced study was seen under: the model no longer tells once it left. */
+  private final Map<MediaSeriesGroup, MediaSeriesGroup> patientOf = new ConcurrentHashMap<>();
+
   /** The study each pane of each view shows, read from the viewers' own events. */
   private final Map<String, Map<Object, String>> shown = new java.util.HashMap<>();
 
@@ -342,7 +345,11 @@ final class DicomEventBridge implements PropertyChangeListener {
   private void announceParents(MediaSeriesGroup series) {
     MediaSeriesGroup study = model.getParent(series, DicomModel.study);
     if (study != null) {
-      announceParent(model.getParent(study, DicomModel.patient));
+      MediaSeriesGroup patient = model.getParent(study, DicomModel.patient);
+      announceParent(patient);
+      if (patient != null) {
+        patientOf.put(study, patient);
+      }
       announceParent(study);
     }
   }
@@ -367,6 +374,21 @@ final class DicomEventBridge implements PropertyChangeListener {
   private void removed(Object value) {
     if (value instanceof MediaSeriesGroup group) {
       announced.remove(group);
+      patientOf.remove(group);
+      if (level(group) == Level.PATIENT) {
+        // closing a patient tells its removal only: its studies are forgotten with it, or the
+        // same study loaded again would come without dicom:study.added
+        patientOf
+            .entrySet()
+            .removeIf(
+                entry -> {
+                  if (entry.getValue() == group) {
+                    announced.remove(entry.getKey());
+                    return true;
+                  }
+                  return false;
+                });
+      }
       switch (level(group)) {
         case PATIENT ->
             bus.publish(

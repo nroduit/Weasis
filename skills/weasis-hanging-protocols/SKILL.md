@@ -53,7 +53,7 @@ Two consequences decide how to write selectors:
 }
 ```
 
-- `dicom` is a DICOM Hanging Protocol (PS3.3 A.36) written by keyword: the name and level, the definitions, the image sets with their time-based item (current study or prior), the display sets with their step, and the scrolling groups. **Do not type it: `hp:draft` writes it.**
+- `dicom` is a DICOM Hanging Protocol (PS3.3 A.44) written by keyword: the name and level, the definitions, the image sets with their time-based item (current study or prior), the display sets with their step, and the scrolling groups. **Do not type it: `hp:draft` writes it.**
 - `weasis` is where the work is: per image set number the feature selectors, per display set number how the cell is shown.
 - A user protocol has an id that starts with `user.`; the same id as a built-in protocol replaces it.
 

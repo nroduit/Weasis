@@ -29,7 +29,6 @@ import javax.swing.JTextField;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.WinUtil;
-import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.core.ui.editor.image.HangingLayout;
@@ -49,6 +48,8 @@ import org.weasis.dicom.codec.hp.WeasisExtensions;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.hp.ActiveHanging;
 import org.weasis.dicom.explorer.hp.HpStudies;
+import org.weasis.dicom.explorer.hp.ProtocolEditing;
+import org.weasis.dicom.explorer.hp.ProtocolEntries;
 
 /**
  * <i>Save as protocol</i>: the review panel. The rules the deriver proposes for every cell, each
@@ -220,10 +221,10 @@ public class SaveProtocolDialog extends JDialog {
       name.requestFocusInWindow();
       return;
     }
-    String id = ProtocolDeriver.idOf(protocolName);
+    String id = ProtocolEditing.idForName(protocolName);
     Derivation derivation = current(id, protocolName);
     try {
-      HangingProtocolDocuments.protocols().put(ProtocolJson.toJson(derivation.document()));
+      ProtocolEntries.store(ProtocolJson.toJson(derivation.document()));
     } catch (IOException | RuntimeException e) {
       LOGGER.error("Cannot store the protocol {}", id, e);
       WinUtil.showError(this, getTitle(), Messages.common("save_failed"), e);

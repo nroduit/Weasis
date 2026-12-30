@@ -67,6 +67,11 @@ final class PatientListPane extends CardGridPanel implements ExplorerBody {
   }
 
   @Override
+  public List<DicomSeries> shownSeries() {
+    return List.of();
+  }
+
+  @Override
   public void scrollTo(DicomSeries series) {
     for (Component c : getComponents()) {
       if (c instanceof PatientCard card

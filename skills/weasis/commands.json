@@ -1320,6 +1320,9 @@
           "description": "C-ECHO to a configured DICOM node or printer, with the TLS of its document: the readiness probe of an archive before a query, a retrieve or a send. The answer gives the round trip; a failure names what failed (an untrusted or expired certificate, no protocol in common, a closed port) instead of a generic connection error.",
           "since": "5.0",
           "usage": "dicom:echo [-h] [--json] [--aet=<aet>] [--fields=<names>] --node=<node> [--timeout=<seconds>]",
+          "needs": [
+            "network-read"
+          ],
           "parameters": [],
           "options": [
             {
@@ -1714,7 +1717,7 @@
         },
         {
           "name": "list",
-          "description": "Patients, studies and series loaded in the explorer, as JSON. Identifiers follow the identity policy; UIDs are the handles for the other verbs.",
+          "description": "Patients, studies and series loaded in the explorer, as JSON, in the order the explorer shows them. Identifiers follow the identity policy; UIDs are the handles for the other verbs.",
           "since": "5.0",
           "usage": "dicom:list [-h] [--json] [--after=<n>] [--anatomy=<anatomy>] [--fields=<names>] [--limit=<n>]",
           "produces": [
@@ -6386,7 +6389,7 @@
           "name": "group",
           "description": "Shows another reading step (presentation group) of the active hanging, or hangs another candidate protocol, on the same viewers.",
           "since": "5.0",
-          "usage": "hp:group [-h] [--json] [--next] [--previous] [--fields=<names>] [--index=<step>] [--protocol=<protocol-id>] [--view=<view-id>]",
+          "usage": "hp:group [-h] [--json] [--next] [--previous] [--fields=<names>] [--protocol=<protocol-id>] [--step=<step>] [--view=<view-id>]",
           "parameters": [],
           "options": [
             {
@@ -6399,16 +6402,6 @@
               "required": false,
               "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
               "since": "5.0"
-            },
-            {
-              "names": [
-                "--index"
-              ],
-              "label": "<step>",
-              "type": "integer",
-              "arity": "1",
-              "required": false,
-              "description": "The step to show, from 1."
             },
             {
               "names": [
@@ -6449,6 +6442,16 @@
               "arity": "1",
               "required": false,
               "description": "Hangs this candidate of the study instead, from its first step."
+            },
+            {
+              "names": [
+                "--step"
+              ],
+              "label": "<step>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "The step to show, from 1."
             },
             {
               "names": [
@@ -11581,7 +11584,8 @@
           "since": "5.0",
           "usage": "state:export [-h] [--dicom] [--json] [--fields=<names>] --out=<output-path> [--session=<session-id>] [--study=<study-uid>]",
           "needs": [
-            "file-write"
+            "file-write",
+            "export-dicom"
           ],
           "parameters": [],
           "options": [
@@ -11593,7 +11597,10 @@
               "type": "boolean",
               "arity": "0",
               "required": false,
-              "description": "Writes DICOM objects instead of the JSON."
+              "description": "Writes DICOM objects instead of the JSON.",
+              "needs": [
+                "export-dicom"
+              ]
             },
             {
               "names": [
@@ -13969,6 +13976,519 @@
       ]
     },
     {
+      "name": "video",
+      "description": "Videos (endoscopy, surgery, ultrasound recordings stored as MPEG-2, H.264 or HEVC) played in a pane of the 2D viewer: play and pause, go to a time or a frame, the rate, the loop and the sound, the capture of the frame shown into the study, the export of the video or of a clip as a file, and what this computer can decode.",
+      "verbs": [
+        {
+          "name": "backends",
+          "description": "What plays videos on this computer, for a support request: the video framework Weasis found and its version, the decoders it has for each coding, the H.264 encoder that writes the MP4 files of an export (absent when there is none), whether clips can be cut, whether the site keeps the videos out of the views, and the external player found (VLC) and the program that opens a video outside Weasis (opensWith; absent when the system chooses by the type of the file).",
+          "since": "5.0",
+          "usage": "video:backends [-h] [--json] [--fields=<names>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            }
+          ]
+        },
+        {
+          "name": "capture",
+          "description": "Keeps the frame shown as an image of the study: a Secondary Capture in the series of the captures of the video, which references the video and the frame. A video that plays stops on the frame. A frame captured before is not captured twice (added is false).",
+          "since": "5.0",
+          "usage": "video:capture [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "export",
+          "description": "Writes the video of a pane as a video file, the stream as it is in the DICOM object, not decoded and not encoded again. The extension of --out is the one of the stream (file.kind in the answer of a first call tells it): mp4, mpg, ts, m2v, h264 or h265. With --from and --to, in seconds, only that clip is written: from an MP4 video alone, to an .mp4 file; it begins on the key frame at or before --from, so the answer tells the range really written. The pixels are written as they are: a name burned in the pictures leaves with the file.",
+          "since": "5.0",
+          "usage": "video:export [-h] [--force] [--json] [--fields=<names>] [--from=<number>] --out=<output-path> [--pane=<pane-index>] [--to=<number>] [--view=<view-id>]",
+          "needs": [
+            "file-write",
+            "export-dicom"
+          ],
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--force"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Replace the file when it exists and was not written by this session."
+            },
+            {
+              "names": [
+                "--from"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Start of the clip, in seconds from the start of the video."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--out"
+              ],
+              "label": "<output-path>",
+              "type": "output-path",
+              "arity": "1",
+              "required": true,
+              "description": "The file to write, with the extension of the stream.",
+              "needs": [
+                "file-write"
+              ]
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--to"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "End of the clip, in seconds from the start of the video."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "info",
+          "description": "The video of a pane and its player: the coding, the number of frames, the length, the frame rate, whether it has sound; whether it plays, the time and the frame shown, the rate, the loop and the sound.",
+          "since": "5.0",
+          "usage": "video:info [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "pause",
+          "description": "Stops the video of a pane on the frame shown.",
+          "since": "5.0",
+          "usage": "video:pause [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "play",
+          "description": "Plays the video of a pane from the frame shown; a video at its end starts again.",
+          "since": "5.0",
+          "usage": "video:play [-h] [--json] [--fields=<names>] [--pane=<pane-index>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "seek",
+          "description": "Shows a frame of the video of a pane: the frame of --frame, the one at --time, the one --step frames after (or before, with a negative number) the frame shown, or '--at start' and '--at end'. A video that plays goes on from there. A video that cannot go back by frames (player.canStepBack) takes the nearest place it can reach: read the frame it answers.",
+          "since": "5.0",
+          "usage": "video:seek [-h] [--json] [--at=<start|end>] [--fields=<names>] [--frame=<n>] [--pane=<pane-index>] [--step=<n>] [--time=<number>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--at"
+              ],
+              "label": "<start|end>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "The first or the last frame of the video."
+            },
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--frame"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Number of the frame, from 1."
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--step"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Number of frames to go forward, negative to go back."
+            },
+            {
+              "names": [
+                "--time"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "Seconds from the start of the video."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        },
+        {
+          "name": "set",
+          "description": "Changes how the video of a pane plays: its rate, the loop, the sound and its loudness. With no argument it reports the state unchanged. The loop, the sound and the loudness are kept for the next videos.",
+          "since": "5.0",
+          "usage": "video:set [-h] [--json] [--fields=<names>] [--loop=<on|off>] [--loudness=<n>] [--pane=<pane-index>] [--rate=<number>] [--sound=<on|off>] [--view=<view-id>]",
+          "parameters": [],
+          "options": [
+            {
+              "names": [
+                "--fields"
+              ],
+              "label": "<names>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Keep only these fields of the JSON answer: names separated by commas, a.b for a field inside another, arrays crossed; the whole answer when it has none of them.",
+              "since": "5.0"
+            },
+            {
+              "names": [
+                "--json"
+              ],
+              "label": "",
+              "type": "boolean",
+              "arity": "0",
+              "required": false,
+              "description": "Structured JSON output (default for remote calls)."
+            },
+            {
+              "names": [
+                "--loop"
+              ],
+              "label": "<on|off>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Whether the video starts again when it ends."
+            },
+            {
+              "names": [
+                "--loudness"
+              ],
+              "label": "<n>",
+              "type": "integer",
+              "arity": "1",
+              "required": false,
+              "description": "Level of the sound, from 0 to 100."
+            },
+            {
+              "names": [
+                "--pane"
+              ],
+              "label": "<pane-index>",
+              "type": "pane-index",
+              "arity": "1",
+              "required": false,
+              "description": "Pane index in the grid of the view, from 1 (default: the selected pane)."
+            },
+            {
+              "names": [
+                "--rate"
+              ],
+              "label": "<number>",
+              "type": "number",
+              "arity": "1",
+              "required": false,
+              "description": "0.25, 0.5, 1, 2 or 4; 1 is the pace of the video."
+            },
+            {
+              "names": [
+                "--sound"
+              ],
+              "label": "<on|off>",
+              "type": "string",
+              "arity": "1",
+              "required": false,
+              "description": "Whether the sound track is heard."
+            },
+            {
+              "names": [
+                "--view"
+              ],
+              "label": "<view-id>",
+              "type": "view-id",
+              "arity": "1",
+              "required": false,
+              "description": "View id from 'workspace:list' (default: the selected view)."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "view2d",
       "description": "Display of a 2D DICOM view: zoom, window/level, pan, scrolling, grid, mouse action, and the agent verbs capture, stats, probe, profile and measure. Every verb works on the pane given by --view and --pane, the selected one by default, and returns its display state.",
       "verbs": [
@@ -14854,7 +15374,7 @@
               "type": "output-path",
               "arity": "1",
               "required": true,
-              "description": "File to write; the extension selects APNG (.apng, .png), GIF or DICOM (.dcm).",
+              "description": "File to write; the extension selects APNG (.apng, .png), GIF, DICOM (.dcm), or MP4 (.mp4) where the computer has an H.264 encoder.",
               "needs": [
                 "file-write"
               ]
@@ -16016,6 +16536,7 @@
               "type": "enum",
               "values": [
                 "sequence",
+                "time",
                 "window-level",
                 "zoom",
                 "pan",
@@ -18138,7 +18659,7 @@
               "type": "output-path",
               "arity": "1",
               "required": true,
-              "description": "File to write; the extension selects APNG (.apng, .png), GIF or DICOM (.dcm).",
+              "description": "File to write; the extension selects APNG (.apng, .png), GIF, DICOM (.dcm), or MP4 (.mp4) where the computer has an H.264 encoder.",
               "needs": [
                 "file-write"
               ]
@@ -19449,7 +19970,7 @@
               "type": "output-path",
               "arity": "1",
               "required": false,
-              "description": "File to write (start); the extension selects APNG (.apng, .png) or GIF.",
+              "description": "File to write (start); the extension selects APNG (.apng, .png), GIF, or MP4 (.mp4) where the computer has an H.264 encoder.",
               "needs": [
                 "file-write"
               ]
@@ -22731,6 +23252,7 @@
         "script:run",
         "setup:save",
         "state:export",
+        "video:export",
         "view2d:capture",
         "view2d:curve",
         "view2d:export-cine",
@@ -22769,6 +23291,13 @@
         "subtraction:mask",
         "subtraction:preview",
         "subtraction:shift",
+        "video:capture",
+        "video:export",
+        "video:info",
+        "video:pause",
+        "video:play",
+        "video:seek",
+        "video:set",
         "view2d:annotate",
         "view2d:capture",
         "view2d:cine",
@@ -22997,6 +23526,13 @@
         "subtraction:mask",
         "subtraction:preview",
         "subtraction:shift",
+        "video:capture",
+        "video:export",
+        "video:info",
+        "video:pause",
+        "video:play",
+        "video:seek",
+        "video:set",
         "view2d:annotate",
         "view2d:capture",
         "view2d:cine",
@@ -23130,6 +23666,10 @@
       "definition": "what a cine loop plays through: the slices of a series, or its phases over time"
     },
     {
+      "term": "backend",
+      "definition": "the video framework of the system that decodes for Weasis"
+    },
+    {
       "term": "baseline",
       "definition": "the level a signal is read from: the slow wander of an ECG a display filter removes, or the mean of the leading phases of a curve over time"
     },
@@ -23194,12 +23734,20 @@
       "definition": "this application, as the authorization server knows it"
     },
     {
+      "term": "clip",
+      "definition": "a part of a video between two times"
+    },
+    {
       "term": "close",
       "definition": "remove a view, a study or a patient from the workspace"
     },
     {
       "term": "code",
       "definition": "the value of a task code"
+    },
+    {
+      "term": "coding",
+      "definition": "how the pictures of a video are compressed: MPEG-2, H.264, HEVC"
     },
     {
       "term": "color map",
@@ -23228,6 +23776,10 @@
     {
       "term": "current",
       "definition": "the study being read, as opposed to a prior"
+    },
+    {
+      "term": "decoder",
+      "definition": "a component of the backend that decodes one coding"
     },
     {
       "term": "destination",
@@ -23403,6 +23955,14 @@
       "definition": "how the archive of a study was found, or why not"
     },
     {
+      "term": "loop",
+      "definition": "playing a video again from its start when it ends"
+    },
+    {
+      "term": "loudness",
+      "definition": "the level of the sound, from 0 to 100"
+    },
+    {
       "term": "lowpass",
       "definition": "a display filter that removes the frequencies above its cut-off"
     },
@@ -23560,6 +24120,10 @@
       "definition": "the quality of a lossy compression, from 1 to 100"
     },
     {
+      "term": "rate",
+      "definition": "how fast a video plays, 1 being its own pace"
+    },
+    {
       "term": "ready",
       "definition": "a workitem completed with results to open"
     },
@@ -23667,6 +24231,10 @@
       "definition": "the SMART App Launch configuration of a FHIR server"
     },
     {
+      "term": "sound",
+      "definition": "the sound track of a video"
+    },
+    {
       "term": "speed",
       "definition": "the time scale of the leads, in millimeters per second"
     },
@@ -23721,6 +24289,10 @@
     {
       "term": "tile",
       "definition": "in whole slide imaging (wsi), one square of a level of a slide; in a viewport, one image place of the tiled mode"
+    },
+    {
+      "term": "time",
+      "definition": "a position in a video, in seconds from its start"
     },
     {
       "term": "title",

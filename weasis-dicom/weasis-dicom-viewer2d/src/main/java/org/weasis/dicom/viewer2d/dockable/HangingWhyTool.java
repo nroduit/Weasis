@@ -15,6 +15,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -102,7 +103,10 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
   private final JButton use = new JButton(Messages.getString("HangingWhyTool.use"));
   private final JTextArea proposal = wrappingText();
   private final JButton applyRule = new JButton(Messages.getString("HangingWhyTool.apply"));
-  private ViewerPlugin<?> viewer;
+  // The tool lives as long as the application: it must not keep the viewer it last explained
+  // after that viewer is closed
+  private java.lang.ref.WeakReference<ViewerPlugin<?>> shown =
+      new java.lang.ref.WeakReference<>(null);
   private int cell = -1;
   private org.weasis.dicom.explorer.hp.Corrections.Correction lastCorrection;
 
@@ -265,7 +269,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     sentence.setVisible(hung);
     details.setVisible(hung);
     if (!hung) {
-      viewer = null;
+      shown.clear();
       cell = -1;
       header.setText(
           GuiUtils.HTML_START + Messages.getString("HangingWhyTool.none") + GuiUtils.HTML_END);
@@ -276,7 +280,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
       applyRule.setVisible(false);
       return;
     }
-    viewer = container;
+    shown = new WeakReference<>(container);
     cell = position;
     Applied applied = active.get();
     CellPlan c = plan.get();
@@ -324,6 +328,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
 
   private void useAlternative() {
     Choice choice = alternativeList.getSelectedValue();
+    ViewerPlugin<?> viewer = shown.get();
     if (choice == null || viewer == null || cell < 0) {
       return;
     }
@@ -333,7 +338,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
     }
     try {
       ActiveHanging.Corrected corrected =
-          ActiveHanging.correct(active.get(), cell, choice.series());
+          ActiveHanging.correctAt(active.get(), viewer, cell, choice.series());
       lastCorrection = corrected.correction();
       userProtocol = corrected.userProtocol();
       refreshSelected();

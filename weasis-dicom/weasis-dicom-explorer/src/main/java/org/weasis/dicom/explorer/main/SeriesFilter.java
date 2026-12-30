@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
+import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.MediaElement;
 import org.weasis.core.api.media.data.MediaSeries;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
@@ -302,7 +303,7 @@ public class SeriesFilter {
 
   private static boolean matchesWord(String word, MediaSeriesGroup series, MediaSeriesGroup study) {
     for (int tag : SERIES_TEXT_TAGS) {
-      if (contains(TagD.getTagValue(series, tag, String.class), word)) {
+      if (contains(shown(series, tag), word)) {
         return true;
       }
     }
@@ -314,11 +315,21 @@ public class SeriesFilter {
       return true;
     }
     for (int tag : STUDY_TEXT_TAGS) {
-      if (contains(TagD.getTagValue(study, tag, String.class), word)) {
+      if (contains(shown(study, tag), word)) {
         return true;
       }
     }
     return matchesDate(study, word) || matchesUid(series, study, word);
+  }
+
+  /**
+   * The text of an attribute as the identity policy shows it: a filter on the value the policy
+   * hides (an accession number) would tell a caller, by its count, what the value is.
+   */
+  private static String shown(MediaSeriesGroup group, int tag) {
+    return group == null
+        ? null
+        : IdentityMask.maskText(TagD.get(tag), TagD.getTagValue(group, tag, String.class));
   }
 
   /**
@@ -337,8 +348,8 @@ public class SeriesFilter {
   /** Only a word that looks like a part of a UID: a year or a number is found in most of them. */
   private static boolean matchesUid(MediaSeriesGroup series, MediaSeriesGroup study, String word) {
     return UID_PART.matcher(word).matches()
-        && (contains(TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class), word)
-            || contains(TagD.getTagValue(study, Tag.StudyInstanceUID, String.class), word));
+        && (contains(shown(series, Tag.SeriesInstanceUID), word)
+            || contains(shown(study, Tag.StudyInstanceUID), word));
   }
 
   // The meaning of the region, or the name of a region group it lies in: "chest" finds a lung CT

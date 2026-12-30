@@ -263,6 +263,9 @@ public final class ProtocolLint {
       }
       if (block.get("loading") instanceof JsonObject loading) { // NON-NLS
         members("loading", loading, ProtocolVocabulary.LOADING); // NON-NLS
+        if (loading.containsKey("skip")) { // NON-NLS
+          warnings.add("loading: 'skip' has an effect on a display set only, not on the protocol");
+        }
       }
     }
 
@@ -311,6 +314,11 @@ public final class ProtocolLint {
       cells(where, json);
       if (json.get("loading") instanceof JsonObject loading) { // NON-NLS
         members(where + " loading", loading, ProtocolVocabulary.LOADING); // NON-NLS
+        if (loading.containsKey("strategy")) { // NON-NLS
+          warnings.add(
+              where
+                  + " loading: 'strategy' has an effect on the protocol only, not on a display set");
+        }
       }
       if (json.get("derive") instanceof JsonObject derive) { // NON-NLS
         members(where + " derive", derive, ProtocolVocabulary.DERIVE); // NON-NLS
@@ -624,6 +632,15 @@ public final class ProtocolLint {
           && extension.onlyWith() != null
           && !sets.contains(extension.onlyWith())) {
         problems.add(name + ": onlyWith names the unknown image set " + extension.onlyWith());
+      }
+      // the series a derivation is built from are used, even when no display set shows them
+      WeasisExtensions.Derive derive = extension == null ? null : extension.derive();
+      if (derive != null) {
+        for (Integer source : new Integer[] {derive.imageSet(), derive.maskImageSet()}) {
+          if (source != null && sets.contains(source)) {
+            referenced.add(source);
+          }
+        }
       }
       if (extension != null && extension.remaining() && extension.repeat() == null) {
         problems.add(name + ": remaining needs repeat, the cells of a step"); // NON-NLS

@@ -1163,8 +1163,24 @@ public class DicomExplorer extends PluginTool
       } else if (group.getTagID().equals(DicomModel.series.tagElement())) {
         registry.removeSeries(group);
       }
+      // a series that left the model is no longer selected: a menu or a key would act on it
+      selectionList.removeIf(s -> leavesWith(group, s));
+      // nor kept as a part of a split series, which would hold its images for good
+      splitSeriesManager.forget(s -> leavesWith(group, s));
       studyHints.prune();
     }
+  }
+
+  /**
+   * Whether a series is gone with the removed node. The removal of a patient or a study is
+   * announced before the node leaves the model, so the series under it are still found there.
+   */
+  private boolean leavesWith(MediaSeriesGroup removed, MediaSeriesGroup series) {
+    MediaSeriesGroup study = model.getParent(series, DicomModel.study);
+    return series == removed
+        || study == null
+        || study == removed
+        || model.getParent(series, DicomModel.patient) == removed;
   }
 
   private void handleUpdateEvent(ObservableEvent event) {
@@ -1277,12 +1293,19 @@ public class DicomExplorer extends PluginTool
 
     SeriesThumbnails.ensure(series, model);
     if (registry.add(series) && isSelectedPatient(patient)) {
-      applyFilterLayout();
+      // a study that arrives is shown; what the reader selected in the other studies stays so
+      refreshList();
+      updateFilterIndicator();
     }
   }
 
   /** The series of the selected patient the filter lets through, in the order they are shown. */
   List<DicomSeries> visibleSeries() {
+    ExplorerBody body = patientListShown ? patientList : bodies.get(mode);
+    if (body != null) {
+      // not the registry: a folded study, or a study beside the opened one, shows no series
+      return body.shownSeries();
+    }
     List<DicomSeries> visible = new ArrayList<>();
     for (MediaSeriesGroup study : registry.studiesOf(getSelectedPatient())) {
       for (DicomSeries series : registry.seriesOf(study)) {
@@ -1317,8 +1340,11 @@ public class DicomExplorer extends PluginTool
   }
 
   private void handleSeriesReplacement(DicomSeries oldSeries, DicomSeries newSeries) {
-    // Mark old series for replacement
-    splitSeriesManager.markSeriesAsReplacement(oldSeries);
+    // Mark old series for replacement. A merge tells the series that received the others as
+    // both: it replaces nothing, and marked it would be shown as part -1
+    if (oldSeries != newSeries) {
+      splitSeriesManager.markSeriesAsReplacement(oldSeries);
+    }
 
     // Process the new series
     if (newSeries instanceof DicomSeries dicomSeries) {

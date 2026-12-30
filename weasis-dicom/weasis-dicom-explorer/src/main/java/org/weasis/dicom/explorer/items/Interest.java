@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
@@ -114,6 +115,32 @@ public record Interest(Map<InterestSource, Set<String>> imagesBySource) {
       }
     }
     return null;
+  }
+
+  /** How long {@link #recent} keeps what it read: a series is drawn many times in that time. */
+  private static final long RECENT_NANOS = 500_000_000L;
+
+  private record Read(Interest interest, long at) {}
+
+  private static final Map<DicomSeries, Read> RECENT =
+      Collections.synchronizedMap(new WeakHashMap<>());
+
+  /**
+   * The images of interest of a series as read at most half a second ago, for what is drawn again
+   * and again (a row, a card): reading them walks every image of the series. A command, a filter or
+   * an opening asks {@link #of}, which is always exact.
+   */
+  public static Interest recent(DicomSeries series) {
+    if (series == null) {
+      return NONE;
+    }
+    long now = System.nanoTime();
+    Read read = RECENT.get(series);
+    if (read == null || now - read.at() > RECENT_NANOS) {
+      read = new Read(of(series), now);
+      RECENT.put(series, read);
+    }
+    return read.interest();
   }
 
   /** Reads the images of interest of a series. */

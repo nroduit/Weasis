@@ -18,6 +18,7 @@ import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Sequence;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.util.DicomObjectUtil;
+import org.weasis.core.api.media.data.IdentityMask;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.media.data.TagW.TagType;
 import org.weasis.core.api.provenance.Provenance;
@@ -274,9 +275,10 @@ public record ObjectDescriptor(
         kind == ObjectKind.KEY_OBJECT
             || kind == ObjectKind.REJECTION_NOTE
             || kind == ObjectKind.PRESENTATION_STATE;
-    String author = dicom.getString(Tag.ContentCreatorName);
+    // the name of a person: given as the identity policy in force says, or not at all
+    String author = masked(Tag.ContentCreatorName, dicom.getString(Tag.ContentCreatorName));
     if (!StringUtil.hasText(author)) {
-      author = dicom.getString(Tag.OperatorsName);
+      author = masked(Tag.OperatorsName, dicom.getString(Tag.OperatorsName));
     }
     if (personal && StringUtil.hasText(author)) {
       return Provenance.user(author, kind.getId());
@@ -421,10 +423,16 @@ public record ObjectDescriptor(
       creator = equipmentOf(dicom);
     }
     if (creator == null) {
-      String station = dicom.getString(Tag.StationName);
+      // the name of a station can tell the site or a person: it follows the identity policy,
+      // which the manufacturer and the model of a device do not need to
+      String station = masked(Tag.StationName, dicom.getString(Tag.StationName));
       creator = StringUtil.hasText(station) ? station : null;
     }
     return creator;
+  }
+
+  private static String masked(int tag, String value) {
+    return IdentityMask.maskText(TagD.get(tag), value);
   }
 
   private static String equipmentOf(Attributes attributes) {

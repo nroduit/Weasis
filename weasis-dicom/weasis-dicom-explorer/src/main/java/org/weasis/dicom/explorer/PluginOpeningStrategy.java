@@ -12,8 +12,10 @@ package org.weasis.dicom.explorer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.weasis.core.api.gui.util.GuiExecutor;
@@ -51,7 +53,10 @@ public class PluginOpeningStrategy {
   /** A load that opens nothing but whose downloads are still decided by a hanging. */
   private boolean plannedElsewhere;
 
-  private final Set<MediaSeriesGroup> openPatients = Collections.synchronizedSet(new HashSet<>());
+  // The node of each patient opened: a patient closed and loaded again is an equal node that is not
+  // the same one, and it opens again
+  private final Map<MediaSeriesGroup, MediaSeriesGroup> openPatients =
+      Collections.synchronizedMap(new HashMap<>());
   private final HangingOpener hanging;
 
   public PluginOpeningStrategy(OpeningViewer openingMode) {
@@ -125,7 +130,12 @@ public class PluginOpeningStrategy {
   }
 
   public boolean containsPatient(MediaSeriesGroup patient) {
-    return openPatients.contains(Objects.requireNonNull(patient));
+    MediaSeriesGroup known = openPatients.get(Objects.requireNonNull(patient));
+    if (known != null && known != patient) {
+      openPatients.remove(patient, known);
+      return false;
+    }
+    return known != null;
   }
 
   public boolean isFullImportSession() {
@@ -152,7 +162,7 @@ public class PluginOpeningStrategy {
   }
 
   public void addPatient(MediaSeriesGroup patient) {
-    openPatients.add(Objects.requireNonNull(patient));
+    openPatients.put(Objects.requireNonNull(patient), patient);
   }
 
   public void removePatient(MediaSeriesGroup patient) {

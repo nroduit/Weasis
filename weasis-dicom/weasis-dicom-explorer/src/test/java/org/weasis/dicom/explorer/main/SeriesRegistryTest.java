@@ -178,6 +178,41 @@ class SeriesRegistryTest {
         () -> assertTrue(model.getChildren(MediaSeriesGroupNode.rootNode).isEmpty()));
   }
 
+  /**
+   * A loader thread removes and merges: its event is handled on the event thread once the node has
+   * already left the model, so the registry cannot ask the model where the node was.
+   */
+  @Test
+  void a_removal_made_by_a_loader_thread_leaves_no_ghost_in_the_list() throws Exception {
+    MediaSeriesGroup patient = patient("P");
+    MediaSeriesGroup announced = study(patient, "1.1", 1);
+    // under another patient: two studies of one patient are sorted by a setting of the application
+    MediaSeriesGroup other = study(patient("Q"), "1.3", 3);
+    DicomSeries a = series(announced, "1.1.1", 1);
+    DicomSeries b = series(other, "1.3.1", 1);
+    DicomSeries c = series(other, "1.3.2", 2);
+    List.of(a, b, c).forEach(registry::add);
+    followRemovals();
+
+    // the objects carry another Study Instance UID than the one the manifest announced
+    Thread merge = new Thread(() -> model.mergeStudyUID("1.1", "1.2"));
+    merge.start();
+    merge.join();
+    SwingUtilities.invokeAndWait(() -> registry.add(a)); // the ADD event of the moved series
+    MediaSeriesGroup corrected = model.getStudyNode("1.2");
+    assertAll(
+        () -> assertEquals(List.of(corrected), registry.studiesOf(patient)),
+        () -> assertEquals(List.of(a), registry.seriesOf(corrected)),
+        () -> assertEquals(List.of(), registry.seriesOf(announced)),
+        () -> assertEquals(List.of(), removedPatients));
+
+    Thread removal = new Thread(() -> model.removeSeries(c));
+    removal.start();
+    removal.join();
+    SwingUtilities.invokeAndWait(() -> {});
+    assertEquals(List.of(b), registry.seriesOf(other));
+  }
+
   @Test
   void a_transfer_without_image_leaves_the_list_before_the_model() {
     MediaSeriesGroup study = study(patient("P"), "1.1", 1);

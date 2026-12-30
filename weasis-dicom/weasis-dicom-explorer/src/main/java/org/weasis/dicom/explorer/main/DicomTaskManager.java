@@ -61,6 +61,9 @@ public class DicomTaskManager {
   private final AtomicInteger activeThumbnailTasks = new AtomicInteger(0);
   private final AtomicInteger activeLoadingTasks = new AtomicInteger(0);
 
+  /** Whether the bar was last set visible, as the event thread left it. */
+  private volatile boolean progressShown;
+
   // Dependencies
   private final DicomExplorer explorer;
 
@@ -441,11 +444,17 @@ public class DicomTaskManager {
     if (shutdownRequested) {
       return;
     }
+    // Nothing runs and the bar is already hidden: the event thread is left alone. This runs ten
+    // times a second for as long as the explorer lives.
+    if (activeTasks.isEmpty() && !progressShown) {
+      return;
+    }
 
     SwingUtilities.invokeLater(
         () -> {
           int totalActiveTasks = activeTasks.size();
           boolean hasActiveTasks = totalActiveTasks > 0;
+          progressShown = hasActiveTasks;
 
           globalProgressBar.setVisible(hasActiveTasks);
 

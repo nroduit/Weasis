@@ -37,9 +37,11 @@ import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.Series;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.LayeredEntries.Origin;
+import org.weasis.core.ui.editor.ViewerPlacement;
 import org.weasis.dicom.codec.DicomImageElement;
 import org.weasis.dicom.codec.DicomMediaIO;
 import org.weasis.dicom.codec.DicomSeries;
@@ -186,6 +188,150 @@ class HangingOpenerTest {
         () ->
             assertEquals(
                 Set.of("2.1", "2.2"), HangingOpener.firstStepSeries(hung.get(1)))); // NON-NLS
+  }
+
+  @Test
+  void aLateSeriesLeavesAHangingTheUserChanged() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("2.1", "B30f"); // NON-NLS
+    DicomSeries lung = ctSeries("2.2", "B70f"); // NON-NLS
+    DicomModel model = mock(DicomModel.class);
+    List<MediaSeriesGroup> children = new ArrayList<>(List.of(soft));
+    when(model.getChildren(study)).thenReturn(children);
+    for (DicomSeries s : List.of(soft, lung)) {
+      when(model.getParent(s, DicomModel.study)).thenReturn(study);
+    }
+    List<String> asked = new CopyOnWriteArrayList<>();
+    HangingOpener.Hanger hanger =
+        new HangingOpener.Hanger() {
+          @Override
+          public Set<String> hang(
+              HangingPlan plan, HangingPlanApplier.Context context, ViewerPlacement placement) {
+            hung.add(plan);
+            return HangingOpener.firstStepSeries(plan);
+          }
+
+          @Override
+          public boolean untouched(MediaSeriesGroup hungStudy, String protocolId) {
+            asked.add(protocolId);
+            return false; // the user went to the next step, or chose another protocol
+          }
+        };
+    HangingOpener opener =
+        new HangingOpener(
+            scheduler,
+            HangingOpenerTest::library,
+            hanger,
+            (p, m, series) -> legacy.add(series),
+            open::contains,
+            open::add,
+            30,
+            300);
+
+    opener.offer(patient, model, soft);
+    await(() -> hung.size() == 1);
+    children.add(lung);
+    opener.offer(patient, model, lung);
+    await(() -> !asked.isEmpty());
+
+    assertAll(
+        () -> assertEquals(1, hung.size(), "the display of the user is left as it is"),
+        () -> assertEquals(List.of(hung.getFirst().protocolId()), asked));
+  }
+
+  /**
+   * A download tells the opener at every image: the quiet period never came while images kept
+   * arriving, and the series a cell waited for was only hung at the end of the whole download.
+   */
+  @Test
+  void aLateSeriesIsHungWhileImagesKeepArriving() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("2.1", "B30f"); // NON-NLS
+    DicomSeries lung = ctSeries("2.2", "B70f"); // NON-NLS
+    DicomModel model = mock(DicomModel.class);
+    List<MediaSeriesGroup> children = new CopyOnWriteArrayList<>(List.of(soft));
+    when(model.getChildren(study)).thenReturn(children);
+    for (DicomSeries s : List.of(soft, lung)) {
+      when(model.getParent(s, DicomModel.study)).thenReturn(study);
+    }
+    HangingOpener opener = opener(library());
+
+    opener.offer(patient, model, soft);
+    await(() -> hung.size() == 1);
+    children.add(lung);
+    long end = System.currentTimeMillis() + 1500; // five times the longest wait
+    while (hung.size() < 2 && System.currentTimeMillis() < end) {
+      opener.offer(patient, model, lung); // an image every 5 ms, the quiet period is 30 ms
+      Thread.sleep(5);
+    }
+
+    assertEquals(2, hung.size(), "hung again without waiting for the end of the stream");
+  }
+
+  @Test
+  void aHangingThatAlwaysFailsEndsByOpeningTheFirstSeriesTheOldWay() throws InterruptedException {
+    MediaSeriesGroup patient = mock(MediaSeriesGroup.class);
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("7.1", "B30f"); // NON-NLS
+    DicomModel model = model(patient, study, soft);
+    List<Long> tries = new CopyOnWriteArrayList<>();
+    HangingOpener opener =
+        new HangingOpener(
+            scheduler,
+            HangingOpenerTest::library,
+            (plan, context, placement) -> {
+              tries.add(System.nanoTime());
+              throw new IllegalStateException("a viewer that cannot be built");
+            },
+            (p, m, series) -> legacy.add(series),
+            open::contains,
+            open::add,
+            30,
+            300);
+
+    opener.offer(patient, model, soft);
+    await(() -> !legacy.isEmpty());
+    Thread.sleep(200);
+
+    assertAll(
+        () -> assertEquals(3, tries.size(), "a few tries, not an endless loop"),
+        () -> assertSame(soft, legacy.getFirst(), "the patient opens all the same"),
+        () -> assertEquals(1, legacy.size()),
+        () ->
+            assertTrue(
+                tries.get(2) - tries.get(1) >= 50_000_000L, "each try later than the one before"));
+  }
+
+  @Test
+  void aPatientClosedAndLoadedAgainIsHungAgain() throws InterruptedException {
+    MediaSeriesGroup study = mock(MediaSeriesGroup.class);
+    DicomSeries soft = ctSeries("8.1", "B30f"); // NON-NLS
+    // two nodes of the same patient: the second one is made by the load that follows the closing
+    MediaSeriesGroup first = new MediaSeriesGroupNode(TagW.PatientPseudoUID, "p8", null); // NON-NLS
+    MediaSeriesGroup again = new MediaSeriesGroupNode(TagW.PatientPseudoUID, "p8", null); // NON-NLS
+    DicomModel model = model(first, study, soft);
+    HangingOpener opener =
+        new HangingOpener(
+            scheduler,
+            HangingOpenerTest::library,
+            (plan, context, placement) -> {
+              hung.add(plan);
+              return HangingOpener.firstStepSeries(plan);
+            },
+            (p, m, series) -> legacy.add(series),
+            p -> false,
+            p -> {},
+            30,
+            300);
+
+    opener.offer(first, model, soft);
+    await(() -> hung.size() == 1);
+    assertTrue(opener.offer(again, model, soft));
+    await(() -> hung.size() == 2);
+
+    assertEquals(2, hung.size(), "the study loaded again is hung, not taken for the one closed");
   }
 
   @Test

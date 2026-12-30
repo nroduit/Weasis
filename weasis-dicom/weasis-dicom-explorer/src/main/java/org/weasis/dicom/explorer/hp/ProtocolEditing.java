@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
@@ -29,6 +30,7 @@ import org.weasis.dicom.codec.hp.HangingPlan.CellPlan;
 import org.weasis.dicom.codec.hp.PriorStudy;
 import org.weasis.dicom.codec.hp.ProtocolDeriver;
 import org.weasis.dicom.codec.hp.ProtocolDraft;
+import org.weasis.dicom.codec.hp.ProtocolJson;
 import org.weasis.dicom.codec.hp.StudySeries;
 import org.weasis.dicom.codec.hp.ValidationReport;
 import org.weasis.dicom.explorer.DicomModel;
@@ -108,6 +110,41 @@ public final class ProtocolEditing {
   public static void toOwn(ProtocolDraft draft) {
     draft.setId(freeId(draft.id() + ".copy")); // NON-NLS
     draft.setLevel(ProtocolDraft.LEVELS.getFirst());
+  }
+
+  /**
+   * The id of a user protocol saved under a name: the id derived from the name when it is free or
+   * when the protocol that has it carries the same name (saving it again replaces it), else that id
+   * with the first number that is. Two names can derive the same id ("CT chest" and "ct-chest", or
+   * any two names without Latin letters), and the second must not replace the first.
+   */
+  public static String idForName(String name) {
+    return idForName(
+        name,
+        id ->
+            HangingProtocolDocuments.protocols()
+                .find(id)
+                .map(entry -> nameOf(entry.json()).orElse(""))); // NON-NLS
+  }
+
+  static String idForName(String name, Function<String, Optional<String>> nameOfId) {
+    String base = ProtocolDeriver.idOf(name);
+    String id = base;
+    for (int i = 2; ; i++) {
+      Optional<String> taken = nameOfId.apply(id);
+      if (taken.isEmpty() || taken.get().equals(name)) {
+        return id;
+      }
+      id = base + i;
+    }
+  }
+
+  private static Optional<String> nameOf(JsonObject entry) {
+    try {
+      return Optional.ofNullable(ProtocolJson.fromJson(entry).protocol().getHangingProtocolName());
+    } catch (RuntimeException e) {
+      return Optional.empty(); // an entry that cannot be read is not replaced by a guess
+    }
   }
 
   /** The id when no protocol has it, else the id with the first free number. */
@@ -213,6 +250,7 @@ public final class ProtocolEditing {
     if (!problems.errors().isEmpty()) {
       throw new IllegalStateException(String.join("\n", problems.errors()));
     }
+    draft.renewInstance(); // what is saved is no longer the object the protocol was read from
     HangingProtocolDocuments.protocols().put(draft.toJson());
     return draft.id();
   }

@@ -105,6 +105,16 @@ The 3D viewer (`weasis-dicom-3d`) does not use `java.nio` direct buffers for vol
 `-XX:MaxDirectMemorySize` does **not** apply to this memory; the staging bound is the only control.
 A smaller bound lowers the transient spike; a larger one means fewer upload round-trips.
 
+## Returning freed memory to the system
+
+Releasing a native buffer frees it for the allocator, not for the system.
+The C library of GNU/Linux keeps freed memory in its arenas, so the process does not shrink when a large study is closed, and the memory is of no use to the other applications.
+`NativeHeap` (`org.weasis.core.api.util`) calls `malloc_trim(0)` through the foreign function interface to give it back.
+The call walks every arena, so it is asked for only after an event that frees a lot (`DicomModel` removes a patient, a study or a series), never per image; the requests of a burst make one call, two seconds later, on a thread of its own.
+On Windows, on macOS and with a C library that has no `malloc_trim` (musl) the class does nothing.
+`-Dweasis.native.trim=false` turns it off.
+What a closed study leaves on the Java heap is another matter: the model, the viewers and the tools must drop every reference to its series, which `jcmd <pid> GC.class_histogram` shows (no `DicomSeries` left once every patient is closed).
+
 ## Tuning memory parameters
 
 The budgets are JVM system properties (`-Dkey=value`), read once at startup and defined as constants in `SystemMemory`:
@@ -135,6 +145,7 @@ Invariants to keep:
 | `weasis-core/.../api/util/SystemMemory.java` | RAM probe, native-budget and staging-size formulas |
 | `weasis-core/.../api/util/MemoryManager.java` | Process-wide native-memory accountant |
 | `weasis-core/.../api/util/NativeMemoryConsumer.java` | Interface a tracked native-memory source implements |
+| `weasis-core/.../api/util/NativeHeap.java` | Returns freed native memory to the system on GNU/Linux (`malloc_trim`) |
 | `weasis-core/.../api/util/ResourceMonitor.java` | Session and cross-session resource metrics behind **Help → System resources** |
 | `weasis-core/.../api/util/ResourceAdvisor.java` | Hardware verdict and upgrade recommendation |
 | `weasis-core/.../api/util/GraphicsInfo.java` | OpenGL renderer detected by the 3D viewer |

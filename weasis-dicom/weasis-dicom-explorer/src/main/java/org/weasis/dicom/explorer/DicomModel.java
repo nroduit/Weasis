@@ -67,6 +67,7 @@ import org.weasis.core.api.media.data.SeriesThumbnail;
 import org.weasis.core.api.media.data.TagView;
 import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.util.GzipManager;
+import org.weasis.core.api.util.NativeHeap;
 import org.weasis.core.api.util.ResourceUtil;
 import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.core.ui.editor.SeriesViewerFactory;
@@ -169,11 +170,29 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
    */
   private final Object splitLock = new Object();
 
-  /** Builds a detached model; see {@link #getApplicationModel()} for the explorer's one. */
+  /**
+   * Builds the model of the application, the one the plugin manager makes; see {@link
+   * #getApplicationModel()} to get it and {@link #detached()} for a model of one's own.
+   */
   public DicomModel() {
+    this(true);
+  }
+
+  private DicomModel(boolean announced) {
     model = new Tree<>(MediaSeriesGroupNode.rootNode);
     splittingRules = new SplittingRules();
-    addPropertyChangeListener(new DicomEventBridge(this));
+    if (announced) {
+      addPropertyChangeListener(new DicomEventBridge(this));
+    }
+  }
+
+  /**
+   * A model beside the one of the application, as the result of a query or the tree of an export:
+   * what it holds is not loaded, so nothing of it is announced as {@code dicom:} events, and it
+   * holds no subscription that would keep it alive after its owner.
+   */
+  public static DicomModel detached() {
+    return new DicomModel(false);
   }
 
   /** The tree the DICOM Explorer displays and the {@code dicom:} commands feed. */
@@ -563,11 +582,30 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
           int samplingRate = LoadLocalDicom.calculateSamplingRateFor4d(imageList);
           base.setTag(TagW.stepNDimensions, samplingRate); // update stepNDimensions tag
         }
+        forgetSplitNumberWhenWhole(base, uid);
         // filter observer
         this.firePropertyChange(
             new ObservableEvent(ObservableEvent.BasicAction.REPLACE, DicomModel.this, base, base));
       }
     }
+  }
+
+  /**
+   * A series that holds every part again is no longer a part: its split number goes, or it would
+   * still be shown and listed as one ("#5.1"), and the next object would follow the rules of a
+   * split series.
+   */
+  private void forgetSplitNumberWhenWhole(MediaSeries<? extends MediaElement> base, String uid) {
+    MediaSeriesGroup study = getParent(base, DicomModel.study);
+    if (uid == null || study == null) {
+      return;
+    }
+    for (MediaSeriesGroup other : getChildren(study)) {
+      if (other != base && uid.equals(TagD.getTagValue(other, Tag.SeriesInstanceUID))) {
+        return;
+      }
+    }
+    base.setTag(TagW.SplitSeriesNumber, null);
   }
 
   public void removeHiddenSpecialElement(HiddenSpecialElement element) {
@@ -642,6 +680,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       removeHierarchyNode(studyGroup, seriesGroup);
       seriesGroup.dispose();
       LOGGER.info("Remove Series: {}", seriesGroup);
+      NativeHeap.trimSoon();
     }
   }
 
@@ -661,6 +700,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       MediaSeriesGroup patientGroup = getParent(studyGroup, DicomModel.patient);
       removeHierarchyNode(patientGroup, studyGroup);
       LOGGER.info("Remove Study: {}", studyGroup);
+      NativeHeap.trimSoon();
     }
   }
 
@@ -684,6 +724,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
       SegVisibilityPolicy.forgetPatient((String) patientGroup.getTagValue(TagW.PatientPseudoUID));
       removeHierarchyNode(MediaSeriesGroupNode.rootNode, patientGroup);
       LOGGER.info("Remove Patient: {}", patientGroup);
+      NativeHeap.trimSoon();
     }
   }
 

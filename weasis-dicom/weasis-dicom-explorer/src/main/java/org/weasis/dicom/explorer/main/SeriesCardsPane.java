@@ -133,11 +133,13 @@ final class SeriesCardsPane extends CardGridPanel implements ExplorerBody, Serie
     List<DicomSeries> shown = new ArrayList<>();
     Set<MediaSeriesGroup> studies = new HashSet<>();
     if (patient != null) {
-      for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
+      for (Map.Entry<MediaSeriesGroup, StudyContents> ofStudy :
+          StudyContents.ofPatient(model, patient).entrySet()) {
+        MediaSeriesGroup study = ofStudy.getKey();
         if (!studyScope.test(study)) {
           continue;
         }
-        StudyContents contents = StudyContents.of(model, study);
+        StudyContents contents = ofStudy.getValue();
         List<SeriesItem> visible =
             contents.series().stream().filter(s -> filter.test(s.series(), study)).toList();
         if (!filter.keepsStudy(study, !visible.isEmpty(), contents.hasObjects())) {
@@ -257,7 +259,8 @@ final class SeriesCardsPane extends CardGridPanel implements ExplorerBody, Serie
   }
 
   /** The series that have a card, in their order, after the last refresh. */
-  List<DicomSeries> shownSeries() {
+  @Override
+  public List<DicomSeries> shownSeries() {
     return shownSeries;
   }
 

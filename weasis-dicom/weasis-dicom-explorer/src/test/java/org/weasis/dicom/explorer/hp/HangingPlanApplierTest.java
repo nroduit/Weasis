@@ -172,6 +172,14 @@ class HangingPlanApplierTest {
         () -> assertSame(applied, HangingPlanApplier.activeOn(twoD).orElseThrow()),
         () -> assertSame(applied, HangingPlanApplier.activeOn(mpr).orElseThrow()));
     verify(twoD).setGroupID(patient);
+
+    // the MPR viewer is closed: its hanging, which names every viewer and the patient, goes
+    HangingPlanApplier.forgetClosed(List.of(twoD));
+    assertAll(
+        () -> assertTrue(HangingPlanApplier.activeOn(mpr).isEmpty()),
+        () -> assertSame(applied, HangingPlanApplier.activeOn(twoD).orElseThrow()));
+    HangingPlanApplier.forget(twoD);
+    assertTrue(HangingPlanApplier.activeOn(twoD).isEmpty());
   }
 
   @Test

@@ -73,6 +73,12 @@ public final class SeriesFeatureExtractor {
   /** The cache on the series: the features and the image count they were derived from. */
   public static final TagW FEATURES = new TagW("SeriesFeatures", TagType.OBJECT); // NON-NLS
 
+  // The lock of the cache of one series. Never the monitor of the series: the series takes it in
+  // size() and addMedia(), and the time axis asks the size under its own lock, so a derivation
+  // holding the series would wait for the time axis while the time axis waits for the series.
+  private static final TagW CACHE_LOCK = new TagW("SeriesFeaturesLock", TagType.OBJECT); // NON-NLS
+  private static final Object CACHE_LOCKS = new Object();
+
   /** At most this many images are read for the per-image attributes. */
   static final int SAMPLE = 64;
 
@@ -101,7 +107,21 @@ public final class SeriesFeatureExtractor {
   /** The confidence a classifier needs by default, see {@link SeriesFeatureProvider}. */
   public static final double DEFAULT_THRESHOLD = 0.8;
 
-  private record Cached(int size, SeriesFeatures features) {}
+  /**
+   * What the features were derived with, besides the images: the tables as they were and the
+   * providers with the confidence asked of each. An extractor on another state derives again.
+   */
+  private record State(DerivationTables tables, long revision, List<String> providers) {}
+
+  /**
+   * @param state what the features were derived with, null for features someone gave ({@link
+   *     #override}): those hold whatever the tables become
+   */
+  private record Cached(int size, State state, SeriesFeatures features) {
+    boolean holds(int count, State now) {
+      return size == count && (state == null || state.equals(now));
+    }
+  }
 
   private final DerivationTables tables;
   private final InterestProvider interest;
@@ -140,17 +160,26 @@ public final class SeriesFeatureExtractor {
    * them without changing the series.
    */
   public SeriesFeatures of(MediaSeries<DicomImageElement> series) {
-    synchronized (series) { // NOSONAR the series is the shared lock of its feature cache
+    synchronized (lockOf(series)) {
       int size = series.size(null);
-      if (series.getTagValue(FEATURES) instanceof Cached cached && cached.size() == size) {
+      State state = state();
+      if (series.getTagValue(FEATURES) instanceof Cached cached && cached.holds(size, state)) {
         return cached
             .features()
             .withInterest(Optional.ofNullable(interest.interestOf(series)).orElse(Interest.NONE));
       }
       SeriesFeatures features = extract(series);
-      series.setTag(FEATURES, new Cached(size, features));
+      series.setTag(FEATURES, new Cached(size, state, features));
       return features;
     }
+  }
+
+  private State state() {
+    List<String> asked = new ArrayList<>(providers.size());
+    for (SeriesFeatureProvider provider : providers) {
+      asked.add(provider.id() + '@' + thresholds.applyAsDouble(provider.id()));
+    }
+    return new State(tables, tables.revision(), asked);
   }
 
   /** Drops the cache so that the next {@link #of} derives the features again. */
@@ -163,8 +192,19 @@ public final class SeriesFeatureExtractor {
    * holds until an image is added to the series.
    */
   public static void override(MediaSeries<?> series, SeriesFeatures features) {
-    synchronized (series) { // NOSONAR the series is the shared lock of its feature cache
-      series.setTag(FEATURES, new Cached(series.size(null), features));
+    synchronized (lockOf(series)) {
+      series.setTag(FEATURES, new Cached(series.size(null), null, features));
+    }
+  }
+
+  private static Object lockOf(MediaSeries<?> series) {
+    synchronized (CACHE_LOCKS) {
+      Object lock = series.getTagValue(CACHE_LOCK);
+      if (lock == null) {
+        lock = new Object();
+        series.setTag(CACHE_LOCK, lock);
+      }
+      return lock;
     }
   }
 
@@ -283,7 +323,8 @@ public final class SeriesFeatureExtractor {
             : null;
     CtKernel kernel = "CT".equals(modality) ? kernel(series, dcm, shared) : null; // NON-NLS
     Double thickness = image ? sliceThickness(sample, shared) : null;
-    Double spacing = image ? spacing(sample) : null;
+    // neighbors, not the sample: between sampled images the distance grows with the image count
+    Double spacing = image ? spacing(neighbors(images)) : null;
     PetCorrection pet = "PT".equals(modality) ? petCorrection(dcm) : null; // NON-NLS
     NmImage nm = "NM".equals(modality) ? nmImage(dcm) : null; // NON-NLS
     Temporal temporal = temporal(series, first, dcm);
@@ -560,6 +601,15 @@ public final class SeriesFeatureExtractor {
       sample.add(images.get((int) Math.round(i * step)));
     }
     return sample;
+  }
+
+  /** A run of images that follow each other, from the middle of a long series. */
+  private static List<DicomImageElement> neighbors(List<DicomImageElement> images) {
+    if (images.size() <= SAMPLE) {
+      return images;
+    }
+    int from = (images.size() - SAMPLE) / 2;
+    return images.subList(from, from + SAMPLE);
   }
 
   // ---- roles and orientation

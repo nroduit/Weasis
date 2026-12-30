@@ -28,6 +28,8 @@ import org.dcm4che3.util.UIDUtils;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
+import org.weasis.core.api.media.data.IdentityMask;
+import org.weasis.core.api.media.data.MaskingProfile;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.media.data.MediaSeriesGroupNode;
 import org.weasis.core.api.media.data.SeriesImporter;
@@ -151,6 +153,22 @@ class SeriesFilterTest {
         () -> assertTrue(SeriesFilter.contains("Reconstruction", "str")),
         () -> assertTrue(SeriesFilter.contains("平扫胸部", "胸部"), "no spaces between the words"),
         () -> assertFalse(SeriesFilter.contains(null, "ct")));
+  }
+
+  @Test
+  void text_does_not_find_a_value_the_identity_policy_hides() {
+    MediaSeriesGroup study = study("x");
+    study.setTag(TagD.get(Tag.AccessionNumber), "ACC778812");
+    DicomSeries series = series("CT", 1, "Scan", null);
+    SeriesFilter filter = new SeriesFilter();
+    filter.setText("ACC7788");
+    assertAll(
+        () -> assertTrue(filter.test(series, study), "the user sees the number and finds it"),
+        () ->
+            assertFalse(
+                IdentityMask.forProfile(MaskingProfile.aiRequest())
+                    .callMasked(() -> filter.test(series, study)),
+                "a remote caller does not learn the number from the matches"));
   }
 
   @Test

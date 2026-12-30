@@ -65,7 +65,7 @@ public class CheckTreeModel {
   private boolean scopeOffered = true;
 
   public CheckTreeModel(DicomModel dicomModel) {
-    this.dicomModel = dicomModel == null ? new DicomModel() : dicomModel;
+    this.dicomModel = dicomModel == null ? DicomModel.detached() : dicomModel;
     this.rootNode = new DefaultMutableTreeNode();
     this.model = buildModel(this.dicomModel);
     this.checkingModel = new DefaultTreeCheckingModel(model);

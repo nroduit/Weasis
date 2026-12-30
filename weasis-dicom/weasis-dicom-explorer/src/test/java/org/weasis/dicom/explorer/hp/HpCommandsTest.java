@@ -77,6 +77,7 @@ class HpCommandsTest {
           "hp:sets --view v1 --json",
           "hp:group --next",
           "hp:group --view v1 --index 2",
+          "hp:group --view v1 --step 2",
           "hp:group --protocol weasis.ct",
           "hp:explain --cell 2",
           "hp:show --id weasis.ct",

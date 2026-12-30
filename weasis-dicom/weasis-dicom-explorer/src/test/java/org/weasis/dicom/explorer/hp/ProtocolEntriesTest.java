@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import jakarta.json.JsonObject;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
+import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredEntries.Origin;
 import org.weasis.dicom.codec.hp.BuiltInProtocols;
 import org.weasis.dicom.codec.hp.HangingEngine;
@@ -66,6 +68,38 @@ class ProtocolEntriesTest {
         () -> assertTrue(row("weasis.ct").automatic()),
         () -> assertFalse(row("weasis.ct").enabled()),
         () -> assertFalse(ProtocolEntries.setAutomatic("nope", false)));
+  }
+
+  @Test
+  void aProtocolTurnedOffStaysOffWhenItIsReplaced() {
+    JsonObject incoming = BuiltInProtocols.entries().getFirst(); // as an import or a save gives it
+    String id = incoming.getString("id"); // NON-NLS
+    JsonObject off =
+        org.weasis.core.api.util.JsonUtil.createObjectBuilder(incoming)
+            .add(HangingEngine.ENABLED, false)
+            .build();
+    java.util.function.BiFunction<JsonObject, Origin, Optional<LayeredDocument.Entry>> held =
+        (json, origin) -> Optional.of(new LayeredDocument.Entry(id, origin, json, false));
+    assertAll(
+        () ->
+            assertFalse(
+                ProtocolEntries.keepingState(incoming, held.apply(off, Origin.USER))
+                    .getBoolean(HangingEngine.ENABLED, true),
+                "the newer version of a protocol the user turned off"),
+        () ->
+            assertTrue(
+                ProtocolEntries.keepingState(incoming, held.apply(incoming, Origin.USER))
+                    .getBoolean(HangingEngine.ENABLED, true)),
+        () ->
+            assertTrue(
+                ProtocolEntries.keepingState(incoming, Optional.empty())
+                    .getBoolean(HangingEngine.ENABLED, true),
+                "a new protocol"),
+        () ->
+            assertFalse(
+                ProtocolEntries.keepingState(off, Optional.empty())
+                    .getBoolean(HangingEngine.ENABLED, true),
+                "what the entry says itself is kept"));
   }
 
   private static Row row(String id) {

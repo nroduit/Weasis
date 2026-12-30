@@ -104,10 +104,12 @@ public final class DocumentVersions {
 
   /**
    * Told before a document is written: every open checkpoint without a version of it gets the
-   * content it had. Only the user and machine documents are kept.
+   * content it had. Only the user and machine documents are kept, and not a private one: what the
+   * user keeps there (a session) is data, not a setting of the display a rollback puts back, and a
+   * rollback would delete what was kept since the checkpoint.
    */
   static void keep(Path file) {
-    if (suspended || file == null || !isUserOrMachine(file)) {
+    if (suspended || file == null || !isUserOrMachine(file) || isPrivate(file)) {
       return;
     }
     synchronized (DocumentVersions.class) {
@@ -131,6 +133,11 @@ public final class DocumentVersions {
       Version version = new Version(key, previous, Instant.now());
       OPEN.values().forEach(versions -> versions.putIfAbsent(key, version));
     }
+  }
+
+  private static boolean isPrivate(Path file) {
+    Path name = file.getFileName();
+    return name != null && DocumentStore.isPrivate(name.toString());
   }
 
   private static boolean isUserOrMachine(Path file) {

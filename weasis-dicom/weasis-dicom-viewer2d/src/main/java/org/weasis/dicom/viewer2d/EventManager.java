@@ -1929,6 +1929,12 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
       if (pane != null) {
         pane.setFocused(true);
       }
+    } else {
+      // no viewer left: the lists that named the series of the last one must not keep them
+      getAction(FusionAction.SERIES)
+          .ifPresent(a -> a.setDataListWithoutTriggerAction(new Object[0]));
+      getAction(SubtractionAction.MASK)
+          .ifPresent(a -> a.setDataListWithoutTriggerAction(new Object[0]));
     }
   }
 

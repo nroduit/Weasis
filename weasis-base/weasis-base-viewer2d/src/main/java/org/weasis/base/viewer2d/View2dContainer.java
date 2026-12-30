@@ -201,19 +201,7 @@ public class View2dContainer extends ImageViewerPlugin<ImageElement>
           InsertableUtil.getCName(MiniTool.class),
           key,
           true)) {
-        tool =
-            new MiniTool(MiniTool.BUTTON_NAME) {
-
-              @Override
-              public SliderChangeListener[] getActions() {
-
-                ArrayList<SliderChangeListener> listeners = new ArrayList<>(3);
-                eventManager.getAction(ActionW.SCROLL_SERIES).ifPresent(listeners::add);
-                eventManager.getAction(ActionW.ZOOM).ifPresent(listeners::add);
-                eventManager.getAction(ActionW.ROTATION).ifPresent(listeners::add);
-                return listeners.toArray(new SliderChangeListener[0]);
-              }
-            };
+        tool = miniTool(eventManager);
 
         tools.add(tool);
       }
@@ -464,5 +452,24 @@ public class View2dContainer extends ImageViewerPlugin<ImageElement>
   @Override
   protected boolean offersAnyGrid() {
     return true;
+  }
+
+  /**
+   * The tool lives in the list shared by every container of this type, for as long as the
+   * application: built here, without an enclosing container, it does not keep the first container
+   * opened (its views, its series) after it is closed.
+   */
+  private static MiniTool miniTool(ImageViewerEventManager<?> manager) {
+    return new MiniTool(MiniTool.BUTTON_NAME) {
+
+      @Override
+      public SliderChangeListener[] getActions() {
+        ArrayList<SliderChangeListener> listeners = new ArrayList<>(3);
+        manager.getAction(ActionW.SCROLL_SERIES).ifPresent(listeners::add);
+        manager.getAction(ActionW.ZOOM).ifPresent(listeners::add);
+        manager.getAction(ActionW.ROTATION).ifPresent(listeners::add);
+        return listeners.toArray(new SliderChangeListener[0]);
+      }
+    };
   }
 }

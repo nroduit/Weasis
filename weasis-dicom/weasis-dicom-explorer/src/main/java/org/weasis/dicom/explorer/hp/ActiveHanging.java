@@ -29,6 +29,7 @@ import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.LayeredDocument;
 import org.weasis.core.api.util.LayeredEntries.Origin;
+import org.weasis.core.ui.editor.PromptPolicy;
 import org.weasis.core.ui.editor.SeriesResolver;
 import org.weasis.core.ui.editor.UiProfiles;
 import org.weasis.core.ui.editor.ViewerPlacement;
@@ -95,10 +96,26 @@ public final class ActiveHanging {
    */
   public record Ready(HangingPlan plan, int step, Context context, ViewerPlugin<?> container) {
 
-    /** Re-hangs the viewers with the step; on the event dispatch thread. */
+    /** Re-hangs the viewers with the step, as a gesture of the user; on the event thread. */
     public Applied hang() {
-      return new HangingPlanApplier()
-          .apply(plan, step, context, ViewerPlacement.reuseViewer(), container);
+      return hang(PromptPolicy.ASK);
+    }
+
+    /**
+     * Re-hangs the viewers with the step; on the event dispatch thread.
+     *
+     * @param prompts what a viewer does with a question it would ask (a volume to rectify): a
+     *     command with {@code -y} and a hanging nobody asked for at that moment take the
+     *     recommended answer, they never wait on a dialog
+     */
+    public Applied hang(PromptPolicy prompts) {
+      Applied applied =
+          new HangingPlanApplier()
+              .withPromptPolicy(prompts)
+              .apply(plan, step, context, ViewerPlacement.reuseViewer(), container);
+      // a comparison protocol chosen by hand gets its priors as one chosen at the opening
+      PriorLookup.afterHanging(context, plan);
+      return applied;
     }
   }
 
@@ -174,23 +191,49 @@ public final class ActiveHanging {
   /**
    * Puts another series of the study in a cell of the hanging: the cell is re-hung with it, the
    * correction is recorded with the rule that would have produced it, and the hanging keeps the
-   * cell as corrected. The viewer must be the 2D container of the hanging.
+   * cell as corrected. The cell must be shown by a 2D viewer of the hanging.
    *
-   * @param cell the 0-based cell in the step
+   * @param planCell the 0-based number of the cell in the step, as the plan counts them ({@code
+   *     hp:sets}, {@code hp:explain}): not its rank in a viewer, which differs when the step has an
+   *     MPR cell or several windows
    * @param seriesUid the series to show, one of the study
    */
-  public static Corrected correct(Applied current, int cell, String seriesUid) {
+  public static Corrected correct(Applied current, int planCell, String seriesUid) {
+    HangingPlanApplier.Placed placed =
+        current.placed().stream()
+            .filter(p -> p.cell().cell() == planCell && p.viewer() != null)
+            .findFirst()
+            .orElseThrow(
+                () ->
+                    new IllegalArgumentException("No cell " + (planCell + 1) + " in this hanging"));
+    if (!HangingPlanApplier.TYPE_2D.equals(placed.viewer().typeId())) {
+      throw new IllegalArgumentException(
+          "Cell " + (planCell + 1) + " is not in a 2D viewer: it cannot be corrected");
+    }
+    return correct(current, placed.viewer(), placed.cell(), seriesUid);
+  }
+
+  /**
+   * Corrects the cell shown at a layout position of a viewer of the hanging, as the reader points
+   * at it: a position counts the components of the grid (information, histogram) the plan does not.
+   */
+  public static Corrected correctAt(
+      Applied current, ViewerPlugin<?> viewer, int position, String seriesUid) {
+    CellPlan cell =
+        current
+            .cellAt(viewer, position)
+            .orElseThrow(() -> new IllegalArgumentException("No cell of the hanging there"));
+    return correct(current, viewer, cell, seriesUid);
+  }
+
+  private static Corrected correct(
+      Applied current, ViewerPlugin<?> container, CellPlan previous, String seriesUid) {
     Context context = current.context();
     if (!(context.model() instanceof DicomModel model) || context.study() == null) {
       throw new IllegalArgumentException("The hanging keeps no study to correct");
     }
-    ViewerPlugin<?> container =
-        current.container().orElseThrow(() -> new IllegalStateException("No 2D viewer to correct"));
-    List<CellPlan> cells = current.cellsOn(container);
-    if (cell < 0 || cell >= cells.size()) {
-      throw new IllegalArgumentException("No cell " + (cell + 1) + " in this hanging");
-    }
-    CellPlan previous = cells.get(cell);
+    // the rank of the cell among the viewports of its viewer, where its layout position comes from
+    int cell = current.cellsOn(container).indexOf(previous);
     List<StudySeries> study = new ArrayList<>(HpCommands.studySeries(model, context.study()));
     // a cell of a prior is corrected with a series of a prior
     HpCommands.priorsOf(model, context.study(), study).forEach(p -> study.addAll(p.series()));
@@ -240,7 +283,7 @@ public final class ActiveHanging {
             current.plan().protocolId(),
             previous.imageSet(),
             previous.displaySet(),
-            cell + 1,
+            previous.cell() + 1,
             previous.series(),
             seriesUid,
             expected == null || expected.features() == null
@@ -299,17 +342,27 @@ public final class ActiveHanging {
     Map<Integer, WeasisExtensions.ImageSet> sets =
         new LinkedHashMap<>(document.weasis().imageSets());
     WeasisExtensions.ImageSet old = sets.get(correction.imageSet());
-    sets.put(
-        correction.imageSet(),
-        new WeasisExtensions.ImageSet(old == null ? null : old.label(), correction.proposal()));
+    sets.put(correction.imageSet(), withRule(old, correction.proposal()));
     WeasisExtensions weasis = document.weasis();
     WeasisExtensions edited = weasis.withImageSets(sets);
+    // another rule makes another object than the one the protocol may have been read from
+    document.protocol().getAttributes().remove(org.dcm4che3.data.Tag.SOPInstanceUID);
     try {
-      protocols.put(ProtocolJson.toJson(document.id(), document.protocol(), edited));
+      ProtocolEntries.store(ProtocolJson.toJson(document.id(), document.protocol(), edited));
     } catch (IOException e) {
       throw new IllegalStateException("Cannot store the protocol: " + e.getMessage(), e);
     }
     return true;
+  }
+
+  /** The image set with another rule: what the protocol asks of the set stays as it was. */
+  static WeasisExtensions.ImageSet withRule(
+      WeasisExtensions.ImageSet old, List<FeatureSelector> rule) {
+    return new WeasisExtensions.ImageSet(
+        old == null ? null : old.label(),
+        rule,
+        old != null && old.required(),
+        old != null && old.sameAnatomy());
   }
 
   /**

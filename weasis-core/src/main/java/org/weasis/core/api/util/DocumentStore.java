@@ -56,7 +56,8 @@ import org.weasis.core.api.setting.Scope;
  * so that an export can say which references the package resolves and which it does not.
  *
  * <p>A private document ({@link #declarePrivate}) holds patient or study identifiers: it is left
- * out of the settings packages and of the mirror to the preference service.
+ * out of the settings packages, of the mirror to the preference service and of the versions a
+ * checkpoint keeps ({@link DocumentVersions}).
  */
 public final class DocumentStore {
   private static final Logger LOGGER = LoggerFactory.getLogger(DocumentStore.class);

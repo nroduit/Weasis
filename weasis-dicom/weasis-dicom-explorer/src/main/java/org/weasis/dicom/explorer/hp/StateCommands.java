@@ -29,9 +29,11 @@ import java.util.function.Supplier;
 import org.dcm4che3.data.Tag;
 import org.pf4j.Extension;
 import org.weasis.core.api.command.AbstractVerb;
+import org.weasis.core.api.command.Capability;
 import org.weasis.core.api.command.CommandContext;
 import org.weasis.core.api.command.CommandExtension;
 import org.weasis.core.api.command.CommandFailure;
+import org.weasis.core.api.command.Needs;
 import org.weasis.core.api.command.OutputPath;
 import org.weasis.core.api.command.ResultSchema;
 import org.weasis.core.api.command.Returns;
@@ -850,7 +852,9 @@ public class StateCommands implements CommandExtension {
         description = "Target directory, created when missing.")
     OutputPath out;
 
+    // the objects carry the patient module of the images, as those of 'dicom:export' do
     @Option(names = "--dicom", description = "Writes DICOM objects instead of the JSON.")
+    @Needs(Capability.EXPORT_DICOM)
     boolean dicom;
 
     @Override

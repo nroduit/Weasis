@@ -93,7 +93,7 @@ public record FacetCounts(
     Map<InterestSource, Integer> sources = new EnumMap<>(InterestSource.class);
     Map<DownloadState, Integer> states = new EnumMap<>(DownloadState.class);
     for (MediaSeriesGroup study : StudyContents.studiesOf(model, patient)) {
-      List<SeriesItem> series = StudyContents.of(model, study).series();
+      List<SeriesItem> series = StudyContents.seriesOf(model, study); // no object is counted
       studies.put(study, 0);
       for (SeriesItem item : series) {
         total++;

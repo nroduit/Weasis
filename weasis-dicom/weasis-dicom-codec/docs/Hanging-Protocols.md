@@ -18,7 +18,7 @@ site; the command surface is `hp:` and `state:` (`weasis-cli help hp`).
 
 ## The protocol
 
-A protocol is a DICOM Hanging Protocol (PS3.3 A.36) plus a Weasis extensions block. The DICOM
+A protocol is a DICOM Hanging Protocol (PS3.3 A.44) plus a Weasis extensions block. The DICOM
 part says what to select (image sets: selectors on attributes), how to lay it out (display sets
 per presentation group, a group being one reading step) and in which order (sorting operations,
 scrolling and navigation groups). `WeasisExtensions` says what the IOD cannot: display state by
@@ -60,7 +60,7 @@ Four more options of a display set shape the reading steps.
 `onlyWith` names an image set the cell depends on: the display set is left out when that image set resolves nothing, whatever the partial data handling, so a comparison step (current beside prior) disappears when the patient has no prior.
 `shared` lets a cell show the best series of its image set even when another cell of the step shows it, the way to hang one series twice with two windows.
 `remaining` makes a repeated display set the catch-all of the protocol: it shows only the series no earlier step shows, and the series beyond `repeat` continue over further steps of the same grid.
-The display option `cine` starts the stack of the selected pane when the step is hung (the first cell decides); a step that does not ask stops a cine left running.
+The display option `cine` starts the stack of its cell when the step is hung, each cell playing its own loop; a cell that does not ask stops a cine left running in its pane.
 An image set of a prior may be `sameAnatomy`: a prior study fills it only with series of the anatomy of the current study (the same region or a region of the same group); a missing anatomy excludes nothing.
 
 The built-in library follows the conventions other viewers and the DICOM examples share.
@@ -80,11 +80,13 @@ and the user document. A protocol of a higher layer overrides the one of the sam
 `ProtocolExchange` writes a protocol as a Hanging Protocol Storage object and reads one back; the
 Weasis extensions travel in a private block the reader restores, an object without it imports with
 its DICOM selectors alone.
+A protocol that states no level is written as `SINGLE_USER`, and one that was read from an object keeps its SOP Instance UID only until it is edited (the editor, an applied correction rule): two objects of different content never share a UID.
+The object is written in UTF-8 (Specific Character Set `ISO_IR 192`), so a name or a description keeps its accents.
 
 ## Series features and selectors
 
-The engine does not match on raw attributes only. `SeriesFeatureExtractor` derives once per series
-a `SeriesFeatures` value: modality, role (localizer, image, derived, secondary capture...), plane,
+The engine does not match on raw attributes only. `SeriesFeatureExtractor` derives for a series
+a `SeriesFeatures` value, kept on the series until an image is added to it, a derivation table changes or the feature providers do: modality, role (localizer, image, derived, secondary capture...), plane,
 coded anatomy, laterality, view, MR weighting, CT kernel family, slice thickness, temporal kind,
 contrast, the corrections of a PET series, what an NM series holds (a reconstruction or its
 projections, emission or transmission, attenuation corrected or not), and so on, read from the tags by the rules of PS3.3; nothing is guessed from a missing
@@ -101,6 +103,10 @@ three steps of the standard: protocol selection (a definition applies to a serie
 the protocol is scored by the specificity of its definition, its required image sets, the share
 of its image sets that resolve and its level; it does not apply when a required image set
 resolves nothing), image set resolution (filters, then preferences) and display set filling.
+A definition is compared with the features of each series (modality, anatomy, laterality), not
+with the header of its first image alone. A numeric preference (the thinnest slices, the most
+images) gives its whole weight to the best value and a smaller share to each next value: series
+of the same value get the same share, whatever their order in the study.
 Time-based image sets bind to the priors of the patient (`PriorStudy`, ranked from the most
 recent). The result is a `HangingPlan`: per reading step a `HangingLayout` (the grid, its cells,
 the synchronization) and, per cell, the series chosen, how it matched (exact, preferred,
@@ -121,20 +127,22 @@ then planned again: the step being read is hung again only when its cells change
 plan is replaced under the display and the comparison step shows the prior when it is reached.
 `dicom:priors --study` lists what the archive holds, with `wanted` on the studies the protocol
 takes.
+The archive is asked after every hanging of a protocol, at the opening or by hand (the protocol bar, `hp:apply`, `hp:group --protocol`), once per study and protocol: a comparison protocol chosen after the opening gets its priors too.
+An archive that did not answer is asked again at the next hanging of the study, not before a minute.
 
 A cell starts on the image its display names (`position`): a relative place in the stack, the choice by plane of `auto`, or the first image of interest of the series (`interest`).
 The codec does not see the key objects, the presentation states and the drawings that make an image interesting: the explorer gives them through `InterestProvider`, with the first one in the order of the series, and the plan names that instance for the pane to start on.
 
 `ValidationReport` runs the matching over a folder of studies (`hp:validate --corpus`), the
-regression test of a library, and `ProtocolLint` checks a protocol file without any study.
+regression test of a library, and `ProtocolLint` (explorer, as it knows the registries of the instance) checks a protocol file without any study.
 
 ## Writing a protocol by hand
 
-A protocol is also written as text, by a person or by an agent, and three pieces make that safe.
+A protocol is also written as text, by a person or by an agent, and three pieces make that safe: the vocabulary and the scaffold in the codec, the lint in the explorer.
 `ProtocolVocabulary` is the one table of what the `weasis` block takes: the features with their type and values, and the members of each object (`hp:vocabulary`).
 `ProtocolScaffold` writes the entry of a new protocol from the labels of the cells of each reading step, so the DICOM part is never typed (`hp:draft`).
 `ProtocolLint` reads the JSON as written, before the model does, because the reader is lenient by design: it keeps a member it does not know and drops a selector whose feature it does not know, which lets an older version read a newer protocol but hides a misspelling.
-An unknown member, feature, usage or value is an error of the lint; a member this version keeps without acting on it is a warning, and so is a preset, color map or UI profile id the registries of the instance do not hold (`ProtocolLint.Known`), since the protocol still hangs.
+An unknown member, feature, usage or value is an error of the lint; a member this version keeps without acting on it (`maskingProfile`, `placement`, the `measurementProfile` of a display, the `order` and `sampling` of a loading) is a warning, as is a loading member where it has no effect (`skip` on the protocol, `strategy` on a display set), and so is a preset, color map or UI profile id the registries of the instance do not hold (`ProtocolLint.Known`), since the protocol still hangs.
 `hp:import` runs the lint on a JSON file and refuses one with errors unless it is forced; the site folder and the user document are read without it, so a protocol of a newer version still loads.
 A member added to `WeasisExtensions` is added to `ProtocolVocabulary` in the same change: the built-in library is linted by the tests, so a member it uses and the table lacks fails the build.
 The steps an author follows are the skill [skills/weasis-hanging-protocols](../../../skills/weasis-hanging-protocols/SKILL.md), whose examples the tests lint too.
@@ -145,6 +153,7 @@ The editor of the preferences shows a protocol as the display it produces: the r
 It opens from the protocol list of the preferences (*New…*, *Edit…*), from the protocol bar on the protocol that hung the display, and with `hp:edit`.
 `ProtocolDraft` (codec) is the model it edits: steps, cells and rules (image sets) read from the JSON of an entry and written back to it.
 Every item keeps the members the draft does not model, so an edit never loses what was written by hand; the Image Set Numbers, Display Set Numbers and presentation groups are given again on writing, and the members that refer to them follow (`onlyWith`, `derive`, `fusion`, the scrolling groups, the navigation indicators).
+A rule leaves the draft with its last cell, unless another cell builds what it shows from its series (a derivation, a fusion overlay), which the lint accepts as a use; a condition is no such use, so the `onlyWith` of the other cells goes with the rule (removing the prior cell of a comparison leaves a plain current cell), and the base of a fusion is written from the rule the cell has.
 The tests read every built-in protocol into a draft and compare what it writes with what it read.
 `ProtocolEditing` (explorer) is the service behind the dialog `ProtocolEditor`: the draft of an entry or of a new protocol, the check of `ProtocolLint` on every change, the plan of the engine on a loaded study for the preview of each cell, the dry run over the loaded studies, and the save to the user layer, refused while the check finds an error.
 A built-in or site protocol opens read-only; *Duplicate to edit* turns the draft into a protocol of the user under another id, and nothing is stored before the save.
@@ -189,6 +198,7 @@ The header of the editor holds what the protocol is defined for: beside the moda
 A definition applies when a series of the study has its modality, lies in its region and has an image of its side, and a region and a side add to the specificity that ranks the protocols (`HangingEngine.specificity`).
 *Enabled* and *Apply automatically* set how the protocol is used.
 A disabled protocol (`enabled: false` on its entry) is no candidate at all.
+The flag belongs to the place where the protocol is used, not to the protocol: an export does not carry it, and a protocol the user turned off stays off when an import, a save under its name or an applied correction rule replaces it (`ProtocolEntries.store`).
 A protocol that does not apply automatically (`automatic: false` in its `weasis` block, `WeasisExtensions.automatic`) stays a candidate: it is ranked, listed by `hp:match` and offered in the protocol bar, and applied when asked, but the protocol hung when a study opens is the best one that is automatic (`HangingEngine.automatic`).
 `hp:apply` without `--protocol` hangs that same protocol, or the best one when none is automatic.
 The protocol bar of a hung study matches the study again on the protocols as they are now each time it lists them (`ActiveHanging.candidates`, `protocols`), so a protocol saved, edited or enabled after the study was hung is offered without hanging the study again; a protocol the hanging was matched against that no layer holds, one read from a file, stays offered.
@@ -211,16 +221,18 @@ and the corrections read: another step, another candidate protocol, the same ste
 re-hung in place. `HangingOpener` is the opening path: the series of a patient are collected while
 they arrive and, once they stop for a quiet period, the best protocol is matched on the most
 recent study and its first step hung; a series arriving later fills a cell left empty, never
-replaces one shown. Hanging publishes the view context, so the tools, toolbars and UI profile of
+replaces one shown, and it does so within the longest wait even while images keep arriving. Hanging publishes the view context, so the tools, toolbars and UI profile of
 the workspace follow it (see `weasis-core/docs/Workspace-Docking.md`).
 
 When the load follows the protocols, the opener also asks for the downloads the plan needs, as the `loading` members of the protocol say (see `weasis-dicom-explorer/docs/Retrieve-Paths.md`).
+A hanging nobody asked for at that moment (the opening, the priors that arrive) and a command with `-y` never wait on a dialog: a question a viewer would ask, as a volume to rectify, takes its recommended answer (`PromptPolicy.ACCEPT`); a step or a protocol chosen by the user in the bar still asks.
+A hanging that fails is tried three times, each later than the one before, then the first series opens the old way.
 The reading steps of the active hanging answer three keyboard actions of the DICOM viewer, next step, previous step and hang again (`ShortcutManager.ID_DICOM_HP_*`), which go through the protocol bar.
 
 The non-image cells of a display set (`cells`: the attributes of the image, the histogram, the line profile, the ECG and the report of the study) are put in the grid of the 2D container when it is hung (`HangingPlanApplier.withComponents`): each takes the grid cell after its image cell, the cells behind move on and the grid grows.
 The grid is a `ComponentGrid`, whose id says which cells hold a component (`2x2+histogram@2`), after the merged cells and the sizes a step may name, so a kept session and `view2d:grid` name it as any other grid.
 Each type is a kind of `LayoutComponents`: `LineProfileView` in the core, `WaveformCell` and `SRTextCell` declared by the waveform and report plugins on `StudyObjectCell`, which follows the study of the selected view; the same kinds are offered in the layouts of the user.
-The cells of the plan stay numbered by image: `Applied.cellAt` and a correction go through the rank of the viewport.
+The cells of the plan stay numbered by image: `ActiveHanging.correct` takes the number of the plan (what `hp:explain` and `hp:correct --cell` count), `correctAt` the position of a pane that was pointed at, and `Applied.cellAt` goes through the rank of the viewport.
 
 A user who puts another series in a hung cell leaves a `Corrections` entry: what the protocol
 chose, what the user chose, the features of both and the rule change that would have produced the

@@ -62,6 +62,8 @@ import org.weasis.core.ui.model.graphic.GraphicSelectionListener;
 import org.weasis.core.ui.util.MouseEventDouble;
 
 public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPlugin<E> {
+  private static final org.slf4j.Logger LOGGER =
+      org.slf4j.LoggerFactory.getLogger(ImageViewerPlugin.class);
 
   public static final String F_VIEWS = Messages.getString("ImageViewerPlugin.2");
 
@@ -376,20 +378,61 @@ public abstract class ImageViewerPlugin<E extends ImageElement> extends ViewerPl
 
     GuiExecutor.execute(
         () -> {
-          removeComponents();
+          // the event manager outlives every viewer: it must not keep this one as the selected
+          // container once it is closed, with its panes and what they still hold
+          closingStep(
+              "release the selection", // NON-NLS
+              () -> {
+                if (eventManager.getSelectedView2dContainer() == this) {
+                  eventManager.setSelectedView2dContainer(null);
+                }
+              });
+          closingStep("remove the components", this::removeComponents); // NON-NLS
           // Dispose direct canvases
           for (ViewCanvas<E> v : cellManager) {
-            resetMaximizedSelectedImagePane(v);
-            v.disposeView();
+            closingStep(
+                "dispose a view", // NON-NLS
+                () -> {
+                  resetMaximizedSelectedImagePane(v);
+                  v.disposeView();
+                });
           }
           // Dispose panes (their active canvases and the hidden stack canvas of tiled panes)
           for (ViewportPane<E> pane : getViewportPanes()) {
-            for (ViewCanvas<E> v : pane.getAllViewCanvases()) {
-              resetMaximizedSelectedImagePane(v);
-            }
-            pane.dispose();
+            closingStep(
+                "dispose a pane", // NON-NLS
+                () -> {
+                  for (ViewCanvas<E> v : pane.getAllViewCanvases()) {
+                    resetMaximizedSelectedImagePane(v);
+                  }
+                  pane.dispose();
+                });
           }
+          // Swing keeps the last component the pointer was over (its tooltip manager): cut from
+          // the grid, such a view no longer holds the whole closed container through its parents
+          closingStep("empty the grid", grid::removeAll); // NON-NLS
+          closingStep(
+              "clear the listeners", // NON-NLS
+              () -> {
+                if (eventManager.getSelectedView2dContainer() == null) {
+                  // nothing rebuilds the listeners of the views when the last viewer is closed
+                  eventManager.clearAllPropertyChangeListeners();
+                }
+              });
         });
+  }
+
+  /**
+   * One step of the closing. A step that fails is logged and the others still run: a viewer half
+   * closed keeps its views, its series and their images for as long as the application runs, and
+   * nothing told why.
+   */
+  static void closingStep(String what, Runnable step) {
+    try {
+      step.run();
+    } catch (RuntimeException e) {
+      LOGGER.error("Closing a viewer, cannot {}", what, e);
+    }
   }
 
   /**

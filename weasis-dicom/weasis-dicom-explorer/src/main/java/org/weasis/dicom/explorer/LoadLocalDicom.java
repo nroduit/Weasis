@@ -144,6 +144,12 @@ public class LoadLocalDicom extends LoadDicom {
     startLoadingEvent();
     if (files.length > 0) {
       openingStrategy.prepareImport();
+      if (files.length == 1 && files[0].isFile() && !isZip(files[0])) {
+        // one object, as a retrieve hands them over: read here, a pool of readers created and
+        // shut down for each object of a large series costs more than the reading
+        new Importer(new SameThread(), 1).importAll(files);
+        return true;
+      }
       int threads = Math.clamp(Runtime.getRuntime().availableProcessors(), 2, 8);
       ExecutorService executor = ThreadUtil.newFixedThreadPool(threads, "DicomFileReader");
       try {
@@ -153,6 +159,46 @@ public class LoadLocalDicom extends LoadDicom {
       }
     }
     return true;
+  }
+
+  private static boolean isZip(File file) {
+    return file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".zip"); // NON-NLS
+  }
+
+  /** Runs what it is given on the calling thread. */
+  private static final class SameThread extends java.util.concurrent.AbstractExecutorService {
+    private volatile boolean shutdown;
+
+    @Override
+    public void execute(Runnable command) {
+      command.run();
+    }
+
+    @Override
+    public void shutdown() {
+      shutdown = true;
+    }
+
+    @Override
+    public List<Runnable> shutdownNow() {
+      shutdown = true;
+      return List.of();
+    }
+
+    @Override
+    public boolean isShutdown() {
+      return shutdown;
+    }
+
+    @Override
+    public boolean isTerminated() {
+      return shutdown;
+    }
+
+    @Override
+    public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) {
+      return true;
+    }
   }
 
   /** Outcome of reading one file on a reader thread; {@code reader} is null for non-DICOM files. */
@@ -340,8 +386,12 @@ public class LoadLocalDicom extends LoadDicom {
           LocalSources.loadedFrom(
               (String) reader.getTagValue(TagD.getUID(Level.STUDY)), pendingFile.source());
           DirectoryState directory = pendingFile.directory();
-          directory.series.add(buildDicomStructure(reader));
-          dirty.add(directory);
+          // no series for an object that is already loaded, or that could not be placed
+          DicomSeries built = buildDicomStructure(reader);
+          if (built != null) {
+            directory.series.add(built);
+            dirty.add(directory);
+          }
           attachSidecar(reader, result.file(), directory);
         }
         case ERROR -> addError(pendingFile.file());

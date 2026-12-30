@@ -27,7 +27,6 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -40,6 +39,7 @@ import org.weasis.core.api.command.CommandResult;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.media.data.MediaSeriesGroup;
+import org.weasis.core.api.media.data.TagW;
 import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.api.setting.Settings;
 import org.weasis.core.ui.editor.image.ViewerPlugin;
@@ -93,8 +93,15 @@ public final class PriorLookup {
 
   private static final int CONNECT_TIMEOUT_MILLIS = 10_000;
 
-  /** The studies whose priors were asked for in this run: one lookup per study. */
-  private static final Set<String> ASKED = ConcurrentHashMap.newKeySet();
+  /**
+   * On a study, the protocols whose priors were asked for, with the time from which they may be
+   * asked again: never after an answer, a minute after a failure. Kept on the study itself, so a
+   * study closed and loaded again is asked again, and by protocol, so a comparison protocol chosen
+   * after another one still gets its priors.
+   */
+  private static final TagW ASKED = new TagW("HangingPriorsAsked", TagW.TagType.OBJECT); // NON-NLS
+
+  static final long RETRY_MILLIS = 60_000;
 
   private PriorLookup() {}
 
@@ -422,7 +429,7 @@ public final class PriorLookup {
       return;
     }
     String uid = TagD.getTagValue(study, Tag.StudyInstanceUID, String.class);
-    if (uid == null || !ASKED.add(uid)) {
+    if (uid == null || !ask(study, document.id(), System.currentTimeMillis())) {
       return;
     }
     Thread.ofPlatform()
@@ -437,8 +444,54 @@ public final class PriorLookup {
                 }
               } catch (IOException | RuntimeException e) {
                 LOGGER.warn("The priors of study {} could not be fetched: {}", uid, e.getMessage());
+                failed(study, document.id(), System.currentTimeMillis());
               }
             });
+  }
+
+  /**
+   * A study was hung by hand (a protocol chosen in the bar, in the explorer or by a command): its
+   * priors are looked for as at an opening.
+   */
+  public static void afterHanging(HangingPlanApplier.Context context, HangingPlan plan) {
+    if (!(context.model() instanceof DicomModel model)
+        || context.study() == null
+        || plan.protocolId() == null) {
+      return;
+    }
+    context.candidates().stream()
+        .map(Candidate::document)
+        .filter(d -> plan.protocolId().equals(d.id()))
+        .findFirst()
+        .ifPresent(d -> afterHanging(model, context.patient(), context.study(), d));
+  }
+
+  /** Whether the priors of the study are to be asked for this protocol now; marks them asked. */
+  @SuppressWarnings("unchecked")
+  static boolean ask(MediaSeriesGroup study, String protocolId, long now) {
+    synchronized (ASKED) {
+      Map<String, Long> asked = (Map<String, Long>) study.getTagValue(ASKED);
+      if (asked == null) {
+        asked = new HashMap<>();
+        study.setTag(ASKED, asked);
+      }
+      Long again = asked.get(protocolId);
+      if (again != null && now < again) {
+        return false;
+      }
+      asked.put(protocolId, Long.MAX_VALUE);
+      return true;
+    }
+  }
+
+  /** The archive did not answer: the next hanging of the study asks again, not before a minute. */
+  @SuppressWarnings("unchecked")
+  static void failed(MediaSeriesGroup study, String protocolId, long now) {
+    synchronized (ASKED) {
+      if (study.getTagValue(ASKED) instanceof Map<?, ?> asked) {
+        ((Map<String, Long>) asked).put(protocolId, now + RETRY_MILLIS);
+      }
+    }
   }
 
   /**
@@ -628,8 +681,9 @@ public final class PriorLookup {
     GuiExecutor.execute(
         () -> {
           if (activeOf(study) == current) {
+            // the priors arrive while the user reads: no dialog comes with them
             new ActiveHanging.Ready(prepared, step, context, current.container().orElse(null))
-                .hang();
+                .hang(org.weasis.core.ui.editor.PromptPolicy.ACCEPT);
           }
         });
   }

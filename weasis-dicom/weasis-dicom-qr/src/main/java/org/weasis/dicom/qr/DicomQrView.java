@@ -1014,7 +1014,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
       // props.setProperty(RsQueryParams.P_QUERY_EXT, "&includedefaults=false");
       this.retrieveNode = node;
       // Detached model: the query results feed this dialog's own tree, not the DICOM Explorer
-      RsQuery rsquery = new RsQuery(new DicomModel(), props, p, authMethod, node.getHeaders());
+      RsQuery rsquery = new RsQuery(DicomModel.detached(), props, p, authMethod, node.getHeaders());
       rsquery.setFuzzyMatching(fuzzy);
       Runnable runnable =
           () -> {
@@ -1058,7 +1058,7 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   private void displayResult(DicomState state, Attributes clientKeys) {
     List<Attributes> items = state.getDicomRSP();
     // Detached model: the C-FIND results feed this dialog's own tree, not the DICOM Explorer
-    DicomModel dicomModel = new DicomModel();
+    DicomModel dicomModel = DicomModel.detached();
     if (items != null) {
       for (int i = 0; i < items.size(); i++) {
         Attributes item = items.get(i);

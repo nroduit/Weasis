@@ -19,7 +19,9 @@ import org.weasis.dicom.param.CancelListener;
 public abstract class ExplorerTask<T, V> extends SwingWorker<T, V> {
   private final String message;
   private final boolean globalLoadingManager;
-  private final SpinnerProgress bar;
+  // Built when first asked for: a retrieve makes one task per received object, on a network
+  // thread, and none of them is ever shown with a bar
+  private SpinnerProgress bar;
   private final boolean subTask;
   private final List<CancelListener> cancelListeners;
 
@@ -30,12 +32,6 @@ public abstract class ExplorerTask<T, V> extends SwingWorker<T, V> {
   protected ExplorerTask(String message, boolean globalLoadingManager, boolean subTask) {
     this.message = message;
     this.globalLoadingManager = globalLoadingManager;
-    this.bar = new SpinnerProgress();
-    bar.setStringPainted(true);
-    Dimension dim = bar.getUI().getPreferredSize(bar);
-    bar.setSize(dim.width, dim.height);
-    bar.setPreferredSize(dim);
-    bar.setMaximumSize(dim);
     this.subTask = subTask;
     // Registered from the worker thread, fired from the EDT
     this.cancelListeners = new CopyOnWriteArrayList<>();
@@ -59,7 +55,15 @@ public abstract class ExplorerTask<T, V> extends SwingWorker<T, V> {
     return message;
   }
 
-  public SpinnerProgress getBar() {
+  public synchronized SpinnerProgress getBar() {
+    if (bar == null) {
+      bar = new SpinnerProgress();
+      bar.setStringPainted(true);
+      Dimension dim = bar.getUI().getPreferredSize(bar);
+      bar.setSize(dim.width, dim.height);
+      bar.setPreferredSize(dim);
+      bar.setMaximumSize(dim);
+    }
     return bar;
   }
 
@@ -72,8 +76,10 @@ public abstract class ExplorerTask<T, V> extends SwingWorker<T, V> {
     return !subTask;
   }
 
-  public void stopProgress() {
-    bar.setIndeterminate(false);
+  public synchronized void stopProgress() {
+    if (bar != null) {
+      bar.setIndeterminate(false);
+    }
   }
 
   public void addCancelListener(CancelListener listener) {

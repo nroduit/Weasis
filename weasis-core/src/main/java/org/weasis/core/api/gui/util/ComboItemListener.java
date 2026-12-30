@@ -12,6 +12,7 @@ package org.weasis.core.api.gui.util;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.function.Function;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
@@ -125,6 +126,9 @@ public abstract class ComboItemListener<T> extends BasicActionState
   }
 
   private boolean isDataEquals(Object[] objects) {
+    if (objects == null) {
+      return model.getSize() == 0;
+    }
     if (model.getSize() != objects.length) {
       return false;
     }
@@ -143,12 +147,16 @@ public abstract class ComboItemListener<T> extends BasicActionState
     Object oldSelection = model.getSelectedItem();
     model.removeListDataListener(this);
     model.removeAllElements();
-    if (objects.length > 0) {
+    if (objects == null || objects.length == 0) {
+      // No list is an empty list. The listener goes back in every case: without it the action
+      // would stay silent for good once it had been emptied
+      model.addListDataListener(this);
+    } else {
       boolean oldSelectionStillExist = false;
 
       for (T object : objects) {
         model.addElement(object);
-        if (object.equals(oldSelection)) {
+        if (Objects.equals(object, oldSelection)) {
           oldSelectionStillExist = true;
         }
       }

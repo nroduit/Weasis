@@ -19,9 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import jakarta.json.JsonObject;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,6 +91,63 @@ class ProtocolEditingTest {
         () -> assertEquals("SINGLE_USER", ProtocolEditing.open(id).level()), // NON-NLS
         () -> assertEquals("weasis.ct.copy2", ProtocolEditing.freeId("weasis.ct.copy")), // NON-NLS
         () -> assertThrows(IllegalArgumentException.class, () -> ProtocolEditing.open("no.such")));
+  }
+
+  /**
+   * The current series of a comparison is shown only beside its prior ({@code onlyWith}). Removing
+   * the prior cell kept that condition and the image set of the prior, which no cell showed any
+   * more: the lint refused the save, and the editor shows neither.
+   */
+  @Test
+  void aComparisonWhosePriorCellIsRemovedCanBeSaved() throws IOException {
+    ProtocolDraft draft = ProtocolEditing.open("weasis.ct"); // NON-NLS
+    ProtocolEditing.toOwn(draft);
+    int rules = draft.rules().size();
+    boolean removed = false;
+    for (ProtocolDraft.Step step : draft.steps()) {
+      for (ProtocolDraft.Cell cell : List.copyOf(step.cells())) {
+        if (cell.rule().prior() != 0 && step.cells().size() > 1) {
+          removed |= draft.removeCell(step, cell);
+        }
+      }
+    }
+    assertTrue(removed, "the built-in CT protocol compares with a prior");
+
+    String id = ProtocolEditing.save(draft, Known.ANY);
+    ProtocolDraft saved = ProtocolEditing.open(id);
+    assertAll(
+        () -> assertEquals(rules - 1, saved.rules().size(), "the image set of the prior is gone"),
+        () -> assertTrue(saved.rules().stream().allMatch(r -> r.prior() == 0)),
+        () ->
+            assertTrue(
+                saved.document().weasis().displaySets().values().stream()
+                    .allMatch(d -> d.onlyWith() == null),
+                "no cell waits for a prior that nothing shows"));
+  }
+
+  @Test
+  void aNameWhoseIdIsTakenByAnotherProtocolGetsAnIdOfItsOwn() {
+    Map<String, String> library = new HashMap<>();
+    library.put("user.ct-chest", "CT chest"); // NON-NLS
+    library.put("user.protocol", "胸部"); // NON-NLS
+    Function<String, Optional<String>> names = id -> Optional.ofNullable(library.get(id));
+    assertAll(
+        () -> assertEquals("user.new", ProtocolEditing.idForName("New", names)), // NON-NLS
+        () ->
+            assertEquals(
+                "user.ct-chest",
+                ProtocolEditing.idForName("CT chest", names), // NON-NLS
+                "saved again under its name, the protocol is replaced"),
+        () ->
+            assertEquals(
+                "user.ct-chest2",
+                ProtocolEditing.idForName("ct-chest", names), // NON-NLS
+                "another name with the same id does not replace it"),
+        () ->
+            assertEquals(
+                "user.protocol2",
+                ProtocolEditing.idForName("腹部", names), // NON-NLS
+                "names without Latin letters all derive the same id"));
   }
 
   @Test

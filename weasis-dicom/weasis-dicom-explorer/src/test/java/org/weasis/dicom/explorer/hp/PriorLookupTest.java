@@ -11,6 +11,7 @@ package org.weasis.dicom.explorer.hp;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,5 +94,30 @@ class PriorLookupTest {
                 List.of(),
                 PriorLookup.relevant(archive, "current", null, Set.of("CT")), // NON-NLS
                 "no prior without the date of the current study"));
+  }
+
+  @Test
+  void thePriorsAreAskedOncePerProtocolAndAgainAfterAFailureOrAReload() {
+    var study =
+        new org.weasis.core.api.media.data.MediaSeriesGroupNode(
+            org.weasis.core.api.media.data.TagW.RootElement, "1.2.3", null); // NON-NLS
+    var reloaded =
+        new org.weasis.core.api.media.data.MediaSeriesGroupNode(
+            org.weasis.core.api.media.data.TagW.RootElement, "1.2.3", null); // NON-NLS
+    long now = 1_000_000;
+    boolean first = PriorLookup.ask(study, "weasis.ct", now); // NON-NLS
+    boolean sameAgain = PriorLookup.ask(study, "weasis.ct", now + 5); // NON-NLS
+    boolean comparison = PriorLookup.ask(study, "user.ct-compare", now + 5); // NON-NLS
+    PriorLookup.failed(study, "user.ct-compare", now + 10); // NON-NLS
+    boolean tooSoon = PriorLookup.ask(study, "user.ct-compare", now + 20); // NON-NLS
+    boolean later =
+        PriorLookup.ask(study, "user.ct-compare", now + 10 + PriorLookup.RETRY_MILLIS); // NON-NLS
+    assertAll(
+        () -> assertTrue(first),
+        () -> assertFalse(sameAgain, "a step change does not ask again"),
+        () -> assertTrue(comparison, "another protocol chosen in the bar gets its priors"),
+        () -> assertFalse(tooSoon, "an archive that failed is not asked at each hanging"),
+        () -> assertTrue(later, "and is asked again after a while"),
+        () -> assertTrue(PriorLookup.ask(reloaded, "weasis.ct", now), "closed and loaded again"));
   }
 }

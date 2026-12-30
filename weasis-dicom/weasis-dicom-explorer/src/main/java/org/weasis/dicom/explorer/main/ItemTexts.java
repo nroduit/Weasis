@@ -230,7 +230,8 @@ public final class ItemTexts {
         && StringUtil.hasText(derivation)) {
       flags.add(derivation);
     }
-    int interest = Interest.of(item.series()).count();
+    // drawn for each row, several times a paint: not read from the images each time
+    int interest = Interest.recent(item.series()).count();
     if (interest > 0) {
       flags.add("★" + interest);
     }

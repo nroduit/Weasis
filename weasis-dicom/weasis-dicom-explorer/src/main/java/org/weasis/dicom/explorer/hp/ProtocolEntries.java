@@ -15,6 +15,7 @@ import jakarta.json.JsonValue;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.weasis.core.api.hp.HangingProtocolDocuments;
 import org.weasis.core.api.util.JsonUtil;
 import org.weasis.core.api.util.LayeredDocument;
@@ -101,6 +102,26 @@ public final class ProtocolEntries {
     document()
         .put(JsonUtil.createObjectBuilder(entry.json()).add(ProtocolJson.WEASIS, weasis).build());
     return true;
+  }
+
+  /**
+   * Stores a protocol in the user layer in place of the one of that id. A protocol the user turned
+   * off stays off: an import of its newer version, a save under its name or a rule applied to it
+   * says what the protocol is, not whether it is used here.
+   */
+  public static void store(JsonObject entry) throws IOException {
+    document().put(keepingState(entry, document().find(entry.getString(ListDocument.ID, ""))));
+  }
+
+  static JsonObject keepingState(JsonObject entry, Optional<Entry> replaced) {
+    boolean off =
+        replaced
+            .filter(e -> e.origin() == Origin.USER)
+            .map(e -> !e.json().getBoolean(HangingEngine.ENABLED, true))
+            .orElse(false);
+    return off && !entry.containsKey(HangingEngine.ENABLED)
+        ? JsonUtil.createObjectBuilder(entry).add(HangingEngine.ENABLED, false).build()
+        : entry;
   }
 
   /**
