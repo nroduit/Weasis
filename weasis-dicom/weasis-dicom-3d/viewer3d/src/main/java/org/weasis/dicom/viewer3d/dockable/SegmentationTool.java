@@ -171,7 +171,9 @@ public class SegmentationTool extends PluginTool implements SeriesViewerListener
     return null;
   }
 
-  public void show(SegRegion<?> region) {}
+  public void show(SegRegion<?> region) {
+    // The volume view has no slice to move to
+  }
 
   public void computeStatistics(SegRegion<?> region) {
     ViewCanvas<DicomImageElement> view = EventManager.getInstance().getSelectedViewPane();

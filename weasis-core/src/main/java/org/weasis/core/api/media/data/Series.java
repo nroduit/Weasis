@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import javax.swing.SwingUtilities;
@@ -315,9 +316,7 @@ public abstract class Series<E extends MediaElement> extends MediaSeriesGroupNod
 
   public void firePropertyChange(final ObservableEvent event) {
     if (propertyChange != null) {
-      if (event == null) {
-        throw new NullPointerException();
-      }
+      Objects.requireNonNull(event);
       if (SwingUtilities.isEventDispatchThread()) {
         propertyChange.firePropertyChange(event);
       } else {

@@ -122,7 +122,7 @@ public final class ProtocolEditor extends JDialog {
   private final JTextField name = new JTextField(22);
   private final JTextField modalities = new JTextField(8);
   private final JComboBox<Choice> level = new JComboBox<>();
-  private final JCheckBox enabled = new JCheckBox(Messages.getString("ProtocolEditor.enabled"));
+  private final JCheckBox enabledBox = new JCheckBox(Messages.getString("ProtocolEditor.enabled"));
   private final JCheckBox automatic = new JCheckBox(Messages.getString("ProtocolEditor.automatic"));
   private final JComboBox<Choice> anatomy = new JComboBox<>();
   private final JComboBox<Choice> laterality = new JComboBox<>();
@@ -229,14 +229,14 @@ public final class ProtocolEditor extends JDialog {
     header.add(modalities);
     header.add(label("ProtocolEditor.level"), "gapbefore 12"); // NON-NLS
     header.add(level);
-    header.add(enabled, "gapbefore 12, wrap"); // NON-NLS
+    header.add(enabledBox, "gapbefore 12, wrap"); // NON-NLS
     header.add(label("ProtocolEditor.anatomy")); // NON-NLS
     header.add(anatomy, "growx"); // NON-NLS
     header.add(label("ProtocolEditor.laterality"), "gapbefore 12"); // NON-NLS
     header.add(laterality, "span 3, growx 0"); // NON-NLS
     header.add(automatic, "gapbefore 12"); // NON-NLS
     modalities.setToolTipText(Messages.getString("ProtocolEditor.modalities.tip"));
-    enabled.setToolTipText(Messages.getString("ProtocolEditor.enabled.tip"));
+    enabledBox.setToolTipText(Messages.getString("ProtocolEditor.enabled.tip"));
     automatic.setToolTipText(Messages.getString("ProtocolEditor.automatic.tip"));
     content.add(header, BorderLayout.NORTH);
 
@@ -250,7 +250,7 @@ public final class ProtocolEditor extends JDialog {
                   "ProtocolEditor.level." + value.toLowerCase(Locale.ROOT)))); // NON-NLS
     }
     select(level, draft.level());
-    enabled.setSelected(draft.enabled());
+    enabledBox.setSelected(draft.enabled());
     automatic.setSelected(draft.automatic());
     anatomy.addItem(new Choice(null, Messages.getString("ProtocolEditor.anatomy.any")));
     for (RegionGroup group : RegionGroup.values()) {
@@ -292,10 +292,10 @@ public final class ProtocolEditor extends JDialog {
           }
         });
     level.addActionListener(e -> apply(() -> draft.setLevel(idOf(level)), false));
-    enabled.addActionListener(
+    enabledBox.addActionListener(
         e -> {
-          apply(() -> draft.setEnabled(enabled.isSelected()), false);
-          automatic.setEnabled(enabled.isSelected());
+          apply(() -> draft.setEnabled(enabledBox.isSelected()), false);
+          automatic.setEnabled(enabledBox.isSelected());
         });
     automatic.addActionListener(
         e -> apply(() -> draft.setAutomatic(automatic.isSelected()), false));
@@ -424,7 +424,7 @@ public final class ProtocolEditor extends JDialog {
         readOnly ? Messages.getString("ProtocolEditor.duplicate") : Messages.common("save"));
     setTreeEnabled(header, !readOnly);
     // a disabled protocol is no candidate: how it applies is then of no use
-    automatic.setEnabled(!readOnly && enabled.isSelected());
+    automatic.setEnabled(!readOnly && enabledBox.isSelected());
     setTreeEnabled(bars, !readOnly);
     setTreeEnabled(inspector, !readOnly);
     showGridActions();

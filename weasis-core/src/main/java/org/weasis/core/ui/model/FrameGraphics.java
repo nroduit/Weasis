@@ -42,7 +42,9 @@ public final class FrameGraphics {
   private int shownCount;
 
   /** The graphics by frame of the element, made at the first call. */
-  public FrameGraphics() {}
+  public FrameGraphics() {
+    // A model is made for a frame when it is first asked for
+  }
 
   public static FrameGraphics of(MediaElement media) {
     if (media.getTagValue(TAG) instanceof FrameGraphics known) {

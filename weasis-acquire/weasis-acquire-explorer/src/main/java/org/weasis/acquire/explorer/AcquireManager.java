@@ -127,7 +127,9 @@ public class AcquireManager implements CommandExtension {
   private PropertyChangeSupport propertyChange = null;
   private AcquireExplorer acquireExplorer = null;
 
-  public AcquireManager() {}
+  public AcquireManager() {
+    // The fields are set when the explorer registers
+  }
 
   public static AcquireManager getInstance() {
     return instance;
@@ -494,9 +496,7 @@ public class AcquireManager implements CommandExtension {
 
   private void firePropertyChange(final ObservableEvent event) {
     if (propertyChange != null) {
-      if (event == null) {
-        throw new NullPointerException();
-      }
+      Objects.requireNonNull(event);
       if (SwingUtilities.isEventDispatchThread()) {
         propertyChange.firePropertyChange(event);
       } else {

@@ -103,7 +103,7 @@ public class StudyContentTool extends PluginTool {
 
   private final SeriesSelectionModel.SelectionChangeListener selectionListener =
       this::onSelectionChanged;
-  private final Consumer<ExplorerItem> focusListener = this::show;
+  private final Consumer<ExplorerItem> focusFollower = this::show;
   private final PropertyChangeListener modelListener =
       evt -> {
         if (evt instanceof ObservableEvent event && refreshesOn(event.getActionCommand())) {
@@ -179,7 +179,7 @@ public class StudyContentTool extends PluginTool {
   public void addNotify() {
     super.addNotify();
     explorer.getSelectionList().addSelectionChangeListener(selectionListener);
-    explorer.addItemFocusListener(focusListener);
+    explorer.addItemFocusListener(focusFollower);
     model.addPropertyChangeListener(modelListener);
     NewObjects.addListener(newObjectsListener);
     DicomSeries lead = leadOf(explorer.getSelectionList());
@@ -192,7 +192,7 @@ public class StudyContentTool extends PluginTool {
   @Override
   public void removeNotify() {
     explorer.getSelectionList().removeSelectionChangeListener(selectionListener);
-    explorer.removeItemFocusListener(focusListener);
+    explorer.removeItemFocusListener(focusFollower);
     model.removePropertyChangeListener(modelListener);
     NewObjects.removeListener(newObjectsListener);
     refresh.stop();

@@ -25,7 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.util.AppProperties;
 import org.weasis.core.api.image.OpManager;
-import org.weasis.core.util.StreamUtil;
 import org.weasis.opencv.data.PlanarImage;
 
 public class DicomVideoElement extends DicomImageElement implements FileExtractor {
@@ -154,21 +153,17 @@ public class DicomVideoElement extends DicomImageElement implements FileExtracto
     String extension = videoExtension(TagD.getTagValue(this, Tag.TransferSyntaxUID, String.class));
     for (Object data : fragments) {
       if (data instanceof BulkData bulkData) {
-        InputStream in = null;
-        FileOutputStream out = null;
         try {
           File file =
               File.createTempFile(
                   "video_", extension, AppProperties.FILE_CACHE_DIR.toFile()); // NON-NLS
-          in = new BufferedInputStream(bulkData.openStream());
-          out = new FileOutputStream(file);
-          StreamUtils.copy(in, out, bulkData.length());
+          try (InputStream in = new BufferedInputStream(bulkData.openStream());
+              FileOutputStream out = new FileOutputStream(file)) {
+            StreamUtils.copy(in, out, bulkData.length());
+          }
           videoFile = file;
         } catch (Exception e) {
           LOGGER.error("Cannot extract video stream", e);
-        } finally {
-          StreamUtil.safeClose(out);
-          StreamUtil.safeClose(in);
         }
       }
     }

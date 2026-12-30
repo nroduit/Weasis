@@ -12,6 +12,7 @@ package org.weasis.base.explorer;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreeNode;
@@ -47,9 +48,7 @@ public class FileTreeModel extends DefaultTreeModel implements DataExplorerModel
 
   @Override
   public void firePropertyChange(final ObservableEvent event) {
-    if (event == null) {
-      throw new NullPointerException();
-    }
+    Objects.requireNonNull(event);
     if (SwingUtilities.isEventDispatchThread()) {
       propertyChange.firePropertyChange(event);
     } else {

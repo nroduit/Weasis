@@ -78,7 +78,9 @@ public class ExportDicomView extends AbstractItemDialogPage implements ExportDic
   }
 
   @Override
-  public void resetToDefaultValues() {}
+  public void resetToDefaultValues() {
+    // This page has no default values
+  }
 
   @Override
   public void exportDICOM(final CheckTreeModel model, JProgressBar info) throws IOException {

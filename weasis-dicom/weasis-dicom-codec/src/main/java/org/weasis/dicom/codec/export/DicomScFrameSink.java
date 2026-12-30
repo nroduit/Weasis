@@ -381,7 +381,9 @@ public class DicomScFrameSink implements FrameSink {
       VR vr = source.getVR(tag);
       switch (mask.actionFor(tagW)) {
         case KEEP -> attributes.addSelected(source, tag);
-        case REMOVE -> {}
+        case REMOVE -> {
+          // the attribute is left out
+        }
         case CLEAR -> attributes.setNull(tag, vr);
         default -> {
           if (vr == VR.UI) {

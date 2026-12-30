@@ -545,7 +545,9 @@ public record SeriesFeatures(
     for (FeatureSelector.Key key : FeatureSelector.Key.values()) {
       Object value = key.read(this);
       switch (value) {
-        case null -> {}
+        case null -> {
+          // a feature without a value is not written
+        }
         case String text -> json.add(key.id(), text);
         case Boolean flag -> json.add(key.id(), flag);
         case Integer number -> json.add(key.id(), number);

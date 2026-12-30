@@ -58,7 +58,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
   private final CardThumbnails images;
   private final MediaSeriesGroup study;
   private final StudyContents contents;
-  private final List<SeriesItem> visible;
+  private final List<SeriesItem> shown;
   private final String when;
   private final boolean compact;
   private final boolean opened;
@@ -77,7 +77,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     this.images = Objects.requireNonNull(images);
     this.contents = Objects.requireNonNull(contents);
     this.study = contents.study();
-    this.visible = List.copyOf(visible);
+    this.shown = List.copyOf(visible);
     this.when = StringUtil.getEmptyStringIfNull(when);
     this.compact = compact;
     this.opened = opened;
@@ -144,7 +144,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
   public String getToolTipText(MouseEvent event) {
     // Read when shown, under the mask of the display
     String text =
-        ItemTexts.studyText(explorer, study, contents) + "  •  " + ItemTexts.counts(visible);
+        ItemTexts.studyText(explorer, study, contents) + "  •  " + ItemTexts.counts(shown);
     String hint = hint();
     return hint.isEmpty() ? text : text + "  •  " + hint;
   }
@@ -154,7 +154,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
   }
 
   private boolean holdsSelection() {
-    return visible.stream().anyMatch(i -> explorer.getSelectionList().contains(i.series()));
+    return shown.stream().anyMatch(i -> explorer.getSelectionList().contains(i.series()));
   }
 
   private String date() {
@@ -168,7 +168,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
 
   private String modalities() {
     Set<String> set = new LinkedHashSet<>();
-    for (SeriesItem item : visible) {
+    for (SeriesItem item : shown) {
       if (StringUtil.hasText(item.modality())) {
         set.add(item.modality());
       }
@@ -178,7 +178,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
 
   private String footer() {
     List<String> parts = new ArrayList<>();
-    parts.add(ItemTexts.counts(visible));
+    parts.add(ItemTexts.counts(shown));
     String objects = ItemTexts.objectCounts(explorer, contents);
     if (!objects.isEmpty()) {
       parts.add(objects);
@@ -260,7 +260,7 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     g.drawString(
         when, w - pad - whenWidth, y + (tfm.getHeight() - mfm.getHeight()) / 2 + mfm.getAscent());
     int left = pad;
-    SeriesState state = CardThumbnails.stateOf(visible);
+    SeriesState state = CardThumbnails.stateOf(shown);
     if (state.open()) {
       int size = GuiUtils.getScaleLength(10);
       state.paintOpenMark(g, left, y + (tfm.getHeight() - size) / 2, size);
@@ -294,9 +294,9 @@ final class StudyCard extends JComponent implements CardGridPanel.Cell {
     y += GuiUtils.getScaleLength(6);
     int size = pictureSize(w);
     int gap = GuiUtils.getScaleLength(4);
-    for (int i = 0; i < Math.min(MOSAIC, visible.size()); i++) {
+    for (int i = 0; i < Math.min(MOSAIC, shown.size()); i++) {
       int px = pad + i * (size + gap);
-      DicomSeries series = visible.get(i).series();
+      DicomSeries series = shown.get(i).series();
       CardThumbnails.draw(g, images.get(series, size), px, y, size, size);
       int mark = GuiUtils.getScaleLength(8);
       SeriesState.of(series).paintOpenMark(g, px + gap / 2, y + gap / 2, mark);

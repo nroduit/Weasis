@@ -66,7 +66,9 @@ public class DicomVolTextureFactory {
     OriginalStack stack =
         new OriginalStack(Plane.getAcquisitionPlane(middle), series, null) {
           @Override
-          public void generate(BuildContext context) {}
+          public void generate(BuildContext context) {
+            // Only the geometry of the stack is read: no reformatted series is built
+          }
         };
 
     if (stack.getWidth() == 0 || stack.getHeight() == 0)

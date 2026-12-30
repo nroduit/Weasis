@@ -382,11 +382,10 @@ public final class SubtractionBuilder {
    */
   private static Slice subtract(
       SubtractionSpec spec, SlicePair pair, double slope, Mat shared, MaskSource source) {
-    PlanarImage image = pair.image().getUncachedModalityLutImage(null);
     Mat b = shared;
     Mat unknown = null;
     Motion motion = Motion.NONE;
-    try {
+    try (PlanarImage image = pair.image().getUncachedModalityLutImage(null)) {
       if (image == null) {
         throw new IllegalStateException("A slice of an operand cannot be read");
       }
@@ -445,7 +444,6 @@ public final class SubtractionBuilder {
       difference.release();
       return new Slice(stored, clipped, percentiles, motion);
     } finally {
-      release(image);
       if (b != null && b != shared) {
         b.release();
       }
@@ -541,12 +539,6 @@ public final class SubtractionBuilder {
   private static void release(Mat mat) {
     if (mat != null) {
       mat.release();
-    }
-  }
-
-  private static void release(PlanarImage image) {
-    if (image != null) {
-      image.release();
     }
   }
 

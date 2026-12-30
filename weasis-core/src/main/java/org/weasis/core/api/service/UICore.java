@@ -248,6 +248,7 @@ public final class UICore {
         return window;
       }
     } catch (InstanceNotFoundException ignored) {
+      // No window is given by the launcher
     } catch (JMException e) {
       LOGGER.debug("Error while receiving main window", e);
     }
@@ -263,6 +264,7 @@ public final class UICore {
         return configData;
       }
     } catch (InstanceNotFoundException ignored) {
+      // Not registered by the launcher: told by the exception below
     } catch (JMException e) {
       LOGGER.debug("Error while receiving main window", e);
     }

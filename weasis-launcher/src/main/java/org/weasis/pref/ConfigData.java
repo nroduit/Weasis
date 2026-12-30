@@ -1099,40 +1099,7 @@ public class ConfigData {
       return null;
     }
 
-    InputStream stream = null;
-    try {
-      URI configServiceUri = new URI(configServicePath);
-
-      if (configServiceUri.getScheme().startsWith("file")) { // NON-NLS
-        stream = new FileInputStream(new File(configServiceUri));
-      } else {
-        URI adaptedConfigServiceUri = adaptConfigServiceURI(configServiceUri);
-        URLConnection urlConnection =
-            FileUtil.getAdaptedConnection(adaptedConfigServiceUri.toURL(), false);
-
-        urlConnection.setRequestProperty("Accept", "application/xml"); // NON-NLS
-        // The same facts as stage 1 reports, so that the service chooses the same package
-        urlConnection.setRequestProperty(
-            BootstrapContract.MODULES_HEADER, BootstrapContract.modulesHeader());
-        BootstrapContract.failedHeader(System.getProperty(BootstrapContract.P_FAILED_SET))
-            .ifPresent(
-                sha -> urlConnection.setRequestProperty(BootstrapContract.FAILED_HEADER, sha));
-        urlConnection.setConnectTimeout(
-            Integer.parseInt(System.getProperty("UrlConnectionTimeout", "3000"))); // NON-NLS
-        urlConnection.setReadTimeout(
-            Integer.parseInt((System.getProperty("UrlReadTimeout", "7000")))); // NON-NLS
-
-        URLConnection response = FileUtil.followRedirects(urlConnection);
-        if (response instanceof HttpURLConnection httpURLConnection) {
-          if (httpURLConnection.getResponseCode() != HttpURLConnection.HTTP_OK) {
-            throw new IOException(httpURLConnection.getResponseMessage());
-            // TODO ## redirection stream is not handled
-            // @see weasis.core.api.util.NetworkUtil.applyRedirectionStream()
-          }
-        }
-        stream = response.getInputStream();
-      }
-
+    try (InputStream stream = openConfigService(new URI(configServicePath))) {
       XMLStreamReader xmler = null;
       try {
         XMLInputFactory factory = XMLInputFactory.newInstance();
@@ -1143,14 +1110,41 @@ public class ConfigData {
       } finally {
         FileUtil.safeClose(xmler);
       }
-
     } catch (Exception e) {
       LOGGER.error("Error Loading config service {}", configServicePath, e);
-    } finally {
-      FileUtil.safeClose(stream);
     }
-
     return null;
+  }
+
+  private InputStream openConfigService(URI configServiceUri)
+      throws IOException, URISyntaxException {
+    if (configServiceUri.getScheme().startsWith("file")) { // NON-NLS
+      return new FileInputStream(new File(configServiceUri));
+    }
+    URI adaptedConfigServiceUri = adaptConfigServiceURI(configServiceUri);
+    URLConnection urlConnection =
+        FileUtil.getAdaptedConnection(adaptedConfigServiceUri.toURL(), false);
+
+    urlConnection.setRequestProperty("Accept", "application/xml"); // NON-NLS
+    // The same facts as stage 1 reports, so that the service chooses the same package
+    urlConnection.setRequestProperty(
+        BootstrapContract.MODULES_HEADER, BootstrapContract.modulesHeader());
+    BootstrapContract.failedHeader(System.getProperty(BootstrapContract.P_FAILED_SET))
+        .ifPresent(sha -> urlConnection.setRequestProperty(BootstrapContract.FAILED_HEADER, sha));
+    urlConnection.setConnectTimeout(
+        Integer.parseInt(System.getProperty("UrlConnectionTimeout", "3000"))); // NON-NLS
+    urlConnection.setReadTimeout(
+        Integer.parseInt((System.getProperty("UrlReadTimeout", "7000")))); // NON-NLS
+
+    URLConnection response = FileUtil.followRedirects(urlConnection);
+    if (response instanceof HttpURLConnection httpURLConnection) {
+      if (httpURLConnection.getResponseCode() != HttpURLConnection.HTTP_OK) {
+        throw new IOException(httpURLConnection.getResponseMessage());
+        // TODO ## redirection stream is not handled
+        // @see weasis.core.api.util.NetworkUtil.applyRedirectionStream()
+      }
+    }
+    return response.getInputStream();
   }
 
   private Map<String, List<String>> readServiceConfigStream(XMLStreamReader xmler)

@@ -414,7 +414,7 @@ public class FusionOp extends AbstractOp {
     Mat src = overlayGray.toMat();
     Mat src4 = new Mat();
     Mat lutMat = abgrLut.toLutMat();
-    try {
+    try { // NOSONAR the image made here is the result
       // Replicate the gray mask into all 4 channels so every output channel (alpha included) is
       // looked up from the same intensity, then map to ABGR in one native call. GRAY2BGRA would
       // instead set the 4th channel to a constant 255, pinning the red output to red[255].

@@ -52,13 +52,11 @@ public class SwingResources {
     InputStream inStream = loader.getResourceAsStream(path);
     if (inStream != null) {
       Properties swingDialogs = new Properties();
-      try {
-        // The translation packages are in UTF-8, load(InputStream) would read ISO-8859-1
-        swingDialogs.load(new InputStreamReader(inStream, StandardCharsets.UTF_8));
+      // The translation packages are in UTF-8, load(InputStream) would read ISO-8859-1
+      try (InputStreamReader reader = new InputStreamReader(inStream, StandardCharsets.UTF_8)) {
+        swingDialogs.load(reader);
       } catch (IOException e) {
         LOGGER.error("Cannot read swing translations", e);
-      } finally {
-        FileUtil.safeClose(inStream);
       }
 
       for (Entry<Object, Object> entry : swingDialogs.entrySet()) {

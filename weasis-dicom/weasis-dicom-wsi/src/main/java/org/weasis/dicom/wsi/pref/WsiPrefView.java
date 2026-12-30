@@ -42,7 +42,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
 
   private final JCheckBox animation = new JCheckBox(Messages.getString("WsiPrefView.animation"));
   private final JSpinner step = new JSpinner(new SpinnerNumberModel(15, 1, 400, 1));
-  private final JCheckBox cursor = new JCheckBox(Messages.getString("WsiPrefView.cursor"));
+  private final JCheckBox zoomAtCursor = new JCheckBox(Messages.getString("WsiPrefView.cursor"));
   private final JCheckBox snap = new JCheckBox(Messages.getString("WsiPrefView.snap"));
   private final JTextField presets = new JTextField(22);
   private final JCheckBox inertia = new JCheckBox(Messages.getString("WsiPrefView.inertia"));
@@ -68,7 +68,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
 
   private void initGUI() {
     add(GuiUtils.boxVerticalStrut(BLOCK_SEPARATOR));
-    cursor.setToolTipText(Messages.getString("WsiPrefView.cursor_tip"));
+    zoomAtCursor.setToolTipText(Messages.getString("WsiPrefView.cursor_tip"));
     snap.setToolTipText(Messages.getString("WsiPrefView.snap_tip"));
     presets.setToolTipText(Messages.getString("WsiPrefView.presets_tip"));
     memory.setToolTipText(Messages.getString("WsiPrefView.memory_tip"));
@@ -82,7 +82,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
             new JLabel(Bundles.field(Messages.getString("WsiPrefView.step"))),
             step,
             new JLabel("%"))); // NON-NLS
-    zoom.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, cursor));
+    zoom.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, zoomAtCursor));
     zoom.add(GuiUtils.getFlowLayoutPanel(ITEM_SEPARATOR_SMALL, ITEM_SEPARATOR, snap));
     zoom.add(row(new JLabel(Bundles.field(Messages.getString("WsiPrefView.presets"))), presets));
     add(zoom);
@@ -153,7 +153,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
   private void load() {
     animation.setSelected(Settings.get(WsiSettings.ZOOM_ANIMATION));
     step.setValue(Math.clamp(Settings.get(WsiSettings.ZOOM_STEP), 1, 400));
-    cursor.setSelected(Settings.get(WsiSettings.ZOOM_AT_CURSOR));
+    zoomAtCursor.setSelected(Settings.get(WsiSettings.ZOOM_AT_CURSOR));
     snap.setSelected(Settings.get(WsiSettings.ZOOM_SNAP));
     presets.setText(Settings.get(WsiSettings.ZOOM_PRESETS));
     inertia.setSelected(Settings.get(WsiSettings.PAN_INERTIA));
@@ -167,7 +167,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
         List.of(
             new Object[] {WsiSettings.ZOOM_ANIMATION, animation},
             new Object[] {WsiSettings.ZOOM_STEP, step},
-            new Object[] {WsiSettings.ZOOM_AT_CURSOR, cursor},
+            new Object[] {WsiSettings.ZOOM_AT_CURSOR, zoomAtCursor},
             new Object[] {WsiSettings.ZOOM_SNAP, snap},
             new Object[] {WsiSettings.ZOOM_PRESETS, presets},
             new Object[] {WsiSettings.PAN_INERTIA, inertia},
@@ -185,7 +185,7 @@ public class WsiPrefView extends AbstractItemDialogPage {
   public void closeAdditionalWindow() {
     Settings.set(WsiSettings.ZOOM_ANIMATION, animation.isSelected());
     Settings.set(WsiSettings.ZOOM_STEP, (Integer) step.getValue());
-    Settings.set(WsiSettings.ZOOM_AT_CURSOR, cursor.isSelected());
+    Settings.set(WsiSettings.ZOOM_AT_CURSOR, zoomAtCursor.isSelected());
     Settings.set(WsiSettings.ZOOM_SNAP, snap.isSelected());
     // A list that cannot be read keeps the presets in force
     WsiSettings.parsePresets(presets.getText())

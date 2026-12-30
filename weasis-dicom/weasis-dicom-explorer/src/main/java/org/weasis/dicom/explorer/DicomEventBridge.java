@@ -336,7 +336,9 @@ final class DicomEventBridge implements PropertyChangeListener {
           announceParents(group);
           bus.publish(series(Event.of(SERIES_ADDED), group));
         }
-        default -> {}
+        default -> {
+          // the other levels are told elsewhere
+        }
       }
     }
   }
@@ -367,7 +369,9 @@ final class DicomEventBridge implements PropertyChangeListener {
     switch (level(group)) {
       case PATIENT -> bus.publish(patient(Event.of(PATIENT_ADDED), group));
       case STUDY -> bus.publish(study(Event.of(STUDY_ADDED), group));
-      default -> {}
+      default -> {
+        // a series is told when it shows, with its parents
+      }
     }
   }
 
@@ -401,7 +405,9 @@ final class DicomEventBridge implements PropertyChangeListener {
                 Event.of(SERIES_REMOVED)
                     .put("id", seriesId(group)) // NON-NLS
                     .put(STUDY_UID, studyOf(group)));
-        default -> {}
+        default -> {
+          // nothing to tell for another level
+        }
       }
     }
   }

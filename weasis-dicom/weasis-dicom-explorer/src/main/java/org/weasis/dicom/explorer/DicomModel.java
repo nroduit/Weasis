@@ -534,9 +534,7 @@ public class DicomModel implements TreeModel, DataExplorerModel, CommandExtensio
   @Override
   public void firePropertyChange(final ObservableEvent event) {
     if (propertyChange != null) {
-      if (event == null) {
-        throw new NullPointerException();
-      }
+      Objects.requireNonNull(event);
       if (SwingUtilities.isEventDispatchThread()) {
         propertyChange.firePropertyChange(event);
       } else {

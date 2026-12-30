@@ -16,5 +16,7 @@ public class EmptyAccessibilityProvider extends AccessibilityProvider {
     return "EmptyAccessibilityProvider";
   }
 
-  public void activate() {}
+  public void activate() {
+    // No assistive technology is started
+  }
 }

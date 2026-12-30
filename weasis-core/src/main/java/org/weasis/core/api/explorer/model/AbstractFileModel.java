@@ -14,6 +14,7 @@ import java.beans.PropertyChangeSupport;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -130,9 +131,7 @@ public abstract class AbstractFileModel implements TreeModel, DataExplorerModel 
   @Override
   public void firePropertyChange(final ObservableEvent event) {
     if (propertyChange != null) {
-      if (event == null) {
-        throw new NullPointerException();
-      }
+      Objects.requireNonNull(event);
       if (SwingUtilities.isEventDispatchThread()) {
         propertyChange.firePropertyChange(event);
       } else {

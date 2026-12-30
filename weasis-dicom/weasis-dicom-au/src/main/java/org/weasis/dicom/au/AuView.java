@@ -356,6 +356,7 @@ public class AuView extends JPanel implements SeriesViewerListener {
         this.add(GuiUtils.boxVerticalStrut(15));
       }
     } catch (IllegalArgumentException e) {
+      // If the balance control is unsupported, just skip it
     }
   }
 

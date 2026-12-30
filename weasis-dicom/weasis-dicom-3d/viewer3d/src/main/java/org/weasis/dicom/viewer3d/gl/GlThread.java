@@ -146,7 +146,7 @@ public final class GlThread implements AutoCloseable {
     return () -> {
       try {
         return body.apply(context.gl());
-      } catch (RuntimeException e) {
+      } catch (RuntimeException e) { // NOSONAR a submitted task has no reader of its failure
         // The thread outlives a failed task: a driver hiccup skips one frame, it does not end 3D.
         LOGGER.error("An OpenGL task failed", e);
         throw e;

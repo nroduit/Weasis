@@ -409,6 +409,7 @@ public class DefaultExplorer extends PluginTool implements DataExplorerView {
       return popupMenu;
 
     } catch (final Exception exp) {
+      LOGGER.debug("Cannot build the context menu of the tree", exp);
     } finally {
       e.consume();
     }

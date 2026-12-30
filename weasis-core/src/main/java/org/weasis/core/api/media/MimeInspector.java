@@ -131,7 +131,7 @@ public class MimeInspector {
     String extension = lastPos > 0 ? fileName.substring(lastPos + 1).trim() : null;
 
     // Get Mime Type form the extension if the length > 0 and < 5
-    if (extension != null && extension.length() > 0 && extension.length() < 5) {
+    if (extension != null && !extension.isEmpty() && extension.length() < 5) {
       String mimeType = mimeTypes.getProperty(extension.toLowerCase());
       if (mimeType != null) {
         String[] mimes = mimeType.split(",");

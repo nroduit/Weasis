@@ -156,7 +156,9 @@ public final class SessionDicomExport {
 
   private void place(Node node, Rectangle2D rect, Map<ViewDescriptor, Rectangle2D> placed) {
     switch (node) {
-      case null -> {}
+      case null -> {
+        // an empty side of a split takes no place
+      }
       case SplitNode split -> {
         double ratio = split.ratio() <= 0 || split.ratio() >= 1 ? 0.5 : split.ratio();
         Rectangle2D first;

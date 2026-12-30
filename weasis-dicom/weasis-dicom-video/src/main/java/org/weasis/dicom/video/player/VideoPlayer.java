@@ -408,7 +408,7 @@ public final class VideoPlayer implements AutoCloseable {
     if (!open()) {
       return;
     }
-    try {
+    try { // NOSONAR the stream is a field that the other methods use
       long bytes = stream.width() * 3L * stream.height();
       for (int i = 0; i < 2; i++) {
         images[i] = new ImageCV(stream.height(), stream.width(), CvType.CV_8UC3);

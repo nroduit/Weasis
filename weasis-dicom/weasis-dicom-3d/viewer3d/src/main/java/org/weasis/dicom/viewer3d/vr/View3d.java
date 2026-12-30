@@ -2206,7 +2206,9 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void setTileOffset(int tileOffset) {}
+  public void setTileOffset(int tileOffset) {
+    // A volume view shows no tile of a series
+  }
 
   @Override
   public final void center() {
@@ -2263,7 +2265,9 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void setDrawingsVisibility(Boolean visible) {}
+  public void setDrawingsVisibility(Boolean visible) {
+    // No drawing layer on a volume view
+  }
 
   @Override
   public Object getLensActionValue(String action) {
@@ -2271,7 +2275,9 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void changeZoomInterpolation(Interpolation interpolation) {}
+  public void changeZoomInterpolation(Interpolation interpolation) {
+    // The interpolation is the one of the volume rendering
+  }
 
   @Override
   public OpManager getDisplayOpManager() {
@@ -2425,13 +2431,19 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void closeLens() {}
+  public void closeLens() {
+    // No magnifying lens on a volume view
+  }
 
   @Override
-  public void updateCanvas(boolean triggerViewModelChangeListeners) {}
+  public void updateCanvas(boolean triggerViewModelChangeListeners) {
+    // The volume is drawn by its own renderer
+  }
 
   @Override
-  public void updateGraphicSelectionListener(ImageViewerPlugin<DicomImageElement> viewerPlugin) {}
+  public void updateGraphicSelectionListener(ImageViewerPlugin<DicomImageElement> viewerPlugin) {
+    // No graphic to select on a volume view
+  }
 
   @Override
   public boolean requiredTextAntialiasing() {
@@ -2505,13 +2517,19 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void focusGained(FocusEvent e) {}
+  public void focusGained(FocusEvent e) {
+    // Nothing to do when the focus comes
+  }
 
   @Override
-  public void focusLost(FocusEvent e) {}
+  public void focusLost(FocusEvent e) {
+    // Nothing to do when the focus leaves
+  }
 
   @Override
-  public void keyTyped(KeyEvent e) {}
+  public void keyTyped(KeyEvent e) {
+    // The keys are handled when pressed
+  }
 
   @Override
   public void keyPressed(KeyEvent e) {
@@ -2519,7 +2537,9 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void keyReleased(KeyEvent e) {}
+  public void keyReleased(KeyEvent e) {
+    // The keys are handled when pressed
+  }
 
   @Override
   public void propertyChange(PropertyChangeEvent evt) {
@@ -2807,7 +2827,9 @@ public class View3d extends VolumeCanvas
 
   @Override
   public void drawLayers(
-      Graphics2D g2d, AffineTransform transform, AffineTransform inverseTransform) {}
+      Graphics2D g2d, AffineTransform transform, AffineTransform inverseTransform) {
+    // No graphic layer on a volume view
+  }
 
   @Override
   public ImageLayer<DicomImageElement> getImageLayer() {
@@ -2830,5 +2852,7 @@ public class View3d extends VolumeCanvas
   }
 
   @Override
-  public void handleLayerChanged(ImageLayer<DicomImageElement> layer) {}
+  public void handleLayerChanged(ImageLayer<DicomImageElement> layer) {
+    // No image layer to follow on a volume view
+  }
 }

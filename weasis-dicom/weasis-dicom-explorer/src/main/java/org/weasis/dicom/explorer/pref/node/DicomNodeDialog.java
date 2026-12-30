@@ -200,7 +200,6 @@ public class DicomNodeDialog extends JDialog {
     panel.add(hostnameTf);
 
     JLabel portLabel = new JLabel(Bundles.field(Messages.common("port")));
-    ;
     GuiUtils.formatPortTextField(portTf);
     GuiUtils.setPreferredWidth(portTf, 60);
 

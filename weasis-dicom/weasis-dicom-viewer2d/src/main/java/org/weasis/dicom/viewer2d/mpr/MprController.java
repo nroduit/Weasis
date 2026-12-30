@@ -1003,13 +1003,19 @@ public class MprController
   }
 
   @Override
-  public void mouseClicked(MouseEvent e) {}
+  public void mouseClicked(MouseEvent e) {
+    // Only press, drag and release move the crosshair
+  }
 
   @Override
-  public void mouseEntered(MouseEvent e) {}
+  public void mouseEntered(MouseEvent e) {
+    // Only press, drag and release move the crosshair
+  }
 
   @Override
-  public void mouseExited(MouseEvent e) {}
+  public void mouseExited(MouseEvent e) {
+    // Only press, drag and release move the crosshair
+  }
 
   public MprAxis getSelectedAxis() {
     return selectedAxis;

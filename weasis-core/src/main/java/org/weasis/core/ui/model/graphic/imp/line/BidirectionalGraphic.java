@@ -140,7 +140,7 @@ public class BidirectionalGraphic extends AbstractDragGraphic {
 
   /** Rotates the short axis with the long axis around the handle that did not move. */
   private void followLongAxis(List<Point2D> previous, int movedIndex) {
-    Point2D prevA = previous.size() > 0 ? previous.get(0) : null;
+    Point2D prevA = !previous.isEmpty() ? previous.get(0) : null;
     Point2D prevB = previous.size() > 1 ? previous.get(1) : null;
     if (GeomUtil.isLineValid(prevA, prevB)) {
       double theta = GeomUtil.getAngleRad(prevA, prevB) - GeomUtil.getAngleRad(ptA, ptB);

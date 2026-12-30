@@ -975,7 +975,7 @@ public class SegSpecialElement extends HiddenSpecialElement
 
       refineSegSliceSpacingFromPositionMap();
       regionPosition.forEach((region, p) -> region.setMeasurableLayer(getMeasurableLayer(p)));
-    } catch (RuntimeException e) {
+    } catch (RuntimeException e) { // NOSONAR logged here, the loading task may drop it
       failed = true;
       LOGGER.error("Error initializing SEG contours", e);
       throw e;

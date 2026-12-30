@@ -137,7 +137,7 @@ public class TagSearchTablePanel extends AbstractTagSearchPanel {
     currentSearchIndex = -1;
 
     String text = textFieldSearch.getText();
-    if (text.trim().length() == 0) {
+    if (text.isBlank()) {
       rowSorter.setRowFilter(null);
     } else {
       rowSorter.setRowFilter(RowFilter.regexFilter("(?i)" + toRegex(text))); // NON-NLS

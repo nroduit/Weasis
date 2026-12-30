@@ -284,6 +284,7 @@ public class WeasisWin {
         container.getContentPane().removeAll();
       }
     } catch (InstanceNotFoundException ignored) {
+      // No window is given by the launcher: a new one is made below
     } catch (JMException e) {
       LOGGER.debug("Error while receiving main window", e);
     }

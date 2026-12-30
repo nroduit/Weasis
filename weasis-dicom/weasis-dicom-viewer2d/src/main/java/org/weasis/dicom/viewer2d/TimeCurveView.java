@@ -521,7 +521,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
     private boolean relative;
     private int phase;
     private int left;
-    private int width;
+    private int plotWidth;
 
     Chart() {
       GuiUtils.fixOrientation(this); // a chart with a value axis never mirrors
@@ -539,11 +539,11 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
 
     /** The 1-based phase the nearest to that x of the chart, 0 when it shows no curve. */
     int phaseAt(int x) {
-      if (curves.isEmpty() || width <= 0) {
+      if (curves.isEmpty() || plotWidth <= 0) {
         return 0;
       }
       double[] times = curves.getFirst().times();
-      return TimeAxisBar.phaseAt(times, (x - left) / (double) width);
+      return TimeAxisBar.phaseAt(times, (x - left) / (double) plotWidth);
     }
 
     private double[] valuesOf(TimeCurve curve) {
@@ -671,9 +671,9 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
         left = pad + labels + tickLength + 2;
         int top = pad + line + pad / 2; // the unit and the legend
         int below = tickLength + 2 * line + pad; // graduations and the title of the time axis
-        width = getWidth() - left - pad;
+        plotWidth = getWidth() - left - pad;
         int height = getHeight() - top - below;
-        if (width < 10 || height < 10) {
+        if (plotWidth < 10 || height < 10) {
           return;
         }
         int bottom = top + height;
@@ -697,7 +697,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
         // the baseline phases, as a band behind everything
         int basePhases = first.baselinePhases();
         g2.setColor(new Color(128, 128, 128, 40));
-        double baseEnd = left + TimeAxisBar.position(times, basePhases - 1) * width;
+        double baseEnd = left + TimeAxisBar.position(times, basePhases - 1) * plotWidth;
         g2.fillRect(left, top, (int) Math.max(2, baseEnd - left), height);
 
         // the value axis: graduations, grid and unit
@@ -705,7 +705,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
         for (double value = min; value <= max + step / 2; value += step) {
           int y = (int) Math.round(bottom - (value - min) / range * height);
           g2.setColor(grid);
-          g2.drawLine(left, y, left + width, y);
+          g2.drawLine(left, y, left + plotWidth, y);
           g2.setColor(axisColor);
           g2.drawLine(left - tickLength, y, left, y);
           String number = tick(value, step);
@@ -727,17 +727,17 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
         double t0 = times[0];
         double t1 = times[times.length - 1];
         g2.setColor(axisColor);
-        for (int i = 0; i < times.length && times.length <= width / 3; i++) {
-          int x = (int) Math.round(left + TimeAxisBar.position(times, i) * width);
+        for (int i = 0; i < times.length && times.length <= plotWidth / 3; i++) {
+          int x = (int) Math.round(left + TimeAxisBar.position(times, i) * plotWidth);
           g2.drawLine(x, bottom, x, bottom + tickLength / 2);
         }
         if (t1 > t0) {
-          double timeStep = niceStep(t1 - t0, Math.max(2, width / GuiUtils.getScaleLength(70)));
+          double timeStep = niceStep(t1 - t0, Math.max(2, plotWidth / GuiUtils.getScaleLength(70)));
           int lastRight = Integer.MIN_VALUE;
           for (double t = Math.ceil(t0 / timeStep - 1e-9) * timeStep;
               t <= t1 + timeStep * 1e-6;
               t += timeStep) {
-            int x = (int) Math.round(left + (t - t0) / (t1 - t0) * width);
+            int x = (int) Math.round(left + (t - t0) / (t1 - t0) * plotWidth);
             g2.setColor(grid);
             g2.drawLine(x, top, x, bottom);
             g2.setColor(axisColor);
@@ -760,17 +760,17 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
         g2.setColor(text);
         g2.drawString(
             title,
-            left + (width - metrics.stringWidth(title)) / 2,
+            left + (plotWidth - metrics.stringWidth(title)) / 2,
             bottom + tickLength + line + metrics.getAscent());
 
         // the frame of the plot
         g2.setColor(axisColor);
         g2.drawLine(left, top, left, bottom);
-        g2.drawLine(left, bottom, left + width, bottom);
+        g2.drawLine(left, bottom, left + plotWidth, bottom);
 
         // the injection, when the series has time points before it
         if (t0 < 0 && t1 > 0) {
-          int x = (int) Math.round(left + (0 - t0) / (t1 - t0) * width);
+          int x = (int) Math.round(left + (0 - t0) / (t1 - t0) * plotWidth);
           g2.setStroke(dashed);
           g2.setColor(faint);
           g2.drawLine(x, top, x, bottom);
@@ -789,7 +789,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
             if (Double.isNaN(mean[i]) || Double.isNaN(deviation[i])) {
               continue;
             }
-            double x = left + TimeAxisBar.position(times, i) * width;
+            double x = left + TimeAxisBar.position(times, i) * plotWidth;
             double up = bottom - (mean[i] + deviation[i] - min) / range * height;
             double down = bottom - (mean[i] - deviation[i] - min) / range * height;
             if (open) {
@@ -823,7 +823,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
               int y = (int) Math.round(bottom - (level - min) / range * height);
               g2.setStroke(dashed);
               g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 140));
-              g2.drawLine(left, y, left + width, y);
+              g2.drawLine(left, y, left + plotWidth, y);
             }
           }
           Path2D path = new Path2D.Double();
@@ -834,7 +834,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
               pen = false; // a phase that could not be measured: the curve breaks
               continue;
             }
-            double x = left + TimeAxisBar.position(times, i) * width;
+            double x = left + TimeAxisBar.position(times, i) * plotWidth;
             double y = bottom - (v[i] - min) / range * height;
             if (pen) {
               path.lineTo(x, y);
@@ -851,7 +851,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
           if (derived != null) {
             int i = derived.peakPhase() - 1;
             if (i >= 0 && i < v.length && i < times.length && !Double.isNaN(v[i])) {
-              double x = left + TimeAxisBar.position(times, i) * width;
+              double x = left + TimeAxisBar.position(times, i) * plotWidth;
               double y = bottom - (v[i] - min) / range * height;
               double ring = 2.5 * r;
               g2.draw(new Ellipse2D.Double(x - ring, y - ring, 2 * ring, 2 * ring));
@@ -860,7 +860,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
         }
 
         // the legend, on the line of the unit, from the right
-        int legendX = left + width;
+        int legendX = left + plotWidth;
         int swatch = GuiUtils.getScaleLength(10);
         for (int k = curves.size() - 1; k >= 0; k--) {
           String name = curves.get(k).label();
@@ -880,7 +880,7 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
 
         // the time point of the view: a line, a dot on each curve and what they are worth
         if (phase >= 1 && phase <= times.length) {
-          int x = (int) Math.round(left + TimeAxisBar.position(times, phase - 1) * width);
+          int x = (int) Math.round(left + TimeAxisBar.position(times, phase - 1) * plotWidth);
           g2.setColor(text);
           g2.setStroke(thin);
           g2.drawLine(x, top, x, bottom);
@@ -907,8 +907,8 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
           }
           boxWidth += 8;
           int boxHeight = lines.size() * line + 4;
-          if (boxWidth < width && boxHeight < height) {
-            int boxX = x + 6 + boxWidth <= left + width ? x + 6 : x - 6 - boxWidth;
+          if (boxWidth < plotWidth && boxHeight < height) {
+            int boxX = x + 6 + boxWidth <= left + plotWidth ? x + 6 : x - 6 - boxWidth;
             Color back = UIManager.getColor("Panel.background"); // NON-NLS
             back = back == null ? Color.DARK_GRAY : back;
             g2.setColor(new Color(back.getRed(), back.getGreen(), back.getBlue(), 215));

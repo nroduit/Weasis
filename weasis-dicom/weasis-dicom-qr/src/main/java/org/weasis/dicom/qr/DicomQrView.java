@@ -1262,7 +1262,9 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
     SearchParameters.saveSearchParameters(templates);
   }
 
-  protected void updateChanges() {}
+  protected void updateChanges() {
+    // Nothing is kept by this page; a subclass can save its fields
+  }
 
   protected void stopCurrentProcess() {
     final QueryProcess t = process;
@@ -1289,7 +1291,9 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
   }
 
   @Override
-  public void resetToDefaultValues() {}
+  public void resetToDefaultValues() {
+    // This page has no default values
+  }
 
   /**
    * Collects the checked studies and series. The checkbox tree propagates the state, so a fully

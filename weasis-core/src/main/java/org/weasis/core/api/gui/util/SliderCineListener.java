@@ -57,10 +57,14 @@ public abstract class SliderCineListener extends SliderChangeListener {
   private static final CineControl NO_CONTROL =
       new CineControl() {
         @Override
-        public void start() {}
+        public void start() {
+          // no player to control
+        }
 
         @Override
-        public void stop() {}
+        public void stop() {
+          // no player to control
+        }
 
         @Override
         public boolean isPlaying() {
@@ -73,13 +77,19 @@ public abstract class SliderCineListener extends SliderChangeListener {
         }
 
         @Override
-        public void speedChanged(double speed) {}
+        public void speedChanged(double speed) {
+          // no player to control
+        }
 
         @Override
-        public void sweepChanged(boolean sweep) {}
+        public void sweepChanged(boolean sweep) {
+          // no player to control
+        }
 
         @Override
-        public void stepped() {}
+        public void stepped() {
+          // no player to control
+        }
       };
 
   private volatile CineControl control = NO_CONTROL; // NOSONAR replaced as a whole

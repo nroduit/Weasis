@@ -33,7 +33,7 @@ final class DragOverlay extends JComponent {
   private static final int GHOST_OFFSET = 14;
 
   private final BufferedImage ghost;
-  private Point cursor;
+  private Point pointer;
   private Rectangle highlight;
 
   DragOverlay(BufferedImage ghost) {
@@ -50,8 +50,8 @@ final class DragOverlay extends JComponent {
   }
 
   void update(Point newCursor, Rectangle newHighlight) {
-    Rectangle dirty = dirtyRect(cursor, highlight);
-    this.cursor = newCursor;
+    Rectangle dirty = dirtyRect(pointer, highlight);
+    this.pointer = newCursor;
     this.highlight = newHighlight;
     Rectangle next = dirtyRect(newCursor, newHighlight);
     if (dirty != null) {
@@ -123,9 +123,9 @@ final class DragOverlay extends JComponent {
       if (highlight != null) {
         paintHighlight(g2, highlight);
       }
-      if (cursor != null) {
+      if (pointer != null) {
         g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.85f));
-        g2.drawImage(ghost, cursor.x + GHOST_OFFSET, cursor.y + GHOST_OFFSET, null);
+        g2.drawImage(ghost, pointer.x + GHOST_OFFSET, pointer.y + GHOST_OFFSET, null);
       }
     } finally {
       g2.dispose();
