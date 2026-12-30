@@ -43,19 +43,30 @@ class OutlinedTextCacheTest {
     return g;
   }
 
-  /** The largest difference of a color channel between two images. */
+  /**
+   * The edges that fall exactly on a sample row of the antialiasing may round to the other side in
+   * the image of the cache, with the fonts of some systems and a fractional scale only: some tens
+   * of pixels at most, when a text a quarter of a pixel aside changes more than five hundred.
+   */
+  private static final int ROUNDING_PIXELS = 150;
+
+  /** The number of pixels with a visible difference of a color channel between two images. */
   private static int difference(BufferedImage a, BufferedImage b) {
-    int max = 0;
+    int pixels = 0;
     for (int y = 0; y < a.getHeight(); y++) {
       for (int x = 0; x < a.getWidth(); x++) {
+        int max = 0;
         for (int shift = 0; shift <= 16; shift += 8) {
           int da = (a.getRGB(x, y) >> shift) & 0xff;
           int db = (b.getRGB(x, y) >> shift) & 0xff;
           max = Math.max(max, Math.abs(da - db));
         }
+        if (max > 3) {
+          pixels++;
+        }
       }
     }
-    return max;
+    return pixels;
   }
 
   @ParameterizedTest
@@ -73,10 +84,28 @@ class OutlinedTextCacheTest {
       assertTrue(cache.paint(g, text, x, y, Color.WHITE));
       assertEquals(scale, g.getTransform().getScaleX());
       g.dispose();
+      int allowed = scale == Math.rint(scale) ? 0 : ROUNDING_PIXELS;
       int difference = difference(direct, cached);
-      assertTrue(difference <= 3, "difference of " + difference);
+      assertTrue(difference <= allowed, difference + " pixels differ");
     }
     assertEquals(1, cache.size());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1", "1.5", "2"})
+  void aTextAQuarterOfAPixelAsideIsToldApart(double scale) {
+    OutlinedTextCache cache = new OutlinedTextCache(1_000_000);
+    String text = "Window/Level: 500/100 \u00e9";
+    BufferedImage direct = canvas();
+    Graphics2D g = graphics(direct, scale);
+    FontTools.paintOutline(g, text, 10f, 30f, Color.WHITE);
+    g.dispose();
+    BufferedImage cached = canvas();
+    g = graphics(cached, scale);
+    assertTrue(cache.paint(g, text, (float) (10 + 0.25 / scale), 30f, Color.WHITE));
+    g.dispose();
+    int difference = difference(direct, cached);
+    assertTrue(difference > 2 * ROUNDING_PIXELS, difference + " pixels differ");
   }
 
   @Test
