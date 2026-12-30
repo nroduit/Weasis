@@ -38,8 +38,12 @@ class LoadingQueueTest {
   }
 
   private void awaitRelease() {
+    await(release);
+  }
+
+  private static void await(CountDownLatch latch) {
     try {
-      release.await();
+      latch.await();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
@@ -47,10 +51,12 @@ class LoadingQueueTest {
 
   private void occupy() throws InterruptedException {
     CountDownLatch started = new CountDownLatch(1);
+    // The latch of this moment: a test that replaces it right after must still free this load
+    CountDownLatch gate = release;
     queue.executeLoad(
         () -> {
           started.countDown();
-          awaitRelease();
+          await(gate);
           done.add("first");
         });
     assertTrue(started.await(10, TimeUnit.SECONDS));
