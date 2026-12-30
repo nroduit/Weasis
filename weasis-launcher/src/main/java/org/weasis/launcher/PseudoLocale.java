@@ -47,7 +47,8 @@ public final class PseudoLocale {
 
   private static final Pattern KEPT =
       Pattern.compile(
-          "\\{(?:[^{}]|\\{[^{}]*})*}|<[^<>]*>|&[a-zA-Z#0-9]+;|\\$V(?::[a-z]\\$[^$]*\\$)?");
+          "\\{(?:[^{}]|\\{[^{}]*})*}" // NOSONAR matched on the messages of the application
+              + "|<[^<>]*>|&[a-zA-Z#0-9]+;|\\$V(?::[a-z]\\$[^$]*\\$)?");
   private static final String FROM = "aeiouycnAEIOUYCN";
   private static final String TO = "åéïöüÿçñÅÉÏÖÜŸÇÑ";
 

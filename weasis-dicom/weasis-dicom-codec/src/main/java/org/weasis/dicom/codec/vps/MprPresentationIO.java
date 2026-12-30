@@ -680,7 +680,7 @@ public final class MprPresentationIO {
             .replaceAll("[^A-Z0-9_]+", "_")
             .replaceAll("^_+", "");
     label = label.length() > CODE_STRING_LENGTH ? label.substring(0, CODE_STRING_LENGTH) : label;
-    label = label.replaceAll("_+$", "");
+    label = label.replaceAll("_+$", ""); // NOSONAR 16 characters at most
     return label.isEmpty() ? "MPR" : label; // NON-NLS
   }
 

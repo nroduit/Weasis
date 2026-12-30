@@ -12,6 +12,7 @@ package org.weasis.dicom.rt;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
@@ -84,6 +85,20 @@ class DoseMaskedHistogramTest {
   }
 
   @Test
+  void no_histogram_without_a_readable_plane() {
+    Mat mask = triangleMask();
+    DicomImageElement unreadable = mock(DicomImageElement.class);
+    Dose withUnreadable = mock(Dose.class, CALLS_REAL_METHODS);
+    doReturn(unreadable).when(withUnreadable).getDosePlaneBySlice(anyDouble());
+    Dose withoutPlane = mock(Dose.class, CALLS_REAL_METHODS);
+    doReturn(null).when(withoutPlane).getDosePlaneBySlice(anyDouble());
+
+    assertNull(withUnreadable.getMaskedDosePlaneHist(0.0, mask, MAX_DOSE));
+    assertNull(withoutPlane.getMaskedDosePlaneHist(0.0, mask, MAX_DOSE));
+    mask.release();
+  }
+
+  @Test
   void byte_and_float_masks_give_the_same_histogram() {
     Mat plane = new Mat(SIZE, SIZE, CvType.CV_16UC1, new Scalar(1000));
     Dose dose = doseWithPlane(plane);
@@ -112,7 +127,7 @@ class DoseMaskedHistogramTest {
     }
     DicomImageElement element = mock(DicomImageElement.class);
     when(element.getImage()).thenReturn(ImageCV.fromMat(plane));
-    Mat mask = Dose.buildBinaryDoseMask(element, rawThreshold);
+    Mat mask = Dose.buildBinaryDoseMask(element.getImage(), rawThreshold);
     assertEquals(CvType.CV_8UC1, mask.type());
     int[] out = new int[values.length];
     for (int i = 0; i < values.length; i++) {

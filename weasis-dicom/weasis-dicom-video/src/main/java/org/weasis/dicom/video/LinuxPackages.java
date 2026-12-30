@@ -50,7 +50,7 @@ final class LinuxPackages {
   private static final List<Path> RELEASE_FILES =
       List.of(Path.of("/etc/os-release"), Path.of("/usr/lib/os-release")); // NON-NLS
 
-  private static volatile Map<String, String> release;
+  private static volatile Map<String, String> release; // NOSONAR never changed once read
 
   private LinuxPackages() {}
 

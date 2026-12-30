@@ -49,6 +49,7 @@ import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.codec.geometry.GeometryOfSlice;
 import org.weasis.dicom.codec.seg.LazyContourLoader;
 import org.weasis.opencv.data.ImageCV;
+import org.weasis.opencv.data.PlanarImage;
 import org.weasis.opencv.op.ImageConversion;
 
 /**
@@ -540,9 +541,18 @@ public class Dose extends RtSpecialElement implements SpecialElementRegion {
     return dosePlanesZ;
   }
 
+  /**
+   * The histogram of the dose under a mask, in cGy, one bin per cGy.
+   *
+   * @return null when no plane is stored at this position or when its image cannot be read
+   */
   public Mat getMaskedDosePlaneHist(double slicePosition, Mat mask, int maxDose) {
     DicomImageElement dosePlane = (DicomImageElement) getDosePlaneBySlice(slicePosition);
-    Mat raw = dosePlane.getImage().toMat();
+    PlanarImage doseImage = dosePlane == null ? null : dosePlane.getImage();
+    if (doseImage == null) {
+      return null;
+    }
+    Mat raw = doseImage.toMat();
 
     Mat src = new Mat(raw.rows(), raw.cols(), CvType.CV_32FC1);
     raw.convertTo(src, CvType.CV_32FC1);
@@ -580,7 +590,8 @@ public class Dose extends RtSpecialElement implements SpecialElementRegion {
     // Convert from threshold in cGy to raw pixel value threshold
     double rawThreshold = (isoDoseThreshold / 100) / doseGridScaling;
     DicomImageElement dosePlane = (DicomImageElement) getDosePlaneBySlice(slicePosition.getValue());
-    if (dosePlane == null || dosePlane.getImage() == null) {
+    PlanarImage doseImage = dosePlane == null ? null : dosePlane.getImage();
+    if (doseImage == null) {
       return null;
     }
 
@@ -599,7 +610,7 @@ public class Dose extends RtSpecialElement implements SpecialElementRegion {
       return null;
     }
 
-    Mat doseMask = buildBinaryDoseMask(dosePlane, rawThreshold);
+    Mat doseMask = buildBinaryDoseMask(doseImage, rawThreshold);
     Mat affine = buildAffineDoseToImage(geometry, mmX, mmY, voxelSpacing, slicePosition.getValue());
     Mat resampled =
         resampleMaskToImage(doseMask, affine, patientImage.getWidth(), patientImage.getHeight());
@@ -624,9 +635,9 @@ public class Dose extends RtSpecialElement implements SpecialElementRegion {
    * comparison runs on the raw pixel depth against the exact (double) threshold, with no float copy
    * of the plane.
    */
-  static Mat buildBinaryDoseMask(DicomImageElement dosePlane, double rawThreshold) {
+  static Mat buildBinaryDoseMask(PlanarImage dosePlane, double rawThreshold) {
     Mat doseMask = new Mat();
-    Core.compare(dosePlane.getImage().toMat(), new Scalar(rawThreshold), doseMask, Core.CMP_GT);
+    Core.compare(dosePlane.toMat(), new Scalar(rawThreshold), doseMask, Core.CMP_GT);
     return doseMask;
   }
 
@@ -696,12 +707,18 @@ public class Dose extends RtSpecialElement implements SpecialElementRegion {
     DicomImageElement upperPlane = series.getMedia(upperBoundaryIndex, null, null);
     DicomImageElement lowerPlane = series.getMedia(lowerBoundaryIndex, null, null);
 
+    PlanarImage upper = upperPlane == null ? null : upperPlane.getImage();
+    PlanarImage lower = lowerPlane == null ? null : lowerPlane.getImage();
+    if (upper == null || lower == null) {
+      return null;
+    }
+
     // Linear interpolation (lerp) of the two planes
     Mat dosePlaneMat = new Mat();
     addWeighted(
-        lowerPlane.getImage().toMat(),
+        lower.toMat(),
         1.0 - fractionalDistance,
-        upperPlane.getImage().toMat(),
+        upper.toMat(),
         fractionalDistance,
         0.0,
         dosePlaneMat);

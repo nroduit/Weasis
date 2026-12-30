@@ -26,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -117,10 +118,10 @@ public final class FhirCast implements AutoCloseable {
 
   private volatile State state = State.STOPPED;
   private volatile String lastError;
-  private volatile WebSocket socket;
+  private volatile WebSocket socket; // NOSONAR thread-safe, replaced as a whole
   private volatile String channel;
   private volatile boolean running;
-  private volatile long retrySeconds = FIRST_RETRY_SECONDS;
+  private final AtomicLong retrySeconds = new AtomicLong(FIRST_RETRY_SECONDS);
   private Subscription subscription;
 
   FhirCast(Node node, CastHub hub, EventBus bus, Actions actions, BooleanSupplier masked) {
@@ -323,8 +324,7 @@ public final class FhirCast implements AutoCloseable {
     if (open != null) {
       open.abort();
     }
-    long wait = retrySeconds;
-    retrySeconds = Math.min(MAX_RETRY_SECONDS, retrySeconds * 2);
+    long wait = retrySeconds.getAndUpdate(s -> Math.min(MAX_RETRY_SECONDS, s * 2));
     LOGGER.warn("FHIRcast channel lost ({}), next try in {} s", reason, wait);
     schedule(this::connect, wait);
   }
@@ -410,7 +410,7 @@ public final class FhirCast implements AutoCloseable {
     }
     state = State.CONNECTED;
     lastError = null;
-    retrySeconds = FIRST_RETRY_SECONDS;
+    retrySeconds.set(FIRST_RETRY_SECONDS);
     int lease = JsonUtil.getInt(json, "hub.lease_seconds", CastHub.LEASE_SECONDS); // NON-NLS
     schedule(this::renew, Math.max(30, lease * 4L / 5));
   }

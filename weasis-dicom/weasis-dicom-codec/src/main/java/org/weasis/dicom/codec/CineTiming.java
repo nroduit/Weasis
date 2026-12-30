@@ -42,7 +42,7 @@ import org.weasis.core.api.media.data.TagW.TagType;
  * @param sweep true when the object asks to be played forth and back (Preferred Playback Sequencing
  *     = 1)
  */
-public record CineTiming(
+public record CineTiming( // NOSONAR a carrier, never compared
     double[] frameDurationsMs, Double rate, Integer startTrim, Integer stopTrim, boolean sweep) {
 
   /** The tag under which the timing of an object is kept with its images. */

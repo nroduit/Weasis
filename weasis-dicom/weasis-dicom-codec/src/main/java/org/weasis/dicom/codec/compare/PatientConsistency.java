@@ -131,8 +131,9 @@ public record PatientConsistency(List<Row> rows) {
         : ElementValue.of(VR.PN, text)
             .key()
             .toUpperCase(Locale.ROOT)
-            .replaceAll("\\s*\\^\\s*", "^")
-            .replaceAll("[\\s,]+", " ")
+            .replaceAll("\\s+", " ")
+            .replaceAll(" ?\\^ ?", "^")
+            .replaceAll("[ ,]+", " ")
             .strip();
   }
 

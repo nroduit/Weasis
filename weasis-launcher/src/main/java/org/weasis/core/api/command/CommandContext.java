@@ -158,7 +158,9 @@ public final class CommandContext {
    */
   public void addDeclined(String summary, boolean question) {
     declined.add(summary);
-    declinedQuestion |= question;
+    if (question) {
+      declinedQuestion = true;
+    }
   }
 
   /** The error of a command one of whose dialogs was declined, or null. */

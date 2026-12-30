@@ -37,6 +37,7 @@ public final class OAuth2Service {
   private static final String PARAM_CLIENT_ID = "client_id"; // NON-NLS
   private static final String PARAM_GRANT_TYPE = "grant_type"; // NON-NLS
   private static final String PARAM_SCOPE = "scope"; // NON-NLS
+  private static final SecureRandom RANDOM = new SecureRandom();
 
   private final AuthProvider provider;
   private final AuthRegistration registration;
@@ -108,7 +109,7 @@ public final class OAuth2Service {
   /** A random value for the {@code state} parameter of an authorization request. */
   public static String newState() {
     byte[] bytes = new byte[24];
-    new SecureRandom().nextBytes(bytes);
+    RANDOM.nextBytes(bytes);
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 

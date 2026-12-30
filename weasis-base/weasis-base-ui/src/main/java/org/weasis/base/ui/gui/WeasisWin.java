@@ -1847,10 +1847,11 @@ public class WeasisWin {
   private JMenuItem restoreDisplayItem() {
     StateBoundary boundary = CommandManager.stateBoundary();
     Optional<StateBoundary.Latest> latest = boundary.newest();
+    ZoneId zone = ZoneId.systemDefault();
     String label =
         latest
             .filter(l -> !l.label().isBlank())
-            .map(l -> restoreLabel(l.label(), LocalDateTime.now(), ZoneId.systemDefault()))
+            .map(l -> restoreLabel(l.label(), LocalDateTime.now(zone), zone))
             .orElse(Messages.getString("WeasisWin.restore_display"));
     JMenuItem restore = new JMenuItem(label);
     restore.setEnabled(latest.isPresent());

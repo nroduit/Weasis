@@ -155,10 +155,8 @@ public final class SelectiveDownload {
 
   /** Whether every transfer of a list waits for the protocol: nothing else is left to download. */
   public static boolean onlyHeld(List<LoadSeries> tasks) {
-    List<LoadSeries> copy;
-    synchronized (tasks) {
-      copy = new ArrayList<>(tasks);
-    }
+    // the list of the downloads copies itself at each change: a copy needs no lock
+    List<LoadSeries> copy = List.copyOf(tasks);
     return !copy.isEmpty() && copy.stream().allMatch(SelectiveDownload::isHeld);
   }
 

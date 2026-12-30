@@ -145,7 +145,11 @@ public abstract sealed class Volume<T extends Number, A>
     this.size = new Vector3i(0, 0, 0);
     this.pixelRatio = new Vector3d(1.0, 1.0, 1.0);
     this.stack = stack;
-    int type = stack.getMiddleImage().getModalityLutImage(null, null).type();
+    PlanarImage middle = stack.getMiddleImage().getModalityLutImage(null, null);
+    if (middle == null) {
+      throw new IllegalStateException("The middle image of the stack cannot be read");
+    }
+    int type = middle.type();
     int depth = CvType.depth(type);
     this.isSigned = isSigned(depth);
     this.channels = CvType.channels(type);

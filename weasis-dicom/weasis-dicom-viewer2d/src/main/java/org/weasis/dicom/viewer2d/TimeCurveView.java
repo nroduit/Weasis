@@ -744,7 +744,8 @@ public class TimeCurveView extends JComponent implements LayoutComponent, Graphi
             g2.drawLine(x, bottom, x, bottom + tickLength);
             String number = tick(Math.abs(t) < timeStep * 1e-6 ? 0 : t, timeStep);
             int w = metrics.stringWidth(number);
-            int textX = Math.clamp(x - w / 2, left - labels, getWidth() - w - 2);
+            int centered = x - w / 2;
+            int textX = Math.clamp(centered, left - labels, getWidth() - w - 2);
             if (textX > lastRight + 4) {
               g2.setColor(faint);
               g2.drawString(number, textX, bottom + tickLength + metrics.getAscent());

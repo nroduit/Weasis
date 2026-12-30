@@ -39,7 +39,7 @@ final class InterestNavigator {
   private static final int[] NO_MARK = new int[0];
 
   // The marks of the last view asked for: the slider asks again at each image
-  private record Marks(
+  private record Marks( // NOSONAR a carrier, never compared
       DicomSeries series,
       Object filter,
       Comparator<DicomImageElement> sort,

@@ -37,7 +37,8 @@ final class ImagingStudies {
   private static final String REFERENCE = "reference"; // NON-NLS
   private static final String IDENTIFIER = "identifier"; // NON-NLS
   private static final String VALUE = "value"; // NON-NLS
-  private static final Pattern UID = Pattern.compile("[0-9]+(\\.[0-9]+)*");
+  private static final Pattern UID =
+      Pattern.compile("[0-9]+(\\.[0-9]+)*"); // NOSONAR matched on 64 characters at most
 
   private ImagingStudies() {}
 

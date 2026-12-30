@@ -29,7 +29,7 @@ import java.util.Locale;
  * @param stdDev the standard deviation of the region at each phase
  * @param baselinePhases the number of leading phases whose mean is the baseline, at least 1
  */
-public record TimeCurve(
+public record TimeCurve( // NOSONAR a carrier, never compared
     String label,
     String unit,
     String timeUnit,
@@ -251,7 +251,16 @@ public record TimeCurve(
       return "";
     }
     String text = String.format(Locale.ROOT, "%.4f", value); // NON-NLS
-    return text.contains(".") ? text.replaceAll("0+$", "").replaceAll("\\.$", "") : text;
+    int end = text.length();
+    if (text.indexOf('.') >= 0) {
+      while (text.charAt(end - 1) == '0') {
+        end--;
+      }
+      if (text.charAt(end - 1) == '.') {
+        end--;
+      }
+    }
+    return text.substring(0, end);
   }
 
   private static String quote(String text) {

@@ -63,8 +63,8 @@ public class ReformatSeriesMenu implements SeriesMenuContributor {
 
   /** Builds the reformat in the background, with the explorer's loading indicator, and opens it. */
   static void build(MediaSeries<DicomImageElement> series, Plane plane) {
-    String uid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
     DataExplorerModel model = DerivedSeries.modelOf(series);
+    String uid = TagD.getTagValue(series, Tag.SeriesInstanceUID, String.class);
     ExplorerTask<ReformatService.Derived, Void> task =
         new ExplorerTask<>(Messages.getString("ReformatMenu.build"), false) {
           @Override

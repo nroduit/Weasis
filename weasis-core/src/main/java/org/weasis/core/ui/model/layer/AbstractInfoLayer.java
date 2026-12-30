@@ -781,7 +781,8 @@ public abstract class AbstractInfoLayer<E extends ImageElement> extends DefaultU
       g2d.setStroke(new BasicStroke(1.0F));
       g2d.setPaint(Color.BLACK);
 
-      double posx = centered(bound.width, scaleSizex, room.x, room.x + room.width - labelWidth);
+      int labelStart = room.x + room.width - labelWidth;
+      double posx = centered(bound.width, scaleSizex, room.x, labelStart);
       double posy = bound.height - border - 1.5; // - 1.5 is for outline
       Line2D line = new Line2D.Double(posx, posy, posx + scaleSizex, posy);
       g2d.draw(getOutLine(line));

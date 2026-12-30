@@ -82,7 +82,7 @@ public abstract class SliderCineListener extends SliderChangeListener {
         public void stepped() {}
       };
 
-  private volatile CineControl control = NO_CONTROL;
+  private volatile CineControl control = NO_CONTROL; // NOSONAR replaced as a whole
   // True while the player moves the slider or sets its speed: not a change by the user
   private boolean driven;
 

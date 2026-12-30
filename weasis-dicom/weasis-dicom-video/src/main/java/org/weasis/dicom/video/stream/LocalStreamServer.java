@@ -44,6 +44,7 @@ public final class LocalStreamServer {
 
   private static final int CHUNK = 1 << 16;
   private static final int REQUEST_TIMEOUT = 15_000;
+  private static final SecureRandom RANDOM = new SecureRandom();
 
   private static LocalStreamServer instance;
 
@@ -86,7 +87,7 @@ public final class LocalStreamServer {
    */
   public URI publish(RangeSource source, String name, String contentType) {
     byte[] random = new byte[16];
-    new SecureRandom().nextBytes(random);
+    RANDOM.nextBytes(random);
     String path = "/" + HexFormat.of().formatHex(random) + "/" + name;
     streams.put(path, new Entry(source, contentType));
     return URI.create(

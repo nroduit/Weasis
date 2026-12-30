@@ -311,7 +311,7 @@ public class View3DFactory implements SeriesViewerFactory {
   }
 
   /** The choice of the user alone, whatever the machine. */
-  public static boolean isEnabledByUser() {
+  public static boolean isEnabledByUser() { // NOSONAR reads a preference, no guarded state
     return GuiUtils.getUICore().getLocalPersistence().getBooleanProperty(P_OPENGL_ENABLE, true);
   }
 

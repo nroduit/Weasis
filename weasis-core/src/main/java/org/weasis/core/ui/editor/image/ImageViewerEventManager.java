@@ -380,7 +380,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
     if (ViewportPane.isTile(view) && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
       return pane.getTileScrollIndex();
     }
-    return view.getFrameIndex();
+    return view.getFrameIndex(); // NOSONAR never called without a view
   }
 
   /** Shows a position of what the loop of a view plays, from 0. */
@@ -391,7 +391,7 @@ public abstract class ImageViewerEventManager<E extends ImageElement> implements
         && ViewportPane.getOwner(view) instanceof ViewportPane<?> pane) {
       pane.scrollTilesTo(position);
     } else {
-      view.showCineFrame(position);
+      view.showCineFrame(position); // NOSONAR never called without a view
     }
   }
 

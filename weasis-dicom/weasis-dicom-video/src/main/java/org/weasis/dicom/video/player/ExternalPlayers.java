@@ -55,7 +55,8 @@ public final class ExternalPlayers {
     }
   }
 
-  private static volatile Optional<Player> vlc;
+  private static volatile Player vlc; // NOSONAR immutable record
+  private static volatile boolean vlcSearched;
 
   private ExternalPlayers() {}
 
@@ -73,19 +74,23 @@ public final class ExternalPlayers {
   }
 
   public static Optional<Player> vlc(boolean again) {
-    Optional<Player> found = vlc;
-    if (found == null || again && found.isEmpty()) {
+    // the flag is read first and written last: once it is set, the player is the one found
+    boolean searched = vlcSearched;
+    Player found = vlc;
+    if (!searched || again && found == null) {
       found =
           findVlc(
-              systemName(),
-              System.getenv(),
-              System.getProperty("user.home", ""), // NON-NLS
-              Files::isExecutable,
-              Files::isDirectory,
-              ExternalPlayers::windowsRegistryFolder);
+                  systemName(),
+                  System.getenv(),
+                  System.getProperty("user.home", ""), // NON-NLS
+                  Files::isExecutable,
+                  Files::isDirectory,
+                  ExternalPlayers::windowsRegistryFolder)
+              .orElse(null);
       vlc = found;
+      vlcSearched = true;
     }
-    return found;
+    return Optional.ofNullable(found);
   }
 
   /**
@@ -199,13 +204,17 @@ public final class ExternalPlayers {
 
   /** The install folder VLC wrote in the registry of Windows, null when there is none. */
   private static String windowsRegistryFolder() {
+    // The program of Windows by its full path: a name alone is looked for in the current folder
+    // and in the folders of PATH, where another reg.exe could be found first
+    String windows = System.getenv().getOrDefault("SystemRoot", "C:\\Windows"); // NON-NLS
+    String reg = Path.of(windows, "System32", "reg.exe").toString(); // NON-NLS
     for (String key :
         new String[] {
           "HKLM\\SOFTWARE\\VideoLAN\\VLC", "HKLM\\SOFTWARE\\WOW6432Node\\VideoLAN\\VLC" // NON-NLS
         }) {
       try {
         Process process =
-            new ProcessBuilder("reg", "query", key, "/v", "InstallDir") // NON-NLS
+            new ProcessBuilder(reg, "query", key, "/v", "InstallDir") // NON-NLS
                 .redirectErrorStream(true)
                 .start();
         process.getOutputStream().close();

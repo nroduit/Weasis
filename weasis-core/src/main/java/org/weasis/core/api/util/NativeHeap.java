@@ -91,7 +91,7 @@ public final class NativeHeap {
         .start(
             () -> {
               try {
-                Thread.sleep(delayMillis);
+                Thread.sleep(delayMillis); // NOSONAR then a native call, not for a virtual thread
               } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
               }

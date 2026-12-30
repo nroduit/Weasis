@@ -311,8 +311,8 @@ public class PRManager {
     if (state == null) {
       return false;
     }
-    String sopUid = TagD.getTagValue(image, Tag.SOPInstanceUID, String.class);
     int frame = image.getKey() instanceof Integer index ? index + 1 : DEFAULT_DICOM_FRAME;
+    String sopUid = TagD.getTagValue(image, Tag.SOPInstanceUID, String.class);
     for (Attributes annotation : state.getGraphicAnnotationSequence()) {
       // an annotation without a reference is for every image of the state
       if (DicomObjectUtil.isImageFrameApplicableToReferencedImageSequence(

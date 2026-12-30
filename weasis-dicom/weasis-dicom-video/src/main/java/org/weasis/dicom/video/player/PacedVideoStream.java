@@ -62,7 +62,7 @@ public abstract class PacedVideoStream implements VideoStream {
   private long clockStream;
 
   /** The clock as a sound thread reads it: the time of the computer and the one of the video. */
-  private volatile long[] clock = {0, 0};
+  private volatile long[] clock = {0, 0}; // NOSONAR replaced as a whole
 
   private boolean ended;
   private String error;

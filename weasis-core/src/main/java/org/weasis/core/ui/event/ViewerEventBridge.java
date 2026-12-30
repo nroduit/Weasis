@@ -156,7 +156,8 @@ public final class ViewerEventBridge {
   public static void seriesChanged(Component pane, MediaSeries<?> series) {
     if (SwingUtilities.getAncestorOfClass(ImageViewerPlugin.class, pane)
         instanceof ImageViewerPlugin<?> viewer) {
-      publishSeriesChanged(viewer, viewer.getImagePanels().indexOf(pane), series);
+      int index = viewer.getImagePanels().indexOf(pane); // NOSONAR a view is a component
+      publishSeriesChanged(viewer, index, series);
     }
   }
 

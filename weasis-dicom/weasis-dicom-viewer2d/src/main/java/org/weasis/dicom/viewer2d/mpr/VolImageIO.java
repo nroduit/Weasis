@@ -81,7 +81,7 @@ public class VolImageIO implements DcmMediaReader {
   private final HashMap<TagW, Object> tags;
   private final URI uri;
   private final MprAxis mprAxis;
-  private volatile Volume<?, ?> volume;
+  private volatile Volume<?, ?> volume; // NOSONAR visibility reference
   private Attributes attributes;
   private final Map<GeometryOfSlice, GraphicModel> graphicModelMap;
 

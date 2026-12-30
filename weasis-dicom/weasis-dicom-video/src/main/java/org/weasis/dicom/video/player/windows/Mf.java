@@ -232,6 +232,9 @@ public final class Mf {
       if (hr < 0) {
         throw new IllegalStateException("MFStartup " + hex(hr)); // NON-NLS
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      failure = e;
     } catch (Throwable e) {
       failure = e;
     }
@@ -271,7 +274,7 @@ public final class Mf {
         // The calls of the other threads then fail and tell it
       }
       joined.countDown();
-      while (true) {
+      while (true) { // NOSONAR kept for the life of the process
         java.util.concurrent.locks.LockSupport.park();
       }
     }
@@ -308,7 +311,7 @@ public final class Mf {
     for (int i = 0; i < 8; i++) {
       guid.set(
           ValueLayout.JAVA_BYTE,
-          8 + i,
+          8 + i, // NOSONAR an offset below 16
           (byte) Integer.parseInt(hex.substring(16 + 2 * i, 18 + 2 * i), 16));
     }
     return guid;

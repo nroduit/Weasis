@@ -410,9 +410,13 @@ public class RtSet {
 
       Mat planeMask = calculatePlaneMask(dose.getDoseMmLUT(), planeContours);
       Mat hist = dose.getMaskedDosePlaneHist(z.getValue(), planeMask, (int) maxDose);
+      ImageConversion.releaseMat(planeMask);
+      if (hist == null) {
+        // the plane cannot be read: the slice is left out, as one without a dose plane
+        continue;
+      }
       volume += sumColumn0(hist) * sliceVoxelVolume;
       add(histogram, hist, histogram);
-      ImageConversion.releaseMat(planeMask);
       ImageConversion.releaseMat(hist);
     }
 

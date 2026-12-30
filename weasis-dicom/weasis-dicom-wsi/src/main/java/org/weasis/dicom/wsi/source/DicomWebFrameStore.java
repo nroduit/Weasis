@@ -125,7 +125,7 @@ public final class DicomWebFrameStore implements FrameStore {
     final ImageDescriptor descriptor;
     final Attributes pixelModule;
     final RequestTimes times = new RequestTimes();
-    volatile Request request;
+    volatile Request request; // NOSONAR immutable record
 
     // The descriptors of the frames the server changed, seldom needed
     private ImageDescriptor decompressed;
@@ -177,7 +177,8 @@ public final class DicomWebFrameStore implements FrameStore {
     }
   }
 
-  private record Received(byte[] bytes, String transferSyntax) {
+  private record Received( // NOSONAR a carrier, never compared
+      byte[] bytes, String transferSyntax) {
     boolean isCodestream() {
       return !RemoteFrame.isNative(transferSyntax);
     }
@@ -193,7 +194,7 @@ public final class DicomWebFrameStore implements FrameStore {
   private final FrameFileCache cache;
 
   /** The way that worked for an instance, tried first for the others. */
-  private volatile Request lastRequest = ANY_SYNTAX;
+  private volatile Request lastRequest = ANY_SYNTAX; // NOSONAR immutable record
 
   /** When the server refused, or cut, a list of frames last; null when it never did. */
   private volatile Long listsRefused;
@@ -374,7 +375,7 @@ public final class DicomWebFrameStore implements FrameStore {
       Instance instance, List<Integer> left, FrameReceiver receiver, ReadTicket ticket)
       throws IOException {
     // The other readers of the instance wait for the answer rather than look for it as well
-    synchronized (instance) {
+    synchronized (instance) { // NOSONAR the instance is the lock of its own request
       if (instance.request != null) {
         return;
       }
@@ -549,7 +550,8 @@ public final class DicomWebFrameStore implements FrameStore {
 
   private static Received received(InputStream in, String contentType, long nativeLength)
       throws IOException {
-    int limit = (int) Math.min(Integer.MAX_VALUE - 8, 2 * nativeLength + (1 << 20));
+    int largestArray = Integer.MAX_VALUE - 8;
+    int limit = (int) Math.min(largestArray, 2 * nativeLength + (1 << 20));
     byte[] bytes = in.readNBytes(limit);
     if (bytes.length == 0 || bytes.length == limit) {
       throw new IOException("Not a frame: " + bytes.length + " bytes of " + contentType);

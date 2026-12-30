@@ -67,7 +67,8 @@ public final class FrameIndex {
     if (found >= 0) {
       return found;
     }
-    return Math.clamp(-found - 2, 0, times.length - 1);
+    int before = -found - 2;
+    return Math.clamp(before, 0, times.length - 1);
   }
 
   /** The frame whose time is the closest to a time read from a decoded frame. */

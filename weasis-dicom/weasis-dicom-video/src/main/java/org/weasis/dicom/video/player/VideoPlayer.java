@@ -121,7 +121,7 @@ public final class VideoPlayer implements AutoCloseable {
   private long nextFrameDue;
   private boolean muted;
   private double volume = 1.0;
-  private volatile FrameIndex index;
+  private volatile FrameIndex index; // NOSONAR immutable
   private volatile boolean closed;
   private volatile boolean playing;
   private volatile boolean atEnd;
@@ -648,7 +648,7 @@ public final class VideoPlayer implements AutoCloseable {
         return true;
       }
       if (at < target) {
-        return stream.stepForward(target - at) && readStill() >= 0;
+        return stream.stepForward(target - at) && readStill() >= 0; // NOSONAR frame numbers
       }
       if (start == 0) {
         break;

@@ -130,7 +130,7 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
   private record CutText(Rectangle area, String text) {}
 
   /** A line of a corner, with shorter forms to use when it does not fit. */
-  private record TextLine(Color color, String... forms) {}
+  private record TextLine(Color color, String... forms) {} // NOSONAR a carrier, never compared
 
   private static final String HANGING = "hanging"; // NON-NLS
 
@@ -554,7 +554,8 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       if (sameLine && metrics.stringWidth(side + "  " + date) > width) {
         rightY = leftY;
       }
-      addEssential(g2, date, bound.width - metrics.stringWidth(date) - border, rightY, Color.WHITE);
+      int dateX = bound.width - metrics.stringWidth(date) - border;
+      addEssential(g2, date, dateX, rightY, Color.WHITE);
       rightY += fontHeight;
     }
 
@@ -567,7 +568,8 @@ public class InfoLayer extends AbstractInfoLayer<DicomImageElement> {
       if (metrics.stringWidth(text) > width) {
         text = InfoDetail.shorten(metrics, priorRank(prior.get()), width);
       }
-      addEssential(g2, text, bound.width - metrics.stringWidth(text) - border, rightY, PRIOR_COLOR);
+      int textX = bound.width - metrics.stringWidth(text) - border;
+      addEssential(g2, text, textX, rightY, PRIOR_COLOR);
       rightY += fontHeight;
     }
     return Math.max(leftY, rightY);

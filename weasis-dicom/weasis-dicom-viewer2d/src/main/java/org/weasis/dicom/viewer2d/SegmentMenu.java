@@ -47,7 +47,7 @@ final class SegmentMenu {
       items.add(hide);
     }
     ImageViewerPlugin<DicomImageElement> container =
-        view.getEventManager().getSelectedView2dContainer();
+        view.getEventManager().getSelectedView2dContainer(); // NOSONAR the view that opens the menu
     SegRegionTool tool =
         View2dContainer.findSegRegionTool(ViewContexts.of(container, view.getSeries()));
     if (tool != null) {

@@ -26,10 +26,15 @@ public class Tree<T> {
 
   // One lock for every node of a tree: the nodes share the map, and a node changes the list of its
   // parent. With one monitor per node, a removal under a node ran beside an addition from the root.
-  private Object lock = new Object();
+  private final Object lock;
 
   public Tree(T head) {
+    this(head, new Object());
+  }
+
+  private Tree(T head, Object lock) {
     this.head = head;
+    this.lock = lock;
     locate.put(head, this);
   }
 
@@ -45,8 +50,7 @@ public class Tree<T> {
 
   private Tree<T> addLeaf(T leaf) {
     synchronized (lock) {
-      Tree<T> t = new Tree<>(leaf);
-      t.lock = this.lock;
+      Tree<T> t = new Tree<>(leaf, lock);
       leafs.add(t);
       t.parent = this;
       t.locate = this.locate;
@@ -82,8 +86,7 @@ public class Tree<T> {
 
   public Tree<T> setAsParent(T parentRoot) {
     synchronized (lock) {
-      Tree<T> t = new Tree<>(parentRoot);
-      t.lock = this.lock;
+      Tree<T> t = new Tree<>(parentRoot, lock);
       t.leafs.add(this);
       this.parent = t;
       t.locate = this.locate;

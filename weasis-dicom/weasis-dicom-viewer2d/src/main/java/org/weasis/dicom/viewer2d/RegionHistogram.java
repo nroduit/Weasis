@@ -17,7 +17,8 @@ package org.weasis.dicom.viewer2d;
  * @param width stored values one bin spans
  * @param counts pixels per bin, from the smallest values to the largest
  */
-record RegionHistogram(double first, double width, long[] counts) {
+record RegionHistogram( // NOSONAR a carrier, never compared
+    double first, double width, long[] counts) {
 
   static final int MAX_BINS = 256;
 

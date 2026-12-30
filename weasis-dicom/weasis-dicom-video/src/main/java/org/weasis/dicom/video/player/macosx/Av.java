@@ -385,7 +385,7 @@ public final class Av {
    */
   private static boolean without(String feature) {
     String list = System.getProperty("weasis.video.macos.without", ""); // NON-NLS
-    return java.util.Arrays.asList(list.trim().split("\\s*,\\s*")).contains(feature);
+    return java.util.Arrays.stream(list.split(",")).map(String::strip).anyMatch(feature::equals);
   }
 
   /** Whether the constants of these names are there. */

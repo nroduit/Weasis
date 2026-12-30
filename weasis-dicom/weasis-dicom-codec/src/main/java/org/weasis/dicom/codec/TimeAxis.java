@@ -512,7 +512,8 @@ public final class TimeAxis {
     return positions;
   }
 
-  private record Times(double[] offsets, Kind kind, Origin origin, int tag) {
+  private record Times( // NOSONAR a carrier, never compared
+      double[] offsets, Kind kind, Origin origin, int tag) {
     static final Times NONE = new Times(null, Kind.INDEX, Origin.NONE, 0);
   }
 
@@ -550,7 +551,8 @@ public final class TimeAxis {
     if (allDateTimes) {
       offsets = new double[count];
       for (int i = 0; i < count; i++) {
-        offsets[i] = Duration.between(dateTimes[0], dateTimes[i]).toMillis() / 1000.0;
+        Duration elapsed = Duration.between(dateTimes[0], dateTimes[i]); // NOSONAR no zone here
+        offsets[i] = elapsed.toMillis() / 1000.0;
       }
       if (increasing(offsets)) {
         return fromInjection(

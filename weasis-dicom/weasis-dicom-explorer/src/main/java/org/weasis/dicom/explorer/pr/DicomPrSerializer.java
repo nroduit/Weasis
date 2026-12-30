@@ -307,7 +307,7 @@ public class DicomPrSerializer {
    *     when they are the same
    * @param pixelSpacing the Presentation Pixel Spacing of a calibration made by the user, or null
    */
-  public record Source(
+  public record Source( // NOSONAR a carrier, never compared
       GraphicModel model, Attributes image, AffineTransform pixelToImage, double[] pixelSpacing) {
 
     public static Source of(DicomImageElement img, GraphicModel model) {
@@ -332,12 +332,13 @@ public class DicomPrSerializer {
   }
 
   private static String groupKey(Attributes image) {
+    String study = image.getString(Tag.StudyInstanceUID, "");
     String sopClass = determinePresentationStateSopClass(image);
     String profile = "";
     if (!UID.GrayscaleSoftcopyPresentationStateStorage.equals(sopClass)) {
       profile = String.valueOf(Arrays.hashCode(image.getSafeBytes(Tag.ICCProfile)));
     }
-    return String.join("|", image.getString(Tag.StudyInstanceUID, ""), sopClass, profile);
+    return String.join("|", study, sopClass, profile);
   }
 
   /**

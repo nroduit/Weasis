@@ -43,9 +43,9 @@ public class DicomVideoElement extends DicomImageElement implements FileExtracto
     PlanarImage currentFrame(DicomVideoElement video);
   }
 
-  private static volatile FrameSource frameSource;
+  private static volatile FrameSource frameSource; // NOSONAR replaced as a whole
 
-  private static volatile Predicate<String> streaming = syntax -> false;
+  private static volatile Predicate<String> streaming = syntax -> false; // NOSONAR set as a whole
 
   private File videoFile = null;
 

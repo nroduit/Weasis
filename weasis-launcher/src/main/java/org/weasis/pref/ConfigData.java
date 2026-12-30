@@ -536,6 +536,9 @@ public class ConfigData {
    * files and URIs to load.
    */
   static void addCommands(List<String> out, String... args) {
+    if (args == null) {
+      return;
+    }
     int index = Utils.getWeasisProtocolIndex(args);
     if (index < 0) {
       splitArgToCmd(out, args);

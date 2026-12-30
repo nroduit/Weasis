@@ -240,7 +240,7 @@ public final class AvVideoStream extends PacedVideoStream {
   }
 
   @Override
-  public boolean setRate(double rate) {
+  public synchronized boolean setRate(double rate) {
     pace(rate);
     return super.setRate(rate);
   }

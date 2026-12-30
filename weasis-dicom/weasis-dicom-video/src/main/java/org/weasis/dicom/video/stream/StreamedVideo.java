@@ -97,16 +97,12 @@ public final class StreamedVideo implements AutoCloseable {
           new FilterInputStream(response.getInputStream()) {
             @Override
             public void close() throws IOException {
-              try {
+              try (HttpStream _ = response) {
                 super.close();
-              } finally {
-                try {
-                  response.close();
-                } catch (IOException e) {
-                  throw e;
-                } catch (Exception e) {
-                  throw new IOException(e);
-                }
+              } catch (IOException e) {
+                throw e;
+              } catch (Exception e) {
+                throw new IOException(e);
               }
             }
           });

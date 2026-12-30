@@ -23,7 +23,8 @@ import org.weasis.core.util.StringUtil;
  * @param transferSyntax how they are encoded
  * @param descriptor the pixel module they are to be read with
  */
-record RemoteFrame(byte[] bytes, String transferSyntax, ImageDescriptor descriptor)
+record RemoteFrame( // NOSONAR a carrier, never compared
+    byte[] bytes, String transferSyntax, ImageDescriptor descriptor)
     implements BytesWithImageDescriptor {
 
   @Override

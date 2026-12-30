@@ -257,6 +257,9 @@ public class AcquireImageInfo extends AcquireMediaInfo {
     AffineTransform transform = new AffineTransform();
     if (rotation != 0) {
       PlanarImage img = getImage().getImage();
+      if (img == null) {
+        return transform;
+      }
       Rectangle2D modelArea = new Rectangle2D.Double(0.0, 0.0, img.width(), img.height());
       double w = modelArea.getWidth();
       double h = modelArea.getHeight();
