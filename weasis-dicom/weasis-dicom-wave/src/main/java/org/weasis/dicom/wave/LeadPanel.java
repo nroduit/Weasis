@@ -107,7 +107,6 @@ public class LeadPanel extends JPanel {
   private double ratioX;
   private int gutter;
   private final int mvCellCount;
-  private double secondCellCount;
   private int sampleNumber;
   private int sampleOffset;
   private boolean inverted;
@@ -158,7 +157,6 @@ public class LeadPanel extends JPanel {
     this.data = data;
     this.channels = channels;
     this.mvCellCount = view.getMvCells();
-    this.secondCellCount = view.getSeconds() * 10;
     this.sampleNumber = data.getNbSamplesPerChannel();
     this.sampleOffset = 0;
     this.selectedPosition = -1;
@@ -272,7 +270,6 @@ public class LeadPanel extends JPanel {
       length = Math.max(0, view.getSeconds() - start);
     }
 
-    this.secondCellCount = (int) (length * 10);
     this.sampleNumber = (int) (length * view.getSamplesPerSecond());
     this.sampleOffset = (int) (start * view.getSamplesPerSecond());
   }

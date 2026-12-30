@@ -10,6 +10,7 @@
 package org.weasis.bootstrap.tool;
 
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,7 +29,8 @@ public final class Sha256Sum {
 
   public static void main(String[] args) throws IOException {
     if (args.length != 2) {
-      System.err.println("usage: Sha256Sum <output file> <directory of jars>"); // NON-NLS
+      PrintStream err = System.err; // NOSONAR output of the tool
+      err.println("usage: Sha256Sum <output file> <directory of jars>"); // NON-NLS
       System.exit(2);
     }
     Path output = Path.of(args[0]);
@@ -41,7 +43,8 @@ public final class Sha256Sum {
               .toList();
       Files.createDirectories(output.toAbsolutePath().getParent());
       Files.writeString(output, Integrity.writeManifest(jars), StandardCharsets.UTF_8);
-      System.out.println("Wrote " + jars.size() + " digests to " + output); // NON-NLS
+      PrintStream out = System.out; // NOSONAR output of the tool
+      out.println("Wrote " + jars.size() + " digests to " + output); // NON-NLS
     }
   }
 }

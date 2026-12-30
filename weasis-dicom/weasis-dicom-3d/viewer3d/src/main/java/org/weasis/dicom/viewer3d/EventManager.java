@@ -623,7 +623,6 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement> {
         a -> a.setSelectedItemWithoutTriggerAction(canvas.getCrossHairCutMode()));
     volumeLighting.ifPresent(a -> a.enableAction(true));
     volumeQuality.ifPresent(a -> a.enableAction(true));
-    //   volumeOpacity.ifPresent(a -> a.enableAction(true));
     volumeProjection.ifPresent(a -> a.enableAction(true));
     volumeAxis.ifPresent(a -> a.enableAction(true));
     crosshairCutMode.ifPresent(a -> a.enableAction(true));
@@ -797,7 +796,6 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement> {
 
     if (viewerPlugin != null) {
       ViewCanvas<DicomImageElement> viewPane = viewerPlugin.getSelectedViewCanvas();
-      // if (viewPane == null || viewPane.getSeries() == null) {
       if (!(viewPane instanceof View3d canvas) || canvas.getVolTexture() == null) {
         return;
       }

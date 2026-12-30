@@ -91,7 +91,7 @@ final class AttributeRows {
     String privateCreator = dcmObj.privateCreatorOf(tag);
     int level = dcmObj.getLevel();
     VR.Holder holder = new VR.Holder();
-    Object val = dcmObj.getValue(tag, holder);
+    dcmObj.getValue(tag, holder); // read for the VR it puts in the holder
 
     String[] values = new String[4];
     values[0] = getPrefixTag(level) + TagUtils.toString(tag);

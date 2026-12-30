@@ -257,7 +257,7 @@ public class StudyContentTool extends PluginTool {
       switch (current) {
         case SeriesItem series ->
             showSeries(SeriesItem.of(series.series(), series.study()), contents);
-        case ObjectItem object -> showObject(object, contents);
+        case ObjectItem object -> showObject(object);
       }
       DownloadSummary summary = DownloadSummary.of(contents);
       studyLine.setText(ItemTexts.downloadLine(contents));
@@ -376,7 +376,7 @@ public class StudyContentTool extends PluginTool {
     }
   }
 
-  private void showObject(ObjectItem object, StudyContents contents) {
+  private void showObject(ObjectItem object) {
     ObjectDescriptor d = object.descriptor();
     titleIcon.setIcon(icon(object));
     title.setText(objectTitle(object));

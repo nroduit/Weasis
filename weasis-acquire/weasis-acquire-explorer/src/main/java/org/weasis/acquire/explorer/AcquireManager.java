@@ -115,7 +115,6 @@ public class AcquireManager implements CommandExtension {
   private static final int OPT_URL_SAFE = 4;
 
   private static final int OPT_B64ZIP = 3;
-  private static final int OPT_B64URL_SAFE = 5;
   private static final int OPT_B64URL_SAFE_ZIP = 7;
 
   private static final AcquireManager instance = new AcquireManager();

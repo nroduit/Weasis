@@ -13,6 +13,7 @@ import com.formdev.flatlaf.util.SystemInfo;
 import java.awt.GraphicsEnvironment;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
@@ -90,7 +91,8 @@ public final class GlibcFloor {
     }
     String message = check.get().message(appName);
     LOGGER.error("Refusing to start: {}", message);
-    System.err.println("Refusing to start: " + message); // NON-NLS
+    PrintStream err = System.err; // NOSONAR told on the terminal as well
+    err.println("Refusing to start: " + message); // NON-NLS
     if (!GraphicsEnvironment.isHeadless()) {
       try {
         JOptionPane.showMessageDialog(

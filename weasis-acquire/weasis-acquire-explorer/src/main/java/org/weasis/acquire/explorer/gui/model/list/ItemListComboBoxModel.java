@@ -47,10 +47,6 @@ public class ItemListComboBoxModel<T> extends ItemListModel<T> implements ComboB
 
     if ((selectedItem != null && !selectedItem.equals(anItem))
         || selectedItem == null && anItem != null) {
-
-      // itemList.containsItem((T) anItem)
-
-      // lastSelectedItem = itemList.containsItem((T) selectedItem) ? selectedItem : null;
       lastSelectedItem = selectedItem;
       selectedItem = ((anItem == null) || !itemList.containsItem((T) anItem)) ? null : (T) anItem;
       fireContentsChanged(this, -1, -1);

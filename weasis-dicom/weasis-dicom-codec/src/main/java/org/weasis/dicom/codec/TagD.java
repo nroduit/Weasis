@@ -579,7 +579,7 @@ public class TagD extends TagW {
               if (eventType == XMLStreamConstants.START_ELEMENT) {
                 key = xmler.getName().getLocalPart();
                 if ("el".equals(key)) { // NON-NLS
-                  readElement(xmler, map);
+                  readElement(xmler);
                 }
               }
             }
@@ -595,8 +595,7 @@ public class TagD extends TagW {
     return map;
   }
 
-  private static void readElement(XMLStreamReader xmler, Map<Integer, TagD> map)
-      throws XMLStreamException {
+  private static void readElement(XMLStreamReader xmler) throws XMLStreamException {
 
     String tag = xmler.getAttributeValue(null, "tag"); // NON-NLS
     String keyword = xmler.getAttributeValue(null, "keyword"); // NON-NLS

@@ -10,6 +10,7 @@
 package org.weasis.core.api.util;
 
 import com.sun.management.OperatingSystemMXBean;
+import java.io.PrintStream;
 import java.io.Reader;
 import java.io.Writer;
 import java.lang.management.GarbageCollectorMXBean;
@@ -137,7 +138,8 @@ public final class ResourceMonitor {
           } else {
             // No prior handler: replicate the JVM default. A logger is avoided on purpose — under
             // an OutOfMemoryError it may itself fail to allocate; System.err does not.
-            System.err.print("Exception in thread \"" + thread.getName() + "\" "); // NON-NLS
+            PrintStream err = System.err; // NOSONAR no logger under an OutOfMemoryError
+            err.print("Exception in thread \"" + thread.getName() + "\" "); // NON-NLS
             throwable.printStackTrace(); // NOSONAR intentional fallback for an uncaught error
           }
         });

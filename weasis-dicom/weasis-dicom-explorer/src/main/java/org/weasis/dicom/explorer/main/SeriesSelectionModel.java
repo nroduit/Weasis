@@ -17,7 +17,8 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.swing.*;
-import org.weasis.core.api.media.data.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.weasis.core.ui.editor.ViewerOpenOptions;
 import org.weasis.core.ui.editor.ViewerPluginBuilder;
 import org.weasis.dicom.codec.DicomSeries;
@@ -31,6 +32,7 @@ import org.weasis.dicom.explorer.DicomModel;
  * changes, and provides navigation capabilities.
  */
 public class SeriesSelectionModel extends ArrayList<DicomSeries> {
+  private static final Logger LOGGER = LoggerFactory.getLogger(SeriesSelectionModel.class);
 
   // UI Color Constants
   public static final String FOREGROUND = "List.foreground";
@@ -433,7 +435,7 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
     boolean isAnchorSelected = anchorSelection != null && contains(anchorSelection);
 
     if (isControlDown) {
-      handleControlModifiedSelection(event, series, isShiftDown, isAnchorSelected);
+      handleControlModifiedSelection(series, isShiftDown, isAnchorSelected);
     } else if (isShiftDown) {
       handleShiftModifiedSelection(series);
     } else {
@@ -508,7 +510,7 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
   }
 
   private void handleControlModifiedSelection(
-      InputEvent event, DicomSeries series, boolean isShiftDown, boolean isAnchorSelected) {
+      DicomSeries series, boolean isShiftDown, boolean isAnchorSelected) {
     if (isShiftDown) {
       // Ctrl+Shift: extend selection from anchor to series
       if (isAnchorSelected) {
@@ -542,8 +544,8 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
                     try {
                       listener.selectionChanged(this);
                     } catch (Exception e) {
-                      // Log error but continue with other listeners
-                      System.err.println("Error in selection change listener: " + e.getMessage());
+                      // the other listeners are still told
+                      LOGGER.error("Error in a selection change listener", e);
                     }
                   }));
     }
@@ -577,8 +579,8 @@ public class SeriesSelectionModel extends ArrayList<DicomSeries> {
           new ArrayList<>(this), dicomModel, ViewerOpenOptions.defaults());
       return true;
     } catch (Exception ex) {
-      // Log the error but don't rethrow to avoid breaking the UI
-      System.err.println("Failed to open selected series: " + ex.getMessage());
+      // not thrown again: the selection keeps working
+      LOGGER.error("Cannot open the selected series", ex);
       return false;
     } finally {
       setOpeningSeries(false);

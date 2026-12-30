@@ -10,8 +10,6 @@
 package org.weasis.core.ui.pref;
 
 import javax.swing.JCheckBox;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.util.AbstractItemDialogPage;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -19,7 +17,6 @@ import org.weasis.core.api.setting.CoreSettings;
 import org.weasis.core.api.setting.Settings;
 
 public class GeneralSetting extends AbstractItemDialogPage {
-  private static final Logger LOGGER = LoggerFactory.getLogger(GeneralSetting.class);
 
   public static final String PAGE_NAME = Messages.common("general");
 

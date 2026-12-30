@@ -216,16 +216,6 @@ public class InfoLayer extends AbstractInfoLayer<ImageElement> {
       }
     }
 
-    // if (getDisplayPreferences(ANNOTATIONS)) {
-    // MediaSeries<ImageElement> series = view2DPane.getSeries();
-    //
-    // Boolean synchLink = (Boolean) view2DPane.getActionValue(ActionW.SYNCH_LINK.cmd());
-    // String str = synchLink != null && synchLink ? "linked" : "unlinked";
-    // paintFontOutline(g2, str, bound.width - g2.getFontMetrics().stringWidth(str) - border,
-    // drawY);
-    //
-    // }
-
     GuiUtils.resetRenderingHints(g2, oldRenderingHints);
   }
 }

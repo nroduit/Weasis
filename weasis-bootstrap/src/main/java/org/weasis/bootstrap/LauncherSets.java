@@ -252,7 +252,7 @@ final class LauncherSets {
       if (urls.isEmpty()) {
         return new Refusal("no launcher set declared"); // NON-NLS
       }
-      return download(urls, digests, id, dir, sha, http, level, trusted, progress);
+      return download(urls, digests, id, dir, http, level, trusted, progress);
     } catch (IOException e) {
       return new Refusal("cache unusable: " + e.getMessage()); // NON-NLS
     }
@@ -263,7 +263,6 @@ final class LauncherSets {
       Map<String, String> digests,
       String id,
       Path dir,
-      String sha,
       Http http,
       Integrity.Level level,
       List<Certificate> trusted,

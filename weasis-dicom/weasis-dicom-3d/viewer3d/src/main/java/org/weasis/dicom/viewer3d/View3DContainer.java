@@ -197,7 +197,6 @@ public class View3DContainer extends DicomViewerPlugin
 
   public static final SeriesViewerUI UI = new SeriesViewerUI(View3DContainer.class);
 
-  // protected ControlAxes controlAxes;
   protected final DicomVolTextureFactory factory;
   protected VolumeBuilder volumeBuilder;
 
@@ -271,15 +270,6 @@ public class View3DContainer extends DicomViewerPlugin
             new ViewerToolBar<>(
                 eventManager, eventManager.getMouseActions().getActiveButtons(), preferences, 10));
       }
-      //      if (InsertableUtil.getBooleanProperty(
-      //          GuiUtils.getUICore().getSystemPreferences(),
-      //          bundleName,
-      //          componentName,
-      //          InsertableUtil.getCName(MeasureToolBar.class),
-      //          key,
-      //          true)) {
-      //        TOOLBARS.add(new MeasureToolBar(eventManager, 11));
-      //      }
       if (InsertableUtil.getBooleanProperty(
           preferences,
           plugInId,
@@ -352,17 +342,6 @@ public class View3DContainer extends DicomViewerPlugin
         tools.add(tool);
         eventManager.addSeriesViewerListener((SeriesViewerListener) tool);
       }
-
-      //      if (InsertableUtil.getBooleanProperty(
-      //          preferences,
-      //          plugInId,
-      //          componentName,
-      //          InsertableUtil.getCName(MeasureTool.class),
-      //          key,
-      //          true)) {
-      //        tool = new MeasureTool(eventManager);
-      //        tools.add(tool);
-      //      }
 
       InsertableUtil.sortInsertable(tools);
 

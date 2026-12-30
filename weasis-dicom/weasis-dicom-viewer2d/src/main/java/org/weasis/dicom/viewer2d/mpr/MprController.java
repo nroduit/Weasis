@@ -1131,10 +1131,6 @@ public class MprController
         this.selectedPoint = c.p1Rotate;
       } else if (selectedPoint == controlPoints.p2Rotate) {
         this.selectedPoint = c.p2Rotate;
-        //      } else if(selectedPoint == controlPoints.p1Extend) {
-        //        this.selectedPoint = c.p1Extend;
-        //      } else if(selectedPoint == controlPoints.p2Extend) {
-        //        this.selectedPoint = c.p2Extend;;
       }
     }
 
@@ -1142,8 +1138,6 @@ public class MprController
     controlPoints.p2 = c.p2;
     controlPoints.p1Rotate = c.p1Rotate;
     controlPoints.p2Rotate = c.p2Rotate;
-    //    controlPoints.p1Extend = c.p1Extend;
-    //    controlPoints.p2Extend = c.p2Extend;
   }
 
   public void centerAll(MprView view) {

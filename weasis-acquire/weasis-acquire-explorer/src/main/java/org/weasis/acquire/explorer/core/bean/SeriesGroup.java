@@ -80,8 +80,6 @@ public class SeriesGroup extends DefaultTaggable implements Comparable<SeriesGro
         mime = mime.toLowerCase();
         if (mime.startsWith("video/mp")) { // NON-NLS
           return videoType(media);
-          //        } else  if (mime.startsWith("audio/")) { // NON-NLS
-          //          return AUDIO;
         } else if (mime.equals("application/pdf")) { // NON-NLS
           return PDF;
         } else if ("application/sla".equals(mime) // NON-NLS

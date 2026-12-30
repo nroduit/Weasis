@@ -9,7 +9,6 @@
  */
 package org.weasis.dicom.viewer2d.mpr;
 
-import static org.weasis.dicom.viewer2d.mpr.MprView.Plane.AXIAL;
 import static org.weasis.dicom.viewer2d.mpr.VolumeBounds.EPSILON;
 
 import java.util.ArrayList;

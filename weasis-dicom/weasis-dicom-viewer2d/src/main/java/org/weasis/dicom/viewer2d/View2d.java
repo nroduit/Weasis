@@ -838,7 +838,6 @@ public class View2d extends DefaultView2d<DicomImageElement>
       if (vb != null && ActionW.KO_SELECTION.getTitle().equals(vb.getName())) {
         if (vb.isVisible() != koElementExist) {
           vb.setVisible(koElementExist);
-          // repaint(getExtendedActionsBound());
           needToRepaint = true;
         }
         break;
@@ -1169,23 +1168,6 @@ public class View2d extends DefaultView2d<DicomImageElement>
     }
     attachPlayback(series);
     updateTimeBar();
-
-    // TODO
-    // JFrame frame = new JFrame();
-    // frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-    // JPanel pane = new JPanel();
-
-    // layeredPane.setPreferredSize(new Dimension(200, 200));
-    // pane.remove(layeredPane);
-    // layeredPane.removeAll();
-    // panner.setSize(200, 200);
-    // layeredPane.add(panner, JLayeredPane.DEFAULT_LAYER);
-    // pane.add(layeredPane);
-    // panner.setBounds(0, 0, 200, 200);
-    // pane.setBounds(0, 0, 200, 200);
-    // frame.add(pane);
-    // frame.pack();
-    // frame.setVisible(true);
 
     if (series != null) {
       AuditLog.LOGGER.info(
@@ -2041,18 +2023,6 @@ public class View2d extends DefaultView2d<DicomImageElement>
               // Remember the position so the crosshair can be redrawn after an asynchronous
               // image change swaps the graphic model and discards these graphics.
               lastCrosshairPosition = p3;
-
-              //            PlanarImage dispImg = image.getImage();
-              //            if (dispImg != null) {
-              //              Rectangle2D rect =
-              //                  new Rectangle2D.Double(
-              //                      0,
-              //                      0,
-              //                      dispImg.width() * image.getRescaleX(),
-              //                      dispImg.height() * image.getRescaleY());
-              //              addRectangle(layer, rect, axial ? Biped.F.getColor() : sagittal ?
-              // Biped.R.getColor()  : Biped.A.getColor() );
-              //            }
             }
           }
         }

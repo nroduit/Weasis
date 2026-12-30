@@ -231,8 +231,8 @@ public final class BootstrapContract {
   /** Tells stage 1 that the plugin manager has started; a no-op in a development launch. */
   public static void signalReady() {
     if (launchedByBootstrap()) {
-      System.out.println(READY);
-      System.out.flush();
+      System.out.println(READY); // NOSONAR the signal read by the bootstrap
+      System.out.flush(); // NOSONAR the signal read by the bootstrap
       clearPending();
     }
   }

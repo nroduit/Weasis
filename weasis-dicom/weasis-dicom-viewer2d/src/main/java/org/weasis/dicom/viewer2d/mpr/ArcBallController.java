@@ -66,9 +66,6 @@ public abstract class ArcBallController extends SliderChangeListener implements 
   @Override
   public void mouseDragged(MouseEvent e) {
     if (basicState.isActionEnabled()) {
-      int buttonMask = getButtonMaskEx();
-      int modifier = e.getModifiersEx();
-      //    if (!e.isConsumed() && (modifier & buttonMask) != 0) {
       MprView view = getMprView(e);
       if (Objects.nonNull(view)) {
         if (window != null) {
@@ -96,20 +93,11 @@ public abstract class ArcBallController extends SliderChangeListener implements 
 
           Quaterniond delta = new Quaterniond().rotationTo(lastVec, currentVec);
           controller.initRotation(delta);
-          // controller.rotateXYZ(0, 0, Math.toRadians(1));
           lastMousePosition.set(currentMousePosition);
         }
       }
-      //    }
     }
   }
-
-  //  public Vector3d getPosition(Point2D p) {
-  //    return new Vector3d(
-  //        row.x * voxelSpacing.x * p.getX() + column.x * voxelSpacing.y * p.getY() + tlhc.x,
-  //        row.y * voxelSpacing.x * p.getX() + column.y * voxelSpacing.y * p.getY() + tlhc.y,
-  //        row.z * voxelSpacing.x * p.getX() + column.z * voxelSpacing.y * p.getY() + tlhc.z);
-  //  }
 
   @Override
   public void mouseMoved(MouseEvent e) {
@@ -122,7 +110,6 @@ public abstract class ArcBallController extends SliderChangeListener implements 
       int buttonMask = getButtonMaskEx();
       int modifier = e.getModifiersEx();
       MprView view3d = getMprView(e);
-      //    if (view3d != null && !e.isConsumed() && (modifier & buttonMask) != 0) {
       int mask = InputEvent.CTRL_DOWN_MASK;
       if ((modifier & mask) == mask) {
         if (view3d != null) {
@@ -144,7 +131,6 @@ public abstract class ArcBallController extends SliderChangeListener implements 
         releaseWinLevelAdapter();
         lastMousePosition.set(e.getX(), e.getY());
       }
-      //    }
     }
   }
 

@@ -29,6 +29,8 @@ import java.util.function.Consumer;
 import javax.swing.JFormattedTextField;
 import javax.swing.text.DefaultFormatterFactory;
 import javax.swing.text.MaskFormatter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * InputUtils is a class that provides methods for formatting input fields.
@@ -37,6 +39,7 @@ import javax.swing.text.MaskFormatter;
  * @see <a href="https://github.com/DJ-Raven/swing-datetime-picker">swing-datetime-picker</a>
  */
 public class InputUtils extends MaskFormatter {
+  private static final Logger LOGGER = LoggerFactory.getLogger(InputUtils.class);
 
   private static Map<Component, OldEditorProperty> inputMap;
 
@@ -54,7 +57,7 @@ public class InputUtils extends MaskFormatter {
         return LocalTime.from(format12h.parse(value.toUpperCase()));
       }
     } catch (Exception e) {
-      System.err.println(e.getMessage());
+      LOGGER.debug("Not a time: {}", value, e);
       return null;
     }
   }
@@ -93,7 +96,7 @@ public class InputUtils extends MaskFormatter {
       oldEditorProperty.propertyChangeListener = propertyChangeListener;
       putPropertyChange(txt, oldEditorProperty);
     } catch (ParseException e) {
-      System.err.println(e.getMessage());
+      LOGGER.error("Cannot set the input mask", e);
     }
   }
 
@@ -123,7 +126,7 @@ public class InputUtils extends MaskFormatter {
       }
       putPropertyChange(txt, oldEditorProperty);
     } catch (ParseException e) {
-      System.err.println(e.getMessage());
+      LOGGER.error("Cannot set the input mask", e);
     }
   }
 
@@ -140,7 +143,7 @@ public class InputUtils extends MaskFormatter {
       txt.setFormatterFactory(df);
 
     } catch (ParseException e) {
-      System.err.println(e.getMessage());
+      LOGGER.error("Cannot set the input mask", e);
     }
   }
 
@@ -165,7 +168,7 @@ public class InputUtils extends MaskFormatter {
       txt.setFormatterFactory(df);
 
     } catch (ParseException e) {
-      System.err.println(e.getMessage());
+      LOGGER.error("Cannot set the input mask", e);
     }
   }
 

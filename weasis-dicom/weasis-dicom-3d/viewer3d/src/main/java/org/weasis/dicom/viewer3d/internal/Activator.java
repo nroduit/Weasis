@@ -15,8 +15,6 @@ import java.util.Map;
 import org.pf4j.PluginState;
 import org.pf4j.PluginStateListener;
 import org.pf4j.PluginWrapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.InsertableFactory;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -29,8 +27,6 @@ import org.weasis.plugin.PluginContext;
 import org.weasis.plugin.WeasisPlugin;
 
 public class Activator extends WeasisPlugin {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger(Activator.class);
 
   private final Map<String, List<InsertableFactory>> extensionCache = new HashMap<>();
   private final PluginStateListener pluginStateListener =
@@ -83,10 +79,4 @@ public class Activator extends WeasisPlugin {
     // classes, and the plugin class loaders are closed once plugins are unloaded.
     GlRuntime.shutdown();
   }
-
-  //  @Override
-  //  public synchronized void serviceChanged(final ServiceEvent event) {
-  //    // Tools and Toolbars (with non-immediate instance) must be instantiated in the EDT
-  //    GuiExecutor.execute(() -> BundleTools.dataExplorerChanged(event, View3DContainer.UI));
-  //  }
 }

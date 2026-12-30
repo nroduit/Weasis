@@ -10,7 +10,6 @@
 package org.weasis.core.ui.util;
 
 import java.awt.*;
-import java.awt.event.*;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JComponent;
 import javax.swing.JRootPane;

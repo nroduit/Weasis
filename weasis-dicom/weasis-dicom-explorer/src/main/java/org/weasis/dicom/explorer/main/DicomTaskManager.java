@@ -38,11 +38,9 @@ public class DicomTaskManager {
   private static final Logger LOGGER = LoggerFactory.getLogger(DicomTaskManager.class);
 
   // Configuration constants
-  private static final int DEFAULT_CORE_POOL_SIZE = 2;
   private static final int DEFAULT_MAX_POOL_SIZE = 8;
   private static final int DEFAULT_THUMBNAIL_POOL_SIZE = 4;
   private static final int DEFAULT_LOADING_POOL_SIZE = 6;
-  private static final long KEEP_ALIVE_TIME = 60L;
   private static final int PROGRESS_UPDATE_DELAY_MS = 100;
 
   // Thread pools
@@ -97,8 +95,6 @@ public class DicomTaskManager {
   // ========== Executor Creation ==========
 
   private ExecutorService createGeneralExecutor() {
-    int corePoolSize =
-        getConfiguredPoolSize("weasis.dicom.general.pool.core", DEFAULT_CORE_POOL_SIZE);
     int maxPoolSize = getConfiguredPoolSize("weasis.dicom.general.pool.max", DEFAULT_MAX_POOL_SIZE);
 
     return Executors.newFixedThreadPool(maxPoolSize, new DicomThreadFactory("DicomGeneral"));

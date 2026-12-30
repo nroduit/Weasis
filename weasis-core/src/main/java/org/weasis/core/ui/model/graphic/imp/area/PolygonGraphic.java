@@ -203,7 +203,7 @@ public class PolygonGraphic extends AbstractDragGraphicArea {
 
     if (lastPointIndex > 0) {
       Point2D checkPoint = pts.get(lastPointIndex);
-      return !Objects.equals(checkPoint, pts.get(--lastPointIndex));
+      return !Objects.equals(checkPoint, pts.get(lastPointIndex - 1));
     }
     return true;
   }

@@ -23,9 +23,6 @@ public class DicomCodec implements Codec<DicomImageElement> {
   public static final String NAME = "dcm4che"; // NON-NLS
   public static final String[] FILE_EXTENSIONS = {"dcm", "dic", "dicm", "dicom"}; // NON-NLS
 
-  private static final String LOGGER_KEY = "always.info.ItemParser";
-  private static final String LOGGER_VAL = "org.dcm4che3.imageio.ItemParser";
-
   @Override
   public String[] getReaderMIMETypes() {
     return new String[] {

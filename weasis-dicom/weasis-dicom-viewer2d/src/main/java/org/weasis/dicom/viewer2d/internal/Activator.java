@@ -14,8 +14,6 @@ import java.util.List;
 import java.util.Map;
 import org.pf4j.PluginState;
 import org.pf4j.PluginWrapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.Insertable.Type;
 import org.weasis.core.api.gui.InsertableFactory;
@@ -31,8 +29,6 @@ import org.weasis.plugin.PluginContext;
 import org.weasis.plugin.WeasisPlugin;
 
 public class Activator extends WeasisPlugin {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger(Activator.class);
 
   private final Map<String, List<InsertableFactory>> extensionCache = new HashMap<>();
 

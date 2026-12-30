@@ -674,7 +674,7 @@ public final class Bootstrap {
     LauncherSets.LauncherSet set =
         sets.current().or(() -> LauncherSets.embedded(appDir)).orElse(null);
     if (set == null) {
-      System.err.println(
+      System.err.println( // NOSONAR no logger in the bootstrap
           "weasis-cli is not installed completely: no launcher set in " + appDir); // NON-NLS
       return 5;
     }
@@ -754,7 +754,7 @@ public final class Bootstrap {
 
   static void showError(String message) {
     closeSplash(); // a splash left open could hide the dialog
-    System.err.println(message);
+    System.err.println(message); // NOSONAR no logger in the bootstrap
     try {
       if (!GraphicsEnvironment.isHeadless()
           && !Contract.KIND_CLI.equals(System.getProperty(Contract.P_KIND))) {

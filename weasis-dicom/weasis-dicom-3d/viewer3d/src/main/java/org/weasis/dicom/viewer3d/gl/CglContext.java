@@ -250,7 +250,7 @@ public final class CglContext implements GlContext {
 
   private static void setCurrentQuietly(MemorySegment context) {
     try {
-      int ignored = (int) Cgl.SET_CURRENT_CONTEXT.invokeExact(context);
+      var _ = (int) Cgl.SET_CURRENT_CONTEXT.invokeExact(context);
     } catch (Throwable t) {
       LOGGER.debug("CGLSetCurrentContext failed", t);
     }
@@ -261,7 +261,7 @@ public final class CglContext implements GlContext {
       return;
     }
     try {
-      int ignored = (int) Cgl.DESTROY_CONTEXT.invokeExact(context);
+      var _ = (int) Cgl.DESTROY_CONTEXT.invokeExact(context);
     } catch (Throwable t) {
       LOGGER.debug("CGLDestroyContext failed", t);
     }

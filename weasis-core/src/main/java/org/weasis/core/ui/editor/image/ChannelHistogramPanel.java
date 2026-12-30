@@ -9,7 +9,6 @@
  */
 package org.weasis.core.ui.editor.image;
 
-import com.formdev.flatlaf.util.SystemFileChooser;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import javax.swing.BorderFactory;
@@ -38,8 +37,6 @@ public class ChannelHistogramPanel extends JPanel {
   private final JCheckBox jCheckLogarithmic;
   private final JCheckBox jCheckShowIntensity;
   private final JButton jButtonReset = new JButton(Messages.common("reset"));
-  // private final JButton jButtonSave = new
-  // JButton(Messages.getString("ChannelHistogramPanel.save"));
   private final JPanel panel = new JPanel();
 
   public ChannelHistogramPanel(String name) {
@@ -88,8 +85,6 @@ public class ChannelHistogramPanel extends JPanel {
     jButtonHistoMinus.addActionListener(e -> jPanelHistogram.updateZoom(false));
     panel.add(jButtonReset);
     jButtonReset.addActionListener(e -> reset());
-    // panel.add(jButtonSave);
-    // jButtonSave.addActionListener(e -> save());
   }
 
   public boolean isAccumulate() {
@@ -106,14 +101,6 @@ public class ChannelHistogramPanel extends JPanel {
 
   public HistogramData getData() {
     return jPanelHistogram.getData();
-  }
-
-  private void save() {
-    SystemFileChooser saveFC = new SystemFileChooser();
-    int ret = saveFC.showSaveDialog(this);
-    if (ret == SystemFileChooser.APPROVE_OPTION) {
-      jPanelHistogram.saveHistogramInCSV(saveFC.getSelectedFile());
-    }
   }
 
   private void reset() {

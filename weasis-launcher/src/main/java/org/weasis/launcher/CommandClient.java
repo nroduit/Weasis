@@ -155,7 +155,9 @@ public final class CommandClient implements Callable<Integer> {
 
   public static void main(String[] args) {
     quietLogging();
-    int status = run(args, SingletonFiles::list, System.out, System.err);
+    PrintStream out = System.out; // NOSONAR the stream of the command line client
+    PrintStream err = System.err; // NOSONAR the stream of the command line client
+    int status = run(args, SingletonFiles::list, out, err);
     System.exit(status);
   }
 

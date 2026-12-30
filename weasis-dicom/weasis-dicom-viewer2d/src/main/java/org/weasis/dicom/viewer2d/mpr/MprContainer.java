@@ -260,10 +260,6 @@ public class MprContainer extends DicomViewerPlugin
     if (!UI.init.getAndSet(true)) {
       List<Toolbar> toolBars = UI.toolBars;
 
-      // Add standard toolbars
-      // WProperties props = (WProperties) GuiUtils.getUICore().getSystemPreferences().clone();
-      // props.putBooleanProperty("weasis.toolbar.synch.button", false);
-
       EventManager evtMg = EventManager.getInstance();
       Optional<Toolbar> viewBar =
           View2dContainer.UI.toolBars.stream().filter(ViewerToolBar.class::isInstance).findFirst();
@@ -323,7 +319,6 @@ public class MprContainer extends DicomViewerPlugin
 
         if (count < menuRoot.getItemCount()) {
           menuRoot.add(new JSeparator());
-          count = menuRoot.getItemCount();
         }
 
         menuRoot.add(manager.getResetMenu("weasis.pluginMenu.reset"));
@@ -1013,7 +1008,7 @@ public class MprContainer extends DicomViewerPlugin
     Volume<?, ?> current = mprController.getVolume();
     MediaSeries<DicomImageElement> next = axis.phase(wanted).series();
     if (current == null) {
-      rebuildPhase(axis, wanted, step);
+      rebuildPhase(axis, wanted);
       return;
     }
     boolean rectified = !current.isBasic();
@@ -1059,7 +1054,7 @@ public class MprContainer extends DicomViewerPlugin
         || volume.isBasic() != current.isBasic()) {
       close(lease);
       wantedPhase = 0;
-      rebuildPhase(axis, wanted, step);
+      rebuildPhase(axis, wanted);
       return;
     }
     volume.setSkipRectification(current.isSkipRectification());
@@ -1101,7 +1096,7 @@ public class MprContainer extends DicomViewerPlugin
   }
 
   /** The whole build of another phase, with the state of the viewer applied again after it. */
-  private void rebuildPhase(TimeAxis axis, int wanted, int step) {
+  private void rebuildPhase(TimeAxis axis, int wanted) {
     wantedPhase = 0;
     MprState state = MprState.capture(this);
     addSeries(axis.phase(wanted).series());

@@ -163,7 +163,7 @@ public final class EventBus {
   public Optional<Event> await(EventFilter filter, long since, Duration timeout)
       throws InterruptedException {
     CompletableFuture<Event> first = new CompletableFuture<>();
-    try (Subscription ignored =
+    try (var _ =
         subscribe(filter, Subscription.Delivery.ASYNC, "await", first::complete)) { // NON-NLS
       recent(since, 1, filter).stream().findFirst().ifPresent(first::complete);
       return Optional.of(first.get(timeout.toMillis(), TimeUnit.MILLISECONDS));

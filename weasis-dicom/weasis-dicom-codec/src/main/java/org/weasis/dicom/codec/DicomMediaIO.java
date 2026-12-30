@@ -11,11 +11,9 @@ package org.weasis.dicom.codec;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -42,8 +40,6 @@ import org.dcm4che3.img.stream.ImageDescriptor;
 import org.dcm4che3.img.util.DicomUtils;
 import org.dcm4che3.io.DicomOutputStream;
 import org.opencv.core.Core;
-import org.opencv.core.CvType;
-import org.opencv.core.Mat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.weasis.core.api.explorer.model.DataExplorerModel;
@@ -824,25 +820,6 @@ public class DicomMediaIO implements DcmMediaReader {
       }
     }
     return null;
-  }
-
-  private static Mat getMatBuffer(ExtendSegmentedInputImageStream extParams) throws IOException {
-    try (RandomAccessFile raf = new RandomAccessFile(extParams.getFile(), "r")) {
-
-      long cols = Arrays.stream(extParams.getSegmentLengths()).sum();
-      Mat buf = new Mat(1, (int) cols, CvType.CV_8UC1);
-      long[] pos = extParams.getSegmentPositions();
-      int offset = 0;
-      for (int i = 0; i < pos.length; i++) {
-        int len = (int) extParams.getSegmentLengths()[i];
-        byte[] b = new byte[len];
-        raf.seek(pos[i]);
-        raf.read(b);
-        buf.put(0, offset, b);
-        offset += len;
-      }
-      return buf;
-    }
   }
 
   private DicomImageElement getSingleImage() {

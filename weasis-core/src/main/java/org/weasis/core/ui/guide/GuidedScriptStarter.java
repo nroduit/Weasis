@@ -198,11 +198,11 @@ public final class GuidedScriptStarter {
     }
     URI data = GuideLessons.data(lesson);
     if (data != null) {
-      runWithData(parent, lesson, data, ask, pace);
+      runWithData(parent, lesson, data, pace);
       return;
     }
     if (!GuideLessons.needsImage(lesson)) {
-      runChecked(parent, lesson, ask, pace);
+      runChecked(parent, lesson, pace);
       return;
     }
     // the probe is a command: off the event dispatch thread
@@ -214,7 +214,7 @@ public final class GuidedScriptStarter {
               SwingUtilities.invokeLater(
                   () -> {
                     if (image) {
-                      runChecked(parent, lesson, ask, pace);
+                      runChecked(parent, lesson, pace);
                     } else {
                       needsImage(parent, lesson, pace);
                     }
@@ -230,7 +230,7 @@ public final class GuidedScriptStarter {
    * are loaded and waited for, then the lesson starts and opens what it wants of them.
    */
   private static void runWithData(
-      Component parent, GuideLessons.Lesson lesson, URI data, boolean ask, How pace) {
+      Component parent, GuideLessons.Lesson lesson, URI data, How pace) {
     Object[] options = {Messages.getString("Guide.download"), Messages.getString("Guide.cancel")};
     int answer =
         JOptionPane.showOptionDialog(
@@ -274,7 +274,7 @@ public final class GuidedScriptStarter {
                       parent.setCursor(before);
                     }
                     if (result.isOk()) {
-                      runChecked(parent, lesson, ask, pace);
+                      runChecked(parent, lesson, pace);
                     } else {
                       LOGGER.warn("Images of the lesson {} not loaded: {}", data, result.error());
                       failed(parent, result.error().strip());
@@ -331,12 +331,11 @@ public final class GuidedScriptStarter {
             options,
             options[0]);
     if (answer == 0) {
-      runChecked(parent, open, false, pace.learning());
+      runChecked(parent, open, pace.learning());
     }
   }
 
-  private static void runChecked(
-      Component parent, GuideLessons.Lesson lesson, boolean ask, How pace) {
+  private static void runChecked(Component parent, GuideLessons.Lesson lesson, How pace) {
     Path script;
     try {
       script = GuideLessons.file(lesson);

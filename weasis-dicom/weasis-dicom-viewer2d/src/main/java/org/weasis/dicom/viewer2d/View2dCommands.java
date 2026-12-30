@@ -45,8 +45,6 @@ import java.util.stream.Stream;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.img.lut.PresetWindowLevel;
 import org.pf4j.Extension;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.weasis.core.api.command.AbstractVerb;
 import org.weasis.core.api.command.CanvasRect;
 import org.weasis.core.api.command.CommandContext;
@@ -215,7 +213,6 @@ import picocli.CommandLine.TypeConversionException;
       View2dCommands.ClearAi.class
     })
 public class View2dCommands implements CommandExtension {
-  private static final Logger LOGGER = LoggerFactory.getLogger(View2dCommands.class);
 
   @Override
   public List<org.weasis.core.api.command.Term> getTerms() {

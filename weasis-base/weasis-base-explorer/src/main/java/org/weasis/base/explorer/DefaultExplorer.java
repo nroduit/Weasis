@@ -233,7 +233,7 @@ public class DefaultExplorer extends PluginTool implements DataExplorerView {
       return null;
     }
 
-    for (Path path : dir) {
+    for (var _ : dir) {
       if (!parentNode.isExplored()) {
         parentNode.explore();
       }

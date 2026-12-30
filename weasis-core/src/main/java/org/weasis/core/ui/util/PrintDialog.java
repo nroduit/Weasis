@@ -102,7 +102,6 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
   private static final List<String> GRIDS =
       List.of("1x1", "1x2", "2x2", "2x3", "3x3", "3x4", "4x4", "4x5", "5x6"); // NON-NLS
 
-  private final ImageViewerEventManager<I> eventManager;
   private final List<PrintDestination> destinations = PrintDestinations.all();
   private final JComboBox<PrintDestination> destinationComboBox = new JComboBox<>();
   private final JButton settingsButton =
@@ -170,7 +169,6 @@ public class PrintDialog<I extends ImageElement> extends JDialog {
       ImageViewerEventManager<I> eventManager,
       String destinationPrefix) {
     super(parent, title, ModalityType.APPLICATION_MODAL);
-    this.eventManager = eventManager;
     this.destinationPrefix = destinationPrefix;
     setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     addWindowListener(

@@ -203,7 +203,7 @@ public final class EglContext implements GlContext {
     if (driverLogRequested()) {
       return probe.get();
     }
-    System.err.flush();
+    System.err.flush(); // NOSONAR a flush, not a log
     int devNull = posix(Posix.OPEN, "/dev/null"); // NON-NLS
     int saved = devNull < 0 ? -1 : posix(Posix.DUP, STDERR);
     boolean redirected = saved >= 0 && posix(Posix.DUP2, devNull, STDERR) >= 0;
@@ -299,7 +299,7 @@ public final class EglContext implements GlContext {
               LINKER.defaultLookup().find("setenv").orElseThrow(), // NON-NLS
               FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT));
       int keepExistingValue = 0;
-      int ignored =
+      var _ =
           (int)
               setenv.invokeExact(
                   call.allocateFrom(LOG_LEVEL),
@@ -580,9 +580,9 @@ public final class EglContext implements GlContext {
   private static void destroyContext(
       MemorySegment display, MemorySegment context, MemorySegment surface) {
     try {
-      int ignored = (int) Egl.DESTROY_CONTEXT.invokeExact(display, context);
+      var _ = (int) Egl.DESTROY_CONTEXT.invokeExact(display, context);
       if (!MemorySegment.NULL.equals(surface)) {
-        ignored = (int) Egl.DESTROY_SURFACE.invokeExact(display, surface);
+        var _ = (int) Egl.DESTROY_SURFACE.invokeExact(display, surface);
       }
     } catch (Throwable t) {
       LOGGER.warn("Releasing an EGL context", t);
@@ -669,7 +669,7 @@ public final class EglContext implements GlContext {
     release();
     destroyContext(display, context, surface);
     try {
-      int ignored = (int) Egl.TERMINATE.invokeExact(display);
+      var _ = (int) Egl.TERMINATE.invokeExact(display);
     } catch (Throwable t) {
       LOGGER.warn("Terminating the EGL display", t);
     }

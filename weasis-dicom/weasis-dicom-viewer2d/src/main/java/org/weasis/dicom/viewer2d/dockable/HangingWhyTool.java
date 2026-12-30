@@ -245,7 +245,7 @@ public class HangingWhyTool extends PluginTool implements SeriesViewerListener {
   public void changingViewContentEvent(SeriesViewerEvent event) {
     EVENT e = event.getEventType();
     if ((EVENT.SELECT_VIEW.equals(e) || EVENT.SELECT.equals(e) || EVENT.LAYOUT.equals(e))
-        && event.getSeriesViewer() instanceof ImageViewerPlugin<?> plugin) {
+        && event.getSeriesViewer() instanceof ImageViewerPlugin<?>) {
       refreshSelected();
     }
   }

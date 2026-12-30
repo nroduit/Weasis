@@ -237,7 +237,6 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
         parent = path.getParentPath().getLastPathComponent();
       }
 
-      ImageViewerPlugin<?> container = EventManager.getInstance().getSelectedView2dContainer();
       List<ViewCanvas<?>> views = getViews(applyAllViews.isSelected());
 
       if (viewerNodeChanged(selObject, selected)) {

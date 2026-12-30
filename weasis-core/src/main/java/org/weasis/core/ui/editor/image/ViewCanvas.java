@@ -310,28 +310,6 @@ public interface ViewCanvas<E extends ImageElement>
     } else if (!isFocused && getBorder() == focusBorder) {
       setBorder(viewBorder);
     }
-
-    //    if (isFocused) {
-    //      if (WinUtil.getParentOfClass(getJComponent(), ViewerPlugin.class)
-    //          instanceof ViewerPlugin<?> viewerPlugin) {
-    //        FocusController focusController =
-    //            UICore.getInstance().getDockingApi().getController().getFocusController();
-    //        focusController.focus(
-    //            new DefaultFocusRequest(viewerPlugin.getDockable().intern(), getJComponent(),
-    // true));
-    //      } else {
-    //        // Delay the request focus
-    //        Timer timer = new Timer();
-    //        timer.schedule(
-    //            new TimerTask() {
-    //              @Override
-    //              public void run() {
-    //                SwingUtilities.invokeLater(() -> getJComponent().requestFocus());
-    //              }
-    //            },
-    //            500);
-    //      }
-    //    }
   }
 
   default Point3 getVolumePoint3FromMouse(int x, int y) {

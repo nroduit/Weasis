@@ -150,7 +150,7 @@ public class GraphicMouseHandler<E extends ImageElement> extends MouseActionAdap
             // The locked graphics of the selection stay in place
             List<DragGraphic> movable =
                 selectedDragGraphList.stream().filter(g -> !g.getLayer().getLocked()).toList();
-            ds = new BulkDragSequence(movable, mouseEvt);
+            ds = new BulkDragSequence(movable);
             newCursor = cursorSet.getMoveCursor();
 
           } else if (selectedDragGraphList.size() == 1) {

@@ -157,7 +157,7 @@ public final class MprPresentationIO {
       pr.setNull(Tag.PositionReferenceIndicator, VR.LO);
     }
     equipment(pr, author);
-    identification(pr, view, number, author);
+    identification(pr, view, author);
     input(pr, view);
     description(pr, source);
     geometry(pr, view.geometry());
@@ -178,8 +178,7 @@ public final class MprPresentationIO {
     }
   }
 
-  private static void identification(
-      Attributes pr, MprPresentation view, int number, Author author) {
+  private static void identification(Attributes pr, MprPresentation view, Author author) {
     Date now = author.date();
     pr.setDate(Tag.PresentationCreationDateAndTime, now);
     pr.setDate(Tag.SeriesDateAndTime, now);

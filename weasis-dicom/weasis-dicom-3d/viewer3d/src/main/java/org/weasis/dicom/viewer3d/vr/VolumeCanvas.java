@@ -27,8 +27,6 @@ import org.joml.Quaterniondc;
 import org.joml.Vector2d;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.weasis.core.api.gui.model.ViewModel;
 import org.weasis.core.api.gui.model.ViewModelChangeListener;
 import org.weasis.core.api.gui.util.GuiUtils;
@@ -42,7 +40,6 @@ import org.weasis.core.ui.editor.image.dockable.MeasureTool;
 import org.weasis.core.ui.model.GraphicModel;
 import org.weasis.core.ui.model.imp.XmlGraphicModel;
 import org.weasis.core.ui.model.layer.GraphicModelChangeListener;
-import org.weasis.core.ui.model.utils.imp.DefaultViewModel;
 import org.weasis.core.ui.pref.Monitor;
 import org.weasis.core.util.LangUtil;
 import org.weasis.core.util.MathUtil;
@@ -51,8 +48,6 @@ import org.weasis.dicom.viewer3d.EventManager;
 import org.weasis.dicom.viewer3d.geometry.Camera;
 
 public class VolumeCanvas extends JPanel implements Canvas {
-
-  private static final Logger LOGGER = LoggerFactory.getLogger(VolumeCanvas.class);
 
   private static final double ROUNDING_FACTOR = 0.5;
   // Part of the view the rounded content of the volume covers at best fit, in its larger direction
@@ -239,9 +234,6 @@ public class VolumeCanvas extends JPanel implements Canvas {
 
   public void setRotation(Integer val) {
     int rotate = val;
-    //    if (ViewTexture.ViewType.SAGITTAL.equals(getViewType())) {
-    //      rotate = val - 90;
-    //    }
 
     camera.setRotation(rotate);
   }
@@ -341,10 +333,6 @@ public class VolumeCanvas extends JPanel implements Canvas {
       return vol.getNormalizedTexelSize();
     }
     return new Vector3d(1.0, 1.0, 1.0);
-  }
-
-  private double cropViewScale(double viewScale) {
-    return DefaultViewModel.cropViewScale(viewScale, Camera.SCALE_MIN, Camera.SCALE_MAX);
   }
 
   @Override

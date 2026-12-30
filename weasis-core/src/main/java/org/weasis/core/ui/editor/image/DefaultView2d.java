@@ -960,7 +960,7 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
   protected static class BulkDragSequence implements Draggable {
     private final List<Draggable> childDS;
 
-    BulkDragSequence(List<DragGraphic> dragGraphList, MouseEventDouble mouseEvent) {
+    BulkDragSequence(List<DragGraphic> dragGraphList) {
       childDS = new ArrayList<>(dragGraphList.size());
 
       for (DragGraphic dragGraph : dragGraphList) {
@@ -1732,7 +1732,6 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
 
     drawPointer(g2d, pointerType);
     drawProbe(g2d);
-    drawAffineInvariant(g2d);
     if (infoLayer != null) {
       g2d.setFont(getLayerFont());
       infoLayer.paint(g2d);
@@ -1767,8 +1766,6 @@ public abstract class DefaultView2d<E extends ImageElement> extends GraphicsPane
   public void awaitDisplayed(long millis) {
     // an image is displayed at once
   }
-
-  private void drawAffineInvariant(Graphics2D g2d) {}
 
   protected void drawOnTop(Graphics2D g2d) {
     drawProgressBar(g2d, progressBar);

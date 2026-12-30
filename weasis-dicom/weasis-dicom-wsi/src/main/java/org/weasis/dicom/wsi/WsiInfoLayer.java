@@ -139,7 +139,7 @@ final class WsiInfoLayer extends InfoLayer {
     }
     Rectangle bound = view2DPane.getJComponent().getBounds();
     if (getDisplayPreferences(LayerItem.ZOOM)) {
-      paintMagnification(g2, slide, bound);
+      paintMagnification(g2, bound);
     }
     return drawY;
   }
@@ -232,7 +232,7 @@ final class WsiInfoLayer extends InfoLayer {
   }
 
   // Under the overview, where the eye goes to see where it is on the slide
-  private void paintMagnification(Graphics2D g2, Slide slide, Rectangle bound) {
+  private void paintMagnification(Graphics2D g2, Rectangle bound) {
     Optional<String> text = magnification();
     if (text.isEmpty()) {
       return;

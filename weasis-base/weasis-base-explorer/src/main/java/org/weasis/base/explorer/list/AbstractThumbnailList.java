@@ -98,7 +98,6 @@ public abstract class AbstractThumbnailList<E extends MediaElement> extends JLis
     DefaultListSelectionModel selectionModel = new DefaultListSelectionModel();
     this.setBackground(FlatUIUtils.getUIColor("List.background", Color.DARK_GRAY));
     setSelectionModel(selectionModel);
-    // setTransferHandler(new ListTransferHandler());
     ThumbnailRenderer<E> panel = new ThumbnailRenderer<>();
     Dimension dim = panel.getPreferredSize();
     setCellRenderer(panel);

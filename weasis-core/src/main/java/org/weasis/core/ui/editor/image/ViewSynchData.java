@@ -88,9 +88,7 @@ public class ViewSynchData extends SynchData {
 
   @Override
   public ViewSynchData copy() {
-    ViewSynchData synchData = new ViewSynchData(this);
-    // synchData.original = false;
-    return synchData;
+    return new ViewSynchData(this);
   }
 
   public void addManualSyncData(

@@ -556,7 +556,7 @@ public class Launcher implements LayeredEntries.Entry {
                       String data;
                       int lineCount = 0;
                       while (lineCount < 5 && (data = buffer.readLine()) != null) {
-                        System.out.println(data);
+                        LOGGER.info("Output of the launched program: {}", data);
                         lineCount++;
                       }
 

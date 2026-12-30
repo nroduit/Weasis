@@ -828,7 +828,6 @@ public class DicomPrSerializer {
       Marshaller jaxbMarshaller = jaxbContext.createMarshaller();
       try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
         jaxbMarshaller.marshal(model, outputStream);
-        // jaxbMarshaller.marshal(model, System.out);
         attributes.setString(
             PresentationStateReader.PRIVATE_CREATOR_TAG,
             VR.LO,

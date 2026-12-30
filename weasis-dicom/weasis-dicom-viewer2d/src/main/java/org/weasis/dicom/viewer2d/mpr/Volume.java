@@ -377,30 +377,6 @@ public abstract sealed class Volume<T extends Number, A>
     return matrix;
   }
 
-  /**
-   * Enforces orthonormality on a 4x4 matrix using Gram-Schmidt orthogonalization. This removes any
-   * shear component that may have been introduced by numerical errors. Only affects the upper-left
-   * 3x3 rotation/scale part; preserves translation.
-   */
-  private void enforceOrthonormality(Matrix4d m) {
-    Vector3d c0 = new Vector3d();
-    Vector3d c1 = new Vector3d();
-    Vector3d c2 = new Vector3d();
-
-    m.getColumn(0, c0);
-    m.getColumn(1, c1);
-    m.getColumn(2, c2);
-
-    // Gram-Schmidt orthogonalization
-    c0.normalize();
-    c1.sub(new Vector3d(c0).mul(c1.dot(c0))).normalize();
-    c2 = new Vector3d(c0).cross(c1).normalize();
-
-    m.setColumn(0, new Vector4d(c0, 1.0));
-    m.setColumn(1, new Vector4d(c1, 1.0));
-    m.setColumn(2, new Vector4d(c2, 1.0));
-  }
-
   /** Calculates transformed bounds for a given size and transform matrix. */
   private Vector3d[] calculateBoundsForSize(Vector3d firstImgTlhc, Vector3d lastImgTlhc) {
     Vector4d[] cornersFirstImg = {

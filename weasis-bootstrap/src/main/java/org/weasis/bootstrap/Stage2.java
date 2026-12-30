@@ -109,7 +109,7 @@ final class Stage2 {
                     onReady.run();
                     continue;
                   }
-                  System.out.println(line);
+                  System.out.println(line); // NOSONAR the output of the application, passed on
                 }
               } catch (IOException e) {
                 // the child closed its output

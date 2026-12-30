@@ -13,7 +13,6 @@ import java.awt.Component;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -61,7 +60,7 @@ public class TagSearchTablePanel extends AbstractTagSearchPanel {
     }
     table.setRowSorter(rowSorter);
 
-    RendererHighlighted renderer = new RendererHighlighted(textFieldSearch, searchPositions);
+    RendererHighlighted renderer = new RendererHighlighted(textFieldSearch);
     table.setDefaultRenderer(Object.class, renderer);
 
     filterButton.setSelected(true);
@@ -163,12 +162,10 @@ public class TagSearchTablePanel extends AbstractTagSearchPanel {
 
   public static class RendererHighlighted extends DefaultTableCellRenderer {
     private final JTextField searchField;
-    private final Set<Integer> searchPositions;
     private final LabelHighlighted label = new LabelHighlighted(IconColor.ACTIONS_BLUE.color);
 
-    public RendererHighlighted(JTextField searchField, Set<Integer> searchPositions) {
+    public RendererHighlighted(JTextField searchField) {
       this.searchField = Objects.requireNonNull(searchField);
-      this.searchPositions = Objects.requireNonNull(searchPositions);
       GuiUtils.disableHtml(this);
     }
 

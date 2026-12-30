@@ -1482,10 +1482,6 @@ public class View3d extends VolumeCanvas
     }
   }
 
-  private void render(Gl gl) {
-    render(gl, null);
-  }
-
   /**
    * Draws one frame into {@code target}. The ray-cast pass of the FBO path binds a framebuffer of
    * its own and unbinds it when it is done, so the target is bound again before the blit.
@@ -2222,9 +2218,7 @@ public class View3d extends VolumeCanvas
     // Only apply when the panel size is not zero.
     if (getWidth() != 0 && getHeight() != 0) {
       getViewModel().setModelOffset(modelOffsetX, modelOffsetY);
-      //  if (viewType == ViewType.VOLUME3D) {
       resetPan();
-      //   }
     }
   }
 
@@ -2479,7 +2473,7 @@ public class View3d extends VolumeCanvas
       count = addSeparatorToPopupMenu(popupMenu, count);
 
       GuiUtils.addItemToMenu(popupMenu, buildSyncOptionsMenu());
-      count = addSeparatorToPopupMenu(popupMenu, count);
+      addSeparatorToPopupMenu(popupMenu, count);
 
       GuiUtils.addItemToMenu(popupMenu, manager.getResetMenu(null));
     }
@@ -2612,8 +2606,6 @@ public class View3d extends VolumeCanvas
           }
         } else if (command.equals(ActionW.FLIP.cmd())) {
           actionsInView.put(ActionW.FLIP.cmd(), val);
-          // LangUtil.getNULLtoFalse((Boolean) val);
-          //   updateAffineTransform();
           repaint();
         } else if (command.equals(ActionVol.VOL_PRESET.cmd())) {
           setVolumePreset((Preset) val);

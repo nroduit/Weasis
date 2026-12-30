@@ -52,7 +52,6 @@ public class DicomModelQueryResult extends AbstractQueryResult {
   }
 
   private void init(DicomModel model, MediaSeriesGroup... patientGroups) {
-    int imgNotAdd = 0;
     Collection<MediaSeriesGroup> pts =
         patientGroups == null || patientGroups.length == 0
             ? model.getChildren(MediaSeriesGroupNode.rootNode)
@@ -71,7 +70,6 @@ public class DicomModelQueryResult extends AbstractQueryResult {
             if (wadoParams == null
                 || !StringUtil.hasText(wadoParams.getBaseURL())
                 || !wadoParams.getBaseURL().equals(wadoParameters.getBaseURL())) {
-              imgNotAdd += ((MediaSeries<?>) series).size(null);
               continue;
             }
 
@@ -168,8 +166,6 @@ public class DicomModelQueryResult extends AbstractQueryResult {
         sop = new SopInstance(sopUID, frame);
         sop.setDirectDownloadFile(TagW.getTagValue(media, TagW.DirectDownloadFile, String.class));
         sop.setImageComments(TagD.getTagValue(media, Tag.ImageComments, String.class));
-        // Out of date (as the real server syntax is unknown and client has now all the codecs)
-        // sop.setTransferSyntaxUID(TagD.getTagValue(media, Tag.TransferSyntaxUID, String.class));
         s.addSopInstance(sop);
       }
     }

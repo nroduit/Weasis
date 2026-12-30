@@ -532,11 +532,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
           updateWindowLevelComponentsListener(windowed, view2d);
         }
 
-        // SynchData synchData = (SynchData)
-        // getSelectedViewPane().getActionsInView().get(ActionW.SYNCH_LINK.cmd());
-        // if (synchData != null && synchData.isSynch()) {
         firePropertyChange(ActionW.SYNCH.cmd(), null, mediaEvent);
-        // }
         if (image != null) {
           fireSeriesViewerListeners(
               new SeriesViewerEvent(selectedView2dContainer, series, image, EVENT.SELECT));
@@ -2703,7 +2699,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
             GuiUtils.applySelectedIconEffect(menuItem);
             menu.add(menuItem);
           }
-          addCinePlayerItems(menu, scrollAction.get());
+          addCinePlayerItems(menu);
           ViewCanvas<DicomImageElement> view = getSelectedViewPane();
           if (timeAxisOf(view) != null) {
             menu.add(new JSeparator());
@@ -2719,7 +2715,7 @@ public class EventManager extends ImageViewerEventManager<DicomImageElement>
   }
 
   /** The options of the loop of the selected view: every image, and the part that is played. */
-  private void addCinePlayerItems(JMenu menu, SliderCineListener scroll) {
+  private void addCinePlayerItems(JMenu menu) {
     ViewCanvas<DicomImageElement> view = getSelectedViewPane();
     CineClock<ViewCanvas<DicomImageElement>> clock = getCineClock();
     ViewCanvas<DicomImageElement> playing = clock.playingView(view);

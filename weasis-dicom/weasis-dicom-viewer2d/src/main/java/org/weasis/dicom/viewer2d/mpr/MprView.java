@@ -217,7 +217,6 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     // Propagate the preset
     OpManager disOp = getDisplayOpManager();
     disOp.setParamValue(WindowOp.OP_NAME, ActionW.DEFAULT_PRESET.cmd(), false);
-    // disOp.setParamValue(WindowOp.OP_NAME, ActionW.PRESET.cmd(), null);
   }
 
   @Override
@@ -572,26 +571,6 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
         }
       }
     }
-
-    // if (series == null) {
-    // return;
-    // }
-    // final String name = evt.getPropertyName();
-    // if (name.equals(ActionW.SYNCH.cmd())) {
-    // SynchEvent synch = (SynchEvent) evt.getNewValue();
-    // SynchData synchData = (SynchData) actionsInView.get(ActionW.SYNCH_LINK.cmd());
-    // if (synchData != null && Mode.None.equals(synchData.getMode())) {
-    // return;
-    // }
-    // for (Entry<String, Object> entry : synch.getEvents().entrySet()) {
-    // final String command = entry.getKey();
-    // final Object val = entry.getValue();
-    // if (synchData != null && !synchData.isActionEnable(command)) {
-    // continue;
-    // }
-    //
-    // }
-    // }
   }
 
   @Override
@@ -630,8 +609,6 @@ public class MprView extends View2d implements SliceCanvas, ViewProgress {
     c.p2 = line.getP2();
     c.p1Rotate = GeomUtil.getCollinearPointWithRatio(center, c.p1, 0.75);
     c.p2Rotate = GeomUtil.getCollinearPointWithRatio(center, c.p2, 0.75);
-    //   c.p1Extend  = GeomUtil.getCollinearPointWithRatio(center, p1, 0.5);
-    //   c.p2Extend  = GeomUtil.getCollinearPointWithRatio(center, p2, 0.5);
     return c;
   }
 

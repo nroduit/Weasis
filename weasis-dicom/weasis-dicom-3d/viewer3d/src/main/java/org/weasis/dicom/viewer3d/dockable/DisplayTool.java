@@ -65,11 +65,8 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
   private final DefaultMutableTreeNode rootNode = new DefaultMutableTreeNode("rootNode", true);
 
   private DefaultMutableTreeNode dicomInfo;
-  //  private DefaultMutableTreeNode drawings;
 
   private DefaultMutableTreeNode minAnnotations;
-
-  //  private DefaultMutableTreeNode orientationCube;
 
   public DisplayTool(String pluginName) {
     super("display", pluginName, Insertable.Type.TOOL, 10); // NON-NLS
@@ -94,11 +91,6 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
       dicomInfo.add(node);
     }
     rootNode.add(dicomInfo);
-    //    drawings = new DefaultMutableTreeNode(ActionW.DRAWINGS, true);
-    //    rootNode.add(drawings);
-
-    //    orientationCube = new DefaultMutableTreeNode(ActionVol.ORIENTATION_CUBE, false);
-    //    rootNode.add(orientationCube);
 
     DefaultTreeModel model = new DefaultTreeModel(rootNode, false);
     tree.setModel(model);
@@ -158,14 +150,6 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
                 v.getJComponent().repaint();
               }
             }
-            //          } else if (drawings.equals(selObject)) {
-            //            for (ViewCanvas<DicomImageElement> v : views) {
-            //              v.setDrawingsVisibility(selected);
-            //            }
-            //          } else if (orientationCube.equals(selObject)) {
-            //            for (ViewCanvas<DicomImageElement> v : views) {
-            //              v.setActionsInView(ActionVol.ORIENTATION_CUBE.cmd(), selected, true);
-            //            }
           }
         } else if (dicomInfo.equals(parent)) {
           if (selObject instanceof DefaultMutableTreeNode node
@@ -207,22 +191,8 @@ public class DisplayTool extends PluginTool implements SeriesViewerListener {
         TreeBuilder.setPathSelection(tree, getTreePath(minAnnotations), true);
       }
 
-      initLayers(view);
-
       initPathSelection = false;
     }
-  }
-
-  private void initLayers(ViewCanvas<?> view) {
-    //    TreeBuilder.setPathSelection(tree,
-    //        getTreePath(drawings),
-    //        LangUtil.getNULLtoTrue((Boolean) view.getActionValue(ActionW.DRAWINGS.cmd())));
-    //
-    //    // FIXME store in pref
-    //    TreeBuilder.setPathSelection(tree,
-    //        getTreePath(orientationCube),
-    //        LangUtil.getNULLtoFalse((Boolean)
-    // view.getActionValue(ActionVol.ORIENTATION_CUBE.cmd())));
   }
 
   private static TreePath getTreePath(TreeNode node) {

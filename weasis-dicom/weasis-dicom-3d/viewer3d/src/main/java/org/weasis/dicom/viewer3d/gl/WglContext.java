@@ -360,7 +360,7 @@ public final class WglContext implements GlContext {
   private static void unregisterWindowClass(MemorySegment module) {
     try (Arena call = Arena.ofConfined()) {
       MemorySegment name = call.allocateFrom(CLASS_NAME, StandardCharsets.UTF_16LE);
-      int ignored = (int) Win32.UNREGISTER_CLASS.invokeExact(name, module);
+      var _ = (int) Win32.UNREGISTER_CLASS.invokeExact(name, module);
     } catch (Throwable t) {
       LOGGER.debug("UnregisterClassW failed", t);
     }
@@ -510,7 +510,7 @@ public final class WglContext implements GlContext {
   private static void makeCurrentQuietly(MemorySegment dc, MemorySegment context) {
     try (Arena call = Arena.ofConfined()) {
       MemorySegment capture = call.allocate(Win32.CAPTURE);
-      int ignored = (int) Win32.WGL_MAKE_CURRENT.invokeExact(capture, dc, context);
+      var _ = (int) Win32.WGL_MAKE_CURRENT.invokeExact(capture, dc, context);
     } catch (Throwable t) {
       LOGGER.debug("wglMakeCurrent failed", t);
     }
@@ -521,7 +521,7 @@ public final class WglContext implements GlContext {
       return;
     }
     try {
-      int ignored = (int) Win32.WGL_DELETE_CONTEXT.invokeExact(context);
+      var _ = (int) Win32.WGL_DELETE_CONTEXT.invokeExact(context);
     } catch (Throwable t) {
       LOGGER.debug("wglDeleteContext failed", t);
     }
@@ -532,7 +532,7 @@ public final class WglContext implements GlContext {
       return;
     }
     try {
-      int ignored = (int) Win32.RELEASE_DC.invokeExact(window, dc);
+      var _ = (int) Win32.RELEASE_DC.invokeExact(window, dc);
     } catch (Throwable t) {
       LOGGER.debug("ReleaseDC failed", t);
     }
@@ -543,7 +543,7 @@ public final class WglContext implements GlContext {
       return;
     }
     try {
-      int ignored = (int) Win32.DESTROY_WINDOW.invokeExact(window);
+      var _ = (int) Win32.DESTROY_WINDOW.invokeExact(window);
     } catch (Throwable t) {
       LOGGER.debug("DestroyWindow failed", t);
     }

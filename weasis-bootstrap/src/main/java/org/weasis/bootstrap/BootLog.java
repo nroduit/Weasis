@@ -10,6 +10,7 @@
 package org.weasis.bootstrap;
 
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,7 +43,7 @@ final class BootLog {
   static synchronized void note(String note) {
     NOTES.add(note);
     if (trace) {
-      System.err.println("[bootstrap] " + note); // NON-NLS
+      System.err.println("[bootstrap] " + note); // NON-NLS NOSONAR no logger in the bootstrap
     }
   }
 
@@ -60,7 +61,7 @@ final class BootLog {
       text += " notes=" + String.join(" | ", NOTES).replace('\n', ' '); // NON-NLS
     }
     if (trace) {
-      System.err.println("[bootstrap] " + text); // NON-NLS
+      System.err.println("[bootstrap] " + text); // NON-NLS NOSONAR no logger in the bootstrap
     }
     try {
       Path dir = stateDir.resolve("log"); // NON-NLS
@@ -77,7 +78,8 @@ final class BootLog {
           StandardOpenOption.CREATE,
           StandardOpenOption.APPEND);
     } catch (IOException | RuntimeException e) {
-      System.err.println("[bootstrap] cannot write the log: " + e); // NON-NLS
+      PrintStream err = System.err; // NOSONAR no logger in the bootstrap
+      err.println("[bootstrap] cannot write the log: " + e); // NON-NLS
     }
   }
 }

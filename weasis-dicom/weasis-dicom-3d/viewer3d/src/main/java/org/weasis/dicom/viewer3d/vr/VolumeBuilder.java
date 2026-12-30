@@ -21,7 +21,6 @@ import org.joml.Vector3i;
 import org.opencv.core.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.weasis.core.api.gui.util.ComboItemListener;
 import org.weasis.core.api.gui.util.GuiExecutor;
 import org.weasis.core.api.gui.util.GuiUtils;
 import org.weasis.core.api.util.MemoryManager;
@@ -31,9 +30,7 @@ import org.weasis.core.api.util.SystemMemory;
 import org.weasis.core.ui.editor.image.ViewCanvas;
 import org.weasis.dicom.codec.*;
 import org.weasis.dicom.viewer2d.mpr.Volume;
-import org.weasis.dicom.viewer3d.ActionVol;
 import org.weasis.dicom.viewer3d.EventManager;
-import org.weasis.dicom.viewer3d.dockable.SegmentationTool.Type;
 import org.weasis.dicom.viewer3d.gl.Gl;
 import org.weasis.dicom.viewer3d.gl.GlRuntime;
 import org.weasis.dicom.viewer3d.gl.GlThread;
@@ -209,13 +206,7 @@ public final class VolumeBuilder {
     private void loadVolume() {
       DicomVolTexture volTexture = volumeBuilder.volTexture;
       final int size = volTexture.getDepth();
-      List<SpecialElementRegion> segList = null;
       ViewCanvas<DicomImageElement> view = EventManager.getInstance().getSelectedViewPane();
-      ComboItemListener<Type> segType =
-          EventManager.getInstance().getAction(ActionVol.SEG_TYPE).orElse(null);
-      if (segType != null && segType.getSelectedItem() == Type.SEG_ONLY) {
-        segList = volTexture.getSegmentations();
-      }
 
       final JProgressBar bar;
       if (view instanceof View3d view3d) {

@@ -17,9 +17,6 @@ import org.weasis.core.api.service.BundlePreferences;
 public class ZoomSetting {
 
   public static final String PREFERENCE_NODE = "zoom"; // NON-NLS
-  // public static final String P_ZOOM_SYNCH = "zoom.synch";
-  // public static final String P_SHOW_DRAWINGS = "show.drawings";
-  // public static final String P_ROUND = "round";
 
   private boolean lensShowDrawings = true;
   private boolean lensSynchronize = false;

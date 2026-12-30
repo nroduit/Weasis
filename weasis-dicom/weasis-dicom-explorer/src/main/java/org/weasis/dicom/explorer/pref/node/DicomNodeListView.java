@@ -45,7 +45,6 @@ public class DicomNodeListView extends AbstractItemDialogPage {
     buildPanel(AbstractDicomNode.Type.DICOM);
     buildPanel(AbstractDicomNode.Type.PRINTER);
     buildPanel(AbstractDicomNode.Type.WEB);
-    // buildPanel(AbstractDicomNode.Type.WEB_QIDO);
 
     add(GuiUtils.boxYLastElement(LAST_FILLER_HEIGHT));
   }

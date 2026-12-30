@@ -1011,7 +1011,6 @@ public class DicomQrView extends AbstractItemDialogPage implements ImportDicom {
             RsQueryParams.P_PAGE_EXT,
             String.format("&limit=%d&offset=%d", limit, (page - 1) * limit)); // NON-NLS
       }
-      // props.setProperty(RsQueryParams.P_QUERY_EXT, "&includedefaults=false");
       this.retrieveNode = node;
       // Detached model: the query results feed this dialog's own tree, not the DICOM Explorer
       RsQuery rsquery = new RsQuery(DicomModel.detached(), props, p, authMethod, node.getHeaders());

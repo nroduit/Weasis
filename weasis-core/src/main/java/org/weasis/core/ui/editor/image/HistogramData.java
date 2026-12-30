@@ -99,10 +99,6 @@ public class HistogramData {
     private static ByteLut buildLut(String name, ColorLut lut) {
       return new ByteLut(name, lut.getByteLut().lutTable());
     }
-
-    private static ByteLut buildLut(String name, byte[][] slut) {
-      return new ByteLut(name, slut);
-    }
   }
 
   public HistogramData(

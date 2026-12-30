@@ -36,8 +36,6 @@ import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.weasis.core.Messages;
 import org.weasis.core.api.gui.Insertable;
 import org.weasis.core.api.gui.InsertableUtil;
@@ -62,7 +60,6 @@ import org.weasis.core.ui.editor.ViewContext;
  * lists them in a menu, with their names.
  */
 public class ToolBarContainer extends JPanel {
-  private static final Logger LOGGER = LoggerFactory.getLogger(ToolBarContainer.class);
 
   /** The press that closes the menu of the chevron comes right after, in milliseconds. */
   private static final int CLOSING_PRESS = 150;

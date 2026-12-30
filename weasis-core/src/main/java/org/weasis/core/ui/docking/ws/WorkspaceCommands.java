@@ -211,7 +211,7 @@ public class WorkspaceCommands implements CommandExtension {
   private static void appendGroups(
       WorkspaceSnapshot.Node node, JsonArrayBuilder groups, int[] counter, WorkspaceManager m) {
     switch (node) {
-      case WorkspaceSnapshot.SplitNode(var v, var r, var first, var second) -> {
+      case WorkspaceSnapshot.SplitNode(var _, var _, var first, var second) -> {
         appendGroups(first, groups, counter, m);
         appendGroups(second, groups, counter, m);
       }

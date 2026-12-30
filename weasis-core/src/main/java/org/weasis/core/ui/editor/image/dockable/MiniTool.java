@@ -38,7 +38,6 @@ public abstract class MiniTool extends PluginTool implements ActionListener {
   protected MiniTool(String pluginName) {
     super("mini", pluginName, Insertable.Type.TOOL, 5); // NON-NLS
     // TODO display a button to minimize or do not display the tab
-    // setTitleShown(false);
     setDockableWidth(32);
     currentAction = getActions()[0];
     slider = createSlider(currentAction, vertical);
@@ -139,8 +138,6 @@ public abstract class MiniTool extends PluginTool implements ActionListener {
           currentAction.unregisterActionState(slider);
         }
         newAction.registerActionState(slider);
-        // SliderChangeListener.setSliderLabelValues(slider, newAction.getMin(),
-        // newAction.getMax());
 
         currentAction = newAction;
 

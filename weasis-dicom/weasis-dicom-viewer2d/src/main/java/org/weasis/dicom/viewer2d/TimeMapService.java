@@ -208,7 +208,7 @@ public final class TimeMapService {
             floor);
     Attributes base = SeriesBuilder.getBaseAttributes(source);
     base.remove(Tag.VOILUTSequence);
-    String description = kind.code() + " " + describe(series, source); // NON-NLS
+    String description = kind.code() + " " + describe(source); // NON-NLS
     base.setString(
         Tag.SeriesDescription,
         VR.LO,
@@ -361,7 +361,7 @@ public final class TimeMapService {
     };
   }
 
-  private static String describe(MediaSeries<DicomImageElement> series, Attributes source) {
+  private static String describe(Attributes source) {
     String text = source.getString(Tag.SeriesDescription);
     return StringUtil.hasText(text) ? text : "series " + source.getInt(Tag.SeriesNumber, 0);
   }

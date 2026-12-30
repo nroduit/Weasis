@@ -10,6 +10,7 @@
 package org.weasis.plugin.manager;
 
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,21 +49,22 @@ public final class PluginTool {
     }
     switch (args[0]) {
       case "keygen" ->
-          System.out.println(
+          System.out.println( // NOSONAR output of the tool
               IntegrityTool.keygen(Path.of(args[1]), args.length > 2 ? args[2] : "publisher")
                   + " written"); // NON-NLS
       case "sign" ->
-          System.out.println(
+          System.out.println( // NOSONAR output of the tool
               "signature written to " + sign(Path.of(args[1]), Path.of(args[2]))); // NON-NLS
       case "verify" -> { // NON-NLS
         Optional<Integrity.Key> key = verify(Path.of(args[1]), Path.of(args[2]));
-        System.out.println(key.map(k -> "verified, key " + k.id()).orElse("NOT VERIFIED"));
+        PrintStream out = System.out; // NOSONAR output of the tool
+        out.println(key.map(k -> "verified, key " + k.id()).orElse("NOT VERIFIED"));
         if (key.isEmpty()) {
           System.exit(1);
         }
       }
       case "publisher-record" -> // NON-NLS
-          System.out.println(
+          System.out.println( // NOSONAR output of the tool
               publisherRecord(
                   Path.of(args[1]),
                   args.length > 2 ? args[2] : "",
@@ -73,7 +75,7 @@ public final class PluginTool {
   }
 
   private static void usage() {
-    System.out.println(
+    System.out.println( // NOSONAR output of the tool
         "Usage: keygen <dir> [id] | sign <plugin.jar> <id.key> | verify <plugin.jar> <id.pub>"
             + " | publisher-record <id.pub> <name> [url] [contact]");
   }

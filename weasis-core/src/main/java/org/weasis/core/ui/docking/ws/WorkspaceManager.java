@@ -846,9 +846,9 @@ public final class WorkspaceManager {
 
   private static List<WorkspaceSnapshot.ViewDescriptor> descriptorsOf(WorkspaceSnapshot.Node node) {
     return switch (node) {
-      case WorkspaceSnapshot.GroupNode(List<WorkspaceSnapshot.ViewDescriptor> views, int s) ->
+      case WorkspaceSnapshot.GroupNode(List<WorkspaceSnapshot.ViewDescriptor> views, var _) ->
           views;
-      case WorkspaceSnapshot.SplitNode(boolean v, double r, var first, var second) -> {
+      case WorkspaceSnapshot.SplitNode(var _, var _, var first, var second) -> {
         List<WorkspaceSnapshot.ViewDescriptor> all = new ArrayList<>(descriptorsOf(first));
         all.addAll(descriptorsOf(second));
         yield all;

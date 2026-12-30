@@ -90,7 +90,7 @@ public class PlatformCertificateLoader {
   public static void main(String[] args) throws Exception {
     long startTime = System.nanoTime();
     KeyStore mergedTrustStore = setupDefaultSSLContext();
-    System.out.printf(
+    System.out.printf( // NOSONAR output of this check tool
         "Setup took: %.2f ms%n", (System.nanoTime() - startTime) / 1_000_000.0); // NON-NLS
 
     printTrustStoreAliases(mergedTrustStore);
@@ -235,10 +235,10 @@ public class PlatformCertificateLoader {
   }
 
   private static void printTrustStoreAliases(KeyStore trustStore) throws Exception {
-    System.out.println("Merged Trust Store Aliases:"); // NON-NLS
+    System.out.println("Merged Trust Store Aliases:"); // NON-NLS NOSONAR output of this check tool
     Enumeration<String> aliases = trustStore.aliases();
     while (aliases.hasMoreElements()) {
-      System.out.println(" - " + aliases.nextElement());
+      System.out.println(" - " + aliases.nextElement()); // NOSONAR output of this check tool
     }
   }
 }

@@ -75,7 +75,7 @@ final class JsonManifestParser {
   private static MediaSeriesGroup readPatient(
       JsonObject patient, ReaderParams params, WadoParameters wadoParameters) {
     MediaSeriesGroup patientNode =
-        ManifestModelBuilder.buildPatient(new JsonAttributeSource(patient), params, wadoParameters);
+        ManifestModelBuilder.buildPatient(new JsonAttributeSource(patient), params);
     List<JsonObject> studies = children(patient, Level.STUDY.getTagName());
     if (ManifestCompletion.isPartialLevel(wadoParameters, !studies.isEmpty())) {
       ManifestCompletion.completePatient(params, wadoParameters, patientNode);

@@ -630,7 +630,7 @@ public final class MfVideoStream extends PacedVideoStream {
         try {
           if (Mf.call(picture, Mf.BUFFER2D_LOCK, Mf.D_PPP, data, number) >= 0) {
             try {
-              copyRows(Mf.out(data), number.get(I, 0), rowBytes, pixels);
+              copyRows(Mf.out(data), number.get(I, 0), pixels);
             } finally {
               Mf.call(picture, Mf.BUFFER2D_UNLOCK, Mf.D_P);
             }
@@ -648,7 +648,7 @@ public final class MfVideoStream extends PacedVideoStream {
             if (stride < 0) {
               first = MemorySegment.ofAddress(first.address() + rows + stride);
             }
-            copyRows(first, stride, rowBytes, pixels);
+            copyRows(first, stride, pixels);
           }
         } finally {
           Mf.call(buffer, Mf.BUFFER_UNLOCK, Mf.D_P);
@@ -659,7 +659,7 @@ public final class MfVideoStream extends PacedVideoStream {
     }
   }
 
-  private void copyRows(MemorySegment first, int pitch, long rowBytes, MemorySegment pixels) {
+  private void copyRows(MemorySegment first, int pitch, MemorySegment pixels) {
     copyRows(first, pitch, bytesPerPixel, codedWidth, left, top, width, height, pixels);
   }
 

@@ -210,25 +210,25 @@ public final class StartupActivation {
             broadcast(arena, display, root, window, message);
             return id;
           } finally {
-            int ignored = (int) destroyWindow.invokeExact(display, window);
+            var _ = (int) destroyWindow.invokeExact(display, window);
           }
         } finally {
-          int ignored = (int) closeDisplay.invokeExact(display); // flushes pending requests
+          var _ = (int) closeDisplay.invokeExact(display); // flushes pending requests
         }
       }
     }
 
     private long serverTime(Arena arena, MemorySegment display, long window) throws Throwable {
-      int ignored = (int) selectInput.invokeExact(display, window, PROPERTY_CHANGE_MASK);
+      var _ = (int) selectInput.invokeExact(display, window, PROPERTY_CHANGE_MASK);
       long atom =
           (long) internAtom.invokeExact(display, arena.allocateFrom("_WEASIS_TIMESTAMP"), 0);
-      ignored =
+      var _ =
           (int)
               changeProperty.invokeExact(
                   display, window, atom, XA_STRING, 8, PROP_MODE_APPEND, arena.allocate(1), 0);
       MemorySegment event = arena.allocate(XEVENT_SIZE, 8);
       do {
-        ignored = (int) windowEvent.invokeExact(display, window, PROPERTY_CHANGE_MASK, event);
+        var _ = (int) windowEvent.invokeExact(display, window, PROPERTY_CHANGE_MASK, event);
       } while (event.get(I, 0) != PROPERTY_NOTIFY);
       return event.get(UL, 48) & 0xffffffffL; // XPropertyEvent.time
     }
@@ -256,9 +256,9 @@ public final class StartupActivation {
             ValueLayout.JAVA_BYTE,
             56,
             Math.min(CHUNK, bytes.length - offset));
-        int ignored = (int) sendEvent.invokeExact(display, root, 0, PROPERTY_CHANGE_MASK, event);
+        var _ = (int) sendEvent.invokeExact(display, root, 0, PROPERTY_CHANGE_MASK, event);
       }
-      int ignored = (int) flush.invokeExact(display);
+      var _ = (int) flush.invokeExact(display);
     }
   }
 }

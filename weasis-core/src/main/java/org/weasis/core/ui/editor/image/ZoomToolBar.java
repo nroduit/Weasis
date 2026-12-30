@@ -44,7 +44,7 @@ public class ZoomToolBar extends WtoolBar {
 
           @Override
           protected JPopupMenu getPopupMenu() {
-            return getZoomPopupMenuButton(this, eventManager);
+            return getZoomPopupMenuButton(eventManager);
           }
         };
     zoom.setToolTipText(Messages.getString("ZoomToolBar.zoom_type"));
@@ -61,8 +61,7 @@ public class ZoomToolBar extends WtoolBar {
     }
   }
 
-  private JPopupMenu getZoomPopupMenuButton(
-      DropDownButton dropDownButton, final ImageViewerEventManager<?> eventManager) {
+  private JPopupMenu getZoomPopupMenuButton(final ImageViewerEventManager<?> eventManager) {
     JPopupMenu popupMouseButtons = new JPopupMenu();
     for (JMenuItem jMenuItem : getZoomListMenuItems(eventManager)) {
       popupMouseButtons.add(jMenuItem);
@@ -125,18 +124,6 @@ public class ZoomToolBar extends WtoolBar {
           AuditLog.LOGGER.info("action:{} val:-200.0", ActionW.ZOOM.cmd());
         });
     list.add(bestFitMenu);
-
-    // final JMenuItem areaZoomMenu =
-    // new JMenuItem("Area selection", new ImageIcon(
-    // MResourceUtil.getIcon(ActionIcon.ZOOM_AREA));
-    // areaZoomMenu.addActionListener(new ActionListener() {
-    //
-    // @Override
-    // public void actionPerformed(ActionEvent e) {
-    //
-    // }
-    // });
-    // list.add(areaZoomMenu);
 
     return list;
   }

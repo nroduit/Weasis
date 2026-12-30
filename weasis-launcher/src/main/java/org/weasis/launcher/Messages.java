@@ -9,6 +9,7 @@
  */
 package org.weasis.launcher;
 
+import java.io.PrintStream;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Locale;
@@ -71,7 +72,8 @@ public class Messages {
       return UiOrientation.format(new MessageFormat(pattern, Locale.getDefault()), args);
     } catch (IllegalArgumentException e) {
       if (REPORTED.add(pattern)) {
-        System.err.println("Invalid translated pattern: " + pattern); // NON-NLS
+        PrintStream err = System.err; // NOSONAR may be read before the logger is set
+        err.println("Invalid translated pattern: " + pattern); // NON-NLS
       }
       return fallback(pattern, args);
     }

@@ -339,12 +339,12 @@ public final class SeriesFeatureExtractor {
       provenance.put(Key.ANATOMY.id(), anatomyProvenance(dcm, anatomy));
     }
     if (laterality != null) {
-      provenance.put(Key.LATERALITY.id(), lateralityProvenance(series, dcm, shared, laterality));
+      provenance.put(Key.LATERALITY.id(), lateralityProvenance(series, dcm, laterality));
     }
     if (view != null) {
       provenance.put(Key.VIEW.id(), viewProvenance(dcm, view));
     }
-    contrastProvenance(dcm, tokens, contrast, provenance);
+    contrastProvenance(dcm, contrast, provenance);
     if (weighting != null) {
       provenance.put(
           Key.MR_WEIGHTING.id(),
@@ -388,7 +388,7 @@ public final class SeriesFeatureExtractor {
       provenance.put(
           Key.NM_ATTENUATION_CORRECTED.id(), header(Tag.CorrectedImage, "Corrected Image"));
     }
-    Provenance temporalProvenance = temporalProvenance(series, first, dcm, temporal);
+    Provenance temporalProvenance = temporalProvenance(series, dcm, temporal);
     if (temporalProvenance != null) {
       provenance.put(Key.TEMPORAL.id(), temporalProvenance);
     }
@@ -506,7 +506,7 @@ public final class SeriesFeatureExtractor {
   }
 
   static Provenance lateralityProvenance(
-      MediaSeries<DicomImageElement> series, Attributes dcm, Attributes shared, String value) {
+      MediaSeries<DicomImageElement> series, Attributes dcm, String value) {
     if (string(dcm, Tag.ImageLaterality) != null) {
       return header(Tag.ImageLaterality, value);
     }
@@ -528,7 +528,7 @@ public final class SeriesFeatureExtractor {
    * The agent is a header when the Contrast/Bolus module says so, a heuristic when a token does.
    */
   static void contrastProvenance(
-      Attributes dcm, List<String> tokens, Contrast contrast, Map<String, Provenance> provenance) {
+      Attributes dcm, Contrast contrast, Map<String, Provenance> provenance) {
     if (contrast == null || contrast.agent() == null || contrast == Contrast.UNKNOWN) {
       return;
     }
@@ -555,10 +555,7 @@ public final class SeriesFeatureExtractor {
   }
 
   static Provenance temporalProvenance(
-      MediaSeries<DicomImageElement> series,
-      DicomImageElement first,
-      Attributes dcm,
-      Temporal temporal) {
+      MediaSeries<DicomImageElement> series, Attributes dcm, Temporal temporal) {
     if (dcm == null) {
       return null;
     }

@@ -64,10 +64,6 @@ public class ImageGroupPane extends ViewerPlugin<ImageElement> {
   public JMenu fillSelectedPluginMenu(JMenu menuRoot) {
     if (menuRoot != null) {
       menuRoot.removeAll();
-      // JMenuItem item = new JMenuItem("Build a new study");
-      // item.addActionListener(e -> AcquireManager.GLOBAL.setTag(TagD.get(Tag.StudyInstanceUID),
-      // UIDUtils.createUID()));
-      // menuRoot.add(item);
       JMenuItem item2 = new JMenuItem(Messages.getString("ImageGroupPane.rm_all"));
       item2.addActionListener(e -> AcquireManager.getInstance().removeAllImages());
       menuRoot.add(item2);

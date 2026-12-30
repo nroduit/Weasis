@@ -87,15 +87,6 @@ public class MprAxis {
     updateImage();
   }
 
-  private void updateRotation() {
-    if (mprView != null) {
-      Vector3d crossHair = mprView.mprController.getCrossHairPosition();
-      Quaterniond rotation = mprView.mprController.getRotation(plane);
-      transformation.set(getRealVolumeTransformation(rotation, crossHair));
-      updateImage();
-    }
-  }
-
   public Matrix4d getRealVolumeTransformation(Quaterniond rotation, Vector3d volumeCenter) {
     if (rawIO == null) {
       return new Matrix4d();
@@ -222,7 +213,6 @@ public class MprAxis {
       }
       // Update segmentation overlays using volume-based reslicing
       mprView.updateSegmentation();
-      // mprView.center();
       mprView.repaint();
     }
   }

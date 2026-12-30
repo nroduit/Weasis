@@ -11,6 +11,7 @@ package org.weasis.launcher.integrity;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,15 +69,16 @@ public final class IntegrityTool {
           folders.add(Path.of(args[i]));
         }
         int n = digest(Path.of(args[1]), folders);
-        System.out.println(n + " entries written to " + args[1]);
+        System.out.println(n + " entries written to " + args[1]); // NOSONAR output of the tool
       }
       case "sign" -> { // NON-NLS
         Path sig = sign(Path.of(args[1]), Path.of(args[2]));
-        System.out.println("signature written to " + sig);
+        System.out.println("signature written to " + sig); // NOSONAR output of the tool
       }
       case "verify" -> { // NON-NLS
         Optional<Integrity.Key> key = verify(Path.of(args[1]), Path.of(args[2]));
-        System.out.println(key.map(k -> "verified with " + k.id()).orElse("NOT VERIFIED"));
+        PrintStream out = System.out; // NOSONAR output of the tool
+        out.println(key.map(k -> "verified with " + k.id()).orElse("NOT VERIFIED"));
         if (key.isEmpty()) {
           System.exit(1);
         }
@@ -86,7 +88,7 @@ public final class IntegrityTool {
   }
 
   private static void usage() {
-    System.out.println(
+    System.out.println( // NOSONAR output of the tool
         "Usage: keygen <dir> [id] | digest <base.json> <jar folder>... | sign <base.json> <id.key>"
             + " | verify <base.json> <id.pub>");
   }
@@ -121,7 +123,8 @@ public final class IntegrityTool {
     Map<String, Integrity.Entry> entries = new TreeMap<>();
     for (Path folder : folders) {
       if (!Files.isDirectory(folder)) {
-        System.out.println(folder + " does not exist: nothing listed from it"); // NON-NLS
+        PrintStream out = System.out; // NOSONAR output of the tool
+        out.println(folder + " does not exist: nothing listed from it"); // NON-NLS
         continue;
       }
       Map<String, Integrity.Entry> found = new TreeMap<>();
@@ -139,7 +142,7 @@ public final class IntegrityTool {
           (name, entry) -> {
             Integrity.Entry first = entries.putIfAbsent(name, entry);
             if (first != null && !first.sha256().equalsIgnoreCase(entry.sha256())) {
-              System.out.println(
+              System.out.println( // NOSONAR output of the tool
                   name + " of " + folder + " differs from the one listed first: not listed");
             }
           });

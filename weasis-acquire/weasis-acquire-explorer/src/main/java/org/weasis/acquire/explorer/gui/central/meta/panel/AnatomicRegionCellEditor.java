@@ -63,13 +63,9 @@ public class AnatomicRegionCellEditor extends AbstractCellEditor
     AnatomicRegionView regionView =
         new AnatomicRegionView(
             currentValue, mediaInfo.getSeries().getTagValue(TagW.AnatomicRegion) != null);
-    // ColorLayerUI layer = ColorLayerUI.createTransparentLayerUI(buttonOpen);
     int res =
         JOptionPane.showConfirmDialog(
             buttonOpen, regionView, buttonOpen.getText(), JOptionPane.OK_CANCEL_OPTION);
-    //    if (layer != null) {
-    //      layer.hideUI();
-    //    }
     if (res == JOptionPane.OK_OPTION) {
       AnatomicItem item = regionView.getSelectedAnatomicItem();
       this.currentValue =

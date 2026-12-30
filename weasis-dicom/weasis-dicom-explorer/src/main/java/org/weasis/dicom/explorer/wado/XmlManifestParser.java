@@ -152,7 +152,7 @@ final class XmlManifestParser {
       XMLStreamReader xmler, ReaderParams params, WadoParameters wadoParameters)
       throws XMLStreamException {
     MediaSeriesGroup patient =
-        ManifestModelBuilder.buildPatient(new XmlAttributeSource(xmler), params, wadoParameters);
+        ManifestModelBuilder.buildPatient(new XmlAttributeSource(xmler), params);
 
     BiConsumerWithException<XMLStreamReader, ReaderParams, XMLStreamException> method =
         (x, r) -> readStudy(x, params, patient, wadoParameters);

@@ -19,6 +19,7 @@ import ch.qos.logback.core.rolling.RollingFileAppender;
 import ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy;
 import ch.qos.logback.core.util.FileSize;
 import java.io.File;
+import java.io.PrintStream;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.List;
@@ -140,7 +141,8 @@ public class AppLauncher extends WeasisLauncher implements Singleton.SingletonAp
   /** Stage 2 refuses this environment: one line for stage 1, the reserved exit code. */
   private static void refuse(String reason) {
     LOGGER.error("Refusing to start: {}", reason);
-    System.err.println("Refusing to start: " + reason); // NON-NLS
+    PrintStream err = System.err; // NOSONAR told on the terminal as well
+    err.println("Refusing to start: " + reason); // NON-NLS
     System.exit(BootstrapContract.EXIT_REFUSED);
   }
 

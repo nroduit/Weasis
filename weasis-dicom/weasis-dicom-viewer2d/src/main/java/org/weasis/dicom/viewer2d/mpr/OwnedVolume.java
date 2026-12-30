@@ -43,7 +43,7 @@ public final class OwnedVolume implements AutoCloseable {
     try {
       lease = VolumeService.getInstance().acquire(series, true, null);
       Volume<?, ?> volume;
-      try (VolumeProgress.Shown shown = VolumeProgress.show(lease)) {
+      try (var _ = VolumeProgress.show(lease)) {
         volume = lease.volume();
       }
       if (volume.isBasic()) {

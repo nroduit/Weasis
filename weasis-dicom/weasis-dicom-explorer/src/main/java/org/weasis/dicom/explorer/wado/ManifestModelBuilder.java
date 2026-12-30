@@ -216,8 +216,7 @@ final class ManifestModelBuilder {
     return GuiUtils.plainMessage(message);
   }
 
-  static MediaSeriesGroup buildPatient(
-      AttributeSource source, ReaderParams params, WadoParameters wadoParameters) {
+  static MediaSeriesGroup buildPatient(AttributeSource source, ReaderParams params) {
     // PatientID, PatientBirthDate, StudyInstanceUID, SeriesInstanceUID and SOPInstanceUID override
     // the tags located in DICOM object (because original DICOM can contain different values after
     // merging patient or study

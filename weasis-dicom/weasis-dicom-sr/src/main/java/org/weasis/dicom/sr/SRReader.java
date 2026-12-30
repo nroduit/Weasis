@@ -348,10 +348,6 @@ public class SRReader {
     return node;
   }
 
-  private static boolean isReferencedImage(ContentNode node) {
-    return isReferencedObject(node, IMAGE);
-  }
-
   private static boolean isReferencedObject(ContentNode node, String valueType) {
     return node != null
         && node.isValueType(valueType)

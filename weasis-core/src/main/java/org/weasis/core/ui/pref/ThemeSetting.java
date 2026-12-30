@@ -180,7 +180,6 @@ public class ThemeSetting extends AbstractItemDialogPage {
     }
     if (oldLaf == null) {
       comboBoxTheme.setSelectedIndex(0);
-      oldLaf = (LookInfo) comboBoxTheme.getSelectedItem();
     } else {
       comboBoxTheme.setSelectedItem(oldLaf);
     }
